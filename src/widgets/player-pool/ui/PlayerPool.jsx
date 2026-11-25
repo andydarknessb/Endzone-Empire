@@ -56,7 +56,7 @@ const AVAILABILITY_FILTERS = [
  * cards (default `md`, the Filters drawer's own breakpoint; the Waivers page
  * passes `sm`). `emptyCopy` replaces the default empty message until a filter or search is applied, and a zero total draws no pager (#3094).
  *
- * `hideOwnership` / `bestBall`: the footer's definitions line names only the columns the head shows (#3095).
+ * `hideOwnership` / `bestBall`: the footer's definitions line follows the table head's columns (#3095).
  *
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
