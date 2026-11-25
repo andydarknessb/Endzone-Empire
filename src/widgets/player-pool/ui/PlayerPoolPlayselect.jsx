@@ -30,7 +30,7 @@ export default function PlayerPoolPlayselect({
   availabilityLock, availabilityFilter, availabilityOptions, onAvailability,
   leadingControl, afterAvailabilityControl,
   appliedFilters, onResetFilters,
-  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, currentWeek, emptyCopy,
+  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, hideOwnership = false, currentWeek, emptyCopy,
   loading, placeholder, showEmpty, showPager, showCount,
   totalPages, pageNumber, onPage, topRef, totalPlayers, search, stickyHead = false, regionClipped = false,
 }) {
@@ -122,15 +122,21 @@ export default function PlayerPoolPlayselect({
   );
   // The count's status is mounted from the first render and reads its text once a read has settled (#3067).
   // Past one page it names the page, so a page change is announced; the count alone is the same on every page (#3072).
-  // A zero total draws no pager, so the box is visually hidden and the text stays for assistive tech (#3094).
-  // Hidden, the box is out of flow, so it takes no room and no flex gap. The phone footer has no side padding: the
-  // page gutter alone leaves the 63-page pager room at 360 px; 16px more wraps it (#3088).
+  // A zero total draws no pager, so the count is visually hidden and its text stays for assistive tech (#3094).
+  // The phone footer has no side padding: the page gutter alone leaves the 63-page pager room at 360 px; 16px more wraps it (#3088).
+  // The definitions line is always drawn under the count (#3095): it omits Upgrade in best ball and Ownership where hidden.
+  const definitions = [
+    'Proj and ROS (rest of season) are Endzone Forecast points.',
+    bestBall ? null : 'Upgrade is what a player would add to your best lineup in their first playable week.',
+    hideOwnership ? null : 'Ownership is the share of public ESPN leagues that roster them.',
+  ].filter(Boolean).join(' ');
   const footer = (
-    <Box sx={showPager ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: cardLayout ? '16px 0' : '16px' } : SR_ONLY_SX}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: cardLayout ? '16px 0' : '16px' }}>
       {showPager && pager}
-      <Box component="span" role="status" sx={{ fontSize: '13px', color: 'var(--ps-dim)' }}>
+      <Box component="span" role="status" sx={showPager ? { fontSize: '13px', color: 'var(--ps-dim)' } : SR_ONLY_SX}>
         {showCount ? `${totalPages > 1 ? `Page ${pageNumber} of ${totalPages}, ` : ''}${totalPlayers} player${totalPlayers === 1 ? '' : 's'}${search ? ` matching “${search}”` : ''}` : ''}
       </Box>
+      <Box component="p" sx={{ m: 0, fontSize: '13px', color: 'var(--ps-dim)', textAlign: 'center' }}>{definitions}</Box>
     </Box>
   );
 

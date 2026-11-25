@@ -454,6 +454,7 @@ export default function WaiversPage() {
                 ref={poolRef}
                 leagueId={leagueId}
                 bestBall={bestBall}
+                hideOwnership={!ownershipKnown}
                 ready={!leagueLoading && !!league}
                 availabilityLock="waivers"
                 byeWeekFilter
