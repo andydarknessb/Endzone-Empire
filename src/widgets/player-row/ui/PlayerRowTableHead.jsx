@@ -2,7 +2,7 @@ import React from 'react';
 import { Box } from '@mui/material';
 
 // The base column count every consumer's desktop table shares: Player, Proj
-// Wk, ROS, Ownership, Weeks, Status, Action - Upgrade adds one more, hidden
+// Wk, ROS, Ownership, Weeks, Availability, Action - Upgrade adds one more, hidden
 // outright in a best ball league rather than shown null (#1310, ADR 0040
 // Lead correction item 5). One place derives this rather than a hand-copied
 // literal at each consumer's empty-state colSpan (#1310 formal review f2:
@@ -26,20 +26,21 @@ export default function PlayerRowTableHead({ bestBall = false, currentWeek, hide
   const columns = [
     ['Player', 'left', 198],
     [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88],
-    ['ROS', 'right', 58],
+    ['ROS', 'right', 58, 'Rest of season'],
     ...(hideOwnership ? [] : [['Ownership', 'right', 96]]),
     ...(bestBall ? [] : [['Upgrade', 'right', 96]]),
     [currentWeek != null ? `Weeks ${currentWeek} to 18` : 'Weeks', 'left', 118],
-    ['Status', 'left', 122],
+    ['Availability', 'left', 122],
     ['Action', 'right', 172],
   ];
   return (
     <tr>
-      {columns.map(([label, align, width], i) => (
+      {columns.map(([label, align, width, name], i) => (
         <Box
           key={label}
           component="th"
           scope="col"
+          aria-label={name}
           sx={{
             ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
             boxSizing: 'border-box',

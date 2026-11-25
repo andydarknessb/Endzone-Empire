@@ -37,6 +37,13 @@ test('playerRowColumnCount matches the rendered header cell count in both modes'
   expect(playerRowColumnCount(true)).toBe(7);
 });
 
+test('names the Status column Availability and gives ROS the accessible name Rest of season', () => {
+  renderHead({});
+  expect(screen.getByRole('columnheader', { name: 'Availability' })).toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'Rest of season' })).toHaveTextContent(/^ROS$/);
+});
+
 test('hideOwnership drops the Ownership header and one column from the count', () => {
   renderHead({ hideOwnership: true });
   expect(screen.queryByText('Ownership')).not.toBeInTheDocument();
