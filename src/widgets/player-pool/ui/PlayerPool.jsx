@@ -18,13 +18,13 @@ import { SORT_OPTIONS, DEFAULT_SORT_KEY, sortKeyFromParam } from "../model/sortK
 import PlayerPoolPlayselect from "./PlayerPoolPlayselect";
 
 // Order matches the segmented control's own left-to-right order (#1310,
-// Players.dc.html): All, Free agents, On waivers, Rostered, My team.
+// Players.dc.html): All, Free agents, On waivers, Rostered, Your team.
 const AVAILABILITY_FILTERS = [
   { value: "all", label: "All" },
   { value: "free_agent", label: "Free agents" },
   { value: "waivers", label: "On waivers" },
   { value: "rostered", label: "Rostered" },
-  { value: "my_team", label: "My team" },
+  { value: "my_team", label: "Your team" },
 ];
 
 /**
@@ -56,6 +56,8 @@ const AVAILABILITY_FILTERS = [
  * cards (default `md`, the Filters drawer's own breakpoint; the Waivers page
  * passes `sm`). `emptyCopy` replaces the default empty message until a filter or search is applied, and a zero total draws no pager (#3094).
  *
+ * `hideOwnership` / `bestBall`: the footer's definitions line follows the table head's columns (#3095).
+ *
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
  *
@@ -65,6 +67,7 @@ const PlayerPool = forwardRef(function PlayerPool(
   {
     leagueId = "",
     bestBall = false,
+    hideOwnership = false,
     ready = true,
     availabilityLock,
     renderRow,
@@ -322,6 +325,7 @@ const PlayerPool = forwardRef(function PlayerPool(
       regionClipped={stickyHead && fromLg}
       columnCount={columnCount}
       bestBall={bestBall}
+      hideOwnership={hideOwnership}
       currentWeek={currentWeek}
       emptyCopy={emptyCopy}
       loading={loading}
