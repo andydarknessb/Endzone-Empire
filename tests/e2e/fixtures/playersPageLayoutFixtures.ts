@@ -11,6 +11,8 @@ const LEAGUE_ID = 4400;
 export const PLAYERS_LAYOUT_LEAGUE_ID = LEAGUE_ID;
 export const PLAYERS_LAYOUT_URL = '/#/player';
 export const PLAYERS_LAYOUT_LEAGUE_NAME = 'Layout Guard League';
+// Exactly 80 characters: past the two-line clamp's width at 390px (#3096).
+export const PLAYERS_LAYOUT_LONG_LEAGUE_NAME = 'Sunday Ballers Keep Getting Louder Every Week Until The Commissioner Gives Up On';
 
 const ROSTER_COUNT = 16;
 const ROSTER_CAPACITY = 16;
@@ -50,10 +52,10 @@ const SEEDS: Seed[] = [
 // 25 players over three pages, ten, ten, then five (#3057). A `pages` count past three answers empty pages (#3058).
 const PAGED_SEEDS: Seed[] = Array.from({ length: 25 }, (_, i) => ({ name: `Pager Player ${i + 1}`, position: 'WR', state: 'free_agent' }));
 
-function leagueRow() {
+function leagueRow(name: string) {
   return {
     id: LEAGUE_ID,
-    name: PLAYERS_LAYOUT_LEAGUE_NAME,
+    name,
     draft_status: 'complete',
     season_status: 'regular',
     waiver_type: 'faab',
@@ -118,7 +120,7 @@ function pagedResponse(pageNumber: number, pages: number) {
   return { ...playersResponse(PAGED_SEEDS.slice((pageNumber - 1) * 10, pageNumber * 10)), totalPages: pages, total: PAGED_SEEDS.length };
 }
 
-async function fulfilApi(route: Route, seeds: Seed[], pages: number) {
+async function fulfilApi(route: Route, seeds: Seed[], pages: number, leagueName: string) {
   const request = route.request();
   const { pathname } = new URL(request.url());
   const method = request.method();
@@ -126,7 +128,7 @@ async function fulfilApi(route: Route, seeds: Seed[], pages: number) {
   if (method === 'GET' && pathname === '/api/user') return json(route, 200, { id: USER_ID, username: 'e2e-viewer' });
   if (method === 'GET' && pathname === '/api/notifications') return json(route, 200, { notifications: [], unread: 0 });
   if (method === 'GET' && pathname === '/api/notifications/prefs') return json(route, 200, { prefs: {} });
-  if (method === 'GET' && pathname === '/api/league') return json(route, 200, [leagueRow()]);
+  if (method === 'GET' && pathname === '/api/league') return json(route, 200, [leagueRow(leagueName)]);
   if (method === 'GET' && pathname === '/api/team/roster') return json(route, 200, []);
   if (method === 'GET' && pathname === '/api/players') {
     const pageNumber = Number(new URL(request.url()).searchParams.get('page') ?? 1);
@@ -141,9 +143,14 @@ async function fulfilApi(route: Route, seeds: Seed[], pages: number) {
  * week, still ten rows, so the Weeks strip's all-reason form is on the page.
  * `longNames` swaps the last three for LONG_NAME_SEEDS, still ten rows.
  * `pages` answers that many pages of ten: `pages: 3` is the pager's focus move (#3057), `pages: 40` the phone pager (#3058).
+ * `longLeagueName` names the league with PLAYERS_LAYOUT_LONG_LEAGUE_NAME, 80 characters (#3096).
  */
-export async function setupPlayersPageLayout(page: Page, { seasonUnavailable = false, longNames = false, pages = 0 } = {}) {
+export async function setupPlayersPageLayout(
+  page: Page,
+  { seasonUnavailable = false, longNames = false, longLeagueName = false, pages = 0 } = {},
+) {
   const base = longNames ? [...SEEDS.slice(0, -3), ...LONG_NAME_SEEDS] : SEEDS;
   const seeds = seasonUnavailable ? [...base.slice(0, -2), ...SEASON_UNAVAILABLE_SEEDS] : base;
-  await page.route('**/api/**', (route) => fulfilApi(route, seeds, pages));
+  const leagueName = longLeagueName ? PLAYERS_LAYOUT_LONG_LEAGUE_NAME : PLAYERS_LAYOUT_LEAGUE_NAME;
+  await page.route('**/api/**', (route) => fulfilApi(route, seeds, pages, leagueName));
 }

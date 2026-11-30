@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import apiClient from '../../../api/apiClient';
+import { MemoryRouter } from 'react-router-dom';
 import { SnackbarProvider } from '../../../components/Snackbar/SnackbarProvider';
 import AddPlayerAction from './AddPlayerAction';
 
@@ -16,9 +17,11 @@ const player = { playerId: 9, name: 'Josh Palmer' };
 
 function renderAction(props = {}) {
   return render(
-    <SnackbarProvider>
-      <AddPlayerAction player={player} leagueId={4} onAdded={jest.fn()} {...props} />
-    </SnackbarProvider>
+    <MemoryRouter>
+      <SnackbarProvider>
+        <AddPlayerAction player={player} leagueId={4} onAdded={jest.fn()} {...props} />
+      </SnackbarProvider>
+    </MemoryRouter>
   );
 }
 
@@ -64,9 +67,11 @@ describe('the Play-select bar', () => {
 
   function renderBar(props = {}) {
     return render(
-      <SnackbarProvider>
-        <AddPlayerAction player={player} leagueId={4} availability={full} roster={roster} onAdded={jest.fn()} {...props} />
-      </SnackbarProvider>
+      <MemoryRouter>
+        <SnackbarProvider>
+          <AddPlayerAction player={player} leagueId={4} availability={full} roster={roster} onAdded={jest.fn()} {...props} />
+        </SnackbarProvider>
+      </MemoryRouter>
     );
   }
 

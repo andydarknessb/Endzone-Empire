@@ -1,5 +1,6 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import apiClient from '../../../api/apiClient';
 import { SnackbarProvider } from '../../../components/Snackbar/SnackbarProvider';
 import { useAddPlayer } from './useAddPlayer';
@@ -9,7 +10,11 @@ jest.mock('../../../api/apiClient', () => ({
   default: { get: jest.fn(), post: jest.fn(), delete: jest.fn() },
 }));
 
-const wrapper = ({ children }) => <SnackbarProvider>{children}</SnackbarProvider>;
+const wrapper = ({ children }) => (
+  <MemoryRouter>
+    <SnackbarProvider>{children}</SnackbarProvider>
+  </MemoryRouter>
+);
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -30,6 +35,29 @@ describe('useAddPlayer', () => {
     expect(apiClient.delete).not.toHaveBeenCalled();
     expect(apiClient.post).toHaveBeenCalledWith('/api/team/roster/9', { leagueId: 4 });
     expect(onDone).toHaveBeenCalled();
+  });
+
+  test('called with no lineup path, the success notify gets no action', async () => {
+    apiClient.post.mockResolvedValue({});
+    const { result } = renderHook(() => useAddPlayer({ leagueId: 4 }), { wrapper });
+
+    await act(async () => {
+      await result.current.addPlayer({ playerId: 9, playerName: 'Josh Palmer' });
+    });
+
+    await waitFor(() => expect(screen.getByTestId('toast-status')).toHaveTextContent('Added Josh Palmer to your roster'));
+    expect(screen.queryByRole('button', { name: 'Set lineup' })).not.toBeInTheDocument();
+  });
+
+  test('called with a lineup path, the success toast carries a Set lineup action', async () => {
+    apiClient.post.mockResolvedValue({});
+    const { result } = renderHook(() => useAddPlayer({ leagueId: 4, lineupPath: '/league/4/lineup' }), { wrapper });
+
+    await act(async () => {
+      await result.current.addPlayer({ playerId: 9, playerName: 'Josh Palmer' });
+    });
+
+    expect(await screen.findByRole('button', { name: 'Set lineup' })).toBeInTheDocument();
   });
 
   test('a chosen drop is deleted before the add is posted', async () => {

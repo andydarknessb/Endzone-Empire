@@ -1,7 +1,7 @@
 import React from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useLocation } from "react-router-dom";
+import { Route, useLocation } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
 import apiClient from "../../api/apiClient";
 import { useLeague } from "../../hooks/useLeague";
@@ -190,6 +190,15 @@ afterEach(() => {
   window.matchMedia = originalMatchMedia;
 });
 
+// #3096: the lineup is set once the draft is done, so the head names no lineup before it starts or while it runs.
+test.each(["pending", "active"])("#3096: a league whose draft is %s offers no Set lineup link", async (draftStatus) => {
+  mockBrowser({ leagues: [{ ...league, draft_status: draftStatus }] });
+  renderWithProviders(<PlayerManagement />);
+  await screen.findByTestId("players-phase-note");
+  // Any lineup-named link, not only "Set lineup": a check on one label alone would miss a lineup link under another name.
+  expect(screen.queryByRole("link", { name: /lineup/i })).not.toBeInTheDocument();
+});
+
 test("renders the Players page header without duplicate roster management", async () => {
   mockBrowser();
   renderWithProviders(<PlayerManagement />);
@@ -198,7 +207,7 @@ test("renders the Players page header without duplicate roster management", asyn
     await screen.findByRole("heading", { level: 1, name: "Players" }),
   ).toBeInTheDocument();
   expect(
-    await screen.findByRole("link", { name: "Manage lineup" }),
+    await screen.findByRole("link", { name: "Set lineup" }),
   ).toHaveAttribute("href", "/league/1/lineup");
   expect(
     screen.queryByRole("heading", { name: "My Roster" }),
@@ -1004,6 +1013,27 @@ test("a refused row Add is reported once, in the toast, never in an alert (#3059
   expect(screen.queryAllByRole("alert").some((el) => el.textContent.includes(REFUSAL))).toBe(false);
 });
 
+// Renders the path the router is on, once a toast action has navigated off the page.
+function PathProbe() {
+  const location = useLocation();
+  return <output data-testid="location-pathname">{location.pathname}</output>;
+}
+
+test("#3096: a successful Add's toast offers Set lineup, and pressing it opens the lineup", async () => {
+  mockBrowser({ players: [player({ id: 8, name: "Free Agent" })] });
+  apiClient.post.mockResolvedValue({});
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, {
+    route: "/player?league=1",
+    path: "/player",
+    routes: <Route path="*" element={<PathProbe />} />,
+  });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Add Free Agent" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Set lineup" }));
+
+  await waitFor(() => expect(screen.getByTestId("location-pathname")).toHaveTextContent("/league/1/lineup"));
+});
+
 test("a refused row Claim in a priority league is reported once, in the toast, never in an alert (#3059)", async () => {
   mockBrowser({
     leagues: [priorityLeague],
@@ -1464,7 +1494,7 @@ describe("position chips derived from the roster template (#1419)", () => {
     ));
     renderWithProviders(<PlayerManagement />, { route: "/player?league=1&pos=RB", path: "/player" });
 
-    await screen.findByRole("link", { name: "Manage lineup" });
+    await screen.findByRole("link", { name: "Set lineup" });
     expect(
       apiClient.get.mock.calls.filter(([url]) => url === "/api/players"),
     ).toHaveLength(0);

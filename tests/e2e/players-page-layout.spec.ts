@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test';
 import { setTheme } from './fixtures/draftHarness';
 import {
   setupPlayersPageLayout, PLAYERS_LAYOUT_URL, PLAYERS_LAYOUT_LEAGUE_ID, PLAYERS_LAYOUT_LEAGUE_NAME,
+  PLAYERS_LAYOUT_LONG_LEAGUE_NAME,
 } from './fixtures/playersPageLayoutFixtures';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -96,6 +97,27 @@ test('390x844: the league is named, the first card starts at or above y=407, is 
   expect(box!.y, `first card top ${box!.y}`).toBeLessThanOrEqual(CARD_TOP_MAX);
   expect(box!.height, `first card height ${box!.height}`).toBeLessThanOrEqual(CARD_HEIGHT_MAX);
   expect(doc.scrollWidth, `document scrollWidth ${doc.scrollWidth} vs clientWidth ${doc.clientWidth}`).toBeLessThanOrEqual(doc.clientWidth + 1);
+});
+
+// #3096: an 80-character league name holds two lines in the phone header, and the element keeps the full name.
+test('390x844: a league name of 80 characters is no taller than two lines and its text is the full name', async ({ page }) => {
+  await setupPlayersPageLayout(page, { longLeagueName: true });
+  await page.setViewportSize(PHONE);
+  await page.goto(PLAYERS_LAYOUT_URL);
+  await expect(page.getByTestId('player-row-card').first()).toBeVisible();
+  const name = page.getByRole('main').getByText(PLAYERS_LAYOUT_LONG_LEAGUE_NAME, { exact: true });
+  await expect(name).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+
+  const { height, lineHeight, text } = await name.evaluate((el) => ({
+    height: el.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    text: el.textContent,
+  }));
+  // eslint-disable-next-line no-console
+  console.log(`PLAYERS_LAYOUT_LONG_NAME ${JSON.stringify({ height, lineHeight, text })}`);
+  expect(text).toBe(PLAYERS_LAYOUT_LONG_LEAGUE_NAME);
+  expect(height, `league name height ${height} at line height ${lineHeight}`).toBeLessThanOrEqual(2 * lineHeight);
 });
 
 /**

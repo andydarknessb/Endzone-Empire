@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import apiClient from '../../../api/apiClient';
+import { MemoryRouter } from 'react-router-dom';
 import { SnackbarProvider } from '../../../components/Snackbar/SnackbarProvider';
 import AddDropSheet from './AddDropSheet';
 
@@ -22,6 +23,7 @@ const roster = [
 
 function renderSheet(props = {}) {
   return render(
+    <MemoryRouter>
     <SnackbarProvider>
       <AddDropSheet
         open
@@ -33,7 +35,8 @@ function renderSheet(props = {}) {
         onAdded={jest.fn()}
         {...props}
       />
-    </SnackbarProvider>,
+    </SnackbarProvider>
+    </MemoryRouter>,
   );
 }
 
