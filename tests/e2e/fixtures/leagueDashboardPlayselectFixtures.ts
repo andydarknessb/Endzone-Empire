@@ -294,7 +294,7 @@ function gamedayLineup(state: 'gamedayUrgent' | 'gamedaySet') {
 export async function setupDashboard(
   page: Page,
   state: DashState,
-  opts: { theme?: DashTheme; now?: number; teamNames?: Record<number, string>; inviteCode?: string } = {},
+  opts: { theme?: DashTheme; now?: number; teamNames?: Record<number, string>; inviteCode?: string; cpuTeamIds?: number[] } = {},
 ): Promise<DashHarness> {
   const now = opts.now ?? Date.now();
   // A per-call copy: DASH_TEAMS is shared by every test in the worker.
@@ -327,7 +327,9 @@ export async function setupDashboard(
     if (request.method() === 'POST' && pathname === `/api/league/${LEAGUE_ID}/chat/read`) return json(route, 200, {});
     if (request.method() !== 'GET') return route.fallback();
     if (pathname === `/api/league/${LEAGUE_ID}`) {
-      return json(route, 200, { league: leagueRow(state, opts.inviteCode ?? 'abc123', at(now, DRAFT_IN)), teams, viewerTeamId: VIEWER_TEAM_ID });
+      // A CPU-managed team (ADR 0068) carries is_cpu in the league read, which is where the standings take its CPU tag from.
+      const leagueTeams = teams.map((t) => (opts.cpuTeamIds?.includes(t.teamId) ? { ...t, is_cpu: true } : t));
+      return json(route, 200, { league: leagueRow(state, opts.inviteCode ?? 'abc123', at(now, DRAFT_IN)), teams: leagueTeams, viewerTeamId: VIEWER_TEAM_ID });
     }
     if (pathname === `/api/league/${LEAGUE_ID}/matchups`) return json(route, 200, matchupsBody(state, teams));
     if (pathname === `/api/scoring/league/${LEAGUE_ID}/standings`) return json(route, 200, standingsBody(pregame, ranked));

@@ -438,12 +438,18 @@ const railPlacement = (page: Page) => page.evaluate(() => {
   return 'overlap';
 });
 
-async function openSettledAt900(page: Page, state: DashState, placement: 'beside' | 'below') {
+// `size` is 900 wide unless a case opens another width from 900 up (#2993).
+async function openSettled(
+  page: Page,
+  state: DashState,
+  placement: 'beside' | 'below',
+  { size = MD_BAND.md900, ...setup }: { size?: { width: number; height: number }; teamNames?: Record<number, string>; cpuTeamIds?: number[] } = {},
+) {
   watchUnanswered(page);
   const feedRead = page.waitForResponse((res) => new URL(res.url()).pathname === FEED_PATH);
   const matchupsRead = page.waitForResponse((res) => new URL(res.url()).pathname === MATCHUPS_PATH);
-  await setupDashboard(page, state);
-  await page.setViewportSize(MD_BAND.md900);
+  await setupDashboard(page, state, setup);
+  await page.setViewportSize(size);
   await page.goto(DASH_URL);
   await Promise.all([feedRead, matchupsRead]);
   await expect(page.getByTestId('standings-table-you-row')).toBeVisible();
@@ -456,7 +462,7 @@ async function openSettledAt900(page: Page, state: DashState, placement: 'beside
 // Beside the rail on game day the Team cell is 173.6px and no row draws a mark.
 for (const state of ['gamedayUrgent', 'gamedaySet'] as const) {
   test(`${state} md900 settled: no standings row draws a team mark beside the rail`, async ({ page }) => {
-    await openSettledAt900(page, state, 'beside');
+    await openSettled(page, state, 'beside');
     const table = page.getByTestId('standings-table');
     await expect.poll(async () => (await teamCells(table)).length, { message: 'all twelve rows are measured' }).toBe(12);
     await expect.poll(async () => (await teamCells(table)).filter((row) => row.mark).map((row) => row.team), { message: 'rows drawing a mark beside the rail' }).toEqual([]);
@@ -465,7 +471,7 @@ for (const state of ['gamedayUrgent', 'gamedaySet'] as const) {
 
 // Below the standings on inseason the Team cell is 516px and every row keeps its mark.
 test('inseason md900 settled: every standings row draws a team mark in a Team cell 240px or more', async ({ page }) => {
-  await openSettledAt900(page, 'inseason', 'below');
+  await openSettled(page, 'inseason', 'below');
   const table = page.getByTestId('standings-table');
   await expect.poll(async () => (await teamCells(table)).length, { message: 'all twelve rows are measured' }).toBe(12);
   await expect.poll(async () => (await teamCells(table)).filter((row) => !row.mark || row.width < 240).map((row) => row.team), { message: 'rows without a mark, or with a Team cell under 240px' }).toEqual([]);
@@ -473,11 +479,55 @@ test('inseason md900 settled: every standings row draws a team mark in a Team ce
 
 // Three rows of Recent activity fill the rail on a completed league, as on game day, so the rail sits beside the standings.
 test('complete md900 settled: every standings row has a Team cell 240px or more, or draws no team mark', async ({ page }) => {
-  await openSettledAt900(page, 'complete', 'beside');
+  await openSettled(page, 'complete', 'beside');
   const table = page.getByTestId('standings-table');
   await expect.poll(async () => (await teamCells(table)).length, { message: 'all twelve rows are measured' }).toBe(12);
   await expect.poll(async () => (await teamCells(table)).filter((row) => row.mark && row.width < 240).map((row) => row.team), { message: 'rows drawing a mark in a Team cell under 240px' }).toEqual([]);
 });
+
+// Spec #2971 story 18 (#2993): from 900px a Team name that does not fit its column wraps onto as many lines as it needs and is
+// never cut. Beside the rail at each width from 900 up: the two no-space names (Teams 103 and 106) and the viewer's You tag and
+// Team 108's CPU tag each stay inside their row's Team cell, the table does not scroll sideways, and no row is under 44px.
+const WRAP_NAMES = { 103: 'DoDaPerpsHave@QB?WithNoSpaces', 106: 'CaShMeOuTsIdEeRiGhTnOwPlEaSe' };
+for (const state of ['gamedaySet', 'gamedayUrgent', 'complete'] as const) {
+  for (const width of [900, 1024, 1200, 1440]) {
+    test(`${state} ${width} beside the rail: every Team name wraps and is not cut, the tags stay in their cell, rows are 44px or more`, async ({ page }) => {
+      await openSettled(page, state, 'beside', { size: { width, height: 900 }, teamNames: WRAP_NAMES, cpuTeamIds: [108] });
+      const table = page.getByTestId('standings-table');
+      const rows = await table.locator('tbody tr:not([data-cut-line])').evaluateAll((trs) => trs.map((tr) => {
+        const cell = tr.querySelector('th[scope="row"]') as HTMLElement;
+        const name = cell.querySelector('span[title]') as HTMLElement;
+        const you = [...cell.querySelectorAll('span')].find((s) => s.textContent === 'You');
+        const cpu = cell.querySelector('[data-testid="cpu-badge"]');
+        const cellBox = cell.getBoundingClientRect();
+        const outside = [name, you, cpu]
+          .filter((el): el is Element => el != null)
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.left < cellBox.left || r.right > cellBox.right || r.top < cellBox.top || r.bottom > cellBox.bottom;
+          })
+          .map((el) => el.textContent);
+        return {
+          team: name.getAttribute('title') ?? '',
+          cut: name.scrollWidth > name.clientWidth,
+          outside,
+          height: tr.getBoundingClientRect().height,
+        };
+      }));
+      expect(rows, 'all twelve rows are measured').toHaveLength(12);
+      for (const row of rows) {
+        expect(row.cut, `${row.team} is cut in a ${width}px row`).toBe(false);
+        expect(row.outside, `${row.team}: a tag or the name lies outside its Team cell`).toEqual([]);
+        expect(row.height, `${row.team}'s row is ${row.height}px`).toBeGreaterThanOrEqual(44);
+      }
+      await expect(table.locator(`span[title="${WRAP_NAMES[103]}"]`)).toHaveCount(1);
+      await expect(table.locator(`span[title="${WRAP_NAMES[106]}"]`)).toHaveCount(1);
+      await expect(table.getByTestId('cpu-badge')).toHaveCount(1);
+      const box = await page.getByTestId('standings-table-scroll').evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+      expect(box.scrollWidth, `standings scrollWidth ${box.scrollWidth} vs clientWidth ${box.clientWidth}`).toBeLessThanOrEqual(box.clientWidth);
+    });
+  }
+}
 
 // Pick'em-only table (#2930). Below sm it keeps four columns (Rank, Team, Points, this week), folds to the viewer's
 // row with two teams either side and a Full standings link, and links to the Pick'em page for the rest.

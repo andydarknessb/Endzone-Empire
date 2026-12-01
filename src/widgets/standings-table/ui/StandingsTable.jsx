@@ -62,7 +62,7 @@ const headCellSx = (align = 'left', extra = null) => ({
  * Preseason (phase before in season, or every row zero games) is the honest empty state: the W-L-T,
  * PF, PA and STRK columns are not drawn, leaving Rank and Team; no playoff line is drawn across an
  * order nobody has earned yet, and a note says those values populate after Week 1. From md the table
- * is fixed-layout, so Team truncates before any column is pushed out of its box.
+ * is fixed-layout, so Team wraps before any column is pushed out of its box.
  *
  * The viewer's row (rank, record, points for) is reported up through `onViewerRow`, the way Recent activity
  * reports its short feed, so the page can hand it on without a second standings read (the Trophy room's line).
@@ -274,7 +274,7 @@ function StandingsRow({
       >
         {/* On a phone the Team column is the 214px the header holds, so a long name ellipsizes (the full
             name is its title) and the arrow and You tag always stay in view; from sm up it is as wide
-            as its content, and from md it is what the numeric columns leave, so the name ellipsizes there too. */}
+            as its content, and from md it is what the numeric columns leave, so the name wraps there instead of being cut (#2993). */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: '6px', lg: '10px' }, maxWidth: { xs: '198px', sm: 'none', md: '100%' } }}>
           <Box component="span" aria-hidden="true" sx={{ width: '12px', flex: 'none', display: 'inline-flex' }}>
             {row.isViewer && <PixelArrow />}
@@ -284,7 +284,8 @@ function StandingsRow({
             component="span"
             title={row.teamName}
             sx={{
-              minWidth: 0, fontSize: '15px', fontWeight: 600, overflow: { xs: 'hidden', sm: 'visible', md: 'hidden' }, textOverflow: 'ellipsis',
+              minWidth: 0, fontSize: '15px', fontWeight: 600, overflow: { xs: 'hidden', sm: 'visible' }, textOverflow: 'ellipsis',
+              whiteSpace: { xs: 'nowrap', md: 'normal' }, overflowWrap: { md: 'anywhere' },
             }}
           >
             {row.teamName}
