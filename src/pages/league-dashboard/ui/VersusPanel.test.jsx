@@ -183,13 +183,47 @@ describe('VersusPanel once started', () => {
     expect(within(card).getByRole('img', { name: 'Darkness Falls win probability 64%' })).toBeInTheDocument();
   });
 
-  test('the score block is one link whose name states the whole score and spells out PMR', () => {
+  test('the score block is one link: its name is the visible score, and its description states the whole score and spells out PMR', () => {
     renderPanel({ model: live() });
 
-    const link = screen.getByRole('link', {
-      name: 'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, expected final 112.4 to 104.8, 64% Darkness Falls win probability. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
-    });
+    const link = screen.getByRole('link', { name: /61\.0/ });
     expect(link).toHaveAttribute('href', '/league/1/matchups/55');
+    expect(link).toHaveAccessibleName(/58\.9/);
+    expect(link).toHaveAccessibleDescription(
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, expected final 112.4 to 104.8, 64% Darkness Falls win probability. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries'
+    );
+  });
+
+  test.each([
+    [
+      'neither expected final nor win probability is set',
+      { viewerFinal: null, opponentFinal: null, winProbability: null },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+    [
+      'the viewer expected final is null',
+      { viewerFinal: null, opponentFinal: '104.8', winProbability: { viewerPct: 64 } },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, 64% Darkness Falls win probability. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+    [
+      'the win probability is null',
+      { viewerFinal: '112.4', opponentFinal: '104.8', winProbability: null },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, expected final 112.4 to 104.8. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+  ])('the score block description drops a null field and keeps the rest when %s', (_case, fields, description) => {
+    renderPanel({
+      model: live({
+        viewer: side({ score: '61.0', expectedFinal: fields.viewerFinal, playersRemaining: 7 }),
+        opponent: side({
+          name: 'Sunday Scaries', score: '58.9', expectedFinal: fields.opponentFinal, playersRemaining: 9,
+        }),
+        game: game({
+          hasStarted: true, chipLabel: 'LIVE', isLive: true, projectedWinProbability: null, winProbability: fields.winProbability, projectedMargin: null, kickoffLabel: null,
+        }),
+      }),
+    });
+
+    expect(screen.getByRole('link', { name: /61\.0/ })).toHaveAccessibleDescription(description);
   });
 
   test('a polite live region carries the score sentence, with the "As of" time when the page has one', () => {
@@ -263,7 +297,7 @@ describe('VersusPanel once started', () => {
     });
 
     expect(screen.getByText('Down 18.9')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Darkness Falls trail Sunday Scaries 40\.0 to 58\.9/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /40\.0/ })).toHaveAccessibleDescription(/Darkness Falls trail Sunday Scaries 40\.0 to 58\.9/);
   });
 
   test('a settled matchup is a result: Final, Won by, no live chip, no Expected final or players remaining', () => {

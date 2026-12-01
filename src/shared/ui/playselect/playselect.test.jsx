@@ -119,6 +119,34 @@ describe('PlayCard lock word and foot button', () => {
   });
 });
 
+describe('PlayCard foot name and description', () => {
+  test('a foot with a note is named by its visible text, note included, and described separately by Set lineup in Winsconsota', () => {
+    renderWithProviders(
+      <PlayCard
+        kind="draft"
+        name="Sunday lineups"
+        state="open"
+        actions={[{ label: 'Set lineup', note: 'Winsconsota', to: '/league/71/lineup', description: 'Set lineup in Winsconsota' }]}
+      />
+    );
+    const foot = screen.getByRole('link', { name: 'Set lineup Make picks · Winsconsota' });
+    expect(foot).toHaveAccessibleDescription('Set lineup in Winsconsota');
+  });
+
+  test('a foot with no note is named by its visible text alone and described by the league', () => {
+    renderWithProviders(
+      <PlayCard
+        kind="draft"
+        name="Sunday lineups"
+        state="open"
+        actions={[{ label: 'Set lineup', to: '/league/71/lineup', description: 'Set lineup in Winsconsota' }]}
+      />
+    );
+    const foot = screen.getByRole('link', { name: 'Set lineup Make picks' });
+    expect(foot).toHaveAccessibleDescription('Set lineup in Winsconsota');
+  });
+});
+
 describe('OddsBar', () => {
   test('renders 20 blocks with one filled per 5 points and a labelled image', () => {
     const { container } = renderWithProviders(<OddsBar pct={62} />);

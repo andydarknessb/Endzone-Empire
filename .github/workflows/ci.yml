@@ -105,6 +105,12 @@ jobs:
       # already run in CI by the `guards` job via `npm run guards`, so it is not
       # repeated here.
       - run: npm run test:cross-tree-discovery
+      # #3116: test:server must load the packages Render ships. Render builds
+      # the API with this same command into server/node_modules; without this
+      # step a require from under server/ falls back to the root tree, so a
+      # bump made only under server/ goes green unloaded. The resolution test
+      # in server/test/ fails by package name if this step is ever dropped.
+      - run: npm ci --omit=dev --prefix server
       - run: npm run test:server
         env:
           # The Gate-3 publication (backtest-data/publish/) is committed as of
@@ -295,7 +301,8 @@ jobs:
       # that lock, so PR #751 shipped green while the server lock lacked a
       # dependency and the first prod build after merge failed in 15s. This
       # diffs the server lock against its manifest and exits non-zero naming any
-      # missing package; --package-lock-only --depth=0 installs nothing.
+      # missing package; --package-lock-only --depth=0 installs nothing. The
+      # server tree itself is installed and tested in test-build (#3116).
       - run: npm ls --prefix server --package-lock-only --depth=0
       # Same wrapper as dependency-audit-root, scoped to server/ via the
       # prefix argument (#838). Its test runs in test-build.

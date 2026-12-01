@@ -36,6 +36,16 @@ test('renders a badge with the unread count', async () => {
   renderWithProviders(<NotificationBell />);
 
   expect(await screen.findByText('2')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument();
+});
+
+test('caps the unread count in the button name at 99+', async () => {
+  apiClient.get.mockResolvedValue({ data: notificationsResponse({ unread: 150 }) });
+
+  renderWithProviders(<NotificationBell />);
+
+  expect(await screen.findByText('99+')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Notifications, 99+ unread' })).toBeInTheDocument();
 });
 
 test('opens the menu and lists notification messages', async () => {

@@ -1,5 +1,5 @@
 import React, { createRef } from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TableCell, TableRow } from "@mui/material";
 import renderWithProviders from "../../../test-utils/renderWithProviders";
 import apiClient from "../../../api/apiClient";
@@ -88,6 +88,40 @@ test("locked, every read sends the locked Availability and no Availability contr
   expect(screen.queryByRole("radiogroup", { name: "Availability" })).not.toBeInTheDocument();
   expect(screen.queryByText("Free agents")).not.toBeInTheDocument();
   expect(await screen.findByText("Patrick Mahomes")).toBeInTheDocument();
+});
+
+test("the Availability control says Your team, and choosing it sends availability=my_team", async () => {
+  renderPool();
+  const group = await screen.findByRole("radiogroup", { name: "Availability" });
+  expect(within(group).getByRole("radio", { name: "Your team" })).toBeInTheDocument();
+  expect(within(group).queryByRole("radio", { name: "My team" })).not.toBeInTheDocument();
+  fireEvent.click(within(group).getByRole("radio", { name: "Your team" }));
+  await waitFor(() => expect(playerReads().at(-1)[1].params.availability).toBe("my_team"));
+});
+
+// The footer's one definitions line: the frame's one Endzone Forecast credit (DESIGN.md "Say it once").
+const credit = () => screen.findAllByText(/Endzone Forecast/);
+
+test("the footer defines the figures once: one Endzone Forecast line naming Upgrade and Ownership", async () => {
+  renderPool();
+  const lines = await credit();
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toHaveTextContent("Upgrade is");
+  expect(lines[0]).toHaveTextContent("Ownership is");
+});
+
+test("best ball's definitions line names no Upgrade", async () => {
+  renderPool({ bestBall: true });
+  const [line] = await credit();
+  expect(line).not.toHaveTextContent("Upgrade is");
+  expect(line).toHaveTextContent("Ownership is");
+});
+
+test("a hidden Ownership column's definitions line names no Ownership", async () => {
+  renderPool({ hideOwnership: true });
+  const [line] = await credit();
+  expect(line).toHaveTextContent("Upgrade is");
+  expect(line).not.toHaveTextContent("Ownership is");
 });
 
 test("byeWeekFilter sends the ?bye= week as byeWeeks, and without the prop the param is ignored", async () => {
@@ -207,7 +241,7 @@ test("a later read with no rows on screen shows the skeleton and no pager", asyn
   apiClient.get.mockResolvedValueOnce(page([])).mockReturnValueOnce(held.promise);
   renderPool({ ref });
   expect(await screen.findByText("No players found")).toBeInTheDocument();
-  expect(screen.getByRole("navigation")).toBeInTheDocument();
+  expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   act(() => {
     ref.current.refresh();
   });

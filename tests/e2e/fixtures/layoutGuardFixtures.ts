@@ -25,7 +25,7 @@ import { json } from './jsonRoute';
 export const LEAGUE_ID = 4200;
 const MATCHUP_ID = 918;
 const USER_ID = 41;
-const VIEWER_TEAM_ID = 101;
+export const VIEWER_TEAM_ID = 101;
 const OPP_TEAM_ID = 102;
 
 export const GAME_CENTER_URL = `/#/league/${LEAGUE_ID}/game-center`;
