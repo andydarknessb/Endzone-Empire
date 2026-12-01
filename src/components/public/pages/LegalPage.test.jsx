@@ -8,7 +8,7 @@ import LegalPage from './LegalPage';
 const renderPage = (document) => render(
   <AppThemeProvider>
     <HelmetProvider>
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <LegalPage document={document} />
       </MemoryRouter>
     </HelmetProvider>

@@ -54,6 +54,8 @@ beforeEach(() => {
 
 test('navigating to a related article loads its body and rebuilds the table of contents from it', async () => {
   const user = userEvent.setup();
+  // Transitions stay on here (react-router 7's default), unlike production: a lazy() made during
+  // render only loops inside a transition, and this suite is what catches that in ArticlePage.
   render(
     <AppThemeProvider>
       <HelmetProvider>

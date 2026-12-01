@@ -112,7 +112,7 @@ afterEach(() => {
 const renderPage = (entry = '/players/42') => render(
   <AppThemeProvider>
     <HelmetProvider>
-      <MemoryRouter initialEntries={[entry]}>
+      <MemoryRouter initialEntries={[entry]} useTransitions={false}>
         <Routes>
           <Route path="/players/:id" element={<PlayerProfilePage />} />
         </Routes>

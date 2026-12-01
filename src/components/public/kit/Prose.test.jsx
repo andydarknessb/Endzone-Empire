@@ -6,7 +6,7 @@ import Prose, { Link, Table, TBody, TR, TD } from './Prose';
 // Article bodies are plain JSX with no router knowledge of their own, so the
 // primitive has to be the thing that keeps an in-app hop inside the SPA. A bare
 // <a href="/strategy/..."> would full-page reload and drop the app shell.
-const renderInRouter = (ui) => render(<MemoryRouter><Prose>{ui}</Prose></MemoryRouter>);
+const renderInRouter = (ui) => render(<MemoryRouter useTransitions={false}><Prose>{ui}</Prose></MemoryRouter>);
 
 test('an internal link stays inside the client router', () => {
   renderInRouter(<p><Link to="/strategy/draft-by-tiers">draft by tiers</Link></p>);
@@ -31,7 +31,7 @@ test('an external link leaves the app safely, without the caller remembering rel
 // sideways, so the wrapper is load-bearing rather than cosmetic.
 test('a table is wrapped in its own scroll container', () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
       <Prose>
         <Table><TBody><TR><TD>wide</TD></TR></TBody></Table>
       </Prose>

@@ -15,7 +15,7 @@ const RECAP = {
 };
 
 const renderCard = () => render(
-  <MemoryRouter>
+  <MemoryRouter useTransitions={false}>
     <RecapCard recap={RECAP} />
   </MemoryRouter>
 );

@@ -60,7 +60,7 @@ describe('featuredDraft', () => {
 
 describe('NextDraftCard states', () => {
   const renderCard = (l, props = {}) => render(
-    <MemoryRouter><NextDraftCard league={l} now={NOW} {...props} /></MemoryRouter>,
+    <MemoryRouter useTransitions={false}><NextDraftCard league={l} now={NOW} {...props} /></MemoryRouter>,
   );
 
   test('scheduled shows the day, time, seats joined and the way into the draft room', () => {
@@ -152,7 +152,7 @@ describe('NextDraftCard expiry', () => {
     const onExpire = jest.fn();
     const start = Date.now();
     render(
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <NextDraftCard league={league({ draft_date: new Date(start + 5000).toISOString() })} onExpire={onExpire} />
       </MemoryRouter>,
     );
@@ -165,7 +165,7 @@ describe('NextDraftCard expiry', () => {
   test('a live draft has nothing to expire', () => {
     const onExpire = jest.fn();
     render(
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <NextDraftCard league={league({ draft_status: 'active', draft_date: at(-HOUR) })} onExpire={onExpire} />
       </MemoryRouter>,
     );

@@ -32,7 +32,7 @@ function makeWrapper(initialEntry = '/league/1/draft') {
   }
   function Wrapper({ children }) {
     return (
-      <MemoryRouter initialEntries={[initialEntry]}>
+      <MemoryRouter initialEntries={[initialEntry]} useTransitions={false}>
         {children}
         <SearchProbe />
       </MemoryRouter>
