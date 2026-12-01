@@ -240,6 +240,30 @@ describe('AroundTheLeague', () => {
     expect(within(tile).getByRole('img', { name: /^Team 1 win probability \d+%$/ })).toBeInTheDocument();
   });
 
+  it('describes a played game that is not final as started: its figures, with no state word', async () => {
+    const rows = [
+      matchupRow(1, 1, 2, { status: 'played', home_score: '92.6', away_score: '71.3' }),
+      matchupRow(2, 5, 6, { status: 'live', home_score: '60.0', away_score: '66.5' }),
+      matchupRow(3, 3, 4, { status: 'live', home_score: '52.1', away_score: '48.7' }),
+      matchupRow(4, 7, 8, { status: 'final', final: true, home_score: '118.7', away_score: '104.2' }),
+      matchupRow(5, 9, 10),
+      matchupRow(6, 11, 12),
+    ];
+    mockGetByUrl({
+      [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
+      [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
+      [STANDINGS_URL]: standingsOf(),
+    });
+
+    renderWidget();
+
+    await waitFor(() => expect(tiles().map((el) => el.getAttribute('data-matchup-id')).sort()).toEqual(['1', '2', '4']));
+    const played = tiles().find((el) => el.getAttribute('data-matchup-id') === '1');
+    expect(played).toHaveAccessibleName(/92\.6/);
+    expect(played).toHaveAccessibleDescription(/^Team 1 against Team 2, 92\.6 to 71\.3/);
+    expect(played).not.toHaveAccessibleDescription(/, (live|final), /);
+  });
+
   it('on game day shows the three rival games, live and final on Board black, and flips the tail to "Live"', async () => {
     // Viewer Team 4 is third... in position 4. Games: 1v2 (positions 1, 2), 5v6 (5, 6), 7v8, 9v10, 11v12.
     // Nearest to position 4: 5v6 (1), 1v2 (2), 7v8 (3).
