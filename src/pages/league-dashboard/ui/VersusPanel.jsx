@@ -182,6 +182,7 @@ function Scoreboard({
       ? `. PMR, players remaining: ${viewer.playersRemaining} for ${viewer.name} and ${opponent.playersRemaining} for ${opponent.name}`
       : '');
   const flashed = useScoredFlash(label);
+  const descriptionId = useId();
 
   return (
     <Box
@@ -212,10 +213,11 @@ function Scoreboard({
       <Box
         component={RouterLink}
         to={`/league/${leagueId}/matchups/${matchupId}`}
-        aria-label={label}
+        aria-describedby={descriptionId}
         data-testid="matchup-versus"
         sx={{ display: 'block', color: 'inherit', textDecoration: 'none' }}
       >
+        <Box component="span" id={descriptionId} aria-hidden="true" sx={SR_ONLY_SX}>{label}</Box>
         {/* A changed score changes the label, which remounts this wrapper and restarts the flash. */}
         <Box key={label} className={flashed ? 'scored' : undefined} sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: { xs: '16px', md: '24px' }, alignItems: 'start' }}>

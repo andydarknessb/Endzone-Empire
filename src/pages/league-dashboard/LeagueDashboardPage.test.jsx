@@ -1630,8 +1630,9 @@ test('matchup card: a live matchup is the Board-black scoreboard, with the margi
   expect(within(card).getByText('7 players remaining')).toBeInTheDocument();
   expect(within(card).getByText('9 players remaining')).toBeInTheDocument();
   expect(within(card).getByText('112.4')).toBeInTheDocument();
-  // The score block is one link whose name states the whole score.
-  const link = within(card).getByRole('link', { name: /^Matchup: MyBallsHurts lead Terrific T 61\.0 to 58\.9, expected final 112\.4 to 108\.1, \d+% MyBallsHurts win probability\. PMR, players remaining: 7 for MyBallsHurts and 9 for Terrific T$/ });
+  // The score block is one link: its name is the visible score, its description states the whole score.
+  const link = within(card).getByRole('link', { name: /61\.0/ });
+  expect(link).toHaveAccessibleDescription(/^Matchup: MyBallsHurts lead Terrific T 61\.0 to 58\.9, expected final 112\.4 to 108\.1, \d+% MyBallsHurts win probability\. PMR, players remaining: 7 for MyBallsHurts and 9 for Terrific T$/);
   expect(link.getAttribute('href')).toMatch(/\/league\/1\/matchups\/55$/);
   // A visually hidden polite region carries the score sentence.
   const region = within(card).getByTestId('matchup-live-region');
@@ -1652,7 +1653,7 @@ test('matchup card: a trailing viewer reads "Down" and the opponent is the leade
 
   const card = await findStartedMatchup();
   expect(within(card).getByText('Down 4.5')).toBeInTheDocument();
-  expect(within(card).getByRole('link', { name: /MyBallsHurts trail Terrific T 40\.0 to 44\.5/ })).toBeInTheDocument();
+  expect(within(card).getByRole('link', { name: /40\.0/ })).toHaveAccessibleDescription(/MyBallsHurts trail Terrific T 40\.0 to 44\.5/);
 });
 
 test('matchup card: a final matchup is a result on Board black, not a live screen', async () => {
@@ -1670,7 +1671,8 @@ test('matchup card: a final matchup is a result on Board black, not a live scree
   expect(within(card).getByText('Final')).toBeInTheDocument();
   expect(within(card).queryByText('Live')).not.toBeInTheDocument();
   expect(within(card).getByText('Won by 22.2')).toBeInTheDocument();
-  expect(within(card).queryByText(/players remaining/)).not.toBeInTheDocument();
+  // The hidden description repeats the sentence for screen readers; the visible card must not show it.
+  expect(within(card).queryByText(/players remaining/, { ignore: '[aria-hidden="true"]' })).not.toBeInTheDocument();
   expect(within(card).queryByText('Expected final')).not.toBeInTheDocument();
 });
 

@@ -162,7 +162,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
 
 test('desktop: the first team button sits inside the 1440x900 first screen', async ({ page }) => {
   await openPickem(page, 'desktop', 'dark');
-  const box = await page.getByRole('button', { name: /^ARI,/ }).boundingBox();
+  const box = await page.getByRole('button', { name: /^ARI\b/ }).boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y + box!.height).toBeLessThanOrEqual(VIEWPORTS.desktop.height);
 });
@@ -173,6 +173,7 @@ test('keyboard: Tab from the page top reaches the first team button past at most
 
   let weekStops = 0;
   let name = '';
+  let description = '';
   for (let i = 0; i < 60; i += 1) {
     // eslint-disable-next-line no-await-in-loop
     await page.keyboard.press('Tab');
@@ -182,19 +183,21 @@ test('keyboard: Tab from the page top reaches the first team button past at most
       return {
         week: Boolean(el && el.getAttribute('role') === 'radio' && el.closest('[aria-label="Week"]')),
         team: Boolean(el && el.getAttribute('data-testid')?.startsWith('team-pick-')),
-        name: el?.getAttribute('aria-label') || '',
+        name: el?.textContent?.replace(/\s+/g, ' ').trim() || '',
+        description: document.getElementById(el?.getAttribute('aria-describedby') ?? '')?.textContent ?? '',
       };
     });
     if (stop.week) weekStops += 1;
     if (stop.team) {
       name = stop.name;
+      description = stop.description;
       break;
     }
   }
   expect(weekStops, 'the week picker is one tab stop').toBeLessThanOrEqual(1);
-  expect(name).toMatch(/ over /);
-  expect(name).toMatch(/, (Sun|Mon|Thu) \d{1,2}:\d{2}\s?[AP]M/);
-  expect(name).toMatch(/^ARI, /);
+  expect(description).toMatch(/ over /);
+  expect(description).toMatch(/, (Sun|Mon|Thu) \d{1,2}:\d{2}\s?[AP]M/);
+  expect(name).toMatch(/^ARI\b/);
 
   // Each open card's save line is a status region.
   const card = page.getByRole('article', { name: /^ARI at SF/ });
@@ -209,7 +212,7 @@ test('keyboard: Tab from the page top reaches the first team button past at most
 test('save on tap: one tap sends one one-element PUT, the card says Pick saved, and Undo clears it', async ({ page }) => {
   const harness = await openPickem(page, 'phone', 'dark');
   const card = page.getByRole('article', { name: /^ARI at SF/ });
-  await card.getByRole('button', { name: /^ARI,/ }).click();
+  await card.getByRole('button', { name: /^ARI\b/ }).click();
 
   await expect(card.getByRole('status')).toHaveText(/Pick saved/);
   expect(harness.puts()).toHaveLength(1);
