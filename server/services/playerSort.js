@@ -31,14 +31,21 @@ const ACCEPTED_SORT_FIELDS = Object.freeze([
   // no meaning outside the caller's own league and lineup - see
   // LEAGUE_SCOPED_SORT_FIELDS below.
   'upgrade',
+  // #3097: the figures a view=cards row prints, not stored columns. Each sorts the
+  // whole filtered pool before the page is cut (readPlayersPage), and each is
+  // league-scoped: its figure exists only for the caller's own league.
+  'proj_week',
+  'ros',
+  'ownership',
 ]);
 
 // #1309 amended Ruling item 2 (issuecomment-5651223819): the subset of
-// ACCEPTED_SORT_FIELDS that is meaningless without a league (currently just
-// `upgrade`) and 400s without `leagueId` (player.router.js, item 10). A named
+// ACCEPTED_SORT_FIELDS that is meaningless without a league (`upgrade`, and the
+// #3097 figures proj_week, ros and ownership) and 400s without `leagueId`
+// (player.router.js, item 10). A named
 // export rather than a value `playerSort.test.js` hardcodes, so that file
 // never re-encodes which fields are league-scoped - the same one-authority
 // pattern ACCEPTED_SORT_FIELDS itself follows (see the file header above).
-const LEAGUE_SCOPED_SORT_FIELDS = Object.freeze(['upgrade']);
+const LEAGUE_SCOPED_SORT_FIELDS = Object.freeze(['upgrade', 'proj_week', 'ros', 'ownership']);
 
 module.exports = { ACCEPTED_SORT_FIELDS, LEAGUE_SCOPED_SORT_FIELDS };

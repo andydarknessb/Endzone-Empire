@@ -848,3 +848,136 @@ test('readPlayersPage shows a player with a pending claim as on waivers (no clea
   assert.equal(waiverQueries.length, 1, 'one batched read, never one per player');
   assert.match(waiverQueries[0], /FROM "waiver_claims"[\s\S]*"status" = 'pending'/);
 });
+
+// #3097 (spec #3090): sort=proj_week, sort=ros and sort=ownership order the whole
+// filtered pool by the figure each view=cards row prints, before the page is cut.
+// A row that prints no figure sorts last in both directions, ties by id, and each
+// source is read once for the whole pool, never once per row.
+const FIGURE_LEAGUE = {
+  id: 1, name: 'Figure League', roster_limit: 14, waiver_type: 'faab', current_season: 2026, current_week: 5, best_ball: false,
+};
+const idsFrom = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const splitPages = (order) => [order.slice(0, 25), order.slice(25)];
+
+// One pool of 30 for all three sorts. 28 holds the top figure on every source. 1 is
+// Out (no week-5 number). 2 is a Position-baseline row whose number (45) is the pool's
+// highest, so only the no-figure rule keeps him last. No ownership snapshot for 1 or 2.
+function figurePoolWorld(t) {
+  const playerCardService = require('../services/playerCard.service');
+  const upgradeService = require('../services/upgrade.service');
+  const players = idsFrom(1, 30).map((id) => ({
+    id, name: `Pool ${String(id).padStart(2, '0')}`, position: 'WR', nfl_team: 'KC', total_count: '30', identity_ids: [id],
+  }));
+  const weekFive = new Map(players.map(({ id }) => {
+    if (id === 1) return [id, { mean: null, median: null, factors: { availability: { available: false, reason: 'out' } } }];
+    const number = id === 2 ? 45 : id === 28 ? 40 : id;
+    const reasons = id === 2 ? ['position baseline'] : [];
+    return [id, { mean: number, median: number, factors: { availability: { available: true }, dataQuality: { reasons } } }];
+  }));
+  const ownershipRows = idsFrom(3, 30).map((id) => ({ player_id: id, percent_owned: id === 28 ? 99.5 : id, percent_change: 0 }));
+  const fake = createFakePool([
+    [select('teams'), () => ({ rows: [{ id: 17, league_id: 1, owner_id: 7, faab_remaining: 82, waiver_priority: 3 }] })],
+    [select('leagues'), () => ({ rows: [FIGURE_LEAGUE] })],
+    [/FROM "players" AS "source"/, () => ({ rows: players })],
+    [/FROM "nfl_games"/, () => ({ rows: [] })],
+    [/COUNT\(\*\)::int AS "roster_count"/, () => ({ rows: [{ roster_count: 0 }] })],
+    [/FROM "team_players"/, () => ({ rows: [] })],
+    [/FROM "waiver_players"/, () => ({ rows: [] })],
+    [/FROM "player_watchlist"/, () => ({ rows: [] })],
+    [/FROM "player_season_stats"/, () => ({ rows: [] })],
+    [/FROM "player_ownership"/, () => ({ rows: ownershipRows })],
+  ]);
+  const weeklyReads = [];
+  const rosReads = [];
+  t.mock.method(projectionService, 'getWeeklyProjectionsForWeeks', async (options) => {
+    weeklyReads.push(options);
+    return new Map(options.weeks.map((week) => [week, projectionService.toWeeklyProjectionResult({
+      week, projections: week === 5 ? weekFive : new Map(),
+    })]));
+  });
+  t.mock.method(projectionService, 'getRestOfSeason', async (playerIds) => {
+    rosReads.push(playerIds);
+    return new Map(players.map(({ id }) => [id, { total: id === 28 ? 40 : id, perGame: 0, positionRank: null, groupSize: null }]));
+  });
+  t.mock.method(playerCardService, 'availabilityForMany', async () => new Map());
+  t.mock.method(upgradeService, 'upgradesFor', async () => ({ upgrades: new Map(), pointsFor: () => null }));
+  return { fake, weeklyReads, rosReads };
+}
+
+// Pages 1 and 2 of ASC then DESC, four requests in all.
+async function readPages(world, sortField) {
+  const pages = {};
+  for (const dir of ['ASC', 'DESC']) {
+    pages[dir] = [];
+    for (const page of [1, 2]) {
+      const result = await readPlayersPage(
+        baseQuery({ leagueId: '1', view: 'cards', sortField, dir, page }),
+        { db: world.fake },
+      );
+      assert.equal(result.total, 30);
+      pages[dir].push(result.players.map((p) => p.id));
+    }
+  }
+  return pages;
+}
+
+function assertWholePoolReadPerRequest(world, requests) {
+  const sources = [
+    ['weekly projections', world.weeklyReads.map((call) => call.playerIds)],
+    ['rest of season', world.rosReads],
+    ['ownership', world.fake.matching(/FROM "player_ownership"/).map((call) => call.params[0])],
+  ];
+  for (const [name, idLists] of sources) {
+    assert.equal(idLists.length, requests, `${name}: one read per request, not per row`);
+    for (const ids of idLists) assert.equal(ids.length, 30, `${name}: the one read covers the whole pool`);
+  }
+}
+
+test('sort=proj_week orders the pool by the week-5 figure the card prints; Out and Position-baseline rows last both ways (#3097)', async (t) => {
+  const world = figurePoolWorld(t);
+
+  const pages = await readPages(world, 'proj_week');
+
+  const asc = [...idsFrom(3, 27), 29, 30, 28, 1, 2];
+  const desc = [28, 30, 29, ...idsFrom(3, 27).reverse(), 1, 2];
+  assert.deepEqual(pages, { ASC: splitPages(asc), DESC: splitPages(desc) });
+  assertWholePoolReadPerRequest(world, 4);
+});
+
+test('sort=ros orders the pool by rest-of-season total, ties by id, one Rest of season call for the pool (#3097)', async (t) => {
+  const world = figurePoolWorld(t);
+
+  const pages = await readPages(world, 'ros');
+
+  const asc = [...idsFrom(1, 27), 29, 30, 28];
+  const desc = [28, 30, 29, ...idsFrom(1, 27).reverse()];
+  assert.deepEqual(pages, { ASC: splitPages(asc), DESC: splitPages(desc) });
+  assertWholePoolReadPerRequest(world, 4);
+});
+
+test('sort=ownership orders the pool by ESPN share, a row with no snapshot last both ways (#3097)', async (t) => {
+  const world = figurePoolWorld(t);
+
+  const pages = await readPages(world, 'ownership');
+
+  const asc = [...idsFrom(3, 27), 29, 30, 28, 1, 2];
+  const desc = [28, 30, 29, ...idsFrom(3, 27).reverse(), 1, 2];
+  assert.deepEqual(pages, { ASC: splitPages(asc), DESC: splitPages(desc) });
+  assertWholePoolReadPerRequest(world, 4);
+});
+
+test('a figure sort in the list view orders the same pool, reads only its own source, and carries no figure on the rows (#3097)', async (t) => {
+  const world = figurePoolWorld(t);
+
+  const result = await readPlayersPage(
+    baseQuery({ leagueId: '1', sortField: 'ownership', dir: 'ASC' }),
+    { db: world.fake },
+  );
+
+  assert.deepEqual(result.players.map((p) => p.id), splitPages([...idsFrom(3, 27), 29, 30, 28, 1, 2])[0]);
+  assert.equal(world.weeklyReads.length, 0, 'the list view sorts by ownership alone: no Weekly projection read');
+  assert.equal(world.rosReads.length, 0, 'and no Rest of season read');
+  assert.equal(world.fake.matching(/FROM "player_ownership"/).length, 1);
+  assert.equal(result.players[0].projWeek, undefined);
+  assert.equal(result.players[0].ownership, undefined);
+});
