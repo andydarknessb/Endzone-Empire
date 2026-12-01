@@ -118,16 +118,15 @@ function ArticleToc({ articleRef, slug, renderedSlug }) {
   );
 }
 
-// One lazy body per article, made once and kept outside render. react-router 7
-// navigates inside a React transition, and a transition that suspends throws
-// its render away, useMemo included: a lazy() made during render would be made
-// again on every retry and never resolve.
+// One lazy body per article, made once and kept outside render. A render that
+// suspends inside a React transition is thrown away, useMemo included, so a
+// lazy() made during render is made again on every retry and never resolves.
+// The app's routers turn router transitions off (App.jsx), and this must not
+// depend on it.
 const bodies = new Map();
 function bodyFor(slug, article) {
   if (!bodies.has(slug)) {
-    bodies.set(slug, lazy(() => loadWithReload(() => article.loadBody().then((component) => ({ default: component })))
-      // A failed load is not kept, so the next visit to the article tries again.
-      .catch((error) => { bodies.delete(slug); throw error; })));
+    bodies.set(slug, lazy(() => loadWithReload(() => article.loadBody().then((component) => ({ default: component })))));
   }
   return bodies.get(slug);
 }

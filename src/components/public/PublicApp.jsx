@@ -31,12 +31,13 @@ function SuspenseFallback() {
  * public path; uses a real BrowserRouter (public URLs are plain paths, not hash
  * fragments). Wrapped in its own AppThemeProvider so it is theme-aware and has
  * the light/dark toggle, exactly like the authed app.
+ * Router transitions are off, as in App.jsx.
  */
 function PublicApp() {
   return (
     <HelmetProvider>
       <AppThemeProvider>
-        <BrowserRouter>
+        <BrowserRouter useTransitions={false}>
           <Suspense fallback={<SuspenseFallback />}>
             <Routes>
               <Route path="/rankings" element={<RankingsPage />} />
