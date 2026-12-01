@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import {
   Box, Breadcrumbs, Button, Card, CardContent, Chip, Divider, LinearProgress, Link,
@@ -118,6 +118,19 @@ function ArticleToc({ articleRef, slug, renderedSlug }) {
   );
 }
 
+// One lazy body per article, made once and kept outside render. A render that
+// suspends inside a React transition is thrown away, useMemo included, so a
+// lazy() made during render is made again on every retry and never resolves.
+// The app's routers turn router transitions off (App.jsx), and this must not
+// depend on it.
+const bodies = new Map();
+function bodyFor(slug, article) {
+  if (!bodies.has(slug)) {
+    bodies.set(slug, lazy(() => loadWithReload(() => article.loadBody().then((component) => ({ default: component })))));
+  }
+  return bodies.get(slug);
+}
+
 // Mounts with the body once its Suspense boundary resolves, so the effect
 // runs after the prose is in the DOM (and the TOC can read its headings).
 // Keyed by slug at the call site so an in-app hop to another article
@@ -135,12 +148,7 @@ function ArticlePage() {
   const article = getArticle(slug);
   // The body is not in the initial bundle: it is fetched when this page
   // renders it (one chunk per article, see content/articles/index.js).
-  const Body = useMemo(
-    () => (article ? lazy(() => loadWithReload(() => article.loadBody().then((component) => ({ default: component })))) : null),
-    // A new slug is a new article; loadBody is stable per article.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [slug],
-  );
+  const Body = article ? bodyFor(slug, article) : null;
   const [renderedSlug, setRenderedSlug] = useState(null);
   const handleBodyRendered = useCallback(() => setRenderedSlug(slug), [slug]);
 

@@ -223,11 +223,15 @@ function App() {
     dispatch({ type: 'FETCH_USER' });
   }, [dispatch]);
 
+  // useTransitions={false}: react-router 7 would run every route change in a React transition,
+  // which keeps the old page up while a lazy route loads (no "Loading page" status) and lets a
+  // slow render overwrite typing in the URL-synced search fields. Off, a route change commits
+  // as it did in v6. PublicApp sets the same prop.
   return (
     <AppThemeProvider>
     <SnackbarProvider>
     <OfflineBanner />
-    <Router>
+    <Router useTransitions={false}>
       <PushAlertToast />
       <NavigationGuard>
       <AppLayout>

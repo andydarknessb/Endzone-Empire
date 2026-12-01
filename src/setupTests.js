@@ -2,6 +2,10 @@
 // https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom';
 import { configure } from '@testing-library/react';
+import { TextDecoder, TextEncoder } from 'util';
+
+// react-router 7 builds a TextEncoder when it loads, and jsdom 16 (Jest 27) has none.
+if (!global.TextEncoder) Object.assign(global, { TextDecoder, TextEncoder });
 
 // Widen Testing Library's async budget: under saturated CI workers, React 18
 // scheduler rendering can starve findBy*/waitFor past the 1s default. Element
