@@ -6,7 +6,7 @@ matchups using real-world NFL statistics.
 
 ## Stack
 
-- **Frontend:** React 18, react-router v6, Redux + redux-saga, MUI v5, socket.io-client
+- **Frontend:** React 18, react-router v7, Redux + redux-saga, MUI v5, socket.io-client
 - **Backend:** Node.js (20+), Express, Socket.io, JWT auth (`jsonwebtoken` + `bcryptjs`)
 - **Database:** PostgreSQL via `pg` (parameterized queries + explicit transactions), Knex migrations
 

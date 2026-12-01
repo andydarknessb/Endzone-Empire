@@ -372,7 +372,6 @@ test('returns a Draft-room profile to its exact filtered Draft URL without a his
         },
       ]}
       initialIndex={1}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <Routes>
         <Route path="/players/:playerId" element={<AuthenticatedPlayerProfilePage />} />

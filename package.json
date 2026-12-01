@@ -39,7 +39,7 @@
     "react-dom": "^18.3.1",
     "react-helmet-async": "^3.1.0",
     "react-redux": "^9.3.1",
-    "react-router-dom": "^6.30.6",
+    "react-router-dom": "^7.18.7",
     "redis": "^6.4.0",
     "redux": "^5.0.1",
     "redux-logger": "^3.0.6",
@@ -155,6 +155,12 @@
     "source-map-explorer": "^2.5.3",
     "supertest": "^7.3.2"
   },
+  "//overrides-ws": "engine.io-client 6.6.x pins ws ~8.21.0, inside the range of GHSA-37g9-w4hg-h9qr (8.0.0 to 8.22.2). The browser bundle never loads ws, but `npm audit --omit=dev` counts it. Drop this once engine.io-client's own range admits 8.23.",
+  "overrides": {
+    "engine.io-client": {
+      "ws": "^8.23.1"
+    }
+  },
   "//eslintConfig-jest-scoping": "react-app/jest declares the testing-library rules in an override whose globs are unanchored ('**/*.{spec,test}.*'), so extending it at the top level applied React/DOM testing rules to server/test/*.test.js, which run under node --test with no DOM. It is scoped to client test globs here instead. Keep this an allowlist: scope the preset, never disable its rules under server/**, or each rule the preset adds later leaks back until someone extends an off-list. Keep the globs extension-agnostic ('*' and '.*'), exactly as the preset writes them: ESLint derives which extensions to lint in a directory from the overrides patterns, so spelling them out as '.{js,jsx,ts,tsx}' silently pulls .jsx/.ts/.tsx client tests into `eslint src server` for the first time (528 files -> 636, surfacing 161 pre-existing errors). Anchoring to src/ is the whole change. Do not edit this block without running `npm run test:eslint-scoping` after; the `guards` job now runs the unified lint (`npm run lint`, #284/#659), so a scoping regression that widens the surface also surfaces there. See #207.",
   "eslintConfig": {
     "extends": [
@@ -200,10 +206,14 @@
       "last 1 safari version"
     ]
   },
+  "//jest-react-router-dom-subpath": "react-router-dom 7 requires 'react-router/dom', a subpath that exists only in react-router's package `exports`. Jest 27 (react-scripts 5) does not read `exports`, so the subpath is mapped to the CommonJS file that `exports` names. Webpack reads `exports` itself. Remove with the move off Jest 27.",
   "jest": {
     "testMatch": [
       "**/src/**/__tests__/**/*.{js,jsx,ts,tsx}",
       "**/src/**/*.{spec,test}.{js,jsx,ts,tsx}"
-    ]
+    ],
+    "moduleNameMapper": {
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js"
+    }
   }
 }
