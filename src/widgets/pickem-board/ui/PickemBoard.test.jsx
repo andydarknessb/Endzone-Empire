@@ -136,7 +136,7 @@ const renderBoard = async (props = {}) => {
   return view;
 };
 const cardFor = (matchup) => screen.getByRole('article', { name: (n) => n.startsWith(matchup) });
-const teamButton = (team) => screen.getByRole('button', { name: (n) => n.startsWith(`${team},`) });
+const teamButton = (team) => screen.getByRole('button', { name: (n) => n.startsWith(`${team} `) });
 
 test('renders the week picker, no "All weeks", and the windows as frames with their own h3', async () => {
   serve();
@@ -165,7 +165,7 @@ test('AC 6e: the Picks h2 row reads "9 of 14 picked · 2 open · next lock {day 
   expect(screen.getByTestId('pickem-status')).toHaveTextContent(`9 of 14 picked · 2 open · next lock ${formatKickoff(LATE)}`);
   expect(cardFor('ARI at SF, locks in 45 min')).toBeInTheDocument();
   expect(cardFor('DAL at DEN, locks in 45 min')).toBeInTheDocument();
-  expect(teamButton('ARI')).toHaveAccessibleName(expect.stringMatching(/, locks in 45 min$/));
+  expect(teamButton('ARI')).toHaveAccessibleDescription(/, locks in 45 min$/);
   // The status is plain text: no live region in the h2 row.
   expect(within(screen.getByTestId('pickem-status')).queryByRole('status')).toBeNull();
 });
@@ -279,13 +279,13 @@ describe('save on tap', () => {
     expect(within(card).getByRole('status')).toHaveTextContent('Saving…');
     // Saving is not saved: the chosen team is outlined, not filled, and no check yet.
     expect(teamButton('ARI')).toHaveAttribute('aria-pressed', 'false');
-    expect(teamButton('ARI')).toHaveAccessibleName(expect.stringMatching(/, saving$/));
+    expect(teamButton('ARI')).toHaveAccessibleDescription(/, saving$/);
 
     await act(async () => { release(null); });
     await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent('Pick saved'));
     expect(within(card).getByRole('button', { name: /Undo pick, ARI at SF/ })).toBeInTheDocument();
     expect(teamButton('ARI')).toHaveAttribute('aria-pressed', 'true');
-    expect(teamButton('ARI')).toHaveAccessibleName(expect.stringMatching(/, saved$/));
+    expect(teamButton('ARI')).toHaveAccessibleDescription(/, saved$/);
     // Only the save line is live: Undo sits outside the region.
     expect(within(card).getByRole('status')).not.toContainElement(within(card).getByRole('button', { name: /Undo/ }));
     // The status moved on: 10 of 14, one open.
@@ -368,7 +368,7 @@ describe('save on tap', () => {
     const card = cardFor('ARI at SF');
     await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent("Couldn't save this pick."));
     expect(teamButton('ARI')).toHaveAttribute('aria-pressed', 'false');
-    expect(teamButton('ARI')).toHaveAccessibleName(expect.stringMatching(/, not saved, retry$/));
+    expect(teamButton('ARI')).toHaveAccessibleDescription(/, not saved, retry$/);
     const wrapper = card.parentElement;
     expect(wrapper).toHaveStyle({ border: '2px solid var(--ps-danger)' });
     expect(wrapper).not.toHaveClass('cursor');

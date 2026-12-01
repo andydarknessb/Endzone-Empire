@@ -224,7 +224,7 @@ describe('AroundTheLeague', () => {
     expect(await screen.findAllByTestId('around-the-league-tile')).toHaveLength(6);
   });
 
-  it('names each tile in one sentence with both sides, the figures and the win probability for the first', async () => {
+  it('describes each tile in one sentence with both sides, the figures and the win probability for the first', async () => {
     mockGetByUrl({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
@@ -233,7 +233,7 @@ describe('AroundTheLeague', () => {
     renderWidget();
     const [tile] = await screen.findAllByTestId('around-the-league-tile');
 
-    expect(tile.getAttribute('aria-label')).toMatch(
+    expect(tile).toHaveAccessibleDescription(
       /^Team 1 against Team 2, projected 101\.0 to 92\.0, \d+% win probability for Team 1$/
     );
     // The odds bar names its team too, and uses the Frame colour before kickoff.
@@ -268,6 +268,7 @@ describe('AroundTheLeague', () => {
 
     const live = tiles().find((el) => el.getAttribute('data-matchup-id') === '2');
     expect(live).toHaveAttribute('data-state', 'live');
+    expect(live).toHaveAccessibleDescription(/, live, /);
     expect(within(live).getByText('Live')).toBeInTheDocument();
     expect(within(live).getByText('60.0')).toBeInTheDocument();
     expect(within(live).getByText('66.5')).toBeInTheDocument();
@@ -276,7 +277,8 @@ describe('AroundTheLeague', () => {
     expect(done).toHaveAttribute('data-state', 'final');
     expect(within(done).getByText('Final')).toBeInTheDocument();
     expect(done).toHaveTextContent('Team 7 won by 14.5');
-    expect(done.getAttribute('aria-label')).toBe('Team 7 against Team 8, final, 118.7 to 104.2');
+    expect(done).toHaveAccessibleName(/Team 7 won by 14\.5/);
+    expect(done).toHaveAccessibleDescription('Team 7 against Team 8, final, 118.7 to 104.2');
     // The final tile has no odds bar: nothing is left to forecast.
     expect(within(done).queryByRole('img')).not.toBeInTheDocument();
   });

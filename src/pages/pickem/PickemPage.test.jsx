@@ -125,7 +125,7 @@ const renderPage = (route = `/league/${LEAGUE_ID}/pickem`) =>
   renderWithProviders(<PickemPage />, { route, path: '/league/:leagueId/pickem' });
 
 const standingsCalls = () => apiClient.get.mock.calls.filter(([u]) => u.includes('/standings')).length;
-const titans = () => screen.findByRole('button', { name: /^TEN,/ });
+const titans = () => screen.findByRole('button', { name: /^TEN\b/ });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -280,7 +280,7 @@ test('the section switch moves between the board and the standings, keyed in the
   await user.click(screen.getByRole('radio', { name: 'Standings' }));
 
   expect(await screen.findByTestId('pickem-standings')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /^TEN,/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^TEN\b/ })).not.toBeInTheDocument();
 });
 
 test('the Standings section keeps the plain Standings heading on its widget', async () => {

@@ -36,7 +36,7 @@ const baseView = (overrides = {}) => ({
   lockMinutes: null,
   ...overrides,
 });
-const button = (team) => screen.getByRole('button', { name: (n) => n.startsWith(`${team},`) });
+const button = (team) => screen.getByRole('button', { name: (n) => n.startsWith(`${team} `) });
 
 test('state 1: open, no pick - the pre-lock count, the odds badge, and no direction anywhere (the red-tell)', () => {
   render(
@@ -67,7 +67,7 @@ test('urgency is words: under an hour the kickoff line and the names say "Locks 
   const { rerender } = render(<GameCard view={baseView({ lockMinutes: 45 })} />);
   expect(screen.getByTestId('locks-in')).toHaveTextContent('Locks in 45 min');
   expect(screen.getByRole('article', { name: 'NYJ at TEN, locks in 45 min' })).toBeInTheDocument();
-  expect(button('TEN')).toHaveAccessibleName(expect.stringMatching(/, locks in 45 min$/));
+  expect(button('TEN')).toHaveAccessibleDescription(/, locks in 45 min$/);
   rerender(<GameCard view={baseView({ lockMinutes: 45, myPick: 'TEN' })} />);
   expect(screen.getByTestId('locks-in')).toBeInTheDocument();
   rerender(<GameCard view={baseView({ lockMinutes: null })} />);
@@ -128,7 +128,7 @@ describe('the save line', () => {
       />
     );
     expect(screen.getByRole('status')).toHaveTextContent("Couldn't save this pick.");
-    expect(button('TEN')).toHaveAccessibleName(expect.stringMatching(/, not saved, retry$/));
+    expect(button('TEN')).toHaveAccessibleDescription(/, not saved, retry$/);
     expect(container.querySelector('.cursor')).toBeNull();
     expect(screen.getByTestId('game-card').parentElement).toHaveStyle({ border: '2px solid var(--ps-danger)' });
     // The cursor target survives the edge change so the next-lock link still lands here.
@@ -324,7 +324,7 @@ test('state 4: live - the clock chip, Locked, situation, two-sided win probabili
   expect(screen.getByRole('img', { name: 'New York Jets 39%, Tennessee Titans 61% win probability' })).toBeInTheDocument();
   expect(screen.getByTestId('game-card')).not.toHaveTextContent(/Endzone Forecast/);
   expect(button('NYJ')).toBeDisabled();
-  expect(button('NYJ')).toHaveAccessibleName(expect.stringContaining('17 points, has the ball'));
+  expect(button('NYJ')).toHaveAccessibleDescription(/17 points, has the ball/);
 });
 
 test('a live card with no clock yet still reads Locked, with its kickoff, and no Live chip', () => {
@@ -350,7 +350,7 @@ describe('final', () => {
     expect(screen.getByTestId('headline')).toHaveTextContent('Titans hold off the Jets');
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(button('TEN')).toHaveStyle({ borderColor: 'var(--ps-ink)' });
-    expect(button('TEN')).toHaveAccessibleName(expect.stringMatching(/winner$/));
+    expect(button('TEN')).toHaveAccessibleDescription(/winner$/);
   });
 
   test('missed names the pick, is an outlined Ink chip, and both buttons are disabled with no opacity', () => {

@@ -122,7 +122,7 @@ function playSpec(play) {
               label: crossLeague && sameType ? foot.leagueName : label(foot),
               note: note || (crossLeague && !sameType ? foot.leagueName : null),
               to: foot.cta?.to,
-              ariaLabel: `${label(foot)} in ${foot.leagueName}${note ? `, ${note}` : ''}`,
+              description: `${label(foot)} in ${foot.leagueName}${note ? `, ${note}` : ''}`,
             };
           }) : undefined}
           ariaLabel={`${cta?.label || name} in ${league}${at !== null ? `, ${spoken(lock)}` : ''}`}
