@@ -113,6 +113,8 @@ test('"/home" redirects to "/user" when already logged in', async () => {
 test('"/login" shows the login form when logged out', async () => {
   renderApp('#/login', { user: loggedOut });
   expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
+  // No page to continue to here, so the guard's notice is absent
+  expect(screen.queryByText('Log in to continue to this page.')).not.toBeInTheDocument();
 });
 
 test('"/login" redirects to "/user" when already logged in', async () => {
@@ -190,6 +192,7 @@ test('"/team" is protected: LoginPage when logged out, the Lineup page when logg
 test('"/player" is protected: LoginPage when logged out, PlayerManagement when logged in', async () => {
   const { unmount } = renderApp('#/player', { user: loggedOut });
   expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
+  expect(screen.getByText('Log in to continue to this page.')).toBeInTheDocument();
   unmount();
 
   renderApp('#/player', { user: loggedIn }, () => {

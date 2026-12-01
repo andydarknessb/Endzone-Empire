@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@mui/material';
 import './LoginForm.css';
 
-function LoginForm() {
+function LoginForm({ notice }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const errors = useSelector(store => store.errors);
@@ -30,6 +30,7 @@ function LoginForm() {
   return (
     <form className="formPanel" onSubmit={login}>
       <h2>Login</h2>
+      {notice && <p>{notice}</p>}
       {errors.loginMessage && (
         <p className="alert" role="alert">
           {errors.loginMessage}
