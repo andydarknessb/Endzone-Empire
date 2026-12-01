@@ -87,11 +87,11 @@ const BIG_THREE = [
     min: 6, max: 10, rostered: '7.7% rostered', window: 'Season', windowTone: 'var(--success)',
     take: 'Fields caught 4 passes for 140 yards and a TD on 8 targets in the 34-30 win at Indianapolis, a 36% target share, worth 22.0 points. Malik Nabers had 6 targets in the same game. The Giants host San Francisco as 6.5-point underdogs, implied for 20.0.',
     pro: "He is second on the Giants' chart, he led them in targets, and he is at 7.7% rostered.",
-    con: 'His share was 13% and 12% in the two games before, J.J. McCarthy threw 22 passes, and the 140 yards came on 4 catches. It is one game.',
+    con: 'His share was 12% and 13% in the two games before, J.J. McCarthy threw 22 passes, and the 140 yards came on 4 catches. It is one game.',
   },
   {
     id: 'tyler-allgeier', rank: 3, name: 'Tyler Allgeier', pos: 'RB', team: 'ARI', matchup: 'vs PHI',
-    min: 5, max: 8, rostered: '49.8% rostered', window: 'Until Love is back', windowTone: 'var(--warning)',
+    min: 5, max: 8, rostered: '49.8% rostered', window: 'While Love is out', windowTone: 'var(--warning)',
     take: 'Allgeier ran 21 times for 83 yards and caught a 13-yard TD in the 27-17 loss to Washington, worth 16.1 points. Bam Knight had 8 carries for 54 yards and is listed doubtful with a back injury, and Mike LaFleur said he is unlikely to play Sunday. Arizona hosts Philadelphia as a 4.5-point underdog, implied for 17.0.',
     pro: "He is first on Arizona's chart, he had 21 of the Cardinals' 31 running back carries, and the back behind him is listed doubtful.",
     con: 'Jeremiyah Love is on IR, and LaFleur said Monday that he is expected to return to practice Thursday. Allgeier had 5 and 7 carries in the two games before this one, and Arizona is implied for 17.0.',
@@ -136,7 +136,7 @@ const Body = () => (
   <>
     <HeroBanner />
     <Lead>
-      Week 12 cost Cleveland its quarterback for the rest of the season, and Pittsburgh waived its own. Joe Milton threw for 331 yards and 3 TDs at Dallas a week after this column told you to avoid him. Baltimore, Indianapolis, Las Vegas and the Jets are on bye. Last week&apos;s Big Three went 1 for 3 again, and the six quarterbacks on the board scored 99.1. Let&apos;s spend.
+      Week 12 cost Cleveland its quarterback for the rest of the season, and Pittsburgh waived its own. Joe Milton threw for 331 yards and 3 TDs at Dallas two days after this column told you to avoid him. Baltimore, Indianapolis, Las Vegas and the Jets are on bye. Last week&apos;s Big Three went 1 for 3 again, and the six quarterbacks on the board scored 99.1. Let&apos;s spend.
     </Lead>
     <P>
       Every bid below is a percentage of a $100 FAAB budget. The league is half-PPR with one
@@ -188,7 +188,7 @@ const Body = () => (
       <TBody>
         <TR><TD>1</TD><TD><strong>Joe Milton</strong></TD><TD>QB</TD><TD>PHI</TD><TD>331 yards, 3 TDs and a rushing TD at Dallas, worth 30.7.</TD><TD>at ARI</TD><TD>Season</TD><TD>10&ndash;15%</TD><TD>4.8%</TD></TR>
         <TR><TD>2</TD><TD><strong>Malachi Fields</strong></TD><TD>WR</TD><TD>NYG</TD><TD>4 for 140 and a TD on 8 targets, a 36% share.</TD><TD>vs SF</TD><TD>Season</TD><TD>6&ndash;10%</TD><TD>7.7%</TD></TR>
-        <TR><TD>3</TD><TD><strong>Tyler Allgeier</strong></TD><TD>RB</TD><TD>ARI</TD><TD>21 carries for 83 and a receiving TD. Knight is listed doubtful.</TD><TD>vs PHI</TD><TD>Until Love is back</TD><TD>5&ndash;8%</TD><TD>49.8%</TD></TR>
+        <TR><TD>3</TD><TD><strong>Tyler Allgeier</strong></TD><TD>RB</TD><TD>ARI</TD><TD>21 carries for 83 and a receiving TD. Knight is listed doubtful.</TD><TD>vs PHI</TD><TD>While Love is out</TD><TD>5&ndash;8%</TD><TD>49.8%</TD></TR>
         <TR><TD>4</TD><TD><strong>Cam Ward</strong></TD><TD>QB</TD><TD>TEN</TD><TD>19.1, 22.2 and 24.4 in his last three games.</TD><TD>vs WSH</TD><TD>Season</TD><TD>4&ndash;7%</TD><TD>26.2%</TD></TR>
         <TR><TD>5</TD><TD><strong>Shedeur Sanders</strong></TD><TD>QB</TD><TD>CLE</TD><TD>Cleveland&apos;s starter with Watson out for the season.</TD><TD>vs CIN</TD><TD>Season</TD><TD>3&ndash;5%</TD><TD>1.1%</TD></TR>
         <TR><TD>6</TD><TD><strong>Chris Rodriguez Jr.</strong></TD><TD>RB</TD><TD>JAX</TD><TD>3 TDs on 12 carries with Tuten out. Jacksonville is implied for 22.0.</TD><TD>at CHI</TD><TD>If Tuten sits</TD><TD>3&ndash;5%</TD><TD>53.0%</TD></TR>
@@ -199,7 +199,7 @@ const Body = () => (
         <TR><TD>11</TD><TD><strong>Sam Darnold</strong></TD><TD>QB</TD><TD>SEA</TD><TD>Seattle is implied for 29.0 against Dallas. He scored 15.0 at San Francisco.</TD><TD>vs DAL (Mon)</TD><TD>Superflex stream</TD><TD>2&ndash;4%</TD><TD>18.9%</TD></TR>
         <TR><TD>12</TD><TD><strong>Mac Jones</strong></TD><TD>QB</TD><TD>SF</TD><TD>225 yards and 2 TDs in a win over Seattle, worth 16.8.</TD><TD>at NYG</TD><TD>If Purdy sits</TD><TD>2&ndash;4%</TD><TD>7.0%</TD></TR>
         <TR><TD>13</TD><TD><strong>Baker Mayfield</strong></TD><TD>QB</TD><TD>TB</TD><TD>323 yards, a TD and 2 interceptions, worth 14.9.</TD><TD>vs LAC</TD><TD>Superflex stream</TD><TD>2&ndash;4%</TD><TD>20.9%</TD></TR>
-        <TR><TD>14</TD><TD><strong>Josh Cameron</strong></TD><TD>WR</TD><TD>JAX</TD><TD>5 for 58 on 6 targets, a 20% share, with Washington out.</TD><TD>at CHI</TD><TD>While Washington is out</TD><TD>2&ndash;4%</TD><TD>18.1%</TD></TR>
+        <TR><TD>14</TD><TD><strong>Josh Cameron</strong></TD><TD>WR</TD><TD>JAX</TD><TD>5 for 58 on 6 targets, a 20% share, with Parker Washington out.</TD><TD>at CHI</TD><TD>If Washington sits</TD><TD>2&ndash;4%</TD><TD>18.1%</TD></TR>
         <TR><TD>15</TD><TD><strong>Jerry Jeudy</strong></TD><TD>WR</TD><TD>CLE</TD><TD>5 for 70 and a TD on 8 targets, a 22% share.</TD><TD>vs CIN</TD><TD>Stream</TD><TD>2&ndash;4%</TD><TD>7.5%</TD></TR>
         <TR><TD>16</TD><TD><strong>Cooper Kupp</strong></TD><TD>WR</TD><TD>SEA</TD><TD>4 for 38 and a TD on 5 targets, a 21% share. Seattle is implied for 29.0.</TD><TD>vs DAL (Mon)</TD><TD>Stream</TD><TD>1&ndash;3%</TD><TD>7.1%</TD></TR>
         <TR><TD>17</TD><TD><strong>Tre&apos; Harris</strong></TD><TD>WR</TD><TD>LAC</TD><TD>6 for 57 on 8 targets, a 27% share.</TD><TD>at TB</TD><TD>Stream</TD><TD>1&ndash;3%</TD><TD>3.4%</TD></TR>
@@ -208,8 +208,7 @@ const Body = () => (
     </Table>
     <P>
       Five of these bids hang on an injury report. Allgeier needs Love to stay on IR, Rodriguez
-      needs Tuten out, Shipley needs Barkley out, Jones needs Purdy out and Cameron needs Washington
-      out. Mumpfield&apos;s game is Thursday night, so that claim has to clear first.
+      needs Tuten out, Shipley needs Barkley out, Jones needs Purdy out and Cameron needs Parker Washington out. Mumpfield&apos;s game is Thursday night, so that claim has to clear first.
     </P>
     <P>
       Off the board, for a dollar if your wire is thin: Andrei Iosivas (CIN WR, 0.4%) caught 2 for
@@ -311,7 +310,7 @@ const Body = () => (
       </LI>
       <LI>
         <strong>Avoid Arizona&apos;s quarterbacks.</strong> Josh Johnson (0.4%) threw 3 interceptions against
-        Washington before Kedon Slovis (0.0%) replaced him. LaFleur said Carson Beck (0.8%) will start against
+        Washington before Kedon Slovis (0.0%) replaced him. Mike LaFleur said Carson Beck (0.8%) will start against
         Philadelphia if he is healthy and Slovis will if he is not. The Cardinals are implied for 17.0.
       </LI>
       <LI>
@@ -334,11 +333,10 @@ const Body = () => (
         Jets sacked Kyle McCord five times and intercepted him twice. The Broncos D/ST scored 13 and 7 the last two weeks.
       </LI>
       <LI>
-        <strong>Buffalo D/ST</strong> is at New England (16.5), with Tommy DeVito starting. The Bills D/ST scored 15 and 9.
+        <strong>Buffalo D/ST</strong> is at New England (16.5), with Drake Maye listed out and Tommy DeVito first on New England&apos;s chart. The Bills D/ST scored 15 and 9.
       </LI>
       <LI>
-        <strong>Tampa Bay D/ST</strong> hosts the Chargers (16.75). Justin Herbert is in the concussion protocol, and
-        DJ Uiagalelei completed 15 of 34 passes against New England. The Buccaneers D/ST scored 0 and -3 the last
+        <strong>Tampa Bay D/ST</strong> hosts the Chargers (16.75). Justin Herbert was in the concussion protocol as of Monday, and DJ Uiagalelei completed 15 of 34 passes against New England. The Buccaneers D/ST scored 0 and -3 the last
         two weeks, so this is about the opponent.
       </LI>
       <LI>
@@ -359,7 +357,7 @@ const Body = () => (
         Packers D/ST scored 3 against the Rams.
       </LI>
       <LI>
-        <strong>Houston D/ST</strong> is at Pittsburgh (19.0) on Sunday night, against Mason Rudolph. The Texans
+        <strong>Houston D/ST</strong> is at Pittsburgh (19.0) on Sunday night, with Mason Rudolph first on Pittsburgh&apos;s chart. The Texans
         D/ST scored 22 and 2.
       </LI>
     </UL>
@@ -477,12 +475,12 @@ const Body = () => (
     <H3>Doubtful, questionable and day-to-day</H3>
     <UL>
       <LI><strong>Antonio Williams</strong> (WSH WR): knee, listed doubtful. He left the Arizona game in the second half and is expected to have meniscus surgery, and the Commanders are hopeful he returns after missing &quot;just a few weeks&quot; (Ian Rapoport).</LI>
-      <LI><strong>Bam Knight</strong> (ARI RB): back, listed doubtful. LaFleur said he is unlikely to play Sunday against Philadelphia. Allgeier.</LI>
+      <LI><strong>Bam Knight</strong> (ARI RB): back, listed doubtful. Mike LaFleur said he is unlikely to play Sunday against Philadelphia. Allgeier.</LI>
       <LI><strong>Kimani Vidal</strong> (LAC RB): listed doubtful. He sprained his MCL against New England and is expected to miss multiple weeks (Adam Schefter).</LI>
       <LI><strong>Brock Purdy</strong> (SF QB): ankle, listed questionable. Kyle Shanahan said Monday that he &quot;had a good weekend&quot; and that the 49ers will see how he feels Wednesday (Matt Barrows). Jones.</LI>
       <LI><strong>Justin Herbert</strong> (LAC QB): listed questionable, in the concussion protocol as of Monday. Uiagalelei.</LI>
       <LI><strong>Tyler Shough</strong> (NO QB): right shoulder, listed questionable, still being evaluated (Matthew Paras). Rattler.</LI>
-      <LI><strong>Carson Beck</strong> (ARI QB): back, listed questionable. LaFleur said he will start against Philadelphia if he is healthy (Josh Weinfuss). Slovis.</LI>
+      <LI><strong>Carson Beck</strong> (ARI QB): back, listed questionable. Mike LaFleur said he will start against Philadelphia if he is healthy (Josh Weinfuss). Slovis.</LI>
       <LI><strong>Joe Burrow</strong> (CIN QB): ankle, listed questionable. Zac Taylor said Monday that Burrow will probably be &quot;pretty sore&quot; and that he is in line to play at Cleveland.</LI>
       <LI><strong>Caleb Williams</strong> (CHI QB): listed questionable. He said after the win at Detroit that he is &quot;fine&quot; and likely has &quot;a bruise on his abdomen&quot; (Jason Lieser).</LI>
       <LI><strong>Saquon Barkley</strong> (PHI RB): listed questionable. He left the Dallas game with a stinger in the first quarter. Shipley. <strong>DeVonta Smith</strong> (PHI WR): back, listed questionable, and he was limping in the locker room after the game (Martin Frank). <strong>Dallas Goedert</strong> (PHI TE): shoulder, listed questionable, with his right arm in a sling after the game (Jimmy Kempski).</LI>
@@ -546,7 +544,7 @@ const Body = () => (
       first on this week&apos;s board, and I own that call. I called Anthony Richardson Sr. and Tommy
       DeVito stashes, not starts, and they scored 16.9 and 14.7. I said to cut Michael Mayer and Makai
       Lemon, and they scored 15.8 and 13.6. The avoids that held: Kyle McCord scored 9.8 and Josh
-      Johnson -1.2, and Aaron Rodgers was waived before Pittsburgh played. Of last week&apos;s dollar
+      Johnson -1.2, and Pittsburgh waived Aaron Rodgers last week. Of last week&apos;s dollar
       names, Devaughn Vele scored 10.2 and DeVito 14.7, and DJ Giddens, Dawson Knox and Calvin Ridley
       scored 1.6 between them.
     </P>
@@ -593,7 +591,7 @@ const Body = () => (
     </P>
     <H3>Rule 2: Buy the job, and price how long it lasts</H3>
     <P>
-      Three quarterback jobs changed hands in six days. Milton costs 10&ndash;15% because the job is his
+      Two quarterback jobs changed hands in six days, in Cleveland and Pittsburgh. Milton costs 10&ndash;15% because the job is his
       for the season and he has just scored 30.7 in it. Sanders costs 3&ndash;5% because the job is his
       for the season and Cleveland is implied for 18.25. Rudolph costs a dollar. Allgeier had 21 carries,
       which is a job, and costs 5&ndash;8% because Love is expected at practice Thursday. The job sets the
@@ -601,16 +599,14 @@ const Body = () => (
     </P>
     <H3>Rule 3: Four byes, one early game</H3>
     <P>
-      Baltimore, Indianapolis, Las Vegas and the Jets are off, and that takes Richardson, Brissett, Smith,
-      Mendoza, Justice Hill, Jack Bech and Michael Mayer off the board. Stash the ones you believe in and
+      Baltimore, Indianapolis, Las Vegas and the Jets are off, and that takes Richardson, Brissett, Geno Smith, Mendoza, Justice Hill, Jack Bech and Michael Mayer off the board. Stash the ones you believe in and
       do not start any of them. Kansas City and the Rams play Thursday night (Mumpfield, Bolton, and the
       Tucker-for-Butker kicking change). Make those decisions first.
     </P>
     <H3>Rule 4: Price the second bet</H3>
     <P>
       Last week three bids needed somebody else to sit, and all three windows opened. Rodriguez scored
-      21.8. Kaleb Johnson and Tai Felton scored 4.8 between them. This week five bids are second bets, on
-      Love, Tuten, Barkley, Purdy and Washington, and none costs more than 8%. An open window is still not
+      21.8. Kaleb Johnson and Tai Felton scored 4.8 between them. This week five bids are second bets, on Love, Tuten, Barkley, Purdy and Parker Washington, and none costs more than 8%. An open window is still not
       a good game.
     </P>
     <H3>Rule 5: In superflex, a starter is a starter</H3>
@@ -632,7 +628,7 @@ const Body = () => (
       <LI><strong>Mike Gesicki</strong>: 1 for 11 on 2 targets, at 38.0%. <strong>Xavier Hutchinson</strong>: 1 for 11 on 3 targets, at 35.8%.</LI>
       <LI><strong>Rachaad White</strong>: 4 carries while Croskey-Merritt had 12 and Austin Ekeler 6, at 53.5%. <strong>Alvin Kamara</strong>: no carry and 1 catch while Travis Etienne Jr. had 15 carries, at 55.6%. <strong>Kaelon Black</strong>: 3 carries for 6, at 35.1%.</LI>
       <LI><strong>J.K. Dobbins</strong>: suspended for Denver&apos;s game at Pittsburgh, at 53.4%. The suspension is over, and Jonah Coleman had 23 touches without him.</LI>
-      <LI><strong>Brian Thomas Jr.</strong>: 1 for 7 on 2 targets with Washington out, at 42.8%. <strong>Keenan Allen</strong>: 2 for 13 on 3 targets, at 46.9%.</LI>
+      <LI><strong>Brian Thomas Jr.</strong>: 1 for 7 on 2 targets with Parker Washington out, at 42.8%. <strong>Keenan Allen</strong>: 2 for 13 on 3 targets, at 46.9%.</LI>
       <LI><strong>Courtland Sutton</strong>: 1 for 4 on 8 targets, at 62.4%. Last week I said to hold him one more week. That week is up.</LI>
       <LI><strong>Harrison Butker</strong>: Tucker kicks Thursday, at 50.3%. <strong>Daniel Jones</strong>: on Atlanta&apos;s practice squad, at 8.0%.</LI>
       <LI><strong>Hold</strong> Michael Mayer and Makai Lemon. I said to cut both last week. Mayer had a 36% share and Bowers is listed out, and Lemon caught 5 for 51 and a TD on 6 targets from Milton.</LI>
@@ -652,7 +648,7 @@ const Body = () => (
       <LI>The rest of the Full Board at the ranges listed, and $1 on Andrei Iosivas.</LI>
     </OL>
     <P>
-      Injury statuses are as of Tuesday. Love, Tuten, Barkley, Purdy and Washington decide five of these
+      Injury statuses are as of Tuesday. Love, Tuten, Barkley, Purdy and Parker Washington decide five of these
       bids before kickoff, and the first kickoff is Thursday night. Andy Darkness is a pen name and has no
       rooting interest, allegedly.
     </P>

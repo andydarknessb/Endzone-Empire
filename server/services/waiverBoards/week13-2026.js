@@ -108,7 +108,7 @@ module.exports = {
       name: 'Josh Cameron',
       bidMin: 2,
       bidMax: 4,
-      reason: '5 for 58 on 6 targets, a 20% share, with Washington out.',
+      reason: '5 for 58 on 6 targets, a 20% share, with Parker Washington out.',
     },
     {
       playerId: 211,
