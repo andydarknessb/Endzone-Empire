@@ -15,6 +15,14 @@ test("netlify.toml's CSP connect-src allows the production API origin the page f
   expect(connectSrc.split(/\s+/)).toContain(apiOrigin);
 });
 
+// A DSN's ingest host is o<org>.ingest[.region].sentry.io; a CSP wildcard matches any subdomain depth.
+test("netlify.toml's CSP connect-src allows Sentry's ingest hosts, or the browser drops every error event", () => {
+  const csp = /Content-Security-Policy\s*=\s*"([^"]+)"/.exec(toml)[1];
+  const connectSrc = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src '));
+  expect(connectSrc).toBeDefined();
+  expect(connectSrc.split(/\s+/)).toContain('https://*.sentry.io');
+});
+
 test('netlify.toml keeps /service-worker.js uncached (Cache-Control: no-cache) so a new worker is picked up', () => {
   expect(toml).toMatch(/for = "\/service-worker\.js"[\s\S]*?Cache-Control = "no-cache"/);
 });
