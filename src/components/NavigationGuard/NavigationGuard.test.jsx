@@ -69,7 +69,7 @@ function Page({ label, to }) {
 function renderGuardedApp() {
   window.history.replaceState(null, '', '/');
   return render(
-    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <HashRouter>
       <NavigationGuard>
         <Routes>
           <Route path="/" element={<Page label="Home page" to="/step" />} />
@@ -213,7 +213,7 @@ function renderDraftSettingsApp() {
   window.history.replaceState(null, '', '/');
   return render(
     <Provider store={store}>
-      <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <HashRouter>
         <NavigationGuard>
           <SnackbarProvider>
             <Routes>

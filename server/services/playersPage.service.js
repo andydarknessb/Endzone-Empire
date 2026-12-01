@@ -137,6 +137,50 @@ async function ownershipForManySafe(db, players) {
   }
 }
 
+// The Weekly projections for current week through 18, ONE batched read for the
+// whole list (#1403): the weeks bar and the rest-of-season total both take them.
+function readWeeklyRuns(league, playerIds, season) {
+  const weeks = [];
+  for (let wk = league.current_week; wk <= 18; wk++) weeks.push(wk);
+  return projectionService.getWeeklyProjectionsForWeeks({ season, weeks, league, playerIds });
+}
+
+// #3097: the figures a view=cards row prints for `players`, each source read ONCE
+// for the whole batch, never per row. `need` names the ones a request reads.
+async function readFigures(db, players, { league, leagueId, season, need }) {
+  const playerIds = players.map((p) => p.id);
+  const runsByWeek = need.runs ? await readWeeklyRuns(league, playerIds, season) : null;
+  const [rosById, ownershipById] = await Promise.all([
+    need.ros ? projectionService.getRestOfSeason(playerIds, leagueId, { runsByWeek }) : null,
+    need.ownership ? ownershipForManySafe(db, players) : null,
+  ]);
+  return { runsByWeek, rosById, ownershipById };
+}
+
+// #3097: the number each row is ordered by under a figure sort: the number its card
+// prints, or null where the card prints none (a reason for the week, or the Start
+// verdict's "no history"), so the sort and the cell cannot disagree.
+async function figureByPlayerId(sortField, players, { figures, league, season }) {
+  const figureById = new Map();
+  if (sortField === 'ros') {
+    for (const p of players) figureById.set(p.id, figures.rosById.get(p.id)?.total ?? 0);
+  } else if (sortField === 'ownership') {
+    for (const p of players) figureById.set(p.id, figures.ownershipById.get(p.id)?.share ?? null);
+  } else {
+    const byeWeekByPlayerId = new Map(players.map((p) => [p.id, p.bye_week]));
+    const weeksByPlayer = await playerCardService.buildWeeksForPage({
+      league, players, season, currentWeek: league.current_week, byeWeekByPlayerId, runsByWeek: figures.runsByWeek,
+    });
+    const currentRun = figures.runsByWeek.get(league.current_week);
+    for (const p of players) {
+      const first = weeksByPlayer.get(p.id)?.[0];
+      const printsNumber = first && !first.reason && currentRun.startVerdictFor(p.id).reason !== 'no_history';
+      figureById.set(p.id, printsNumber ? first.points : null);
+    }
+  }
+  return figureById;
+}
+
 async function attachLeagueAvailability(db, players, { leagueId, teamId, blanketWaiversOpen }) {
   const identityIds = [
     ...new Set(players.flatMap((player) => player.identity_ids || [player.id])),
@@ -432,6 +476,12 @@ async function readPlayersPage(query, { db = pool } = {}) {
   // matching pool assembled and sorted in JS before pagination (Ruling
   // item 2). Always descending with nulls last - never toggled by `dir`.
   const upgradeSort = sortField === 'upgrade';
+  // #3097: the figures a view=cards row prints (Proj Wk, Rest of season, Ownership)
+  // are not stored columns either, so each sort orders the whole pool by its figure.
+  const projWeekSort = sortField === 'proj_week';
+  const rosSort = sortField === 'ros';
+  const ownershipSort = sortField === 'ownership';
+  const figureSort = projWeekSort || rosSort || ownershipSort;
   let orderBy;
   if (sortField === 'name') {
     orderBy = `"name" ${dir}, "id"`;
@@ -450,7 +500,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
   // and/or filtered) before pagination, rather than a plain SQL LIMIT/OFFSET
   // page - a computed field (pace, bye) or a post-fetch filter (bye weeks)
   // can't be decided by the database a page at a time.
-  const needsFullPool = projectionSort || byeSort || upgradeSort || byeWeeksFilter.length > 0;
+  const needsFullPool = projectionSort || byeSort || upgradeSort || figureSort || byeWeeksFilter.length > 0;
 
   const params = [];
   const where = [];
@@ -709,6 +759,25 @@ async function readPlayersPage(query, { db = pool } = {}) {
     ));
   }
 
+  // #3097: a figure sort orders the whole pool by the figure each row's card prints,
+  // then cuts the page. Its figure is read once for the pool; a view=cards page
+  // takes its rows' figures from that read below.
+  let figures = null;
+  if (figureSort) {
+    figures = await readFigures(db, settled, {
+      league,
+      leagueId: leagueIdNum,
+      season: currentSeasonYear,
+      need: {
+        runs: view === 'cards' || projWeekSort || rosSort,
+        ros: view === 'cards' || rosSort,
+        ownership: view === 'cards' || ownershipSort,
+      },
+    });
+    const figureById = await figureByPlayerId(sortField, settled, { figures, league, season: currentSeasonYear });
+    settled.sort(nullsLastComparator((p) => figureById.get(p.id), dir === 'DESC' ? -1 : 1));
+  }
+
   const pagePlayers = needsFullPool
     ? settled.slice(offset, offset + PAGE_SIZE)
     : settled;
@@ -742,15 +811,11 @@ async function readPlayersPage(query, { db = pool } = {}) {
     // read ONCE, two queries for the whole page, and handed to both the
     // weeks bar and the rest-of-season total. Before this each of those
     // read every week on its own (two queries per week, each), and on a
-    // cold cache both generated the same missing rows concurrently.
-    const pageWeeks = [];
-    for (let wk = league.current_week; wk <= 18; wk++) pageWeeks.push(wk);
-    const runsByWeek = await projectionService.getWeeklyProjectionsForWeeks({
-      season: currentSeasonYear,
-      weeks: pageWeeks,
-      league,
-      playerIds: pagePlayers.map((p) => p.id),
-    });
+    // cold cache both generated the same missing rows concurrently. A figure
+    // sort already read every figure for the whole pool (#3097): reuse that read.
+    const runsByWeek = figures
+      ? figures.runsByWeek
+      : await readWeeklyRuns(league, pagePlayers.map((p) => p.id), currentSeasonYear);
 
     const [availabilityMap, weeksByPlayer, rosMap, watchingMap, ownershipMap] = await Promise.all([
       playerCardService.availabilityForMany({ league, team: memberTeam, players: pagePlayers }),
@@ -762,11 +827,11 @@ async function readPlayersPage(query, { db = pool } = {}) {
         byeWeekByPlayerId,
         runsByWeek,
       }),
-      projectionService.getRestOfSeason(pagePlayers.map((p) => p.id), leagueIdNum, { runsByWeek }),
+      figures ? figures.rosById : projectionService.getRestOfSeason(pagePlayers.map((p) => p.id), leagueIdNum, { runsByWeek }),
       // #1312 Ruling: `watching` rides the SAME view=cards row every other
       // caller-scoped field does, one batched read for the whole page.
       watchlistWatchingForManySafe({ teamId: memberTeam.id, playerIds: pagePlayers.map((p) => p.id) }),
-      ownershipForManySafe(db, pagePlayers),
+      figures ? figures.ownershipById : ownershipForManySafe(db, pagePlayers),
     ]);
 
     // #1778: the page's Proj Wk column reads the verdict off the current-week

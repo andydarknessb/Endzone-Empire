@@ -54,7 +54,7 @@ const kickoffText = (iso) =>
 
 function renderHero(props) {
   return render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} {...props} />
     </MemoryRouter>
   );
@@ -125,7 +125,7 @@ test('puts the You pill on the viewer side only, matched by Team id', () => {
 
   // The same Matchup seen by the home manager: the pill moves with the id.
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} />
     </MemoryRouter>
   );
@@ -138,7 +138,7 @@ test('puts the You pill on the viewer side only, matched by Team id', () => {
   // A viewer on neither side gets no pill at all (this stays inside the pill
   // case so the home/away mutation turns exactly one test red).
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={99} />
     </MemoryRouter>
   );
@@ -283,7 +283,7 @@ test('shows the record alone without ranks, and no line without either', () => {
   expect(within(homeSide()).getByTestId('matchup-hero-record')).not.toHaveTextContent('in league');
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} records={null} ranks={null} />
     </MemoryRouter>
   );
@@ -295,14 +295,14 @@ test('the chip is the Live chip while live, a status word once settled, and abse
   expect(screen.getByTestId('matchup-hero-status')).toHaveTextContent('Live');
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={{ ...live, status: 'played' }} viewerTeamId={10} />
     </MemoryRouter>
   );
   expect(screen.getByTestId('matchup-hero-status')).toHaveTextContent('Awaiting final');
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={{ ...live, status: null }} viewerTeamId={10} />
     </MemoryRouter>
   );
@@ -323,7 +323,7 @@ test('renders the games-in-progress and next-kickoff footer lines only when supp
   expect(facts).toHaveTextContent(`Next kickoff ${kickoffText(nextKickoffAt)}`);
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} gamesInProgress={1} />
     </MemoryRouter>
   );
@@ -331,7 +331,7 @@ test('renders the games-in-progress and next-kickoff footer lines only when supp
   expect(screen.queryByText(/Next kickoff/)).not.toBeInTheDocument();
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} />
     </MemoryRouter>
   );
@@ -377,7 +377,7 @@ test('is a labelled region whose title is a heading, level 2 by default', () => 
   expect(screen.getByText('Week 3')).toBeInTheDocument();
 
   rerender(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero leagueId={5} matchup={live} viewerTeamId={10} headingLevel={3} />
     </MemoryRouter>
   );

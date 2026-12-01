@@ -58,7 +58,7 @@ const live = (overrides = {}) => model({
 const renderPanel = (props) => renderWithProviders(<VersusPanel leagueId={1} {...props} />);
 // A rerender replaces the whole tree, so the router goes in the element itself.
 const panel = (props) => (
-  <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  <MemoryRouter>
     <VersusPanel leagueId={1} {...props} />
   </MemoryRouter>
 );
