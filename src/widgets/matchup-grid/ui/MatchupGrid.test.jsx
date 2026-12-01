@@ -84,7 +84,7 @@ const FINAL = row({
 
 function renderGrid(props) {
   return render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupGrid leagueId={7} {...props} />
     </MemoryRouter>
   );
@@ -290,7 +290,7 @@ test('an empty list renders nothing without an empty line, and the line in a fra
 test('a team prints one players-remaining number in the hero and its tile (AC 6l)', () => {
   // Same model in both places: the hero reads side.playersRemaining, and so does the tile.
   const view = render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <MatchupHero matchup={LIVE} viewerTeamId={1} leagueId={7} />
     </MemoryRouter>
   );

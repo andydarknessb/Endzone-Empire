@@ -26,7 +26,7 @@ const at = (route, userId = 41) => {
   return {
     wrapper: ({ children }) => (
       <Provider store={store}>
-        <MemoryRouter initialEntries={[route]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
       </Provider>
     ),
   };
