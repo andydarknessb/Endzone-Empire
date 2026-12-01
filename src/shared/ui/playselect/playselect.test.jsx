@@ -120,7 +120,7 @@ describe('PlayCard lock word and foot button', () => {
 });
 
 describe('PlayCard foot name and description', () => {
-  test('a foot with a note is named by its visible text, note included, and described by the league the name leaves out', () => {
+  test('a foot with a note is named by its visible text, note included, and described separately by Set lineup in Winsconsota', () => {
     renderWithProviders(
       <PlayCard
         kind="draft"
