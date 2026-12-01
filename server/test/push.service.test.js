@@ -10,13 +10,12 @@ const payload = { title: 'T', body: 'B', url: '/#/x' };
 // Two users each hold one subscription; `banterOff` have banter: false stored.
 // web-push is stood in for, and every delivered JSON string is captured.
 function deliveryWorld(t, { banterOff = [], noSubs = false, prefsError = null } = {}) {
-  const webPush = require('web-push');
   const delivered = [];
+  const webPush = { setVapidDetails: t.mock.fn(), sendNotification: t.mock.fn(async (sub, json) => { delivered.push({ endpoint: sub.endpoint, json }); }) };
+  t.mock.method(push, 'loadWebPush', () => webPush);
   process.env.VAPID_PUBLIC_KEY = 'pub';
   process.env.VAPID_PRIVATE_KEY = 'priv';
   t.after(() => { delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; });
-  t.mock.method(webPush, 'setVapidDetails', () => {});
-  t.mock.method(webPush, 'sendNotification', async (sub, json) => { delivered.push({ endpoint: sub.endpoint, json }); });
   const fake = createFakePool([
     [/^SELECT "id", "user_id", "endpoint", "keys" FROM "push_subscriptions"/, (text, [ids]) => ({
       rows: noSubs ? [] : ids.map((user_id) => ({ id: user_id * 10, user_id, endpoint: `https://push.test/${user_id}`, keys: {} })),
@@ -27,7 +26,7 @@ function deliveryWorld(t, { banterOff = [], noSubs = false, prefsError = null } 
     }],
     [/^DELETE FROM "push_subscriptions" WHERE "id"/, () => ({ rows: [] })],
   ]).install(t);
-  return { fake, delivered };
+  return { fake, delivered, webPush };
 }
 
 test('sendPushToUsers appends banter as a second body line for users with banter on, never in the JSON', async (t) => {
@@ -74,8 +73,7 @@ test('sendPushToUsers with banter but no subscriptions makes no prefs query', as
 });
 
 test('sendPushToUsers deletes a 410 subscription by id when the payload carries banter', async (t) => {
-  const { fake } = deliveryWorld(t);
-  const webPush = require('web-push');
+  const { fake, webPush } = deliveryWorld(t);
   webPush.sendNotification.mock.mockImplementation(async (sub) => {
     if (sub.endpoint === 'https://push.test/2') throw Object.assign(new Error('gone'), { statusCode: 410 });
   });
@@ -100,13 +98,36 @@ test('sendPushToUsers without banter makes no prefs query and sends the payload 
 });
 
 test('sendPushToUsers gives every send a 10 s timeout so a hung endpoint cannot hold the tick', async (t) => {
-  const { delivered } = deliveryWorld(t);
-  const webPush = require('web-push');
+  const { delivered, webPush } = deliveryWorld(t);
 
   await push.sendPushToUsers([1], payload);
 
   assert.equal(delivered.length, 1);
   assert.equal(webPush.sendNotification.mock.calls[0].arguments[2].timeout, 10000);
+});
+
+test('loadWebPush returns the real web-push module with the calls the service makes', () => {
+  const real = push.loadWebPush();
+
+  assert.equal(typeof real.setVapidDetails, 'function');
+  assert.equal(typeof real.sendNotification, 'function');
+  const vapid = real.generateVAPIDKeys();
+  assert.doesNotThrow(() => real.setVapidDetails('mailto:test@example.com', vapid.publicKey, vapid.privateKey));
+});
+
+test('sendPushToUsers reports nothing sent and queries nothing when web-push cannot load', async (t) => {
+  process.env.VAPID_PUBLIC_KEY = 'pub';
+  process.env.VAPID_PRIVATE_KEY = 'priv';
+  t.after(() => { delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; });
+  t.mock.method(push, 'loadWebPush', () => { throw new Error('cannot load'); });
+  t.mock.method(console, 'error', () => {});
+  const fake = createFakePool([]).install(t);
+
+  const result = await push.sendPushToUsers([1, 2], payload);
+
+  assert.deepEqual(result, { sent: 0 });
+  assert.equal(fake.calls.length, 0);
+  assert.equal(console.error.mock.calls[0].arguments[0], 'web-push unavailable:');
 });
 
 // --- Endpoint validation and the ten-per-user cap (#2542) --------------------
@@ -195,8 +216,7 @@ test('an eleventh subscription leaves ten rows and drops the oldest', async (t) 
 });
 
 test('sendPushToUsers abandons a send that never settles, logs it, and carries on to the next subscription', async (t) => {
-  const { delivered } = deliveryWorld(t);
-  const webPush = require('web-push');
+  const { delivered, webPush } = deliveryWorld(t);
   const errors = [];
   t.mock.method(console, 'error', (...args) => { errors.push(args.join(' ')); });
   // The first send trickles forever (the socket idle timer never trips); the second is fine.
