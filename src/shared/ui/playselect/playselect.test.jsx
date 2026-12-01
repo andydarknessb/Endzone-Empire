@@ -120,7 +120,7 @@ describe('PlayCard lock word and foot button', () => {
 });
 
 describe('PlayCard foot name and description', () => {
-  test('a foot is named by its visible text and described by the league its visible text leaves out', () => {
+  test('a foot with a note is named by its visible text, note included, and described by the league the name leaves out', () => {
     renderWithProviders(
       <PlayCard
         kind="draft"
@@ -130,6 +130,19 @@ describe('PlayCard foot name and description', () => {
       />
     );
     const foot = screen.getByRole('link', { name: 'Set lineup Make picks · Winsconsota' });
+    expect(foot).toHaveAccessibleDescription('Set lineup in Winsconsota');
+  });
+
+  test('a foot with no note is named by its visible text alone and described by the league', () => {
+    renderWithProviders(
+      <PlayCard
+        kind="draft"
+        name="Sunday lineups"
+        state="open"
+        actions={[{ label: 'Set lineup', to: '/league/71/lineup', description: 'Set lineup in Winsconsota' }]}
+      />
+    );
+    const foot = screen.getByRole('link', { name: 'Set lineup Make picks' });
     expect(foot).toHaveAccessibleDescription('Set lineup in Winsconsota');
   });
 });
