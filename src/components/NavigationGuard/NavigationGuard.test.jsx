@@ -66,10 +66,11 @@ function Page({ label, to }) {
   );
 }
 
+// useTransitions={false} matches App.jsx (production commits route changes outside a transition).
 function renderGuardedApp() {
   window.history.replaceState(null, '', '/');
   return render(
-    <HashRouter>
+    <HashRouter useTransitions={false}>
       <NavigationGuard>
         <Routes>
           <Route path="/" element={<Page label="Home page" to="/step" />} />
@@ -176,6 +177,31 @@ describe('guarded POP traversal (deterministic fake timers)', () => {
     await screen.findByText('Step page');
     expect(screen.queryByText('Home page')).not.toBeInTheDocument();
   });
+
+  test('Keep editing keeps the unsaved edit, so a second Back is held and Discard reaches the attempted step', async () => {
+    renderGuardedApp();
+    await clickText('Go /step');
+    await clickText('Go /editor');
+    await clickText('Make dirty');
+
+    await pressBack();
+    await pump(2); // hop A queues the traversal; hop B fires popstate and the guard blocks it
+    await act(async () => { within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep editing' }).click(); });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await pump(2); // land the restoration traversal still in flight
+
+    // Keep editing left the edit unsaved, so the next Back is held as well.
+    await pressBack();
+    await pump(2);
+    expect(screen.getByText('Editor page')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /You have unsaved changes/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled());
+
+    await act(async () => { screen.getByRole('button', { name: 'Discard changes' }).click(); });
+    await pump(2);
+    expect(screen.getByText('Step page')).toBeInTheDocument();
+    expect(screen.queryByText('Editor page')).not.toBeInTheDocument();
+  });
 });
 
 // ---- Scenario 4: pending Keeper assignment edits use the same browser-back guard ----
@@ -213,7 +239,7 @@ function renderDraftSettingsApp() {
   window.history.replaceState(null, '', '/');
   return render(
     <Provider store={store}>
-      <HashRouter>
+      <HashRouter useTransitions={false}>
         <NavigationGuard>
           <SnackbarProvider>
             <Routes>

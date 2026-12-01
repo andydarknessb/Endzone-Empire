@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { UNSAFE_NavigationContext as NavigationContext } from 'react-router-dom';
 import DiscardChangesDialog from './DiscardChangesDialog';
@@ -56,7 +56,8 @@ export default function NavigationGuard({ children }) {
     go: (...args) => requestTransition(() => navigation.navigator.go(...args)),
   }), [navigation.navigator, requestTransition]);
 
-  useEffect(() => {
+  // Layout, not passive: the router's popstate listener is a layout effect of its parent, so this must register first.
+  useLayoutEffect(() => {
     const handlePopState = (event) => {
       const nextIndex = event.state?.idx;
       const currentIndex = historyIndexRef.current;
