@@ -194,6 +194,38 @@ describe('VersusPanel once started', () => {
     );
   });
 
+  test.each([
+    [
+      'neither expected final nor win probability is set',
+      { viewerFinal: null, opponentFinal: null, winProbability: null },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+    [
+      'the viewer expected final is null',
+      { viewerFinal: null, opponentFinal: '104.8', winProbability: { viewerPct: 64 } },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, 64% Darkness Falls win probability. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+    [
+      'the win probability is null',
+      { viewerFinal: '112.4', opponentFinal: '104.8', winProbability: null },
+      'Matchup: Darkness Falls lead Sunday Scaries 61.0 to 58.9, expected final 112.4 to 104.8. PMR, players remaining: 7 for Darkness Falls and 9 for Sunday Scaries',
+    ],
+  ])('the score block description drops a null field and keeps the rest when %s', (_case, fields, description) => {
+    renderPanel({
+      model: live({
+        viewer: side({ score: '61.0', expectedFinal: fields.viewerFinal, playersRemaining: 7 }),
+        opponent: side({
+          name: 'Sunday Scaries', score: '58.9', expectedFinal: fields.opponentFinal, playersRemaining: 9,
+        }),
+        game: game({
+          hasStarted: true, chipLabel: 'LIVE', isLive: true, projectedWinProbability: null, winProbability: fields.winProbability, projectedMargin: null, kickoffLabel: null,
+        }),
+      }),
+    });
+
+    expect(screen.getByRole('link', { name: /61\.0/ })).toHaveAccessibleDescription(description);
+  });
+
   test('a polite live region carries the score sentence, with the "As of" time when the page has one', () => {
     const asOf = new Date(2026, 9, 18, 14, 40).getTime();
     renderPanel({ model: live(), asOf });

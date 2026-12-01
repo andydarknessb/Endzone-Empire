@@ -42,15 +42,15 @@ test('a pick in flight says saving, a failed one says not saved, retry; neither 
 });
 
 test.each([
-  ['the score', { score: 17 }, '17 points'],
-  ['possession', { possession: true }, 'has the ball'],
-  ['a winner', { won: true }, 'winner'],
-  ['the lock words', { locksIn: 'locks in 45 min' }, 'locks in 45 min'],
-  ['a saved pick', { picked: true, state: 'saved' }, 'saved'],
-])('%s is in the description and the name still starts with the visible text', (_case, extra, fact) => {
+  ['the score', { score: 17 }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, 17 points'],
+  ['possession', { possession: true }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, has the ball'],
+  ['a winner', { won: true }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, winner'],
+  ['the lock words', { locksIn: 'locks in 45 min' }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, locks in 45 min'],
+  ['a saved pick', { picked: true, state: 'saved' }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, saved'],
+])('%s is in the whole description and the name still starts with the visible text', (_case, extra, description) => {
   render(<TeamPickButton {...base} {...extra} />);
   const button = screen.getByRole('button', { name: /^KC Kansas City Chiefs/ });
-  expect(button).toHaveAccessibleDescription(new RegExp(fact));
+  expect(button).toHaveAccessibleDescription(description);
 });
 
 test('a favorite shows FAV in the name, and its description says favorite', () => {
