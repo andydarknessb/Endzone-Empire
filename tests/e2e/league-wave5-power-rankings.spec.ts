@@ -6,7 +6,7 @@
  * The page is read only, so every case runs at 1440 and 390, in both themes, and asserts:
  *  - zero `.cursor` and zero `[data-variant="fill"]`;
  *  - no sideways scroll on the document;
- *  - a team that rose and a team that fell draw their movement in Ink, not green or red.
+ *  - a team that rose and a team that fell draw their movement in Ink, not green or red (the viewer's highlighted desktop row uses its play-ink).
  *
  * Not covered here: colours of the tokens (src/theme/tokens.contrast.test.js), the table's content (PowerRankings tests).
  */
@@ -31,16 +31,23 @@ for (const [viewport, size] of Object.entries(VIEWPORTS)) {
 
       const p = await page.evaluate(() => {
         const root = document.querySelector('.ps-root') as HTMLElement;
-        const probe = document.createElement('span');
-        probe.style.color = 'var(--ps-ink)';
-        root.appendChild(probe);
-        const ink = getComputedStyle(probe).color;
-        probe.remove();
+        const tokenColor = (token: string) => {
+          const probe = document.createElement('span');
+          probe.style.color = token;
+          root.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        };
+        const ink = tokenColor('var(--ps-ink)');
         const colorOf = (el: Element | null) => (el ? getComputedStyle(el).color : null);
         const rows = Array.from(document.querySelectorAll('[data-testid^="power-ranking-row-"]'));
         const moveIn = (i: number) => rows[i]?.querySelector('[data-testid="movement"]') ?? null;
+        // Row 0 is the viewer's team, the only one that rose. On the desktop table its row is highlighted and its movement takes the row's play-ink; the phone card keeps Ink.
+        const highlighted = !!rows[0]?.closest('table') && rows[0].hasAttribute('data-viewer-team');
         return {
           ink,
+          roseWant: highlighted ? tokenColor('var(--ps-play-ink)') : ink,
           rose: colorOf(moveIn(0)),
           fell: colorOf(moveIn(1)),
           cursors: document.querySelectorAll('.cursor').length,
@@ -49,7 +56,7 @@ for (const [viewport, size] of Object.entries(VIEWPORTS)) {
           innerWidth: window.innerWidth,
         };
       });
-      expect(p.rose, 'a team that rose draws its movement in Ink').toBe(p.ink);
+      expect(p.rose, 'a team that rose draws its movement in Ink (the viewer row, highlighted on desktop, in its play-ink)').toBe(p.roseWant);
       expect(p.fell, 'a team that fell draws its movement in Ink').toBe(p.ink);
       expect(p.cursors, 'a read-only page has no cursor').toBe(0);
       expect(p.filled, 'a read-only page has no filled action').toBe(0);

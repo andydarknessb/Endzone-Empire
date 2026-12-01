@@ -90,3 +90,10 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
     });
   }
 }
+
+// Red without the fixture's export: VIEWER_TEAM_ID is undefined, so the viewer's own team gets a ban button.
+test('Commissioner console: the ban list offers the other managers and never the viewer\'s own team', async ({ page }) => {
+  await open(page, 'desktop', 'dark', true);
+  await expect(page.getByRole('button', { name: 'Remove & ban Windy City Gridiron Goblins' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove & ban Chattahoochee Valley Riverhogs' })).toHaveCount(0);
+});
