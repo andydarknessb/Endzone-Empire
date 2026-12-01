@@ -349,6 +349,6 @@ Canvas v27 with the 12 wave 3 boards (Lineup, LineupLive, LineupPhone, LineupSta
 - Small: the "League pages" row shows its name; the Set Lineup tile does not render before or during the draft.
 
 ## Team button name rulings (#3113 Ruling), binding, supersede earlier text where they differ
-- Team button name: the visible text, as drawn, the abbreviation then the team name ("KC Kansas City Chiefs"; a favorite reads "KC FAV Kansas City Chiefs"). The record and the pick word are visible text, so they stay in the name too (Critique 9 rule 7).
+- Team button name: the visible text, as drawn, the abbreviation then the team name ("KC Kansas City Chiefs"; a favorite reads "KC FAV Kansas City Chiefs"). The record and the pick word are visible text, so they stay in the name too. This is the #3125 reading of Critique 9 rule 7, which says only that the name contains the visible team name.
 - Accessible description: a hidden span after the button, read through aria-describedby: "{Team} over {Opponent}", favorite, kickoff, "locks in {n} min", "{N} points", "has the ball", "winner", then "saved", "saving" or "not saved, retry", joined with ", " (for example "Kansas City Chiefs over Las Vegas Raiders, favorite, Sun 3:25 PM, locks in 45 min").
 - Supersedes the name format on line 156 (the lock countdown stays in the visible text and moves from the name to the description), line 188 and line 223. Those lines stay as written.
