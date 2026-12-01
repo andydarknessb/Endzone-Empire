@@ -1059,7 +1059,7 @@ function GeneralSettingsPanel({
               <ListItemText primary={team.name} sx={{ my: 0 }} />
               <ActionButton
                 color="error"
-                aria-label={`Remove and ban ${team.name}`}
+                aria-label={`Remove & ban ${team.name}`}
                 onClick={() => setBanTarget(team)}
               >
                 Remove &amp; ban
@@ -1077,7 +1077,7 @@ function GeneralSettingsPanel({
                 <ListItem key={ban.id} sx={{ gap: 1, flexWrap: 'wrap' }}>
                   <ListItemText primary={ban.team_name} sx={{ my: 0 }} />
                   <ActionButton
-                    aria-label={`Lift the ban on ${ban.team_name}'s manager`}
+                    aria-label={`Lift ban on ${ban.team_name}'s manager`}
                     onClick={() => handleUnban(ban)}
                   >
                     Lift ban

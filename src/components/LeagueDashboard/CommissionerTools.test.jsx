@@ -409,7 +409,7 @@ test('the remove-a-team list identifies each team by its Team name', () => {
   // both controls name it by its Team name.
   for (const name of ['Gridiron Gurus', 'End Zone Elites']) {
     expect(screen.getByRole('button', { name: `Remove ${name}` })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Remove and ban ${name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Remove & ban ${name}` })).toBeInTheDocument();
   }
 });
 
@@ -424,8 +424,8 @@ test('Remove & ban is offered after the draft, skips CPU teams, and posts to the
     ],
   });
 
-  expect(screen.queryByRole('button', { name: 'Remove and ban Robo Ballers' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Remove and ban Gridiron Gurus' }));
+  expect(screen.queryByRole('button', { name: 'Remove & ban Robo Ballers' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Remove & ban Gridiron Gurus' }));
   expect(screen.getByText(/managed by the CPU/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Remove & ban' }));
 
@@ -438,7 +438,7 @@ test('the bans list names each ban by Team name, and Lift ban deletes it', async
   apiClient.delete.mockResolvedValueOnce({ data: { leagueId: 1, banId: 7 } });
   renderTools({ viewerTeamId: 99, teams: usernameDistinctTeams });
 
-  await userEvent.click(await screen.findByRole('button', { name: "Lift the ban on Banned Bandits's manager" }));
+  await userEvent.click(await screen.findByRole('button', { name: "Lift ban on Banned Bandits's manager" }));
 
   expect(apiClient.delete).toHaveBeenCalledWith('/api/commissioner/league/1/bans/7');
   expect(screen.queryByText('Banned Bandits')).not.toBeInTheDocument();

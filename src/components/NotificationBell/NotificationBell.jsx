@@ -77,10 +77,8 @@ function NotificationBell() {
 
   return (
     <>
-      <IconButton color="inherit" aria-label="notifications" onClick={handleOpen} sx={MIN_TOUCH_TARGET_SX}>
-        {/* The badge itself is decoration on a button that already carries the
-            accessible name: it has no role and no name of its own, so the
-            test-only data-testid is the seam that reaches it. */}
+      <IconButton color="inherit" aria-label={`Notifications, ${unread > 99 ? '99+' : unread} unread`} onClick={handleOpen} sx={MIN_TOUCH_TARGET_SX}>
+        {/* The badge is decoration under the button's aria-label; data-testid is the test seam. */}
         <Badge
           badgeContent={unread}
           color="error"
