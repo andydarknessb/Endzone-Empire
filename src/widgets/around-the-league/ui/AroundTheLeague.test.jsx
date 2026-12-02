@@ -138,7 +138,7 @@ function mockGetByUrl(overrides) {
 
 function renderWidget(props = {}) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
       <AroundTheLeague leagueId={LEAGUE_ID} {...props} />
     </MemoryRouter>
   );

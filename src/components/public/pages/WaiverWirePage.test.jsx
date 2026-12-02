@@ -49,7 +49,7 @@ afterEach(() => jest.clearAllMocks());
 const renderPage = () => render(
   <AppThemeProvider>
     <HelmetProvider>
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <WaiverWirePage />
       </MemoryRouter>
     </HelmetProvider>
