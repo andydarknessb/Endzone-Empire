@@ -4,7 +4,8 @@ import { Box } from '@mui/material';
 // The base column count every consumer's desktop table shares: Player, Proj
 // Wk, ROS, Ownership, Weeks, Availability, Action - Upgrade adds one more, hidden
 // outright in a best ball league rather than shown null (#1310, ADR 0040
-// Lead correction item 5). One place derives this rather than a hand-copied
+// Lead correction item 5). Watch (#3099) adds one more when the caller turns it on.
+// One place derives this rather than a hand-copied
 // literal at each consumer's empty-state colSpan (#1310 formal review f2:
 // WaiverWire's own table adopting this same column set is exactly the
 // second consumer this shared header and column count exist for).
