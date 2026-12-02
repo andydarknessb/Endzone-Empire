@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TableCell, TableRow } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
@@ -108,7 +108,6 @@ test("from the default mount, where Upgrade is already the sort, Upgrade reads d
   const reads = playerReads().length;
   const before = urlSearch;
   fireEvent.click(screen.getByRole("button", { name: "Upgrade" }));
-  await act(async () => {});
   expect(screen.getByRole("columnheader", { name: "Upgrade" })).toHaveAttribute("aria-sort", "descending");
   expect(playerReads()).toHaveLength(reads);
   expect(urlSearch).toBe(before);
