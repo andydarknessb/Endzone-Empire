@@ -292,3 +292,42 @@ describe('the phone filter summary (#3094)', () => {
     expect(focusable.at(-1).textContent).toBe('Done');
   });
 });
+
+// #3150: Upgrade is always descending (the server ignores dir), so the Sort direction button is not drawn for it.
+describe('the Sort direction button (#3150)', () => {
+  const direction = () => screen.queryByRole('button', { name: /^Sort (ascending|descending)$/, hidden: true });
+
+  test('Upgrade, the default sort, draws no Sort direction button', async () => {
+    renderAt('/');
+    await screen.findByText('Patrick Mahomes');
+    expect(direction()).toBeNull();
+  });
+
+  test('another sort draws it, and pressing it writes dir and flips its label', async () => {
+    renderAt('/?sort=adp');
+    await screen.findByText('Patrick Mahomes');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }));
+    expect(urlParams().get('dir')).toBe('desc');
+    await waitFor(() => expect(reads().at(-1)[1].params).toMatchObject({ dir: 'desc' }));
+    expect(screen.getByRole('button', { name: 'Sort descending' })).toBeInTheDocument();
+  });
+
+  test('the button follows the Sort select, so choosing Upgrade hides it and another sort brings it back', async () => {
+    renderAt('/?sort=adp');
+    await screen.findByText('Patrick Mahomes');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'upgrade' } });
+    expect(direction()).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'adp' } });
+    await waitFor(() => expect(reads().at(-1)[1].params).toMatchObject({ sort: 'adp' }));
+    expect(screen.getByRole('button', { name: 'Sort ascending' })).toBeInTheDocument();
+  });
+
+  test.each([
+    ['/?sort=upgrade&dir=desc'],
+    ['/?dir=desc'],
+  ])('a stale dir on Upgrade draws no button (%s)', async (route) => {
+    renderAt(route);
+    await screen.findByText('Patrick Mahomes');
+    expect(direction()).toBeNull();
+  });
+});
