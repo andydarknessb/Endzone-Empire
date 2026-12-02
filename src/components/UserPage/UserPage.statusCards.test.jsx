@@ -15,7 +15,9 @@ import { formatInstant } from '../../shared/lib/instantFormat';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const future = (ms) => new Date(Date.now() + ms).toISOString();
 
-const renderCards = (props) => render(<LeagueCards {...props} />, { wrapper: MemoryRouter });
+const renderCards = (props) => render(<LeagueCards {...props} />, {
+  wrapper: ({ children }) => <MemoryRouter useTransitions={false}>{children}</MemoryRouter>,
+});
 
 const matchup = (overrides = {}) => ({
   id: 912,

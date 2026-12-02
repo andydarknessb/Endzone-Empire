@@ -10,8 +10,11 @@ const { fantasySeasonLiveWhereSql } = require('./leaguePhase');
  * player in `players` (#1403; it was every currently rostered player until then, which
  * left every unrostered row the Players list and Waivers page show - most of
  * the pool - to be generated on demand, page by page, 17 weeks at a time),
- * for every week from the league's current week through its last playoff
- * week (`season.service.lastPlayoffWeek`). `getWeeklyProjections`
+ * for every week from the league's current week through week 18
+ * (`REG_SEASON_WEEKS`), or through its last playoff week when that is later
+ * (`season.service.lastPlayoffWeek`). The Players list and the player card
+ * read through week 18 (#3143), so a week left unfilled here is generated for
+ * the whole pool by the first request that reads it. `getWeeklyProjections`
  * (projection.service.js) owns the cache itself: a (season, week,
  * scoring_hash, model_version) run that already has every player's row is a
  * cache hit and is never regenerated here, which is what lets this run every
@@ -90,7 +93,8 @@ async function runNightlyFill({ now = new Date() } = {}) {
     apply: async (_client, { league, playerIds }) => {
       const projection = require('./projection.service');
       const { lastPlayoffWeek } = require('./season.service');
-      const throughWeek = lastPlayoffWeek(league);
+      const { REG_SEASON_WEEKS } = require('./bye.service');
+      const throughWeek = Math.max(REG_SEASON_WEEKS, lastPlayoffWeek(league));
       let weeksGenerated = 0;
       let weeksSkipped = 0;
       for (let week = league.current_week; week <= throughWeek; week++) {

@@ -37,12 +37,39 @@ test('runNightlyFill records an ok row and returns the summary', async (t) => {
   const summary = await projectionFill.runNightlyFill({ now: NOW });
 
   assert.equal(summary.leagues, 1);
-  assert.equal(summary.weeksGenerated, 15);
+  assert.equal(summary.weeksGenerated, 17);
   assert.equal(summary.weeksSkipped, 0);
   assert.equal(syncRuns.length, 1);
   assert.equal(syncRuns[0].job, 'nightly-projection-run');
   assert.equal(syncRuns[0].ok, true);
-  assert.deepEqual(syncRuns[0].detail, { leagueId: 137, weeksGenerated: 15, weeksSkipped: 0 });
+  assert.deepEqual(syncRuns[0].detail, { leagueId: 137, weeksGenerated: 17, weeksSkipped: 0 });
+});
+
+test('runNightlyFill fills weeks 2 through 18 for the whole pool, one call per week', async (t) => {
+  const calls = [];
+  t.mock.method(projection, 'getWeeklyProjections', async ({ week, playerIds }) => {
+    calls.push({ week, playerIds });
+    return { projections: new Map(playerIds.map((id) => [id, { median: 5, cached: false }])) };
+  });
+  world(t);
+
+  await projectionFill.runNightlyFill({ now: NOW });
+
+  assert.deepEqual(calls.map((c) => c.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  for (const c of calls) assert.deepEqual(c.playerIds, [101]);
+});
+
+test('runNightlyFill fills through the last playoff week when that is later than 18', async (t) => {
+  const calls = [];
+  t.mock.method(projection, 'getWeeklyProjections', async ({ week, playerIds }) => {
+    calls.push(week);
+    return { projections: new Map(playerIds.map((id) => [id, { median: 5, cached: false }])) };
+  });
+  world(t, { leaguesHandler: () => ({ rows: [{ ...LIVE_LEAGUE_ROW, regular_season_weeks: 18 }] }) });
+
+  await projectionFill.runNightlyFill({ now: NOW });
+
+  assert.deepEqual(calls, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 });
 
 test('runNightlyFill records write_failed when a league apply throws, and rethrows', async (t) => {

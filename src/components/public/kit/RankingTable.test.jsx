@@ -34,7 +34,7 @@ beforeEach(() => mockMatchMedia(false));
 
 const renderTable = (props) =>
   render(
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
       <RankingTable {...props} />
     </MemoryRouter>
   );

@@ -1903,13 +1903,14 @@ test('the nightly-projection-fill row fills every week from each league\'s curre
   const fake = createFakePool([
     [/FROM "leagues"/, () => ({
       rows: [
-        // 14 regular weeks + 2 rounds (4 playoff teams) -> last playoff week 16.
+        // 14 regular weeks + 2 rounds (4 playoff teams) -> last playoff week 16;
+        // the fill runs through week 18 (REG_SEASON_WEEKS).
         { id: 1, current_season: 2026, current_week: 15, regular_season_weeks: 14, playoff_teams: 4 },
-        // 13 regular weeks + 1 round (2 playoff teams, a straight final) -> last
-        // playoff week 14: a genuinely DIFFERENT stop from league 1's (#1305 f1),
-        // so a bug that shared one through-week across the whole pass would fail
-        // this test rather than pass it by coincidence.
-        { id: 2, current_season: 2026, current_week: 10, regular_season_weeks: 13, playoff_teams: 2 },
+        // 18 regular weeks + 1 round (2 playoff teams, a straight final) -> last
+        // playoff week 19: a genuinely DIFFERENT stop from league 1's through-week
+        // 18 (#1305 f1), so a bug that shared one through-week across the whole
+        // pass would fail this test rather than pass it by coincidence.
+        { id: 2, current_season: 2026, current_week: 10, regular_season_weeks: 18, playoff_teams: 2 },
       ],
     })],
     // #1403: one player-pool read shared by every league's unit.
@@ -1923,8 +1924,8 @@ test('the nightly-projection-fill row fills every week from each league\'s curre
 
   const league1Weeks = calls.filter((c) => c.leagueId === 1).map((c) => c.week);
   const league2Weeks = calls.filter((c) => c.leagueId === 2).map((c) => c.week);
-  assert.deepEqual(league1Weeks, [15, 16]);
-  assert.deepEqual(league2Weeks, [10, 11, 12, 13, 14]);
+  assert.deepEqual(league1Weeks, [15, 16, 17, 18]);
+  assert.deepEqual(league2Weeks, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
   // #1403: every player in the pool, for every league, not each league's roster.
   assert.ok(calls.every((c) => JSON.stringify(c.args.playerIds) === JSON.stringify([101, 202])));
   assert.equal(fake.calls.filter((c) => c.text.includes('FROM "players"')).length, 1, 'the pool is read once per pass');
@@ -1947,8 +1948,8 @@ test('the nightly-projection-fill row fills every week from each league\'s curre
   const detail = JSON.parse(inserted.params[3]);
   assert.equal(detail.results.length, 2);
   const byLeague = new Map(detail.results.map((r) => [r.leagueId, r]));
-  assert.deepEqual(byLeague.get(1), { leagueId: 1, weeksGenerated: 2, weeksSkipped: 0 });
-  assert.deepEqual(byLeague.get(2), { leagueId: 2, weeksGenerated: 5, weeksSkipped: 0 });
+  assert.deepEqual(byLeague.get(1), { leagueId: 1, weeksGenerated: 4, weeksSkipped: 0 });
+  assert.deepEqual(byLeague.get(2), { leagueId: 2, weeksGenerated: 10, weeksSkipped: 0 });
 });
 
 test('the nightly-projection-fill row skips a week every player already has cached, and runs at most once per UTC day', async (t) => {
@@ -1959,7 +1960,7 @@ test('the nightly-projection-fill row skips a week every player already has cach
   let call = 0;
   t.mock.method(projection, 'getWeeklyProjections', async ({ playerIds }) => {
     call += 1;
-    const cachedFlag = call === 1; // first week fully cached, second week needs generation
+    const cachedFlag = call === 1; // first week fully cached, the rest need generation
     return { projections: new Map(playerIds.map((id) => [id, { median: 5, cached: cachedFlag }])) };
   });
   const table = runsTable();
@@ -1974,16 +1975,16 @@ test('the nightly-projection-fill row skips a week every player already has cach
 
   const { result } = await tickRow(t, 'nightly-projection-fill', '2026-09-16T09:05:00Z');
   assert.equal(result.weeksSkipped, 1);
-  assert.equal(result.weeksGenerated, 1);
-  assert.equal(call, 2);
+  assert.equal(result.weeksGenerated, 3);
+  assert.equal(call, 4);
   // #2081: the success line ends with the elapsed wall time, and the result carries it.
   assert.ok(Number.isFinite(result.elapsedMs));
-  const fillLine = logs.find((l) => l.startsWith('scheduler: nightly projection fill generated 1 week(s), skipped 1 already-cached week(s) across 1 league(s)'));
+  const fillLine = logs.find((l) => l.startsWith('scheduler: nightly projection fill generated 3 week(s), skipped 1 already-cached week(s) across 1 league(s)'));
   assert.match(fillLine, / in \d+ ms$/);
 
   // Same UTC day, still inside the window: the pass does not run again.
   assert.equal((await tickRow(t, 'nightly-projection-fill', '2026-09-16T09:40:00Z')).ran, false);
-  assert.equal(call, 2, 'no further getWeeklyProjections calls on the second same-day tick');
+  assert.equal(call, 4, 'no further getWeeklyProjections calls on the second same-day tick');
 });
 
 test('one league\'s failure does not stop another\'s fill; the day stays open so the window keeps retrying (#1305 f3)', async (t) => {
@@ -2012,14 +2013,14 @@ test('one league\'s failure does not stop another\'s fill; the day stays open so
   const first = await tickRow(t, 'nightly-projection-fill', '2026-09-17T09:05:00Z');
   assert.equal(first.result, null, 'runSyncJob rethrows the unit failure; the pass is never recorded as this day\'s success');
   assert.equal(first.error, undefined, 'and the row contains it, so it never reaches lastTickError');
-  assert.deepEqual(seen, [1, 2], 'league 2 was still attempted, and its week already committed on its own transaction, despite league 1 throwing first');
+  assert.deepEqual(seen, [1, 2, 2, 2], 'league 2 was still attempted for each of its weeks (16 through 18), despite league 1 throwing on its first');
   assert.ok(errors.some((e) => e.includes('nightly projection fill failed') && e.includes('feature bundle unavailable')));
 
   // The day was never settled, so a later tick inside the SAME window retries
   // everything rather than losing the whole night to one transient failure.
   const second = await tickRow(t, 'nightly-projection-fill', '2026-09-17T09:15:00Z');
   assert.equal(second.result, null, 'league 1 keeps failing in this fixture, so it still does not settle the day');
-  assert.deepEqual(seen, [1, 2, 1, 2], 'the retry re-attempted both leagues');
+  assert.deepEqual(seen, [1, 2, 2, 2, 1, 2, 2, 2], 'the retry re-attempted both leagues');
 });
 
 test('the nightly-projection-fill row records one Sync run through runSyncJob for the whole pass, detail carrying the weeks generated and skipped (#1305 f3)', async (t) => {
@@ -2041,7 +2042,7 @@ test('the nightly-projection-fill row records one Sync run through runSyncJob fo
   const { result } = await tickRow(t, 'nightly-projection-fill', '2026-09-14T09:00:00Z');
   const { elapsedMs, ...counts } = result;
   assert.ok(Number.isFinite(elapsedMs));
-  assert.deepEqual(counts, { weeksGenerated: 1, weeksSkipped: 0, leagues: 1 });
+  assert.deepEqual(counts, { weeksGenerated: 3, weeksSkipped: 0, leagues: 1 });
 
   const inserted = fake.calls.find((c) => c.text.startsWith('INSERT INTO "data_sync_runs"'));
   assert.ok(inserted, 'one data_sync_runs row is written, by runSyncJob itself');
@@ -2049,7 +2050,7 @@ test('the nightly-projection-fill row records one Sync run through runSyncJob fo
   assert.equal(inserted.params[2], true, 'ok: every unit (one league) succeeded');
   const detail = JSON.parse(inserted.params[3]);
   assert.equal(detail.leagueId, 1);
-  assert.equal(detail.weeksGenerated, 1);
+  assert.equal(detail.weeksGenerated, 3);
   assert.equal(detail.weeksSkipped, 0);
 });
 

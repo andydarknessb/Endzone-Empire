@@ -33,7 +33,7 @@ test('article renders breadcrumb, generated table of contents, progress, and rel
   render(
     <AppThemeProvider>
       <HelmetProvider>
-        <MemoryRouter initialEntries={['/strategy/draft-by-tiers']}>
+        <MemoryRouter initialEntries={['/strategy/draft-by-tiers']} useTransitions={false}>
           <Routes>
             <Route path="/strategy/:slug" element={<ArticlePage />} />
           </Routes>

@@ -4,6 +4,7 @@ import { TableCell, TableRow } from "@mui/material";
 import renderWithProviders from "../../../test-utils/renderWithProviders";
 import apiClient from "../../../api/apiClient";
 import { useLeague } from "../../../hooks/useLeague";
+import { useSearchParams } from "react-router-dom";
 import PlayerPool from "./PlayerPool";
 
 jest.mock("../../../api/apiClient", () => ({
@@ -42,23 +43,26 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function renderPool(props = {}, route = "/") {
+function renderPool(props = {}, route = "/", outside = null) {
   return renderWithProviders(
-    <PlayerPool
-      leagueId="1"
-      columnCount={1}
-      renderTableHead={() => (
-        <TableRow>
-          <TableCell>Player</TableCell>
-        </TableRow>
-      )}
-      renderRow={(row) => (
-        <TableRow>
-          <TableCell>{row.name}</TableCell>
-        </TableRow>
-      )}
-      {...props}
-    />,
+    <>
+      <PlayerPool
+        leagueId="1"
+        columnCount={1}
+        renderTableHead={() => (
+          <TableRow>
+            <TableCell>Player</TableCell>
+          </TableRow>
+        )}
+        renderRow={(row) => (
+          <TableRow>
+            <TableCell>{row.name}</TableCell>
+          </TableRow>
+        )}
+        {...props}
+      />
+      {outside}
+    </>,
     { route },
   );
 }
@@ -308,4 +312,46 @@ test("a failed search read leaves the count on the last settled term", async () 
   await act(async () => held.reject(new Error("boom")));
   expect(screen.getByRole("status").textContent).toBe("47 players");
   expect(screen.getByText("Josh Allen")).toBeInTheDocument();
+});
+
+// #3136: a key typed while the field's own debounced q write is still rendering must survive the
+// URL echo of that write; the sync-back would otherwise overwrite the field with the older q.
+test("a key typed while the debounced q write is pending survives the write landing", async () => {
+  jest.useFakeTimers();
+  try {
+    renderPool();
+    expect(await screen.findByText("Patrick Mahomes")).toBeInTheDocument();
+    const box = screen.getByRole("textbox", { name: "Search this list" });
+    fireEvent.change(box, { target: { value: "jo" } });
+    // One batch: the 300 ms write fires, then the next key lands before React commits the echo.
+    // eslint-disable-next-line testing-library/no-unnecessary-act -- a separate act would flush the write before the key
+    act(() => {
+      jest.advanceTimersByTime(300);
+      fireEvent.change(box, { target: { value: "jos" } });
+    });
+    await waitFor(() =>
+      expect(playerReads().map(([, { params }]) => params.search)).toContain("jos"),
+    );
+    expect(box).toHaveValue("jos");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+// #3136 guard: a q that changes from outside the field (Back, Forward, a link) still reaches the field.
+test("a q changed from outside, with no typing, still updates the field", async () => {
+  function Outside() {
+    const [, setSearchParams] = useSearchParams();
+    return (
+      <button type="button" onClick={() => setSearchParams({ q: "josh" })}>
+        Go outside
+      </button>
+    );
+  }
+  renderPool({}, "/", <Outside />);
+  expect(await screen.findByText("Patrick Mahomes")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Go outside" }));
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Search this list" })).toHaveValue("josh"),
+  );
 });

@@ -1676,7 +1676,7 @@ test('the rollover lives in a Danger zone region that is the last thing on the t
 // keeps the same tree shape and the component instance (and its tab state).
 const StableShell = ({ children }) => (
   <Provider store={configureMockStore([])({ user: {}, errors: { loginMessage: '', registrationMessage: '' } })}>
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
       <SnackbarProvider>{children}</SnackbarProvider>
     </MemoryRouter>
   </Provider>

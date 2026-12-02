@@ -121,6 +121,9 @@ const PlayerPool = forwardRef(function PlayerPool(
   const latestRead = useRef(0);
   // The list's top: a pager press focuses it after writing `page` (#3057). Only the pager does.
   const topRef = useRef(null);
+  // The q values this list wrote and has not yet seen echo back (#3136). An echo must not overwrite
+  // the field, which may hold keys typed after the write.
+  const ownQWrites = useRef([]);
 
   // The selected league's own roster template, through the shared league hook
   // (#1419). No league selected reads as an absent template too.
@@ -246,11 +249,24 @@ const PlayerPool = forwardRef(function PlayerPool(
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = searchInput.trim();
-      if (trimmed !== search) updateParams({ q: trimmed, page: 1 });
+      if (trimmed !== search) {
+        ownQWrites.current.push(trimmed);
+        updateParams({ q: trimmed, page: 1 });
+      }
     }, 300);
     return () => clearTimeout(handle);
   }, [search, searchInput, updateParams]);
   useEffect(() => {
+    const own = ownQWrites.current;
+    const echo = own.indexOf(search);
+    // Our own write coming back: the field already holds it, or keys typed since. Older writes it
+    // superseded never echo, so they go too.
+    if (echo !== -1) {
+      own.splice(0, echo + 1);
+      return;
+    }
+    // Anything else changed q from outside the field (Back, Forward, a link).
+    own.length = 0;
     setSearchInput(search);
   }, [search]);
 
