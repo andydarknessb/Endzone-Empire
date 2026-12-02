@@ -57,8 +57,12 @@ function PlayerManagement() {
     (league) => String(league.id) === selectedLeague,
   );
   const rosterAction = rosterActionForPhase(activeLeague);
-  const draftingNow = deriveLeaguePhase(activeLeague) === LEAGUE_PHASE.DRAFTING;
+  const phase = deriveLeaguePhase(activeLeague);
+  const draftingNow = phase === LEAGUE_PHASE.DRAFTING;
   const bestBall = !!activeLeague?.best_ball;
+  // #3096: there is no lineup to set before the draft completes, so the head's link and the add toast's action wait for it.
+  const lineupPath =
+    activeLeague && phase !== LEAGUE_PHASE.PRE_DRAFT && !draftingNow ? `/league/${selectedLeague}/lineup` : null;
 
   const updateParams = useCallback(
     (updates) => {
@@ -166,7 +170,7 @@ function PlayerManagement() {
   // SAME implementation the Decision card's free-agent bar does, rather than
   // a parallel POST that could drift from it (the lead correction's own
   // wording: "PlayerManagement then consumes the feature").
-  const { addPlayer } = useAddPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
+  const { addPlayer } = useAddPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction, lineupPath });
   // A refused add is the feature's toast alone (#3059): the page keeps no copy.
   const addToRoster = useCallback(
     async (player) => {
@@ -383,7 +387,7 @@ function PlayerManagement() {
           {/* Below md the League select lives in the Filters drawer, so the
               header names the league there. */}
           {activeLeague?.name && (
-            <Box component="p" sx={{ display: { xs: "block", md: "none" }, m: 0, minWidth: 0, fontSize: "16px", color: "var(--ps-dim)" }}>
+            <Box component="p" sx={{ display: { xs: "-webkit-box", md: "none" }, WebkitBoxOrient: "vertical", WebkitLineClamp: "2", overflow: "hidden", m: 0, minWidth: 0, fontSize: "16px", color: "var(--ps-dim)" }}>
               {activeLeague.name}
             </Box>
           )}
@@ -404,9 +408,7 @@ function PlayerManagement() {
             </Box>
           )}
         </Box>
-        {selectedLeague && (
-          <PsButton to={`/league/${selectedLeague}/lineup`}>Manage lineup</PsButton>
-        )}
+        {lineupPath && <PsButton to={lineupPath}>Set lineup</PsButton>}
       </Box>
       {error && (
         <ErrorPanel title="Something went wrong" body={error} />
