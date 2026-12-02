@@ -69,6 +69,16 @@ test('a sort with no column (ADP) puts aria-sort on no header', () => {
   expect(sortedHeaders()).toHaveLength(0);
 });
 
+// #3099 ruling: with the Watch column on, Player widens to 204 so the head sums to the 1016px min width; off, it stays 198.
+test('the Watch column widens Player to 204 and is 60px wide; without it Player stays 198', () => {
+  const { unmount } = renderHead({});
+  expect(screen.getByRole('columnheader', { name: 'Player' })).toHaveStyle({ width: '198px' });
+  unmount();
+  renderHead({ showWatch: true });
+  expect(screen.getByRole('columnheader', { name: 'Player' })).toHaveStyle({ width: '204px' });
+  expect(screen.getByRole('columnheader', { name: 'Watch' })).toHaveStyle({ width: '60px' });
+});
+
 // #3099: the Watch column sits after Availability and before Action, only when a caller turns it on.
 test('showWatch adds a Watch column between Availability and Action, counted in playerRowColumnCount', () => {
   renderHead({ showWatch: true });

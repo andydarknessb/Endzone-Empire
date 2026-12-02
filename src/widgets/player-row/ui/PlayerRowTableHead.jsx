@@ -33,7 +33,8 @@ export default function PlayerRowTableHead({
 }) {
   // [label, align, width, accessible name when it differs, sort key when the column sorts]
   const columns = [
-    ['Player', 'left', 198, undefined, 'name'],
+    // With the Watch column on, Player takes 204 so the head sums to the table's 1016px min width (#3099 ruling).
+    ['Player', 'left', showWatch ? 204 : 198, undefined, 'name'],
     [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88, undefined, 'proj_week'],
     ['ROS', 'right', 60, 'Rest of season', 'ros'],
     ...(hideOwnership ? [] : [['Ownership', 'right', 100, undefined, 'ownership']]),

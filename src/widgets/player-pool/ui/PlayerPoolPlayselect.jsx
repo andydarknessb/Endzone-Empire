@@ -232,7 +232,7 @@ export default function PlayerPoolPlayselect({
               '&&:focus-visible': { outline: 'none', boxShadow: 'none' },
               borderCollapse: 'separate',
               borderSpacing: 0,
-              minWidth: showWatch ? '1010px' : '950px',
+              minWidth: showWatch ? '1016px' : '950px',
               tableLayout: 'fixed',
               // stickyHead: from lg the region stops scrolling (clip, above) and the head sticks to the viewport
               // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already
