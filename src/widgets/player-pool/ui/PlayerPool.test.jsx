@@ -4,8 +4,9 @@ import { TableCell, TableRow } from "@mui/material";
 import renderWithProviders from "../../../test-utils/renderWithProviders";
 import apiClient from "../../../api/apiClient";
 import { useLeague } from "../../../hooks/useLeague";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import PlayerPool from "./PlayerPool";
+import PlayerRowTableHead from "../../player-row/ui/PlayerRowTableHead";
 
 jest.mock("../../../api/apiClient", () => ({
   __esModule: true,
@@ -354,4 +355,40 @@ test("a q changed from outside, with no typing, still updates the field", async 
   await waitFor(() =>
     expect(screen.getByRole("textbox", { name: "Search this list" })).toHaveValue("josh"),
   );
+});
+
+// The real desktop head: a header press here is the press a manager makes.
+let urlSearch = "";
+function Where() {
+  urlSearch = useLocation().search;
+  return null;
+}
+const lastRead = () => playerReads().at(-1)[1].params;
+const headerPool = () =>
+  renderPool({ renderTableHead: (head) => <PlayerRowTableHead {...head} /> }, "/", <Where />);
+
+test("pressing Ownership sorts by it descending, the URL and Sort select follow, and a second press reads ascending", async () => {
+  headerPool();
+  fireEvent.click(await screen.findByRole("button", { name: "Ownership" }));
+  await waitFor(() => expect(lastRead()).toMatchObject({ sort: "ownership", dir: "desc" }));
+  expect(urlSearch).toContain("sort=ownership");
+  expect(urlSearch).toContain("dir=desc");
+  expect(screen.getByRole("columnheader", { name: "Ownership" })).toHaveAttribute("aria-sort", "descending");
+  expect(screen.getByRole("combobox", { name: "Sort" })).toHaveValue("ownership");
+  fireEvent.click(screen.getByRole("button", { name: "Ownership" }));
+  await waitFor(() => expect(lastRead()).toMatchObject({ sort: "ownership", dir: "asc" }));
+  expect(screen.getByRole("columnheader", { name: "Ownership" })).toHaveAttribute("aria-sort", "ascending");
+});
+
+test("Proj Wk and ROS sort descending on their first press, and Player sorts ascending", async () => {
+  headerPool();
+  fireEvent.click(await screen.findByRole("button", { name: "Proj Wk 3" }));
+  await waitFor(() => expect(lastRead()).toMatchObject({ sort: "proj_week", dir: "desc" }));
+  expect(screen.getByRole("columnheader", { name: "Proj Wk 3" })).toHaveAttribute("aria-sort", "descending");
+  fireEvent.click(screen.getByRole("button", { name: "ROS" }));
+  await waitFor(() => expect(lastRead()).toMatchObject({ sort: "ros", dir: "desc" }));
+  expect(screen.getByRole("columnheader", { name: "Rest of season" })).toHaveAttribute("aria-sort", "descending");
+  fireEvent.click(screen.getByRole("button", { name: "Player" }));
+  await waitFor(() => expect(lastRead()).toMatchObject({ sort: "name", dir: "asc" }));
+  expect(screen.getByRole("columnheader", { name: "Player" })).toHaveAttribute("aria-sort", "ascending");
 });

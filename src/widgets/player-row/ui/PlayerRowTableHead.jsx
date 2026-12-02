@@ -21,46 +21,84 @@ export function playerRowColumnCount(bestBall, hideOwnership = false) {
  * Play-select: fixed column widths (the table is `table-layout: fixed`), the Player column sticky,
  * labels in 13px Dim caps. A column the row omits (Ownership, Upgrade) is omitted here too, so the
  * two cannot drift.
+ *
+ * Sorting: Player, Proj Wk, ROS, Ownership and Upgrade are buttons that call `onHeaderSort(sortKey)`.
+ * The column whose sort key is `sort` carries `aria-sort` and an arrow for `dir`, and its label is Ink.
+ * Weeks, Availability and Action have no sort key and stay text. The caller owns the sort state.
  */
-export default function PlayerRowTableHead({ bestBall = false, currentWeek, hideOwnership = false }) {
+export default function PlayerRowTableHead({
+  bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort,
+}) {
+  // [label, align, width, accessible name when it differs, sort key when the column sorts]
   const columns = [
-    ['Player', 'left', 198],
-    [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88],
-    ['ROS', 'right', 58, 'Rest of season'],
-    ...(hideOwnership ? [] : [['Ownership', 'right', 96]]),
-    ...(bestBall ? [] : [['Upgrade', 'right', 96]]),
+    ['Player', 'left', 198, undefined, 'name'],
+    [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88, undefined, 'proj_week'],
+    ['ROS', 'right', 58, 'Rest of season', 'ros'],
+    ...(hideOwnership ? [] : [['Ownership', 'right', 96, undefined, 'ownership']]),
+    ...(bestBall ? [] : [['Upgrade', 'right', 96, undefined, 'upgrade']]),
     [currentWeek != null ? `Weeks ${currentWeek} to 18` : 'Weeks', 'left', 118],
     ['Availability', 'left', 122],
     ['Action', 'right', 172],
   ];
   return (
     <tr>
-      {columns.map(([label, align, width, name], i) => (
-        <Box
-          key={label}
-          component="th"
-          scope="col"
-          aria-label={name}
-          sx={{
-            ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
-            boxSizing: 'border-box',
-            width: `${width}px`,
-            height: '40px',
-            padding: '0 8px',
-            textAlign: align,
-            backgroundColor: 'var(--ps-panel)',
-            borderBottom: '2px solid var(--ps-rule)',
-            fontSize: '13px',
-            fontWeight: 600,
-            letterSpacing: '.02em',
-            textTransform: 'uppercase',
-            color: 'var(--ps-dim)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {label}
-        </Box>
-      ))}
+      {columns.map(([label, align, width, name, sortKey], i) => {
+        const sorted = sortKey != null && sortKey === sort;
+        return (
+          <Box
+            key={label}
+            component="th"
+            scope="col"
+            aria-label={name}
+            aria-sort={sorted ? (dir === 'desc' ? 'descending' : 'ascending') : undefined}
+            sx={{
+              ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
+              boxSizing: 'border-box',
+              width: `${width}px`,
+              height: '40px',
+              padding: '0 8px',
+              textAlign: align,
+              backgroundColor: 'var(--ps-panel)',
+              borderBottom: '2px solid var(--ps-rule)',
+              fontSize: '13px',
+              fontWeight: 600,
+              letterSpacing: '.02em',
+              textTransform: 'uppercase',
+              color: sorted ? 'var(--ps-ink)' : 'var(--ps-dim)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {sortKey == null ? label : (
+              <Box
+                component="button"
+                type="button"
+                onClick={() => onHeaderSort(sortKey)}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
+                  gap: '4px',
+                  width: '100%',
+                  minHeight: '36px',
+                  margin: 0,
+                  padding: 0,
+                  border: 0,
+                  borderRadius: 0,
+                  background: 'none',
+                  color: 'inherit',
+                  font: 'inherit',
+                  letterSpacing: 'inherit',
+                  textTransform: 'inherit',
+                  cursor: 'pointer',
+                }}
+              >
+                {label}
+                {sorted && <span aria-hidden="true">{dir === 'desc' ? '▼' : '▲'}</span>}
+              </Box>
+            )}
+          </Box>
+        );
+      })}
     </tr>
   );
 }

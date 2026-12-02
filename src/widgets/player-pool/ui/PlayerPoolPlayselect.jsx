@@ -25,7 +25,7 @@ export default function PlayerPoolPlayselect({
   searchInput, setSearchInput,
   chips, positionKey, onPosition,
   byeWeekFilter, byeWeek, onBye,
-  sort, sortOptions, onSort, dir, onDir,
+  sort, sortOptions, onSort, dir, onDir, onHeaderSort,
   watchingOnly, onWatching,
   availabilityLock, availabilityFilter, availabilityOptions, onAvailability,
   leadingControl, afterAvailabilityControl,
@@ -240,7 +240,7 @@ export default function PlayerPoolPlayselect({
               ...(stickyHead && { '@media (min-width:1200px)': { '& thead th': { position: 'sticky', top: 0, zIndex: 2 } } }),
             }}
           >
-            <thead>{renderTableHead({ bestBall, currentWeek })}</thead>
+            <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort })}</thead>
             <tbody>
               {placeholder && (
                 <tr><Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>{skeleton}</Box></tr>

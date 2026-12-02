@@ -221,7 +221,7 @@ test("renders the Players page header without duplicate roster management", asyn
       // league is selected in a non-best-ball league. "All" sends no
       // position filter at all (#1419): it relies on the server's
       // league-scoped gate rather than a literal position=All.
-      params: { page: 1, sort: "upgrade", leagueId: 1, view: "cards" },
+      params: { page: 1, sort: "upgrade", dir: "asc", leagueId: 1, view: "cards" },
     }),
   );
 });
@@ -709,6 +709,7 @@ test("uses URL-backed availability filters through the segmented control", async
         // league is selected in a non-best-ball league. "All" sends no
         // position filter at all (#1419).
         sort: "upgrade",
+        dir: "asc",
         leagueId: 1,
         view: "cards",
         availability: "free_agent",
@@ -827,7 +828,7 @@ test("never sends view=cards without a selected league", async () => {
   renderWithProviders(<PlayerManagement />);
 
   await screen.findByText(/not in a fantasy league yet/i);
-  await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith("/api/players", { params: { page: 1, sort: "adp" } }));
+  await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith("/api/players", { params: { page: 1, sort: "adp", dir: "asc" } }));
 });
 
 // #970: player management reads its failures through readHttpFailure. The
