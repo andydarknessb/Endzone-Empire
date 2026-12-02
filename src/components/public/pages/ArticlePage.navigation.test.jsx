@@ -6,6 +6,9 @@ import { HelmetProvider } from 'react-helmet-async';
 import AppThemeProvider from '../../../theme/AppThemeProvider';
 import ArticlePage from './ArticlePage';
 
+// Transitions stay on in this file (react-router 7's default), unlike production: a lazy() made
+// during render only loops inside a transition, and this suite is what catches that in ArticlePage.
+
 // The in-app hop is about the page, not about which articles are published:
 // against real content it landed on the newest related article, which grew
 // from about 2 KB to 45 KB of prose as reports were published, and rendering
@@ -54,8 +57,6 @@ beforeEach(() => {
 
 test('navigating to a related article loads its body and rebuilds the table of contents from it', async () => {
   const user = userEvent.setup();
-  // Transitions stay on here (react-router 7's default), unlike production: a lazy() made during
-  // render only loops inside a transition, and this suite is what catches that in ArticlePage.
   render(
     <AppThemeProvider>
       <HelmetProvider>
