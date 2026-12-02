@@ -16,6 +16,8 @@ const SM = 600;
 const MD = 900;
 
 const MIN_TARGET = 44;
+// DESIGN.md:287: buttons inside dense desktop tables may be 36px. Applies to the table head's sort buttons only (#3098).
+const DENSE_TABLE_HEAD_TARGET = 36;
 
 function probeDocument() {
   const el = document.documentElement;
@@ -25,7 +27,7 @@ function probeDocument() {
 /** Every visible tappable control's box, smallest first, scoped to `main`. */
 function probeTapTargets() {
   const root = document.querySelector('main');
-  if (!root) return [] as Array<{ name: string; width: number; height: number }>;
+  if (!root) return [] as Array<{ name: string; width: number; height: number; head: boolean }>;
   const controls = Array.from(
     root.querySelectorAll('button, a[href], [role="button"], [role="combobox"], [role="radio"], input, select, textarea')
   ) as HTMLElement[];
@@ -35,7 +37,7 @@ function probeTapTargets() {
     .map((el) => {
       const r = el.getBoundingClientRect();
       const name = el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase();
-      return { name, width: Math.round(r.width), height: Math.round(r.height) };
+      return { name, width: Math.round(r.width), height: Math.round(r.height), head: !!el.closest('thead') };
     })
     .sort((a, b) => Math.min(a.width, a.height) - Math.min(b.width, b.height));
 }
@@ -83,7 +85,7 @@ for (const width of WIDTHS) {
 
     const targets = await page.evaluate(probeTapTargets);
     expect(targets.length, 'the page must expose tappable controls').toBeGreaterThan(0);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < MIN_TARGET - 1);
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET) - 1);
     expect(small, `controls under ${MIN_TARGET}px @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }
@@ -123,7 +125,7 @@ for (const width of [320, 390]) {
     expect(targets.some((t) => t.name.startsWith('Move '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Edit claim on '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Cancel claim on '))).toBe(true);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < MIN_TARGET - 1);
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET) - 1);
     expect(small, `controls under ${MIN_TARGET}px @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }

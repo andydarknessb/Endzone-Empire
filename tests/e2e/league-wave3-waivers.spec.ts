@@ -51,9 +51,10 @@ function probe() {
   const small = controls
     .map((el) => {
       const r = el.getBoundingClientRect();
-      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height) };
+      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height), head: !!el.closest('thead') };
     })
-    .filter((t) => Math.min(t.w, t.h) < 43.5);
+    // The table head's sort buttons may be 36px (DESIGN.md:287, #3098); every other control keeps 44px. Literal numbers: this runs in the page.
+    .filter((t) => Math.min(t.w, t.h) < (t.head ? 35.5 : 43.5));
   const live = Array.from(document.querySelectorAll('[role="status"], [role="alert"]'));
   return {
     cursors: Array.from(document.querySelectorAll('.cursor')).filter(visible).length,
