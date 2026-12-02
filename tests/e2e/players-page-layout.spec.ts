@@ -608,6 +608,37 @@ test('1440x900: the League select shows the league name in full', async ({ page 
   expect(fit.textWidth, `"${fit.name}" is ${fit.textWidth}px, the select's content box ${fit.contentWidth}px`).toBeLessThanOrEqual(fit.contentWidth);
 });
 
+// #3100: the search field sits level with the League select. The global `input` margin in App.css pushed it 10px high
+// and its wrapper to 59px; the Play-select control resets it.
+test('1440x900: the search field top is within 1px of the League select, and its wrapper is 44px tall', async ({ page }) => {
+  await openDesktop(page);
+  const search = page.getByRole('textbox', { name: 'Search this list' });
+  const searchBox = await search.boundingBox();
+  const leagueBox = await page.getByRole('combobox', { name: 'League' }).boundingBox();
+  const wrapperHeight = await search.evaluate((el) => Math.round(el.parentElement!.getBoundingClientRect().height));
+  expect(searchBox, 'the search field must have a measurable box').not.toBeNull();
+  expect(leagueBox, 'the League select must have a measurable box').not.toBeNull();
+  expect(Math.abs(searchBox!.y - leagueBox!.y), `search top ${searchBox!.y} vs League top ${leagueBox!.y}`).toBeLessThanOrEqual(1);
+  expect(wrapperHeight, `search wrapper height ${wrapperHeight}`).toBe(44);
+});
+
+// #3100: the placeholder is the Dim token at full opacity, not the browser's default grey.
+for (const theme of ['light', 'dark'] as const) {
+  test(`1440x900 ${theme}: the search field's placeholder is the Dim token`, async ({ page }) => {
+    await setTheme(page, theme);
+    await openDesktop(page);
+    const colours = await page.getByRole('textbox', { name: 'Search this list' }).evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--ps-dim)';
+      el.parentElement!.appendChild(probe);
+      const dim = getComputedStyle(probe).color;
+      probe.remove();
+      return { placeholder: getComputedStyle(el, '::placeholder').color, dim };
+    });
+    expect(colours.placeholder, `placeholder ${colours.placeholder} vs Dim ${colours.dim}`).toBe(colours.dim);
+  });
+}
+
 test('390x844: with Filters open the League select is 44px tall, and no MUI select is on the page', async ({ page }) => {
   await setupPlayersPageLayout(page);
   await page.setViewportSize(PHONE);

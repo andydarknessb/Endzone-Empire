@@ -16,8 +16,10 @@ const CONTROL = {
   fontFamily: 'inherit',
   fontSize: '16px',
   width: '100%',
+  margin: 0, // App.css gives every input a margin; reset it so the field lines up with its selects
   appearance: 'none',
   '&:hover, &:focus': { borderColor: 'var(--ps-ink)' },
+  '&::placeholder': { color: 'var(--ps-dim)', opacity: 1 },
 };
 const LABEL = { fontSize: '14px', fontWeight: 600 };
 
