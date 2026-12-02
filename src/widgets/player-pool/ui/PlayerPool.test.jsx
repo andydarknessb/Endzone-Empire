@@ -392,3 +392,11 @@ test("Proj Wk and ROS sort descending on their first press, and Player sorts asc
   await waitFor(() => expect(lastRead()).toMatchObject({ sort: "name", dir: "asc" }));
   expect(screen.getByRole("columnheader", { name: "Player" })).toHaveAttribute("aria-sort", "ascending");
 });
+
+test("outside a league, pressing a figure header changes nothing and the read keeps its sort", async () => {
+  renderPool({ leagueId: "", renderTableHead: (head) => <PlayerRowTableHead {...head} /> }, "/", <Where />);
+  fireEvent.click(await screen.findByRole("button", { name: "ROS" }));
+  await waitFor(() => expect(playerReads().length).toBeGreaterThan(0));
+  expect(lastRead()).toMatchObject({ sort: "adp" });
+  expect(urlSearch).not.toContain("sort=ros");
+});

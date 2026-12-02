@@ -200,6 +200,8 @@ const PlayerPool = forwardRef(function PlayerPool(
   const flipDir = () => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
   // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
   const onHeaderSort = (key) => {
+    // The figure sorts need a league (the read would fall back to the default), so outside one their headers do nothing.
+    if (!selectedLeague && LEAGUE_SCOPED_SORT_KEYS.has(key)) return;
     if (key === sort) {
       if (key !== "upgrade") flipDir();
     } else {
