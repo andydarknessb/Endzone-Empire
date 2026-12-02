@@ -213,7 +213,9 @@ describe.each([
     const second = deferred();
     apiClient.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     renderPool();
-    const rows = () => (phone ? screen.getByRole('region', { name: 'Players' }) : screen.getByRole('table', { name: 'Players' }).querySelector('tbody'));
+    // The dimmed element: the table's body, or each card. The list element a pager press focuses keeps its ring at full strength.
+    const list = () => screen.getByTestId('player-pool-top');
+    const rows = () => (phone ? list().firstElementChild : list().querySelector('tbody'));
     expect(getComputedStyle(rows()).opacity).not.toBe('0.6');
 
     await act(async () => first.resolve(page([player])));
@@ -223,6 +225,9 @@ describe.each([
     await waitFor(() => expect(reads()).toHaveLength(2));
     expect(screen.getByText('Patrick Mahomes')).toBeInTheDocument();
     expect(getComputedStyle(rows()).opacity).toBe('0.6');
+    // The dim waits 200ms, so a read that lands sooner never shows it.
+    expect(getComputedStyle(rows()).transition).toContain('200ms');
+    expect(getComputedStyle(list()).opacity).not.toBe('0.6');
 
     await act(async () => second.resolve(page([player])));
     expect(getComputedStyle(rows()).opacity).not.toBe('0.6');
