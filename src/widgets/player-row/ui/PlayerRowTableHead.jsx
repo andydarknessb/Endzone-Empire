@@ -25,7 +25,8 @@ export function playerRowColumnCount(bestBall, hideOwnership = false) {
  * Sorting (#3098): a column with a sort key is a button when the caller passes `onHeaderSort` and
  * `isSortable(sortKey)` holds; otherwise it is plain text. The button calls `onHeaderSort(sortKey)`.
  * The column whose sort key is `sort` carries `aria-sort` and an arrow for `dir`. The caller owns the
- * sort state. Buttons are 44px below md and 36px from md (DESIGN.md:196, :287).
+ * sort state. Buttons are at least 44px wide, 44px tall below md and 36px tall from md (DESIGN.md:196, :287).
+ * A label too wide for its column wraps onto a second line; the arrow sits after it.
  */
 export default function PlayerRowTableHead({
   bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort, isSortable = () => true,
@@ -34,7 +35,7 @@ export default function PlayerRowTableHead({
   const columns = [
     ['Player', 'left', 198, undefined, 'name'],
     [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88, undefined, 'proj_week'],
-    ['ROS', 'right', 58, 'Rest of season', 'ros'],
+    ['ROS', 'right', 60, 'Rest of season', 'ros'],
     ...(hideOwnership ? [] : [['Ownership', 'right', 100, undefined, 'ownership']]),
     ...(bestBall ? [] : [['Upgrade', 'right', 92, undefined, 'upgrade']]),
     [currentWeek != null ? `Weeks ${currentWeek} to 18` : 'Weeks', 'left', 118],
@@ -48,18 +49,13 @@ export default function PlayerRowTableHead({
         const sorted = sortable && sortKey === sort;
         // Upgrade is always descending on the server (#1309: dir is ignored), so it reports descending.
         const shownDir = sortKey === 'upgrade' ? 'desc' : dir;
-        // The arrow sits after the label on the left-aligned Player column, and in the cell's right padding
-        // on the right-aligned figure columns, so it never widens a label that already fills its column.
+        // The arrow follows the label after a space, so a label that cannot fit its column wraps onto a second
+        // line instead of running under the arrow.
         const arrow = sorted && (
-          <Box
-            component="span"
-            aria-hidden="true"
-            sx={align === 'right'
-              ? { position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }
-              : { ml: '4px' }}
-          >
-            {shownDir === 'desc' ? '▼' : '▲'}
-          </Box>
+          <>
+            {' '}
+            <Box component="span" aria-hidden="true">{shownDir === 'desc' ? '▼' : '▲'}</Box>
+          </>
         );
         return (
           <Box
@@ -86,7 +82,6 @@ export default function PlayerRowTableHead({
             }}
           >
             {!sortable ? label : (
-              <>
                 <Box
                   component="button"
                   type="button"
@@ -95,7 +90,12 @@ export default function PlayerRowTableHead({
                     display: 'block',
                     boxSizing: 'border-box',
                     width: '100%',
+                    // A 44px target below md, 36px from md, and never narrower than 44px (formal-002-f2).
+                    minWidth: '44px',
                     minHeight: { xs: '44px', md: '36px' },
+                    // A label wider than its column wraps rather than running into the next column.
+                    whiteSpace: 'normal',
+                    lineHeight: 1.2,
                     margin: 0,
                     padding: 0,
                     border: 0,
@@ -110,10 +110,8 @@ export default function PlayerRowTableHead({
                   }}
                 >
                   {label}
-                  {align !== 'right' && arrow}
+                  {arrow}
                 </Box>
-                {align === 'right' && arrow}
-              </>
             )}
           </Box>
         );

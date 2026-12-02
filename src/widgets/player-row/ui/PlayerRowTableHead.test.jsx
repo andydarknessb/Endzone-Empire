@@ -45,7 +45,7 @@ test('the sorted column carries aria-sort for its direction and shows an arrow; 
   renderHead({ currentWeek: 5, sort: 'ownership', dir: 'desc', onHeaderSort: jest.fn() });
   expect(screen.getByRole('columnheader', { name: 'Ownership' })).toHaveAttribute('aria-sort', 'descending');
   expect(sortedHeaders()).toHaveLength(1);
-  expect(screen.getByRole('columnheader', { name: 'Ownership' })).toHaveTextContent('▼');
+  expect(screen.getByRole('button', { name: 'Ownership' })).toHaveTextContent('▼');
 });
 
 test('a column the caller marks unsortable is plain text, not a button', () => {

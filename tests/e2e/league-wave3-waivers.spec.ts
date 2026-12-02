@@ -42,7 +42,7 @@ async function open(page: Page, viewport: ViewportName, theme: Theme, search = '
 }
 
 // The page-level probe: cursors, filled actions outside any dialog, scroll widths, the live-region sweep and
-// every control smaller than 44px (the table head's sort buttons, 36px). A filled action is the button the shared PsButton marks `data-variant="fill"`.
+// every control smaller than 44px (the table head's sort buttons, 36px from md). A filled action is the button the shared PsButton marks `data-variant="fill"`.
 function probe() {
   const visible = (el: Element) => getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0;
   const outsideModal = (el: Element) => !el.closest('[role="dialog"]');
@@ -91,7 +91,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       expect(result.scrollWidth, `document scrollWidth ${result.scrollWidth} vs innerWidth ${result.innerWidth}`).toBeLessThanOrEqual(result.innerWidth);
       expect(result.bodyScrollWidth, `body scrollWidth ${result.bodyScrollWidth} vs innerWidth ${result.innerWidth}`).toBeLessThanOrEqual(result.innerWidth);
       expect(result.controls, 'the page exposes controls').toBeGreaterThan(10);
-      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px): ${JSON.stringify(result.small)}`).toEqual([]);
+      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px from md): ${JSON.stringify(result.small)}`).toEqual([]);
 
       // The cursor row is Michael Wilson, and his Claim is the filled one; the claimed rows' Claim #n are ghosts.
       await expect(page.locator('.cursor').first()).toContainText(CURSOR_NAME);
@@ -112,7 +112,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       const result = await page.evaluate(probe);
       expect(result.liveWithButtons).toEqual([]);
       expect(result.scrollWidth).toBeLessThanOrEqual(result.innerWidth);
-      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px): ${JSON.stringify(result.small)}`).toEqual([]);
+      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px from md): ${JSON.stringify(result.small)}`).toEqual([]);
       if (viewport === 'phone') {
         expect(result.cursors, 'the list is on the other tab').toBe(0);
         expect(result.filled).toBe(0);

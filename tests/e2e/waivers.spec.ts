@@ -7,7 +7,7 @@
  * `browser-security` job, which collects every spec under tests/e2e.
  */
 import { expect, test } from '@playwright/test';
-import { setupWaiversLayoutGuard, WAIVERS_URL, CLAIMED_PLAYER_NAME } from './fixtures/waiversFixtures';
+import { setupWaiversLayoutGuard, WAIVERS_URL, CLAIMED_PLAYER_NAME, playersResponse } from './fixtures/waiversFixtures';
 
 const WIDTHS = [320, 390, 768, 1280];
 const HEIGHT = 900;
@@ -243,3 +243,38 @@ for (const width of [390, 1280]) {
     expect(panelBox!.x + panelBox!.width, `panel off-screen @ ${width}`).toBeLessThanOrEqual(width + 1);
   });
 }
+
+// #3098 (formal-002-f1): at the 950px table floor, with a two-digit week and the Ownership column shown, every
+// head button's label stays inside its button and every button inside its column, sorted or not.
+test('the sortable table head at the 950px floor: labels and buttons stay inside their columns', async ({ page }) => {
+  await setupWaiversLayoutGuard(page);
+  await page.route('**/api/players*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(playersResponse({ week: 13, ownership: true })) }),
+  );
+  await page.setViewportSize({ width: 1000, height: HEIGHT });
+  await page.goto(WAIVERS_URL);
+  await expect(page.getByRole('heading', { name: 'Waivers' })).toBeVisible();
+
+  const heads = () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('table thead th button')).map((b) => {
+      const btn = b as HTMLElement;
+      const cell = (btn.closest('th') as HTMLElement).getBoundingClientRect();
+      const r = btn.getBoundingClientRect();
+      return {
+        text: (btn.textContent || '').replace(/[▲▼]/g, '').trim(),
+        labelFits: btn.scrollWidth <= btn.clientWidth + 1,
+        inCell: r.left >= cell.left && r.right <= cell.right,
+      };
+    }),
+  );
+
+  for (const name of ['Proj Wk 13', 'Ownership', 'ROS', 'Upgrade', 'Player']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    const all = await heads();
+    expect(all.map((h) => h.text), 'the sortable head buttons').toEqual(expect.arrayContaining(['Proj Wk 13', 'Ownership', 'ROS', 'Upgrade', 'Player']));
+    for (const h of all) {
+      expect(h.labelFits, `${h.text} label fits its button after sorting ${name}`).toBe(true);
+      expect(h.inCell, `${h.text} button inside its column after sorting ${name}`).toBe(true);
+    }
+  }
+});

@@ -42,7 +42,7 @@ const AVAILABILITY_FILTERS = [
  * The caller owns everything that varies per surface. ADR 0020: widgets do not
  * import each other, so the page passes `player-row` in: `renderRow(player,
  * variant)` returns a row ("row" or "card") built with the page's own action,
- * Watch action and open handler, and `renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort })`
+ * Watch action and open handler, and `renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable })`
  * returns the desktop header (its header buttons call `onHeaderSort(key)`), `columnCount` is its width. The caller also passes the filter-row
  * controls that are not the list's own (`leadingControl`, `afterAvailabilityControl`).
  * `onLoaded({ players, context, total })` reports every successful read so the caller
