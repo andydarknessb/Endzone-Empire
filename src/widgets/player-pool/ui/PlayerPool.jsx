@@ -14,7 +14,13 @@ import { readHttpFailure } from "../../../lib/httpFailure";
 import { useLeague } from "../../../hooks/useLeague";
 import { wireSortName } from "../../../components/DraftBoard/sortFields";
 import { parseRosterSlots, chipsForRosterSlots } from "../../../shared/lib";
-import { SORT_OPTIONS, DEFAULT_SORT_KEY, sortKeyFromParam } from "../model/sortKeys";
+import {
+  SORT_OPTIONS,
+  FIGURE_SORT_OPTIONS,
+  LEAGUE_SCOPED_SORT_KEYS,
+  DEFAULT_SORT_KEY,
+  sortKeyFromParam,
+} from "../model/sortKeys";
 import PlayerPoolPlayselect from "./PlayerPoolPlayselect";
 
 // Order matches the segmented control's own left-to-right order (#1310,
@@ -36,8 +42,8 @@ const AVAILABILITY_FILTERS = [
  * The caller owns everything that varies per surface. ADR 0020: widgets do not
  * import each other, so the page passes `player-row` in: `renderRow(player,
  * variant)` returns a row ("row" or "card") built with the page's own action,
- * Watch action and open handler, and `renderTableHead({ bestBall, currentWeek,
- * sx })` returns the desktop header, `columnCount` is its width. The caller also passes the filter-row
+ * Watch action and open handler, and `renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable })`
+ * returns the desktop header (its header buttons call `onHeaderSort(key)`), `columnCount` is its width. The caller also passes the filter-row
  * controls that are not the list's own (`leadingControl`, `afterAvailabilityControl`).
  * `onLoaded({ players, context, total })` reports every successful read so the caller
  * can build the Decision card context over the same page of players; `onError`
@@ -154,11 +160,16 @@ const PlayerPool = forwardRef(function PlayerPool(
   // best ball (the server gates `view=cards`/`sort=upgrade` on the same
   // condition) - an explicit `?sort=` still wins.
   const contextualDefaultSort = selectedLeague && !bestBall ? "upgrade" : DEFAULT_SORT_KEY;
-  const sort = sortKeyFromParam(searchParams.get("sort")) || contextualDefaultSort;
-  // Upgrade joins the Sort options only when it is a real, selectable sort.
-  const sortOptions = selectedLeague && !bestBall
-    ? [...SORT_OPTIONS, { key: "upgrade", label: "Upgrade" }]
-    : SORT_OPTIONS;
+  // A league-scoped sort with no league selected would 400 the read, so it falls back to the default.
+  const sortParam = sortKeyFromParam(searchParams.get("sort"));
+  const sortAllowed = sortParam && (selectedLeague || !LEAGUE_SCOPED_SORT_KEYS.has(sortParam));
+  const sort = sortAllowed ? sortParam : contextualDefaultSort;
+  // Upgrade joins the Sort options only when it is a real, selectable sort; the figure sorts need a league.
+  const sortOptions = [
+    ...SORT_OPTIONS,
+    ...(selectedLeague ? FIGURE_SORT_OPTIONS : []),
+    ...(selectedLeague && !bestBall ? [{ key: "upgrade", label: "Upgrade" }] : []),
+  ];
   const [searchInput, setSearchInput] = useState(search);
 
   const updateParams = useCallback(
@@ -184,6 +195,20 @@ const PlayerPool = forwardRef(function PlayerPool(
     updateParams({ pos: "" });
   }, [chips, positionFilter, templateLeagueLoading, updateParams]);
 
+  // A header press writes the params the Sort select writes. A column that is not the sort sorts by it,
+  // descending for the figures and ascending for Player; the sorted column's own press flips the direction.
+  const flipDir = () => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
+  // Outside a league the figure sorts are not offered (as the Sort select drops them), so their headers are plain text.
+  const isSortable = (key) => !!selectedLeague || !LEAGUE_SCOPED_SORT_KEYS.has(key);
+  const onHeaderSort = (key) => {
+    if (key === sort) {
+      // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
+      if (key !== "upgrade") flipDir();
+    } else {
+      updateParams({ sort: key === contextualDefaultSort ? "" : key, dir: key === "name" ? "" : "desc", page: 1 });
+    }
+  };
+
   const fetchPlayers = useCallback(async () => {
     if (!ready) return;
     // Holds the request while the SELECTED league's roster template has never
@@ -196,7 +221,7 @@ const PlayerPool = forwardRef(function PlayerPool(
       onErrorRef.current?.(null);
       const params = {
         page: pageNumber,
-        sort: sort === "upgrade" ? "upgrade" : wireSortName(sort),
+        sort: LEAGUE_SCOPED_SORT_KEYS.has(sort) ? sort : wireSortName(sort),
       };
       // "All" sends no position filter; a flex-type chip sends the union of its
       // slot's eligible positions to `positions`; any other chip sends `position`.
@@ -208,7 +233,8 @@ const PlayerPool = forwardRef(function PlayerPool(
         params.view = "cards";
       }
       if (availabilityFilter !== "all") params.availability = availabilityFilter;
-      if (dir === "desc") params.dir = "desc";
+      // Always sent: the read names its direction, asc included, so a header press is visible on the wire.
+      params.dir = dir === "desc" ? "desc" : "asc";
       if (search) params.search = search;
       if (byeWeek) params.byeWeeks = String(byeWeek);
       const response = await apiClient.get("/api/players", { params });
@@ -325,7 +351,9 @@ const PlayerPool = forwardRef(function PlayerPool(
       sortOptions={sortOptions}
       onSort={(value) => updateParams({ sort: value === contextualDefaultSort ? "" : value, page: 1 })}
       dir={dir}
-      onDir={() => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 })}
+      onDir={flipDir}
+      onHeaderSort={onHeaderSort}
+      isSortable={isSortable}
       watchingOnly={watchingOnly}
       onWatching={(checked) => updateParams({ watching: checked || "" })}
       availabilityLock={availabilityLock}

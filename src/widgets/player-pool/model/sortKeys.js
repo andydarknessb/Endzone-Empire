@@ -25,10 +25,21 @@ export const SORT_OPTIONS = SORT_FIELDS.map((field) => ({
 // unrecognized, non-empty `?sort=` value reaches sortKeyFromParam.
 export const DEFAULT_SORT_KEY = "adp";
 
-const PAGE_SORT_KEYS = new Set([...SORT_FIELDS.map((field) => field.key), "upgrade"]);
+// The figure sorts #3097 added on the server, page-local like Upgrade rather than SORT_FIELDS entries, so the
+// Draft room's list and its parity test stay as they are. Each key is its own wire name.
+export const FIGURE_SORT_OPTIONS = [
+  { key: "proj_week", label: "Proj Wk" },
+  { key: "ros", label: "ROS" },
+  { key: "ownership", label: "Ownership" },
+];
 
-// The `?sort=` URL param, resolved to a sortFields KEY (or "upgrade", the one
-// page-local sort key that isn't a sortFields.js entry). Returns null when the
+// Sorts that exist only inside a league: the server 400s each without leagueId.
+export const LEAGUE_SCOPED_SORT_KEYS = new Set(["upgrade", ...FIGURE_SORT_OPTIONS.map((option) => option.key)]);
+
+const PAGE_SORT_KEYS = new Set([...SORT_FIELDS.map((field) => field.key), ...LEAGUE_SCOPED_SORT_KEYS]);
+
+// The `?sort=` URL param, resolved to a sortFields KEY (or a page-local key:
+// "upgrade" or a figure sort, none of them a sortFields.js entry). Returns null when the
 // param is absent, so the caller can fall back to its CONTEXTUAL default.
 //
 // The param carried WIRE names before #1002, so a wire name is still accepted
