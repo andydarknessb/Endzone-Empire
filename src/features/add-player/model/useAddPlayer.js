@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import apiClient from '../../../api/apiClient';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
@@ -29,9 +30,12 @@ import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
  * message), and `components/Snackbar/SnackbarProvider` (`useSnackbar`, the
  * app-wide toast, the same plumbing `drop-player` already reaches for the
  * identical reason).
+ *
+ * `lineupPath` (#3096): when the caller has a lineup to set, the success toast carries a Set lineup action to it.
  */
-export function useAddPlayer({ leagueId, onDone }) {
+export function useAddPlayer({ leagueId, onDone, lineupPath }) {
   const notify = useSnackbar();
+  const navigate = useNavigate();
   const [pending, setPending] = useState(false);
 
   const addPlayer = async ({ playerId, playerName, dropPlayerId }) => {
@@ -50,7 +54,10 @@ export function useAddPlayer({ leagueId, onDone }) {
         }
         throw addErr;
       }
-      notify(playerName ? `Added ${playerName} to your roster` : 'Added to your roster');
+      notify(
+        playerName ? `Added ${playerName} to your roster` : 'Added to your roster',
+        lineupPath ? { actionLabel: 'Set lineup', onAction: () => navigate(lineupPath) } : undefined,
+      );
       await onDone?.();
       return { ok: true };
     } catch (err) {

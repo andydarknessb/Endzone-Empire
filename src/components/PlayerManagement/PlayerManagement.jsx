@@ -11,6 +11,7 @@ import PlayerRow, { PlayerRowTableHead, playerRowColumnCount } from "../../widge
 import { AddDropSheet, useAddPlayer } from "../../features/add-player";
 import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-player";
 import { useClaimPlayer } from "../../features/claim-player";
+import { useWatchPlayer } from "../../features/watch-player";
 import { proposeTradeHref } from "../../features/propose-trade";
 import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
@@ -53,12 +54,17 @@ function PlayerManagement() {
   const [roster, setRoster] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedLeague = searchParams.get("league") || "";
+  const showWatch = !!selectedLeague;
   const activeLeague = leagues.find(
     (league) => String(league.id) === selectedLeague,
   );
   const rosterAction = rosterActionForPhase(activeLeague);
-  const draftingNow = deriveLeaguePhase(activeLeague) === LEAGUE_PHASE.DRAFTING;
+  const phase = deriveLeaguePhase(activeLeague);
+  const draftingNow = phase === LEAGUE_PHASE.DRAFTING;
   const bestBall = !!activeLeague?.best_ball;
+  // #3096: there is no lineup to set before the draft completes, so the head's link and the add toast's action wait for it.
+  const lineupPath =
+    activeLeague && phase !== LEAGUE_PHASE.PRE_DRAFT && !draftingNow ? `/league/${selectedLeague}/lineup` : null;
 
   const updateParams = useCallback(
     (updates) => {
@@ -166,7 +172,7 @@ function PlayerManagement() {
   // SAME implementation the Decision card's free-agent bar does, rather than
   // a parallel POST that could drift from it (the lead correction's own
   // wording: "PlayerManagement then consumes the feature").
-  const { addPlayer } = useAddPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
+  const { addPlayer } = useAddPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction, lineupPath });
   // A refused add is the feature's toast alone (#3059): the page keeps no copy.
   const addToRoster = useCallback(
     async (player) => {
@@ -176,6 +182,31 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
+  // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One pending id, as Add and
+  // Claim track theirs: a second press takes over the disabled state and each request clears only its own id. Once the list is
+  // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
+  const { toggleWatch } = useWatchPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
+  const [pendingWatchId, setPendingWatchId] = useState(null);
+  const watchBox = useRef(null);
+  const watchFromRow = useCallback(
+    async (player, event) => {
+      watchBox.current = event.target;
+      setPendingWatchId(player.id);
+      await toggleWatch({ playerId: player.id, watching: player.watching });
+      setPendingWatchId((id) => (id === player.id ? null : id));
+    },
+    [toggleWatch],
+  );
+  useEffect(() => {
+    const box = watchBox.current;
+    if (pendingWatchId != null || !box) return;
+    watchBox.current = null;
+    // Restore focus only when nothing else took it while the PUT was in flight: body, or the box the page disabled.
+    const held = document.activeElement;
+    if (held && held !== document.body && held !== box) return;
+    if (box.isConnected) box.focus();
+    else poolRef.current?.focusTop();
+  }, [pendingWatchId, players]);
   // #1310, ADR 0040 Lead correction item 6: the row's Claim action goes
   // through the SAME claim-player feature WaiverWire's own claim dialog
   // submits with - a one-tap claim (no drop pick, no bid) straight from the
@@ -383,7 +414,7 @@ function PlayerManagement() {
           {/* Below md the League select lives in the Filters drawer, so the
               header names the league there. */}
           {activeLeague?.name && (
-            <Box component="p" sx={{ display: { xs: "block", md: "none" }, m: 0, minWidth: 0, fontSize: "16px", color: "var(--ps-dim)" }}>
+            <Box component="p" sx={{ display: { xs: "-webkit-box", md: "none" }, WebkitBoxOrient: "vertical", WebkitLineClamp: "2", overflow: "hidden", m: 0, minWidth: 0, fontSize: "16px", color: "var(--ps-dim)" }}>
               {activeLeague.name}
             </Box>
           )}
@@ -404,9 +435,7 @@ function PlayerManagement() {
             </Box>
           )}
         </Box>
-        {selectedLeague && (
-          <PsButton to={`/league/${selectedLeague}/lineup`}>Manage lineup</PsButton>
-        )}
+        {lineupPath && <PsButton to={lineupPath}>Set lineup</PsButton>}
       </Box>
       {error && (
         <ErrorPanel title="Something went wrong" body={error} />
@@ -434,7 +463,8 @@ function PlayerManagement() {
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
         ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
-        columnCount={playerRowColumnCount(bestBall)}
+        showWatch={showWatch}
+        columnCount={playerRowColumnCount(bestBall, false, showWatch)}
         renderTableHead={(headProps) => <PlayerRowTableHead {...headProps} />}
         renderRow={(player, variant) => (
           <PlayerRow
@@ -443,6 +473,11 @@ function PlayerManagement() {
             bestBall={bestBall}
             variant={variant === "card" ? "card" : undefined}
             onOpenPlayer={setQuickViewId}
+            watch={
+              showWatch
+                ? { checked: player.watching, disabled: pendingWatchId === player.id, onChange: (event) => watchFromRow(player, event) }
+                : undefined
+            }
           />
         )}
         onLoaded={({ players: nextPlayers, context: nextContext }) => {

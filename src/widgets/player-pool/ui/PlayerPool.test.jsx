@@ -355,3 +355,12 @@ test("a q changed from outside, with no typing, still updates the field", async 
     expect(screen.getByRole("textbox", { name: "Search this list" })).toHaveValue("josh"),
   );
 });
+
+// Outside a league a figure sort is not offered: a ?sort= naming one falls back to the default, and the Sort select drops it.
+test("outside a league a league-scoped ?sort= falls back to the default, and the Sort select offers no figure sort", async () => {
+  renderPool({ leagueId: "" }, "/?sort=ownership");
+  const select = await screen.findByRole("combobox", { name: "Sort" });
+  expect(playerReads().at(-1)[1].params).toMatchObject({ sort: "adp" });
+  expect(within(select).queryByRole("option", { name: "Ownership" })).not.toBeInTheDocument();
+  expect(within(select).queryByRole("option", { name: "Proj Wk" })).not.toBeInTheDocument();
+});

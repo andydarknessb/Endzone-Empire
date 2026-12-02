@@ -37,6 +37,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.clearAllMocks());
 
+// #3152: the table's minimum width follows the Watch column (#3099): 1016px with it, 950px without.
+test.each([[true, '1016px'], [false, '950px']])('showWatch %s: the table is at least %s wide', async (showWatch, minWidth) => {
+  renderPool({ showWatch });
+  const table = await screen.findByRole('table', { name: 'Players' });
+  expect(getComputedStyle(table).minWidth).toBe(minWidth);
+});
+
 test('a Players frame, native labelled controls, a Play-select pager and the same reads', async () => {
   renderPool({ availabilityLock: 'waivers', byeWeekFilter: true });
   await screen.findByText('Patrick Mahomes');
@@ -290,5 +297,44 @@ describe('the phone filter summary (#3094)', () => {
     const focusable = Array.from(dialog.querySelectorAll('button, input, select, textarea, [tabindex]'))
       .filter((el) => el.tabIndex >= 0 && !el.disabled);
     expect(focusable.at(-1).textContent).toBe('Done');
+  });
+});
+
+// #3150: Upgrade is always descending (the server ignores dir), so the Sort direction button is not drawn for it.
+describe('the Sort direction button (#3150)', () => {
+  const direction = () => screen.queryByRole('button', { name: /^Sort (ascending|descending)$/, hidden: true });
+
+  test('Upgrade, the default sort, draws no Sort direction button', async () => {
+    renderAt('/');
+    await screen.findByText('Patrick Mahomes');
+    expect(direction()).toBeNull();
+  });
+
+  test('another sort draws it, and pressing it writes dir and flips its label', async () => {
+    renderAt('/?sort=adp');
+    await screen.findByText('Patrick Mahomes');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort ascending' }));
+    expect(urlParams().get('dir')).toBe('desc');
+    await waitFor(() => expect(reads().at(-1)[1].params).toMatchObject({ dir: 'desc' }));
+    expect(screen.getByRole('button', { name: 'Sort descending' })).toBeInTheDocument();
+  });
+
+  test('the button follows the Sort select, so choosing Upgrade hides it and another sort brings it back', async () => {
+    renderAt('/?sort=adp');
+    await screen.findByText('Patrick Mahomes');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'upgrade' } });
+    expect(direction()).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'adp' } });
+    await waitFor(() => expect(reads().at(-1)[1].params).toMatchObject({ sort: 'adp' }));
+    expect(screen.getByRole('button', { name: 'Sort ascending' })).toBeInTheDocument();
+  });
+
+  test.each([
+    ['/?sort=upgrade&dir=desc'],
+    ['/?dir=desc'],
+  ])('a stale dir on Upgrade draws no button (%s)', async (route) => {
+    renderAt(route);
+    await screen.findByText('Patrick Mahomes');
+    expect(direction()).toBeNull();
   });
 });

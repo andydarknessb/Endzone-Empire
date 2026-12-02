@@ -21,10 +21,10 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import { visuallyHidden } from '@mui/utils';
 import {
-  Frame, InjuryTag, PixelHeading, PosTag, PsButton, SR_ONLY_SX, Tag,
+  Frame, InjuryTag, PixelHeading, PosTag, PsButton, PsCheck, SR_ONLY_SX, Tag,
 } from '../../shared/ui/playselect';
 import { FieldLabel, FIELD_SX, MENU_PAPER } from '../../shared/ui/playselect/CardControls';
-import { PsCheck, PsField, PsIconButton } from '../../widgets/player-pool/ui/psControls';
+import { PsField, PsIconButton } from '../../widgets/player-pool/ui/psControls';
 // Direct file import (#1311, draft-harness-coverage guard) - see DraftRail.jsx's
 // identical comment: the entities/player barrel would pull usePlayerCard's
 // non-literal apiClient.get call into the Draft room's import closure.

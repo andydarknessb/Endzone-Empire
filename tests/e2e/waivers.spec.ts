@@ -1,13 +1,13 @@
 /**
  * Layout guard for the Waivers page (#1613, ADR 0049), measured in Chromium at
- * 320, 390, 768 and 1280: no document overflow, every control at least 44px,
+ * 320, 390, 768 and 1280: no document overflow, every control at least 44px (the table head's sort buttons 36px from md, DESIGN.md:287),
  * cards below `sm`, tabs below `md` and the side panel from `md`. jsdom has no
  * layout engine, so this follows the players-list spec rig (`page.route` API
  * stubs, `scrollWidth`/`clientWidth` and tap-target probes). It runs in the
  * `browser-security` job, which collects every spec under tests/e2e.
  */
 import { expect, test } from '@playwright/test';
-import { setupWaiversLayoutGuard, WAIVERS_URL, CLAIMED_PLAYER_NAME } from './fixtures/waiversFixtures';
+import { setupWaiversLayoutGuard, WAIVERS_URL, CLAIMED_PLAYER_NAME, playersResponse } from './fixtures/waiversFixtures';
 
 const WIDTHS = [320, 390, 768, 1280];
 const HEIGHT = 900;
@@ -16,6 +16,8 @@ const SM = 600;
 const MD = 900;
 
 const MIN_TARGET = 44;
+// DESIGN.md:287: buttons inside dense desktop tables may be 36px. Applies to the table head's sort buttons from md only; below md they are 44px (#3098).
+const DENSE_TABLE_HEAD_TARGET = 36;
 
 function probeDocument() {
   const el = document.documentElement;
@@ -25,7 +27,7 @@ function probeDocument() {
 /** Every visible tappable control's box, smallest first, scoped to `main`. */
 function probeTapTargets() {
   const root = document.querySelector('main');
-  if (!root) return [] as Array<{ name: string; width: number; height: number }>;
+  if (!root) return [] as Array<{ name: string; width: number; height: number; head: boolean }>;
   const controls = Array.from(
     root.querySelectorAll('button, a[href], [role="button"], [role="combobox"], [role="radio"], input, select, textarea')
   ) as HTMLElement[];
@@ -35,13 +37,13 @@ function probeTapTargets() {
     .map((el) => {
       const r = el.getBoundingClientRect();
       const name = el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase();
-      return { name, width: Math.round(r.width), height: Math.round(r.height) };
+      return { name, width: Math.round(r.width), height: Math.round(r.height), head: !!el.closest('thead') };
     })
     .sort((a, b) => Math.min(a.width, a.height) - Math.min(b.width, b.height));
 }
 
 for (const width of WIDTHS) {
-  test(`the Waivers page at ${width}px: no overflow, controls at least 44px, the right layout`, async ({ page }) => {
+  test(`the Waivers page at ${width}px: no overflow, controls at least 44px (table head 36px from md), the right layout`, async ({ page }) => {
     await setupWaiversLayoutGuard(page);
     await page.setViewportSize({ width, height: HEIGHT });
     await page.goto(WAIVERS_URL);
@@ -83,14 +85,14 @@ for (const width of WIDTHS) {
 
     const targets = await page.evaluate(probeTapTargets);
     expect(targets.length, 'the page must expose tappable controls').toBeGreaterThan(0);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < MIN_TARGET - 1);
-    expect(small, `controls under ${MIN_TARGET}px @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head && width >= MD ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
+    expect(small, `controls under ${MIN_TARGET}px (table head under ${DENSE_TABLE_HEAD_TARGET}px) @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }
 
 // #1614: the My claims tab (Claim order and Results) at the two phone widths.
 for (const width of [320, 390]) {
-  test(`My claims at ${width}px: no overflow, controls at least 44px`, async ({ page }) => {
+  test(`My claims at ${width}px: no overflow, controls at least 44px (table head 36px from md)`, async ({ page }) => {
     await setupWaiversLayoutGuard(page);
     await page.setViewportSize({ width, height: HEIGHT });
     await page.goto(`${WAIVERS_URL}?tab=claims`);
@@ -123,8 +125,8 @@ for (const width of [320, 390]) {
     expect(targets.some((t) => t.name.startsWith('Move '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Edit claim on '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Cancel claim on '))).toBe(true);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < MIN_TARGET - 1);
-    expect(small, `controls under ${MIN_TARGET}px @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head && width >= MD ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
+    expect(small, `controls under ${MIN_TARGET}px (table head under ${DENSE_TABLE_HEAD_TARGET}px) @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }
 
@@ -241,3 +243,47 @@ for (const width of [390, 1280]) {
     expect(panelBox!.x + panelBox!.width, `panel off-screen @ ${width}`).toBeLessThanOrEqual(width + 1);
   });
 }
+
+// #3098 (formal-002-f1): at the 950px table floor, with a two-digit week and the Ownership column shown, every
+// head button's label stays inside its button and every button inside its column, sorted or not.
+test('the sortable table head at the 950px floor: labels and buttons stay inside their columns', async ({ page }) => {
+  await setupWaiversLayoutGuard(page);
+  await page.route('**/api/players*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(playersResponse({ week: 13, ownership: true })) }),
+  );
+  await page.setViewportSize({ width: 1000, height: HEIGHT });
+  await page.goto(WAIVERS_URL);
+  await expect(page.getByRole('heading', { name: 'Waivers' })).toBeVisible();
+
+  const heads = () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('table thead th button')).map((b) => {
+      const btn = b as HTMLElement;
+      const cell = (btn.closest('th') as HTMLElement).getBoundingClientRect();
+      const r = btn.getBoundingClientRect();
+      return {
+        text: (btn.textContent || '').replace(/[▲▼]/g, '').trim(),
+        labelFits: btn.scrollWidth <= btn.clientWidth + 1,
+        inCell: r.left >= cell.left && r.right <= cell.right,
+      };
+    }),
+  );
+
+  // Each press makes its column the sort with the ruled direction: descending, Player ascending (Upgrade is always descending).
+  const presses: Array<[string, RegExp, 'ascending' | 'descending']> = [
+    ['Proj Wk 13', /^Proj Wk 13/, 'descending'],
+    ['Ownership', /^Ownership/, 'descending'],
+    ['ROS', /^Rest of season/, 'descending'],
+    ['Upgrade', /^Upgrade/, 'descending'],
+    ['Player', /^Player/, 'ascending'],
+  ];
+  for (const [name, header, direction] of presses) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: header })).toHaveAttribute('aria-sort', direction);
+    const all = await heads();
+    expect(all.map((h) => h.text), 'the sortable head buttons').toEqual(expect.arrayContaining(['Proj Wk 13', 'Ownership', 'ROS', 'Upgrade', 'Player']));
+    for (const h of all) {
+      expect(h.labelFits, `${h.text} label fits its button after sorting ${name}`).toBe(true);
+      expect(h.inCell, `${h.text} button inside its column after sorting ${name}`).toBe(true);
+    }
+  }
+});

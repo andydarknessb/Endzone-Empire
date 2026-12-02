@@ -25,3 +25,4 @@ export { CompactScoreboard } from './CompactScoreboard';
 export {
   PsButton, PsLink, PsLinkButton, LiveChip, ErrorPanel, Skel,
 } from './Controls';
+export { PsCheck } from './PsCheck';

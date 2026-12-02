@@ -26,7 +26,14 @@ function leagueRow() {
   };
 }
 
-function cardsPlayer(id: number, name: string, position: string) {
+// The players read's knobs: the current week's projection (a two-digit week is wider in the head) and whether
+// rows carry an ownership share (which shows the Ownership column). Defaults are the layout guard's fixture.
+export interface PlayersOptions {
+  week?: number;
+  ownership?: boolean;
+}
+
+function cardsPlayer(id: number, name: string, position: string, options: PlayersOptions = {}) {
   const weeks = [];
   for (let week = 4; week <= 18; week += 1) {
     weeks.push(week === 9 ? { week, reason: 'on bye' } : { week, points: 11.4 });
@@ -40,20 +47,20 @@ function cardsPlayer(id: number, name: string, position: string) {
     injury_status: null,
     bye_week: 9,
     availability: { state: 'waivers', teamId: null, teamName: null, availableAt: hoursFromNow(30) },
-    projWeek: { week: 4, points: 11.4 },
+    projWeek: { week: options.week ?? 4, points: 11.4 },
     ros: { points: 150, perGame: 11.4, posRank: 12, throughWeek: 17 },
     weeks,
-    ownership: null,
+    ownership: options.ownership ? { share: 42 } : null,
     upgrade: { points: 3.2, overPlayer: { id: 1, name: 'Bench Guy' }, slot: position },
   };
 }
 
-function playersResponse() {
+export function playersResponse(options: PlayersOptions = {}) {
   return {
     players: [
-      cardsPlayer(9101, 'Jaylen Warren', 'RB'),
-      cardsPlayer(9102, CLAIMED_PLAYER_NAME, 'WR'),
-      cardsPlayer(9103, 'Chris Godwin', 'WR'),
+      cardsPlayer(9101, 'Jaylen Warren', 'RB', options),
+      cardsPlayer(9102, CLAIMED_PLAYER_NAME, 'WR', options),
+      cardsPlayer(9103, 'Chris Godwin', 'WR', options),
     ],
     totalPages: 2,
     total: 3523,

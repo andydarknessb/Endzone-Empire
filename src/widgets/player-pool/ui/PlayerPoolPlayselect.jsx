@@ -2,10 +2,10 @@ import React from 'react';
 import { Box, Drawer, Pagination } from '@mui/material';
 import { SegmentedControl } from '../../../shared/ui';
 import {
-  BODY_FONT, Frame, FrameHead, PixelHeading, PsButton, SR_ONLY_SX, Skel,
+  BODY_FONT, Frame, FrameHead, PixelHeading, PsButton, PsCheck, SR_ONLY_SX, Skel,
 } from '../../../shared/ui/playselect';
 import {
-  PsCheck, PsField, PsIconButton, PsPageItem, PsSelect,
+  PsField, PsIconButton, PsPageItem, PsSelect,
 } from './psControls';
 
 const SORT_ICON = 'M3 2h2v9h2v2H5v1H3zM9 2h2v2h2v2H9zM9 7h4v2H9zM9 12h4v2H9z';
@@ -25,12 +25,12 @@ export default function PlayerPoolPlayselect({
   searchInput, setSearchInput,
   chips, positionKey, onPosition,
   byeWeekFilter, byeWeek, onBye,
-  sort, sortOptions, onSort, dir, onDir,
+  sort, sortOptions, onSort, dir, onDir, onHeaderSort, isSortable,
   watchingOnly, onWatching,
   availabilityLock, availabilityFilter, availabilityOptions, onAvailability,
   leadingControl, afterAvailabilityControl,
   appliedFilters, onResetFilters,
-  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, hideOwnership = false, currentWeek, emptyCopy,
+  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, hideOwnership = false, showWatch = false, currentWeek, emptyCopy,
   loading, placeholder, showEmpty, showPager, showCount,
   totalPages, pageNumber, onPage, topRef, totalPlayers, search, stickyHead = false, regionClipped = false,
 }) {
@@ -74,11 +74,14 @@ export default function PlayerPoolPlayselect({
         )}
         <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '8px', flex: row ? 'none' : 1 }}>
           <PsSelect label="Sort" value={sort} onChange={(event) => onSort(event.target.value)} options={sortOptions.map((o) => ({ value: o.key, label: o.label }))} width={w(170)} />
-          <PsIconButton label={`Sort ${dir === 'asc' ? 'ascending' : 'descending'}`} onClick={onDir}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
-              <path d={SORT_ICON} fill="currentColor" fillRule="evenodd" />
-            </svg>
-          </PsIconButton>
+          {/* Upgrade is always descending on the server (#1309), so there is no direction to flip (#3150). */}
+          {sort !== 'upgrade' && (
+            <PsIconButton label={`Sort ${dir === 'asc' ? 'ascending' : 'descending'}`} onClick={onDir}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
+                <path d={SORT_ICON} fill="currentColor" fillRule="evenodd" />
+              </svg>
+            </PsIconButton>
+          )}
         </Box>
         <PsCheck label="Watching" checked={watchingOnly} onChange={(event) => onWatching(event.target.checked)} />
       </>
@@ -232,7 +235,7 @@ export default function PlayerPoolPlayselect({
               '&&:focus-visible': { outline: 'none', boxShadow: 'none' },
               borderCollapse: 'separate',
               borderSpacing: 0,
-              minWidth: '950px',
+              minWidth: showWatch ? '1016px' : '950px',
               tableLayout: 'fixed',
               // stickyHead: from lg the region stops scrolling (clip, above) and the head sticks to the viewport
               // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already
@@ -240,7 +243,7 @@ export default function PlayerPoolPlayselect({
               ...(stickyHead && { '@media (min-width:1200px)': { '& thead th': { position: 'sticky', top: 0, zIndex: 2 } } }),
             }}
           >
-            <thead>{renderTableHead({ bestBall, currentWeek })}</thead>
+            <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable, showWatch })}</thead>
             <tbody>
               {placeholder && (
                 <tr><Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>{skeleton}</Box></tr>

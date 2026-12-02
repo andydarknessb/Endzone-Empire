@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test';
 import { setTheme } from './fixtures/draftHarness';
 import {
   setupPlayersPageLayout, PLAYERS_LAYOUT_URL, PLAYERS_LAYOUT_LEAGUE_ID, PLAYERS_LAYOUT_LEAGUE_NAME,
+  PLAYERS_LAYOUT_LONG_LEAGUE_NAME,
 } from './fixtures/playersPageLayoutFixtures';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -96,6 +97,27 @@ test('390x844: the league is named, the first card starts at or above y=407, is 
   expect(box!.y, `first card top ${box!.y}`).toBeLessThanOrEqual(CARD_TOP_MAX);
   expect(box!.height, `first card height ${box!.height}`).toBeLessThanOrEqual(CARD_HEIGHT_MAX);
   expect(doc.scrollWidth, `document scrollWidth ${doc.scrollWidth} vs clientWidth ${doc.clientWidth}`).toBeLessThanOrEqual(doc.clientWidth + 1);
+});
+
+// #3096: an 80-character league name holds two lines in the phone header, and the element keeps the full name.
+test('390x844: a league name of 80 characters is no taller than two lines and its text is the full name', async ({ page }) => {
+  await setupPlayersPageLayout(page, { longLeagueName: true });
+  await page.setViewportSize(PHONE);
+  await page.goto(PLAYERS_LAYOUT_URL);
+  await expect(page.getByTestId('player-row-card').first()).toBeVisible();
+  const name = page.getByRole('main').getByText(PLAYERS_LAYOUT_LONG_LEAGUE_NAME, { exact: true });
+  await expect(name).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+
+  const { height, lineHeight, text } = await name.evaluate((el) => ({
+    height: el.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    text: el.textContent,
+  }));
+  // eslint-disable-next-line no-console
+  console.log(`PLAYERS_LAYOUT_LONG_NAME ${JSON.stringify({ height, lineHeight, text })}`);
+  expect(text).toBe(PLAYERS_LAYOUT_LONG_LEAGUE_NAME);
+  expect(height, `league name height ${height} at line height ${lineHeight}`).toBeLessThanOrEqual(2 * lineHeight);
 });
 
 /**
@@ -393,20 +415,23 @@ for (const viewport of RING_VIEWPORTS) {
 // every button is 44px, or 36px inside the desktop table.
 /** Cursors, filled actions, page overflow, and every visible button/link below its minimum. */
 function probePlayselect({ tableMin, otherMin }: { tableMin: number; otherMin: number }) {
-  const controls = Array.from(document.querySelectorAll('.ps-root button, .ps-root a[href], .ps-root [role="button"]')) as HTMLElement[];
+  const controls = Array.from(document.querySelectorAll('.ps-root button, .ps-root a[href], .ps-root [role="button"], .ps-root input[type=checkbox]')) as HTMLElement[];
   const small = controls
     .filter((el) => getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0)
     .map((el) => {
       const r = el.getBoundingClientRect();
-      const min = el.closest('table') ? tableMin : otherMin;
-      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40), height: Math.round(r.height), min };
+      // A native checkbox (the Watch box) is measured both ways and must be 44px in both.
+      const box = el instanceof HTMLInputElement;
+      const min = box ? 44 : el.closest('table') ? tableMin : otherMin;
+      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40), size: Math.round(box ? Math.min(r.width, r.height) : r.height), min };
     })
-    .filter((c) => c.height < c.min);
+    .filter((c) => c.size < c.min);
   return {
     cursors: document.querySelectorAll('.cursor').length,
     fills: document.querySelectorAll('[data-variant="fill"]').length,
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
+    watch: Array.from(document.querySelectorAll('.ps-root [data-testid="player-row-watch"]')).filter((el) => el.getClientRects().length > 0).length,
     small,
   };
 }
@@ -428,9 +453,25 @@ for (const viewport of [DESKTOP, PHONE]) {
       expect(probe.fills, 'no filled action outside a modal').toBe(0);
       expect(probe.scrollWidth, `scrollWidth ${probe.scrollWidth} vs innerWidth ${probe.innerWidth}`).toBeLessThanOrEqual(probe.innerWidth);
       expect(probe.small, `controls under their minimum: ${JSON.stringify(probe.small)}`).toEqual([]);
+      expect(probe.watch, 'a row Watch checkbox was measured, so an empty list cannot pass').toBeGreaterThan(0);
     });
   }
 }
+
+// #3099: on a phone card the Watch checkbox sits at the left of the bottom row, level with the action at the right.
+test("390x844: the first card's Watch checkbox sits left of its action, on one line", async ({ page }) => {
+  await setupPlayersPageLayout(page);
+  await page.setViewportSize(PHONE);
+  await page.goto(PLAYERS_LAYOUT_URL);
+  const card = page.getByTestId("player-row-card").first();
+  await expect(card).toBeVisible();
+
+  const box = await card.getByRole("checkbox").boundingBox();
+  const action = await card.locator("button, a[href]").last().boundingBox();
+  if (!box || !action) throw new Error("the first card has no Watch checkbox or no action");
+  expect(box.x + box.width).toBeLessThanOrEqual(action.x);
+  expect(Math.max(box.y, action.y)).toBeLessThan(Math.min(box.y + box.height, action.y + action.height));
+});
 
 // With stickyHead the region stops scrolling from lg (overflow-x: clip), which would hide a column the table
 // overran; the table's painted right edge must stay inside the region's (as tests/e2e/waivers.spec.ts measures).
@@ -570,6 +611,37 @@ test('1440x900: the League select shows the league name in full', async ({ page 
   expect(fit.name, 'the selected League option').toBe(PLAYERS_LAYOUT_LEAGUE_NAME);
   expect(fit.textWidth, `"${fit.name}" is ${fit.textWidth}px, the select's content box ${fit.contentWidth}px`).toBeLessThanOrEqual(fit.contentWidth);
 });
+
+// #3100: the search field sits level with the League select. The global `input` margin in App.css pushed it 10px high
+// and its wrapper to 59px; the Play-select control resets it.
+test('1440x900: the search field top is within 1px of the League select, and its wrapper is 44px tall', async ({ page }) => {
+  await openDesktop(page);
+  const search = page.getByRole('textbox', { name: 'Search this list' });
+  const searchBox = await search.boundingBox();
+  const leagueBox = await page.getByRole('combobox', { name: 'League' }).boundingBox();
+  const wrapperHeight = await search.evaluate((el) => Math.round(el.parentElement!.getBoundingClientRect().height));
+  expect(searchBox, 'the search field must have a measurable box').not.toBeNull();
+  expect(leagueBox, 'the League select must have a measurable box').not.toBeNull();
+  expect(Math.abs(searchBox!.y - leagueBox!.y), `search top ${searchBox!.y} vs League top ${leagueBox!.y}`).toBeLessThanOrEqual(1);
+  expect(wrapperHeight, `search wrapper height ${wrapperHeight}`).toBe(44);
+});
+
+// #3100: the placeholder is the Dim token at full opacity, not the browser's default grey.
+for (const theme of ['light', 'dark'] as const) {
+  test(`1440x900 ${theme}: the search field's placeholder is the Dim token`, async ({ page }) => {
+    await setTheme(page, theme);
+    await openDesktop(page);
+    const colours = await page.getByRole('textbox', { name: 'Search this list' }).evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--ps-dim)';
+      el.parentElement!.appendChild(probe);
+      const dim = getComputedStyle(probe).color;
+      probe.remove();
+      return { placeholder: getComputedStyle(el, '::placeholder').color, dim };
+    });
+    expect(colours.placeholder, `placeholder ${colours.placeholder} vs Dim ${colours.dim}`).toBe(colours.dim);
+  });
+}
 
 test('390x844: with Filters open the League select is 44px tall, and no MUI select is on the page', async ({ page }) => {
   await setupPlayersPageLayout(page);
