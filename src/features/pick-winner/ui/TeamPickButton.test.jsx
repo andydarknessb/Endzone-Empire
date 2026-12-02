@@ -6,34 +6,68 @@ import TeamPickButton from './TeamPickButton';
 
 const base = { team: 'KC', opponent: 'LV', kickoff: 'Sun 3:25 PM' };
 
-test('the name starts with the visible abbreviation and reads "{Team} over {Opponent}, {day time}"', () => {
+test('the name is the visible text: the abbreviation, then the team name', () => {
   render(<TeamPickButton {...base} />);
-  expect(
-    screen.getByRole('button', { name: 'KC, Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM' })
-  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'KC Kansas City Chiefs' })).toBeInTheDocument();
 });
 
-test('the name adds the lock words, live facts and the save state, in that order', () => {
+test('the text content separates the abbreviation from the name', () => {
+  render(<TeamPickButton {...base} />);
+  expect(screen.getByRole('button').textContent).toBe('KC Kansas City Chiefs');
+});
+
+test('the description carries the opponent and the kickoff the button does not show', () => {
+  render(<TeamPickButton {...base} />);
+  expect(screen.getByRole('button', { name: 'KC Kansas City Chiefs' })).toHaveAccessibleDescription(
+    'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM'
+  );
+});
+
+test('the description adds the lock words, live facts and the save state, in that order', () => {
   render(<TeamPickButton {...base} locksIn="locks in 45 min" score={17} possession won picked state="saved" />);
-  expect(
-    screen.getByRole('button', {
-      name: 'KC, Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, locks in 45 min, 17 points, has the ball, winner, saved',
-    })
-  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^KC Kansas City Chiefs/ })).toHaveAccessibleDescription(
+    'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, locks in 45 min, 17 points, has the ball, winner, saved'
+  );
 });
 
 test('a pick in flight says saving, a failed one says not saved, retry; neither is pressed', () => {
   const { rerender } = render(<TeamPickButton {...base} attempt state="saving" />);
-  let button = screen.getByRole('button', { name: /, saving$/ });
+  let button = screen.getByRole('button', { name: /^KC Kansas City Chiefs/ });
   expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(button).toHaveAccessibleDescription(/, saving$/);
   rerender(<TeamPickButton {...base} attempt state="failed" />);
-  button = screen.getByRole('button', { name: /, not saved, retry$/ });
+  button = screen.getByRole('button', { name: /^KC Kansas City Chiefs/ });
   expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(button).toHaveAccessibleDescription(/, not saved, retry$/);
+});
+
+test.each([
+  ['the score', { score: 17 }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, 17 points'],
+  ['possession', { possession: true }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, has the ball'],
+  ['a winner', { won: true }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, winner'],
+  ['the lock words', { locksIn: 'locks in 45 min' }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, locks in 45 min'],
+  ['a saved pick', { picked: true, state: 'saved' }, 'Kansas City Chiefs over Las Vegas Raiders, Sun 3:25 PM, saved'],
+])('%s is in the whole description and the name still starts with the visible text', (_case, extra, description) => {
+  render(<TeamPickButton {...base} {...extra} />);
+  const button = screen.getByRole('button', { name: /^KC Kansas City Chiefs/ });
+  expect(button).toHaveAccessibleDescription(description);
+});
+
+test('a favorite shows FAV in the name, and its description says favorite', () => {
+  render(<TeamPickButton {...base} favorite />);
+  const button = screen.getByRole('button', { name: 'KC FAV Kansas City Chiefs' });
+  expect(button.textContent).toBe('KC FAV Kansas City Chiefs');
+  expect(button).toHaveAccessibleDescription(/favorite/i);
+});
+
+test('a non-favorite does not say favorite', () => {
+  render(<TeamPickButton {...base} />);
+  expect(screen.getByRole('button')).not.toHaveAccessibleDescription(/favorite/i);
 });
 
 test('falls back to the bare Team code for an unrecognized one', () => {
   render(<TeamPickButton team="ZZZ" />);
-  expect(screen.getByRole('button', { name: 'ZZZ, ZZZ' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'ZZZ ZZZ' })).toBeInTheDocument();
 });
 
 test('clicking reports the team code', async () => {

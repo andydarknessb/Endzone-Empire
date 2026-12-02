@@ -189,12 +189,13 @@ function Tile({ tile, to }) {
   const margin = decided ? Math.abs(tile.first.points - tile.second.points).toFixed(1) : null;
   const figureLabel = tile.scheduled ? 'Projected' : 'Score';
   const leads = (side) => !board || leader == null || leader === side;
+  const descriptionId = useId();
 
   return (
     <Box
       component={RouterLink}
       to={to}
-      aria-label={tileLabel(tile, pct)}
+      aria-describedby={descriptionId}
       data-testid="around-the-league-tile"
       data-matchup-id={tile.id}
       data-state={tile.live ? 'live' : tile.settled ? 'final' : tile.started ? 'started' : 'scheduled'}
@@ -205,6 +206,7 @@ function Tile({ tile, to }) {
         border: `2px solid ${board ? 'var(--ps-board-dim)' : 'var(--ps-frame)'}`,
       }}
     >
+      <Box component="span" id={descriptionId} aria-hidden="true" sx={SR_ONLY_SX}>{tileLabel(tile, pct)}</Box>
       {board ? (
         <Box component="span" sx={{ alignSelf: 'flex-start' }}>
           {tile.live ? <LiveChip onBoard /> : <StatusChip onBoard>{tile.final ? 'Final' : 'Awaiting final'}</StatusChip>}

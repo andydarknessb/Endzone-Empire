@@ -15,6 +15,10 @@ function withDeadline(promise, ms) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+// web-push 4 is ESM-only: require() returns a namespace whose properties t.mock.method cannot redefine, so tests stand in for this loader.
+// eslint-disable-next-line global-require
+const loadWebPush = () => require('web-push');
+
 /**
  * Web push (VAPID). Depends on the optional `web-push` package plus
  * VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars (VAPID_SUBJECT optional,
@@ -31,8 +35,7 @@ function webPushOrNull() {
   if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return null;
   try {
     // Optional dependency — only required when VAPID keys are configured
-    // eslint-disable-next-line global-require
-    const webPush = require('web-push');
+    const webPush = module.exports.loadWebPush();
     webPush.setVapidDetails(
       process.env.VAPID_SUBJECT || 'mailto:admin@endzone-empire.local',
       process.env.VAPID_PUBLIC_KEY,
@@ -187,4 +190,5 @@ module.exports = {
   saveSubscription,
   removeSubscription,
   sendPushToUsers,
+  loadWebPush,
 };

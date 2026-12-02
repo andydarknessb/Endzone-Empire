@@ -20,7 +20,7 @@ function ProtectedRoute({ children }) {
 
   return user.id ? children : (
     <Suspense fallback={null}>
-      <LoginPage />
+      <LoginPage notice="Log in to continue to this page." />
     </Suspense>
   );
 }

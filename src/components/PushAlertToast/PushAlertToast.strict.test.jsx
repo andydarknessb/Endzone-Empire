@@ -24,7 +24,7 @@ function NavigateProbe() {
 function renderAt(entry) {
   return render(
     <React.StrictMode>
-      <MemoryRouter initialEntries={[entry]}>
+      <MemoryRouter initialEntries={[entry]} useTransitions={false}>
         <PushAlertToast />
         <LocationProbe />
         <NavigateProbe />

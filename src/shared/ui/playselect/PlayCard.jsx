@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import {
   PixelArrow, PixelCheck, PixelClock, Pictogram,
 } from './Icons';
-import { pixelSx } from './type';
+import { SR_ONLY_SX, pixelSx } from './type';
 
 const footSx = (filled) => ({
   display: 'flex',
@@ -47,7 +47,8 @@ const stripText = (countdown) => `${String(countdown).replace(/^in /, '')} left`
  * band (a non-lead card: name, lock, foot). `wide` seats the band left of the
  * text (the lead on desktop) and lays a group's feet in a row. `headingLevel`
  * makes the name a real heading that names the card, instead of an aria-label
- * that repeats it; an action's `bare` drops the second line of its foot.
+ * that repeats it; an action's `bare` drops the second line of its foot. An action's `description`
+ * is hidden text its foot is described by, for the facts its visible text leaves out (the name stays visible).
  */
 export function PlayCard({
   kind, name, league, detail, lockDay, lockTime, lockWord, countdown, lockNote, cta, actions,
@@ -56,6 +57,7 @@ export function PlayCard({
 }) {
   const headingId = useId();
   const lockId = useId();
+  const feetId = useId();
   const urgent = state === 'urgent' && Boolean(countdown);
   const ring = state === 'urgent' ? 'var(--ps-danger)' : 'var(--ps-cursor)';
   const live = lockDay === 'Live';
@@ -68,7 +70,7 @@ export function PlayCard({
           key={a.to || a.label}
           {...(a.onClick ? { component: 'button', type: 'button', onClick: a.onClick } : { component: RouterLink, to: a.to })}
           aria-label={a.ariaLabel}
-          aria-describedby={a.onClick ? lockId : undefined}
+          aria-describedby={[a.onClick && lockId, a.description && `${feetId}-${i}`].filter(Boolean).join(' ') || undefined}
           data-filled={filled && i === 0 ? 'true' : undefined}
           sx={{
             ...(a.onClick ? BUTTON_FOOT_SX : null),
@@ -78,12 +80,15 @@ export function PlayCard({
         >
           {a.bare ? (a.done ? a.doneLabel : a.label) : (
             <Box component="span" sx={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-              <span>{a.label}</span>
+              <span>{a.label}</span>{' '}
               <Box component="span" sx={{ fontSize: '14px', fontWeight: 400 }}>
                 {(cta && cta.label) || 'Make picks'}
                 {a.note ? ` · ${a.note}` : ''}
               </Box>
             </Box>
+          )}
+          {a.description && (
+            <Box component="span" id={`${feetId}-${i}`} aria-hidden="true" sx={SR_ONLY_SX}>{a.description}</Box>
           )}
           {a.done ? <PixelCheck /> : <PixelArrow />}
         </Box>

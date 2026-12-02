@@ -3,12 +3,12 @@ import LoginForm from '../LoginForm/LoginForm';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@mui/material';
 
-function LoginPage() {
+function LoginPage({ notice }) {
   const navigate = useNavigate();
 
   return (
     <div>
-      <LoginForm />
+      <LoginForm notice={notice} />
 
       <center>
         <Button

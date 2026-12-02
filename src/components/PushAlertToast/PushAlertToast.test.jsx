@@ -11,7 +11,7 @@ function LocationProbe() {
 
 function renderAt(entry, { strict = false } = {}) {
   const tree = (
-    <MemoryRouter initialEntries={[entry]}>
+    <MemoryRouter initialEntries={[entry]} useTransitions={false}>
       <SnackbarProvider>
         <PushAlertToast />
         <LocationProbe />

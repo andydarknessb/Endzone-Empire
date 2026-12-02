@@ -1,20 +1,28 @@
-import * as Sentry from '@sentry/react';
+// Resolves to the SDK's capture functions once the chunk has loaded and initialised; undefined without a DSN.
+let sentryReady;
 
 export function initializeSentry() {
   const dsn = process.env.REACT_APP_SENTRY_DSN;
   if (!dsn) return;
-  Sentry.init({
-    dsn,
-    environment: process.env.REACT_APP_ENVIRONMENT || process.env.NODE_ENV,
-    release: process.env.REACT_APP_RELEASE,
-    sendDefaultPii: false,
-    tracesSampleRate: Number(process.env.REACT_APP_SENTRY_TRACES_SAMPLE_RATE || 0.02),
+  // shortcut: uncaught errors before this chunk loads go unreported, load the SDK eagerly if first-paint errors start to matter.
+  // Naming the three functions lets webpack drop the rest of the SDK from the chunk.
+  sentryReady = import('@sentry/react').then(({ init, withScope, captureException }) => {
+    init({
+      dsn,
+      environment: process.env.REACT_APP_ENVIRONMENT || process.env.NODE_ENV,
+      release: process.env.REACT_APP_RELEASE,
+      sendDefaultPii: false,
+      tracesSampleRate: Number(process.env.REACT_APP_SENTRY_TRACES_SAMPLE_RATE || 0.02),
+    });
+    return { withScope, captureException };
   });
+  // A failed chunk load (offline, a stale tab after a deploy) turns reporting off; it must not surface as an unhandled rejection.
+  sentryReady.catch(() => {});
 }
 
 export function captureBrowserError(error, context = {}) {
-  Sentry.withScope((scope) => {
+  sentryReady?.then(({ withScope, captureException }) => withScope((scope) => {
     Object.entries(context).forEach(([key, value]) => scope.setExtra(key, value));
-    Sentry.captureException(error);
-  });
+    captureException(error);
+  })).catch(() => {});
 }

@@ -128,8 +128,10 @@ describe('the play cards', () => {
     expect(within(group).getByText('2 leagues · 14 games')).toBeInTheDocument();
     const feet = within(group).getAllByRole('link');
     expect(feet).toHaveLength(2);
-    expect(feet[0]).toHaveAccessibleName("Make picks in Sunday Pick'em, 0 of 14 made");
-    expect(feet[1]).toHaveAccessibleName('Make picks in Thursday Night Regulars, 3 of 14 made');
+    expect(feet[0]).toHaveAccessibleName("Sunday Pick'em Make picks · 0 of 14 made");
+    expect(feet[0]).toHaveAccessibleDescription("Make picks in Sunday Pick'em, 0 of 14 made");
+    expect(feet[1]).toHaveAccessibleName('Thursday Night Regulars Make picks · 3 of 14 made');
+    expect(feet[1]).toHaveAccessibleDescription('Make picks in Thursday Night Regulars, 3 of 14 made');
     expect(feet[1]).toHaveAttribute('href', '/league/2/pickem');
     expect(cursors(container)).toHaveLength(1);
     expect(filled(container)).toHaveLength(1);

@@ -211,3 +211,10 @@ test('bye_week really re-sorts in JS: the returned order is by bye week, not by 
   assert.equal(settled.orderBy, '"id"', 'bye is schedule-derived, so SQL legitimately orders by id');
   assert.deepEqual(settled.ids, [2, 3, 1], 'KC (bye 5), SF (bye 9), BUF (bye 12)');
 });
+
+test('proj_week, ros and ownership are accepted and league-scoped, so the 400 without leagueId applies to each (#3097)', () => {
+  for (const field of ['proj_week', 'ros', 'ownership']) {
+    assert.ok(ACCEPTED_SORT_FIELDS.includes(field), `"${field}" is an accepted ?sort= value`);
+    assert.ok(LEAGUE_SCOPED_SORT_FIELDS.includes(field), `"${field}" is league-scoped`);
+  }
+});

@@ -25,7 +25,7 @@ beforeEach(() => {
 function renderHeader() {
   return render(
     <AppThemeProvider>
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <PublicHeader />
       </MemoryRouter>
     </AppThemeProvider>

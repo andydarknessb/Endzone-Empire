@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { Box } from '@mui/material';
 import { getTeamName } from '../lib/teamNames';
-import { PixelCheck, pixelSx } from '../../../shared/ui/playselect';
+import { PixelCheck, SR_ONLY_SX, pixelSx } from '../../../shared/ui/playselect';
 
 /**
  * pick-winner feature (ADR 0038, Play-select in ADR 0067 wave 2): one team's button on a Pick'em
@@ -16,10 +16,10 @@ import { PixelCheck, pixelSx } from '../../../shared/ui/playselect';
  * game's button is disabled with its name unchanged and no opacity; `won` borders a settled winner
  * in Ink and `lost` dims a settled loser's score, both the caller's facts.
  *
- * The accessible name starts with the visible abbreviation (label in name) and carries every fact
- * the visible subtree does not: "{ABBR}, {Team} over {Opponent}, {day time}{, locks in n min}
- * {, N points}{, has the ball}{, winner}{, saved | saving | not saved, retry}", with `aria-pressed`
- * for a saved pick.
+ * The accessible name is the visible text (label in name), so the abbreviation and the team name
+ * are separated in the DOM. The facts the screen does not show sit in a hidden description: "{Team}
+ * over {Opponent}{, favorite}{, day time}{, locks in n min}{, N points}{, has the ball}{, winner}
+ * {, saved | saving | not saved, retry}", with `aria-pressed` for a saved pick.
  */
 export default function TeamPickButton({
   team,
@@ -40,11 +40,13 @@ export default function TeamPickButton({
   onSelect,
   'data-testid': testId,
 }) {
+  const descriptionId = useId();
   const name = fullName || getTeamName(team);
   const opponentName = opponent ? getTeamName(opponent) : null;
   const hasScore = score != null;
 
-  const parts = [`${team}, ${name}${opponentName ? ` over ${opponentName}` : ''}`];
+  const parts = [`${name}${opponentName ? ` over ${opponentName}` : ''}`];
+  if (favorite) parts.push('favorite');
   if (kickoff) parts.push(kickoff);
   if (locksIn) parts.push(locksIn);
   if (hasScore) parts.push(`${score} points`);
@@ -53,7 +55,7 @@ export default function TeamPickButton({
   if (picked && state === 'saved') parts.push('saved');
   else if (attempt && state === 'saving') parts.push('saving');
   else if (attempt && state === 'failed') parts.push('not saved, retry');
-  const label = parts.join(', ');
+  const description = parts.join(', ');
 
   const filled = picked && !attempt;
   const ink = filled ? 'var(--ps-play-ink)' : 'var(--ps-ink)';
@@ -80,11 +82,11 @@ export default function TeamPickButton({
     );
   }
 
-  return (
+  const button = (
     <Box
       component="button"
       type="button"
-      aria-label={label}
+      aria-describedby={descriptionId}
       aria-pressed={filled}
       disabled={disabled}
       data-testid={testId || `team-pick-${team}`}
@@ -139,13 +141,14 @@ export default function TeamPickButton({
                 flex: 'none',
               }}
             >
-              FAV
+              {' FAV'}
             </Box>
           )}
           {possession && (
             <Box component="span" aria-hidden="true" data-testid="possession-dot" sx={{ width: '8px', height: '8px', backgroundColor: 'currentColor', flex: 'none' }} />
           )}
         </Box>
+        {' '}
         <Box component="span" sx={{ fontSize: '14px', fontWeight: 600, overflowWrap: 'anywhere' }}>{name}</Box>
         {record && (
           <Box component="span" sx={{ fontSize: '13px', color: dim, fontVariantNumeric: 'tabular-nums' }}>{record}</Box>
@@ -199,5 +202,12 @@ export default function TeamPickButton({
         )}
       </Box>
     </Box>
+  );
+
+  return (
+    <>
+      {button}
+      <Box component="span" id={descriptionId} aria-hidden="true" sx={SR_ONLY_SX}>{description}</Box>
+    </>
   );
 }

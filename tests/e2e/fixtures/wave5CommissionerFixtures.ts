@@ -45,10 +45,10 @@ export async function setupCommissionerFixture(page: Page, { theme, pending }: C
     const { pathname } = new URL(request.url());
     if (request.method() !== 'GET') return route.fallback();
     if (pathname === `/api/league/${LEAGUE_ID}`) {
-      return json(route, 200, { league: { ...LEAGUE_ROW, owner_id: 1 }, teams: TEAMS, viewerTeamId: VIEWER_TEAM_ID });
+      return json(route, 200, { league: { ...LEAGUE_ROW, owner_id: 1 }, teams: TEAMS.map((t) => ({ ...t, name: t.teamName })), viewerTeamId: VIEWER_TEAM_ID });
     }
     if (pathname === `/api/league/${LEAGUE_ID}/join-requests`) return json(route, 200, pending ? PENDING_REQUESTS : []);
-    if (pathname === `/api/commissioner/league/${LEAGUE_ID}/bans`) return json(route, 200, []);
+    if (pathname === `/api/commissioner/league/${LEAGUE_ID}/bans`) return json(route, 200, [{ id: 7, team_name: 'Banned Bandits', created_at: '2026-09-20T18:00:00.000Z' }]);
     if (pathname === '/api/scoring/rules') return json(route, 200, { defaults: SCORING_DEFAULTS, presets: {} });
     return route.fallback();
   });

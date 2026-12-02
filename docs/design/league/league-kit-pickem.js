@@ -57,6 +57,8 @@ function confSelect({ value = null, max = 14, disabled = false, aria, describedB
   return sel;
 }
 
+// The button is named by its visible text; the facts it does not show sit in a hidden span after it (aria-describedby). TN keeps each span's id unique.
+let TN = 0;
 // ---- TeamPickButton: abbreviation, FAV, full name, record, a trailing score once one exists, and the pick mark ----
 // state: the card's save state while a pick is in flight: 'saved' (picked, filled, check) or 'saving' | 'failed' (the attempted pick, outlined: no fill, no check, until it saves).
 function teamBtn({ team, opp, ko, lk, rec, fav, picked, won, lost, locked, score, poss, phone, state }) {
@@ -64,16 +66,18 @@ function teamBtn({ team, opp, ko, lk, rec, fav, picked, won, lost, locked, score
   if (attempt) picked = false;
   const dim = picked ? '{{t.playDim}}' : '{{t.dim}}';
   const bd = won ? '{{t.ink}}' : picked || attempt ? '{{t.play}}' : locked ? '{{t.rule}}' : '{{t.dim}}';
-  const aria = [`${team}, ${NAMES[team]} over ${NAMES[opp]}`, ko, lk ? lk.toLowerCase() : null, score != null ? `${score} points` : null, poss ? 'has the ball' : null, won ? 'winner' : null, picked && state === 'saved' ? 'saved' : attempt ? (state === 'saving' ? 'saving' : 'not saved, retry') : null].filter(Boolean).join(', ');
-  const abbr = `<span style="display: inline-flex; align-items: center; gap: 8px; ${px(16)}; line-height: 1.2">${team}${fav ? favTag.replace('flex: none', 'flex: none; font-family: Archivo, sans-serif') : ''}${poss ? '<span aria-hidden="true" style="width: 8px; height: 8px; background: currentColor; flex: none"></span>' : ''}</span>`;
+  const desc = [`${NAMES[team]} over ${NAMES[opp]}`, fav ? 'favorite' : null, ko, lk ? lk.toLowerCase() : null, score != null ? `${score} points` : null, poss ? 'has the ball' : null, won ? 'winner' : null, picked && state === 'saved' ? 'saved' : attempt ? (state === 'saving' ? 'saving' : 'not saved, retry') : null].filter(Boolean).join(', ');
+  const dId = `pk-tn-${++TN}`;
+  const hidden = `<span id="${dId}" aria-hidden="true" style="${SR}">${esc(desc)}</span>`;
+  const abbr = `<span style="display: inline-flex; align-items: center; gap: 8px; ${px(16)}; line-height: 1.2">${team}${fav ? ' ' + favTag.replace('flex: none', 'flex: none; font-family: Archivo, sans-serif') : ''}${poss ? '<span aria-hidden="true" style="width: 8px; height: 8px; background: currentColor; flex: none"></span>' : ''}</span>`;
   const sc = score == null ? '' : `<span style="${px(24)}; line-height: 1.2; color: ${lost ? (picked ? '{{t.playDim}}' : '{{t.dim}}') : picked ? '{{t.playInk}}' : '{{t.ink}}'}; font-variant-numeric: tabular-nums">${score}</span>`;
   const mark = attempt ? `<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700"><span aria-hidden="true" style="width: 16px; height: 16px; box-sizing: border-box; border: 2px solid {{t.play}}; flex: none"></span>Pick</span>` : picked ? `<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700">${check16()}Pick</span>` : locked ? '' : '<span aria-hidden="true" style="width: 16px; height: 16px; box-sizing: border-box; border: 2px solid {{t.dim}}; flex: none"></span>';
   const base = `box-sizing: border-box; width: 100%; min-width: 0; border-radius: 0; text-align: left; font-family: inherit; font-size: 16px; line-height: 1.3; background: ${picked ? '{{t.play}}' : '{{t.panel}}'}; color: ${picked ? '{{t.playInk}}' : '{{t.ink}}'}; border: 2px solid ${bd}; cursor: ${locked ? 'default' : 'pointer'}${attempt ? '; box-shadow: inset 0 0 0 2px {{t.play}}' : ''}`;
   const nm = `<span style="font-size: 14px; font-weight: 600; overflow-wrap: anywhere">${NAMES[team]}</span><span style="font-size: 13px; color: ${dim}; font-variant-numeric: tabular-nums">${rec}</span>`;
   if (phone) {
-    return `<button type="button" aria-label="${esc(aria)}" aria-pressed="${!!picked}"${locked ? ' disabled' : ''} style="${base}; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; min-height: 112px">${abbr}${nm}<span style="margin-top: auto; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px"><span style="display: inline-flex; align-items: center">${mark}</span>${sc}</span></button>`;
+    return `<button type="button" aria-describedby="${dId}" aria-pressed="${!!picked}"${locked ? ' disabled' : ''} style="${base}; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; min-height: 112px">${abbr} ${nm}<span style="margin-top: auto; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px"><span style="display: inline-flex; align-items: center">${mark}</span>${sc}</span></button>${hidden}`;
   }
-  return `<button type="button" aria-label="${esc(aria)}" aria-pressed="${!!picked}"${locked ? ' disabled' : ''} style="${base}; display: flex; align-items: center; gap: 16px; padding: 10px 14px; min-height: 76px"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">${abbr}${nm}</span>${sc}<span style="min-width: 76px; flex: none; display: inline-flex; justify-content: flex-end; text-align: right">${mark}</span></button>`;
+  return `<button type="button" aria-describedby="${dId}" aria-pressed="${!!picked}"${locked ? ' disabled' : ''} style="${base}; display: flex; align-items: center; gap: 16px; padding: 10px 14px; min-height: 76px"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">${abbr} ${nm}</span>${sc}<span style="min-width: 76px; flex: none; display: inline-flex; justify-content: flex-end; text-align: right">${mark}</span></button>${hidden}`;
 }
 
 // "Sun 3:25 PM" minus the board clock -> "Locks in 45 min" (only under an hour, same day).
