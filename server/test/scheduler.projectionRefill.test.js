@@ -236,7 +236,7 @@ test('the nightly-projection-fill row refills outside the window when a correcti
   // game window open) is what delegates straight to the fill.
   const out = await tickRow(t, 'nightly-projection-fill', '2026-09-18T17:10:00Z');
   assert.ok(out.result && out.result.weeksGenerated > 0, `a refill ran: ${JSON.stringify(out.result)}`);
-  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 });
 
 test('the nightly-projection-fill row never reads the leagues table when nothing is owed outside the window', async (t) => {
@@ -312,7 +312,7 @@ test('Tuesday with a successful corrections pass: an owed refill runs (pinned at
   // 17:10 UTC Tuesday: outside the off-peak window, so this is the owed path.
   const out = await tickRow(t, 'nightly-projection-fill', '2026-09-22T17:10:00Z');
   assert.ok(out.result && out.result.weeksGenerated > 0, `a refill ran: ${JSON.stringify(out.result)}`);
-  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 });
 
 test('an owed refill waits out an open game window (the Tuesday 00:00 UTC pass lands during Monday Night Football)', async (t) => {
@@ -369,7 +369,7 @@ test('an owed refill runs on the very next tick when a corrections pass succeeds
 
   const out = await tickRow(t, 'nightly-projection-fill', '2026-09-15T17:10:00Z');
   assert.ok(out.result && out.result.weeksGenerated > 0, `the same-day wipe was refilled: ${JSON.stringify(out.result)}`);
-  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 });
 
 test('the nightly-projection-fill row runs its unit with no transaction (#1913)', async (t) => {
