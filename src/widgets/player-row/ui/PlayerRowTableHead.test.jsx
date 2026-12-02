@@ -69,6 +69,15 @@ test('a sort with no column (ADP) puts aria-sort on no header', () => {
   expect(sortedHeaders()).toHaveLength(0);
 });
 
+// #3099: the Watch column sits after Availability and before Action, only when a caller turns it on.
+test('showWatch adds a Watch column between Availability and Action, counted in playerRowColumnCount', () => {
+  renderHead({ showWatch: true });
+  const headers = screen.getAllByRole('columnheader');
+  expect(headers.slice(-3).map((header) => header.textContent)).toEqual(['Availability', 'Watch', 'Action']);
+  expect(headers).toHaveLength(playerRowColumnCount(false, false, true));
+  expect(playerRowColumnCount(true, false, true)).toBe(8);
+});
+
 test('hides the Upgrade column entirely for best ball', () => {
   renderHead({ bestBall: true });
   expect(screen.queryByText('Upgrade')).not.toBeInTheDocument();

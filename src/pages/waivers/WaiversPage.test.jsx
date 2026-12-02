@@ -191,6 +191,14 @@ test('Ownership renders the server row shape { share, change }', async () => {
   expect(screen.getByRole('columnheader', { name: 'Ownership' })).toBeInTheDocument();
 });
 
+// #3099: the Watch column is the Players list's; the Waivers table shares the head and never turns it on.
+test('the Waivers table head has no Watch column', async () => {
+  setup({ players: [cardsPlayer({ ownership: 41 })] });
+  renderPage();
+  await screen.findByText('41%');
+  expect(screen.queryByRole('columnheader', { name: 'Watch' })).not.toBeInTheDocument();
+});
+
 test('the Ownership column is hidden while every share is null', async () => {
   setup({ players: [cardsPlayer({ ownership: null })] });
   renderPage();

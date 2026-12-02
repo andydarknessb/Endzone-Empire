@@ -3,7 +3,7 @@ import { Box } from '@mui/material';
 import { PlayerAvatar } from '../../../shared/ui';
 import { formatPoints, hasNoHistory } from '../../../shared/lib';
 import {
-  InjuryTag, PixelClock, PosTag, PsButton, SR_ONLY_SX,
+  InjuryTag, PixelClock, PosTag, PsButton, PsCheck, SR_ONLY_SX,
 } from '../../../shared/ui/playselect';
 import { clearsUnderHour } from '../../../entities/waiver-claim';
 import { playerRowColumnCount } from './PlayerRowTableHead';
@@ -249,13 +249,28 @@ function Action({ action, playerId }) {
 
 const cursorColor = (cursor) => (cursor === 'urgent' ? 'var(--ps-danger)' : 'var(--ps-cursor)');
 
+// The Watch checkbox (#3099): the page builds `watch` ({ checked, disabled, onChange }) and the row draws the house
+// checkbox, named for its player. The card shows the visible label "Watch"; the table's column head carries the name.
+function WatchCheck({ watch, playerName, label }) {
+  return (
+    <PsCheck
+      label={label}
+      checked={!!watch.checked}
+      disabled={!!watch.disabled}
+      onChange={watch.onChange}
+      ariaLabel={`Watch ${playerName}`}
+      testId="player-row-watch"
+    />
+  );
+}
+
 /**
  * `cursor`: undefined, `'cursor'` or `'urgent'`. In a table the frame is `border-color: inherit` on
  * every cell of a `tr.cursor`, so the row is the one `.cursor` element (the blink animates the row's
  * colour and the cells follow).
  */
 export default function PlayerRowPlayselect({
-  player, action, expansion, bestBall = false, variant = 'row', onOpenPlayer, hideOwnership = false, cursor, now,
+  player, action, expansion, bestBall = false, variant = 'row', onOpenPlayer, hideOwnership = false, cursor, now, watch,
 }) {
   const showUpgrade = !bestBall;
   const currentWeek = player.projWeek?.week;
@@ -279,9 +294,12 @@ export default function PlayerRowPlayselect({
           </Box>
           <WeekSpark weeks={player.weeks} currentWeek={currentWeek} barWidth={4} />
         </Box>
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px' }}>
-          <ExpandToggle expansion={expansion} playerName={player.name} />
-          <Action action={action} playerId={player.id} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {watch && <WatchCheck watch={watch} playerName={player.name} label="Watch" />}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: 'auto' }}>
+            <ExpandToggle expansion={expansion} playerName={player.name} />
+            <Action action={action} playerId={player.id} />
+          </Box>
         </Box>
         {expansion?.expanded && expansion.panel}
       </Box>
@@ -312,6 +330,7 @@ export default function PlayerRowPlayselect({
     ...(showUpgrade ? [<UpgradeBadge key="up" upgrade={player.upgrade} currentWeek={currentWeek} />] : []),
     <WeekSpark key="wk" weeks={player.weeks} currentWeek={currentWeek} />,
     <Status key="st" player={player} now={now} />,
+    ...(watch ? [<WatchCheck key="watch" watch={watch} playerName={player.name} />] : []),
     <Box key="act" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
       <ExpandToggle expansion={expansion} playerName={player.name} />
       <Action action={action} playerId={player.id} />
@@ -365,7 +384,7 @@ export default function PlayerRowPlayselect({
         <tr>
           <Box
             component="td"
-            colSpan={playerRowColumnCount(bestBall, hideOwnership)}
+            colSpan={playerRowColumnCount(bestBall, hideOwnership, !!watch)}
             sx={{ padding: 0, backgroundColor: 'var(--ps-panel)', borderBottom: '2px solid var(--ps-rule)' }}
           >
             {expansion.panel}

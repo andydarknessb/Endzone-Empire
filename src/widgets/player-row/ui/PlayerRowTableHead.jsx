@@ -8,8 +8,8 @@ import { Box } from '@mui/material';
 // literal at each consumer's empty-state colSpan (#1310 formal review f2:
 // WaiverWire's own table adopting this same column set is exactly the
 // second consumer this shared header and column count exist for).
-export function playerRowColumnCount(bestBall, hideOwnership = false) {
-  return (bestBall ? 7 : 8) - (hideOwnership ? 1 : 0);
+export function playerRowColumnCount(bestBall, hideOwnership = false, showWatch = false) {
+  return (bestBall ? 7 : 8) - (hideOwnership ? 1 : 0) + (showWatch ? 1 : 0);
 }
 
 /**
@@ -29,7 +29,7 @@ export function playerRowColumnCount(bestBall, hideOwnership = false) {
  * A label too wide for its column wraps onto a second line; the arrow sits after it.
  */
 export default function PlayerRowTableHead({
-  bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort, isSortable = () => true,
+  bestBall = false, currentWeek, hideOwnership = false, showWatch = false, sort, dir = 'asc', onHeaderSort, isSortable = () => true,
 }) {
   // [label, align, width, accessible name when it differs, sort key when the column sorts]
   const columns = [
@@ -40,6 +40,8 @@ export default function PlayerRowTableHead({
     ...(bestBall ? [] : [['Upgrade', 'right', 92, undefined, 'upgrade']]),
     [currentWeek != null ? `Weeks ${currentWeek} to 18` : 'Weeks', 'left', 118],
     ['Availability', 'left', 122],
+    // The Watch column (#3099) is the caller's to turn on: the Players list, never Waivers.
+    ...(showWatch ? [['Watch', 'left', 60]] : []),
     ['Action', 'right', 172],
   ];
   return (

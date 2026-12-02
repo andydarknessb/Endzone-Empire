@@ -32,6 +32,33 @@ const claim = (extra = {}) => ({
   kind: 'button', label: 'Claim', ariaLabel: 'Claim Patrick Mahomes', onClick: () => {}, ...extra,
 });
 
+// #3099: the Watch checkbox is the house checkbox named for its player; the card shows the label "Watch" and the table does not.
+const watch = (extra = {}) => ({ checked: false, disabled: false, onChange: () => {}, ...extra });
+
+test('a Watch checkbox in the table row is named for its player, carries the Watch state, and adds a cell', () => {
+  renderRow({ player: player({ watching: true }), watch: watch({ checked: true }) });
+  expect(screen.getByRole('checkbox', { name: 'Watch Patrick Mahomes' })).toBeChecked();
+  expect(screen.getByTestId('player-row').children).toHaveLength(9);
+});
+
+test('a Watch checkbox disabled while its request is in flight', () => {
+  renderRow({ player: player(), watch: watch({ disabled: true }) });
+  expect(screen.getByRole('checkbox', { name: 'Watch Patrick Mahomes' })).toBeDisabled();
+});
+
+test('the card shows the Watch checkbox with the visible label Watch, beside its action', () => {
+  renderRow({ player: player(), variant: 'card', watch: watch(), action: claim() });
+  const box = screen.getByRole('checkbox', { name: 'Watch Patrick Mahomes' });
+  expect(box.closest('label')).toHaveTextContent('Watch');
+  expect(screen.getByRole('button', { name: 'Claim Patrick Mahomes' })).toBeInTheDocument();
+});
+
+test('a row without watch has no Watch checkbox and its cell count stays 8', () => {
+  renderRow({ player: player() });
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.getByTestId('player-row').children).toHaveLength(8);
+});
+
 test('a ghost Claim by default, the filled one only with action.fill', () => {
   const { unmount } = renderRow({ player: player(), action: claim() });
   expect(screen.getByRole('button', { name: 'Claim Patrick Mahomes' })).toHaveAttribute('data-variant', 'ghost');

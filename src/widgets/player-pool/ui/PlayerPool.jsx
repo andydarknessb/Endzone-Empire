@@ -63,6 +63,7 @@ const AVAILABILITY_FILTERS = [
  * passes `sm`). `emptyCopy` replaces the default empty message until a filter or search is applied, and a zero total draws no pager (#3094).
  *
  * `hideOwnership` / `bestBall`: the footer's definitions line follows the table head's columns (#3095).
+ * `showWatch`: the table head takes its Watch column and the table its wider minimum (#3099); the caller's row draws the checkbox.
  *
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
@@ -74,6 +75,7 @@ const PlayerPool = forwardRef(function PlayerPool(
     leagueId = "",
     bestBall = false,
     hideOwnership = false,
+    showWatch = false,
     ready = true,
     availabilityLock,
     renderRow,
@@ -271,7 +273,8 @@ const PlayerPool = forwardRef(function PlayerPool(
   useEffect(() => {
     fetchPlayers();
   }, [fetchPlayers]);
-  useImperativeHandle(ref, () => ({ refresh: fetchPlayers }), [fetchPlayers]);
+  // focusTop: a caller whose row a Watching filter just dropped sends focus to the list top (#3099).
+  useImperativeHandle(ref, () => ({ refresh: fetchPlayers, focusTop: () => topRef.current?.focus({ preventScroll: true }) }), [fetchPlayers]);
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = searchInput.trim();
@@ -370,6 +373,7 @@ const PlayerPool = forwardRef(function PlayerPool(
       columnCount={columnCount}
       bestBall={bestBall}
       hideOwnership={hideOwnership}
+      showWatch={showWatch}
       currentWeek={currentWeek}
       emptyCopy={emptyCopy}
       loading={loading}

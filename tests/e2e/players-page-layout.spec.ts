@@ -454,6 +454,21 @@ for (const viewport of [DESKTOP, PHONE]) {
   }
 }
 
+// #3099: on a phone card the Watch checkbox sits at the left of the bottom row, level with the action at the right.
+test("390x844: the first card's Watch checkbox sits left of its action, on one line", async ({ page }) => {
+  await setupPlayersPageLayout(page);
+  await page.setViewportSize(PHONE);
+  await page.goto(PLAYERS_LAYOUT_URL);
+  const card = page.getByTestId("player-row-card").first();
+  await expect(card).toBeVisible();
+
+  const box = await card.getByRole("checkbox").boundingBox();
+  const action = await card.locator("button, a[href]").last().boundingBox();
+  if (!box || !action) throw new Error("the first card has no Watch checkbox or no action");
+  expect(box.x + box.width).toBeLessThanOrEqual(action.x);
+  expect(Math.max(box.y, action.y)).toBeLessThan(Math.min(box.y + box.height, action.y + action.height));
+});
+
 // With stickyHead the region stops scrolling from lg (overflow-x: clip), which would hide a column the table
 // overran; the table's painted right edge must stay inside the region's (as tests/e2e/waivers.spec.ts measures).
 for (const width of [1440, 1200]) {

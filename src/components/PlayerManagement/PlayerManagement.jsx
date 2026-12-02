@@ -11,6 +11,7 @@ import PlayerRow, { PlayerRowTableHead, playerRowColumnCount } from "../../widge
 import { AddDropSheet, useAddPlayer } from "../../features/add-player";
 import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-player";
 import { useClaimPlayer } from "../../features/claim-player";
+import { useWatchPlayer } from "../../features/watch-player";
 import { proposeTradeHref } from "../../features/propose-trade";
 import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
@@ -180,6 +181,28 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
+  // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One row is in flight at a
+  // time (as Add and Claim are), and once the list is read again focus returns to the box pressed, or to the list top when a
+  // Watching filter has just dropped the row.
+  const { toggleWatch } = useWatchPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
+  const [pendingWatchId, setPendingWatchId] = useState(null);
+  const watchBox = useRef(null);
+  const watchFromRow = useCallback(
+    async (player, event) => {
+      watchBox.current = event.target;
+      setPendingWatchId(player.id);
+      await toggleWatch({ playerId: player.id, watching: player.watching });
+      setPendingWatchId(null);
+    },
+    [toggleWatch],
+  );
+  useEffect(() => {
+    const box = watchBox.current;
+    if (pendingWatchId != null || !box) return;
+    watchBox.current = null;
+    if (box.isConnected) box.focus();
+    else poolRef.current?.focusTop();
+  }, [pendingWatchId, players]);
   // #1310, ADR 0040 Lead correction item 6: the row's Claim action goes
   // through the SAME claim-player feature WaiverWire's own claim dialog
   // submits with - a one-tap claim (no drop pick, no bid) straight from the
@@ -436,7 +459,8 @@ function PlayerManagement() {
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
         ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
-        columnCount={playerRowColumnCount(bestBall)}
+        showWatch={!!selectedLeague}
+        columnCount={playerRowColumnCount(bestBall, false, !!selectedLeague)}
         renderTableHead={(headProps) => <PlayerRowTableHead {...headProps} />}
         renderRow={(player, variant) => (
           <PlayerRow
@@ -445,6 +469,11 @@ function PlayerManagement() {
             bestBall={bestBall}
             variant={variant === "card" ? "card" : undefined}
             onOpenPlayer={setQuickViewId}
+            watch={
+              selectedLeague
+                ? { checked: player.watching, disabled: pendingWatchId === player.id, onChange: (event) => watchFromRow(player, event) }
+                : undefined
+            }
           />
         )}
         onLoaded={({ players: nextPlayers, context: nextContext }) => {
