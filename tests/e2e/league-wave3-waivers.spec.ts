@@ -7,7 +7,7 @@
  *  - at most one cursor and at most one filled action outside a modal (here exactly one of each:
  *    Michael Wilson, the largest Upgrade the manager has not claimed);
  *  - no sideways scroll on the document or the body;
- *  - every button, link, radio, checkbox and select is at least 44px;
+ *  - every button, link, radio, checkbox and select is at least 44px (the table head's sort buttons 36px, DESIGN.md:287);
  *  - no role="status" or role="alert" element contains a button.
  * Plus the claim sheet at both widths: its Submit claim is the one filled action in the modal and every
  * control in it is 44px.
@@ -42,7 +42,7 @@ async function open(page: Page, viewport: ViewportName, theme: Theme, search = '
 }
 
 // The page-level probe: cursors, filled actions outside any dialog, scroll widths, the live-region sweep and
-// every control smaller than 44px. A filled action is the button the shared PsButton marks `data-variant="fill"`.
+// every control smaller than 44px (the table head's sort buttons, 36px). A filled action is the button the shared PsButton marks `data-variant="fill"`.
 function probe() {
   const visible = (el: Element) => getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0;
   const outsideModal = (el: Element) => !el.closest('[role="dialog"]');
@@ -71,7 +71,7 @@ function probe() {
 
 for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
   for (const theme of THEMES) {
-    test(`Waivers FAAB ${viewport} ${theme}, one row expanded: one cursor, one filled action, no sideways scroll, 44px controls`, async ({ page }) => {
+    test(`Waivers FAAB ${viewport} ${theme}, one row expanded: one cursor, one filled action, no sideways scroll, 44px controls (table head 36px)`, async ({ page }) => {
       await open(page, viewport, theme);
       const toggle = page.getByRole('button', { name: `Show details for ${CURSOR_NAME}` });
       await toggle.click();
@@ -91,7 +91,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       expect(result.scrollWidth, `document scrollWidth ${result.scrollWidth} vs innerWidth ${result.innerWidth}`).toBeLessThanOrEqual(result.innerWidth);
       expect(result.bodyScrollWidth, `body scrollWidth ${result.bodyScrollWidth} vs innerWidth ${result.innerWidth}`).toBeLessThanOrEqual(result.innerWidth);
       expect(result.controls, 'the page exposes controls').toBeGreaterThan(10);
-      expect(result.small, `controls under ${MIN_TARGET}px: ${JSON.stringify(result.small)}`).toEqual([]);
+      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px): ${JSON.stringify(result.small)}`).toEqual([]);
 
       // The cursor row is Michael Wilson, and his Claim is the filled one; the claimed rows' Claim #n are ghosts.
       await expect(page.locator('.cursor').first()).toContainText(CURSOR_NAME);
@@ -101,7 +101,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       }
     });
 
-    test(`Waivers My claims ${viewport} ${theme}: the aside has no cursor or filled action, 44px controls, no live region holds a button`, async ({ page }) => {
+    test(`Waivers My claims ${viewport} ${theme}: the aside has no cursor or filled action, 44px controls (table head 36px), no live region holds a button`, async ({ page }) => {
       await open(page, viewport, theme, viewport === 'phone' ? '?tab=claims' : '');
       const aside = page.getByRole('complementary', { name: 'Waivers side panel' });
       await expect(aside).toBeVisible();
@@ -112,7 +112,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       const result = await page.evaluate(probe);
       expect(result.liveWithButtons).toEqual([]);
       expect(result.scrollWidth).toBeLessThanOrEqual(result.innerWidth);
-      expect(result.small, `controls under ${MIN_TARGET}px: ${JSON.stringify(result.small)}`).toEqual([]);
+      expect(result.small, `controls under ${MIN_TARGET}px (table head under 36px): ${JSON.stringify(result.small)}`).toEqual([]);
       if (viewport === 'phone') {
         expect(result.cursors, 'the list is on the other tab').toBe(0);
         expect(result.filled).toBe(0);
