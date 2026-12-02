@@ -1315,6 +1315,7 @@ test("no league selected: the list has no Watch column and no row checkbox", asy
   renderWithProviders(<PlayerManagement />);
 
   await screen.findByRole("columnheader", { name: "Action" });
+  await screen.findByText("No League");
   expect(screen.queryByRole("columnheader", { name: "Watch" })).not.toBeInTheDocument();
   expect(screen.queryByTestId("player-row-watch")).not.toBeInTheDocument();
 });

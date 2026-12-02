@@ -474,7 +474,7 @@ function PlayerManagement() {
             variant={variant === "card" ? "card" : undefined}
             onOpenPlayer={setQuickViewId}
             watch={
-              selectedLeague
+              showWatch
                 ? { checked: player.watching, disabled: pendingWatchId === player.id, onChange: (event) => watchFromRow(player, event) }
                 : undefined
             }
