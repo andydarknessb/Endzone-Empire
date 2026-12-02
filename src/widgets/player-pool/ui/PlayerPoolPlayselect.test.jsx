@@ -37,6 +37,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.clearAllMocks());
 
+// #3152: the table's minimum width follows the Watch column (#3099): 1016px with it, 950px without.
+test.each([[true, '1016px'], [false, '950px']])('showWatch %s: the table is at least %s wide', async (showWatch, minWidth) => {
+  renderPool({ showWatch });
+  const table = await screen.findByRole('table', { name: 'Players' });
+  expect(getComputedStyle(table).minWidth).toBe(minWidth);
+});
+
 test('a Players frame, native labelled controls, a Play-select pager and the same reads', async () => {
   renderPool({ availabilityLock: 'waivers', byeWeekFilter: true });
   await screen.findByText('Patrick Mahomes');

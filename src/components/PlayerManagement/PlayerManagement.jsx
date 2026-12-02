@@ -54,6 +54,7 @@ function PlayerManagement() {
   const [roster, setRoster] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedLeague = searchParams.get("league") || "";
+  const showWatch = !!selectedLeague;
   const activeLeague = leagues.find(
     (league) => String(league.id) === selectedLeague,
   );
@@ -200,6 +201,9 @@ function PlayerManagement() {
     const box = watchBox.current;
     if (pendingWatchId != null || !box) return;
     watchBox.current = null;
+    // Restore focus only when nothing else took it while the PUT was in flight: body, or the box the page disabled.
+    const held = document.activeElement;
+    if (held && held !== document.body && held !== box) return;
     if (box.isConnected) box.focus();
     else poolRef.current?.focusTop();
   }, [pendingWatchId, players]);
@@ -459,8 +463,8 @@ function PlayerManagement() {
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
         ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
-        showWatch={!!selectedLeague}
-        columnCount={playerRowColumnCount(bestBall, false, !!selectedLeague)}
+        showWatch={showWatch}
+        columnCount={playerRowColumnCount(bestBall, false, showWatch)}
         renderTableHead={(headProps) => <PlayerRowTableHead {...headProps} />}
         renderRow={(player, variant) => (
           <PlayerRow
@@ -470,7 +474,7 @@ function PlayerManagement() {
             variant={variant === "card" ? "card" : undefined}
             onOpenPlayer={setQuickViewId}
             watch={
-              selectedLeague
+              showWatch
                 ? { checked: player.watching, disabled: pendingWatchId === player.id, onChange: (event) => watchFromRow(player, event) }
                 : undefined
             }

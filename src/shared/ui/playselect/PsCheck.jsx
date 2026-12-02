@@ -13,7 +13,7 @@ export function PsCheck({
     <Box
       component="label"
       sx={{
-        position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '10px', minHeight: '44px', fontSize: '15px', fontWeight: 600, cursor: 'pointer',
+        position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: '44px', minHeight: '44px', fontSize: '15px', fontWeight: 600, cursor: 'pointer',
         '& input:focus-visible + span': { outline: '3px solid var(--ps-focus)', boxShadow: '0 0 0 7px var(--ps-halo)' },
       }}
     >
@@ -41,5 +41,3 @@ export function PsCheck({
     </Box>
   );
 }
-
-export default PsCheck;

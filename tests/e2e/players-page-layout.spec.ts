@@ -415,20 +415,23 @@ for (const viewport of RING_VIEWPORTS) {
 // every button is 44px, or 36px inside the desktop table.
 /** Cursors, filled actions, page overflow, and every visible button/link below its minimum. */
 function probePlayselect({ tableMin, otherMin }: { tableMin: number; otherMin: number }) {
-  const controls = Array.from(document.querySelectorAll('.ps-root button, .ps-root a[href], .ps-root [role="button"]')) as HTMLElement[];
+  const controls = Array.from(document.querySelectorAll('.ps-root button, .ps-root a[href], .ps-root [role="button"], .ps-root input[type=checkbox]')) as HTMLElement[];
   const small = controls
     .filter((el) => getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0)
     .map((el) => {
       const r = el.getBoundingClientRect();
-      const min = el.closest('table') ? tableMin : otherMin;
-      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40), height: Math.round(r.height), min };
+      // A native checkbox (the Watch box) is measured both ways and must be 44px in both.
+      const box = el instanceof HTMLInputElement;
+      const min = box ? 44 : el.closest('table') ? tableMin : otherMin;
+      return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40), size: Math.round(box ? Math.min(r.width, r.height) : r.height), min };
     })
-    .filter((c) => c.height < c.min);
+    .filter((c) => c.size < c.min);
   return {
     cursors: document.querySelectorAll('.cursor').length,
     fills: document.querySelectorAll('[data-variant="fill"]').length,
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
+    watch: Array.from(document.querySelectorAll('.ps-root [data-testid="player-row-watch"]')).filter((el) => el.getClientRects().length > 0).length,
     small,
   };
 }
@@ -450,6 +453,7 @@ for (const viewport of [DESKTOP, PHONE]) {
       expect(probe.fills, 'no filled action outside a modal').toBe(0);
       expect(probe.scrollWidth, `scrollWidth ${probe.scrollWidth} vs innerWidth ${probe.innerWidth}`).toBeLessThanOrEqual(probe.innerWidth);
       expect(probe.small, `controls under their minimum: ${JSON.stringify(probe.small)}`).toEqual([]);
+      expect(probe.watch, 'a row Watch checkbox was measured, so an empty list cannot pass').toBeGreaterThan(0);
     });
   }
 }

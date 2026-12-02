@@ -1164,13 +1164,40 @@ test("#3099: while one row's Watch is in flight, only that row's checkbox is dis
 
 test("#3099: after the re-read, focus stays on the Watch checkbox that was pressed", async () => {
   mockBrowser({ players: [player({ id: 9, name: "Stays Put", watching: false })] });
-  apiClient.put.mockResolvedValue({});
+  let finish;
+  apiClient.put.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
   renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Stays Put" }));
-
   await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  // The box is disabled while the PUT is in flight and jsdom will not blur it, so focus is moved off it to the body first.
+  const search = screen.getByLabelText("Search this list");
+  act(() => { search.focus(); search.blur(); });
+  expect(document.body).toHaveFocus();
+
+  await act(async () => finish({}));
+
   await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Stays Put" })).toHaveFocus());
+});
+
+test("#3152: focus moved to another control while a Watch request is in flight is not pulled back to the box", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Steal", watching: false })] });
+  let finish;
+  apiClient.put.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Steal" }));
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  const search = screen.getByLabelText("Search this list");
+  act(() => { search.focus(); });
+  const reads = apiClient.get.mock.calls.filter(([url]) => url === "/api/players").length;
+
+  await act(async () => finish({}));
+
+  await waitFor(() => expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players").length).toBeGreaterThan(reads));
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Steal" })).toBeEnabled());
+  expect(search).toHaveFocus();
+  expect(screen.getByRole("checkbox", { name: "Watch Steal" })).not.toHaveFocus();
 });
 
 test("#3099: with the Watching filter on, unwatching a row removes it and moves focus to the list top", async () => {
@@ -1210,20 +1237,26 @@ test("#3099: a second row's press is not cleared when the first row's request en
 
 test("#3099: a failed Watch request re-enables the box and returns focus to it", async () => {
   mockBrowser({ players: [player({ id: 9, name: "Retry", watching: false })] });
-  apiClient.put.mockRejectedValueOnce(new Error("Watch failed"));
+  let fail;
+  apiClient.put.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
   renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
 
   await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Retry" }));
-
   await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  const search = screen.getByLabelText("Search this list");
+  act(() => { search.focus(); search.blur(); });
+  expect(document.body).toHaveFocus();
+
+  await act(async () => fail(new Error("Watch failed")));
+
   await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toBeEnabled());
   expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toHaveFocus();
 });
 
 // #1312, ADR 0040 follow-up (grill ruling Q6): the Watch toggle - the label
 // flips from the row's own `watching` field (the view=cards payload, #1309),
-// no extra fetch. On Play-select (spec #2453) the row carries no toggle; the
-// Decision card does, so these open the card first.
+// no extra fetch. On Play-select (spec #2453) the list row's checkbox (#3099) is
+// a different control; the Decision card's Watch button is the one these drive, so they open the card first.
 async function openCardWatchToggle(name) {
   await userEvent.click(await screen.findByRole("button", { name }));
   return screen.findByRole("dialog");
@@ -1277,14 +1310,13 @@ test("a watched player's card renders \"Watching\" and DELETEs on click", async 
   );
 });
 
-test("no league selected: the row renders no Watch toggle", async () => {
-  mockBrowser({
-    leagues: [{ id: 5, name: "Office Pool", pickem_only: true }],
-    context: null,
-  });
+test("no league selected: the list has no Watch column and no row checkbox", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "No League" })], leagues: [] });
   renderWithProviders(<PlayerManagement />);
 
-  await screen.findByRole("button", { name: "Select league" });
+  await screen.findByRole("columnheader", { name: "Action" });
+  await screen.findByText("No League");
+  expect(screen.queryByRole("columnheader", { name: "Watch" })).not.toBeInTheDocument();
   expect(screen.queryByTestId("player-row-watch")).not.toBeInTheDocument();
 });
 

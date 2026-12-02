@@ -336,7 +336,7 @@ export default function PlayerRowPlayselect({
       <Action action={action} playerId={player.id} />
     </Box>,
   ];
-  // Player, then the figure columns (right-aligned), Weeks and Status left, Action right.
+  // Player, then the figure columns (right-aligned), Weeks, Status and Watch left, Action right.
   const rightFrom = 1;
   const rightTo = 3 + (hideOwnership ? 0 : 1) + (showUpgrade ? 1 : 0);
   const align = (i) => (i === cells.length - 1 || (i >= rightFrom && i < rightTo) ? 'right' : 'left');
