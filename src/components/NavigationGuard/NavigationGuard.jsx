@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { UNSAFE_NavigationContext as NavigationContext } from 'react-router-dom';
+import { UNSAFE_NavigationContext as NavigationContext, useLocation } from 'react-router-dom';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 const GuardContext = createContext({
@@ -20,10 +20,21 @@ export function useUnsavedChangesGuard(hasUnsavedChanges) {
   return requestTransition;
 }
 
+// Follows every router location change, including those the guard never sees (the push-alert
+// toast's replace renders outside it), so the last-seen URL is the one on screen.
+function LastSeenUrl({ lastSeenUrlRef }) {
+  const location = useLocation();
+  useLayoutEffect(() => {
+    lastSeenUrlRef.current = window.location.href;
+  }, [location, lastSeenUrlRef]);
+  return null;
+}
+
 export default function NavigationGuard({ children }) {
   const navigation = useContext(NavigationContext);
   const unsavedChangesRef = useRef(false);
   const historyIndexRef = useRef(typeof window === 'undefined' ? null : window.history.state?.idx);
+  const lastSeenUrlRef = useRef(typeof window === 'undefined' ? null : window.location.href);
   const restoringPopRef = useRef(false);
   const [pendingTransition, setPendingTransition] = useState(null);
   // True from the moment we issue history.go(-delta) to restore a blocked POP
@@ -59,7 +70,9 @@ export default function NavigationGuard({ children }) {
   // Layout, not passive: the router's popstate listener is a layout effect of its parent, so this must register first.
   useLayoutEffect(() => {
     const handlePopState = (event) => {
-      const nextIndex = event.state?.idx;
+      const previousUrl = lastSeenUrlRef.current;
+      lastSeenUrlRef.current = window.location.href;
+      let nextIndex = event.state?.idx;
       const currentIndex = historyIndexRef.current;
 
       if (restoringPopRef.current) {
@@ -78,6 +91,13 @@ export default function NavigationGuard({ children }) {
         historyIndexRef.current = nextIndex;
         return;
       }
+      // A typed hash or a same-URL replacement lands with no router idx. A new URL is a
+      // fragment push after the current entry; the same URL keeps the entry's idx.
+      if (!Number.isInteger(nextIndex) && Number.isInteger(currentIndex)) {
+        nextIndex = window.location.href === previousUrl ? currentIndex : currentIndex + 1;
+        window.history.replaceState({ ...window.history.state, idx: nextIndex }, '');
+      }
+
       if (!unsavedChangesRef.current) {
         historyIndexRef.current = nextIndex;
         return;
@@ -120,6 +140,7 @@ export default function NavigationGuard({ children }) {
   return (
     <GuardContext.Provider value={contextValue}>
       <NavigationContext.Provider value={{ ...navigation, navigator: guardedNavigator }}>
+        <LastSeenUrl lastSeenUrlRef={lastSeenUrlRef} />
         {children}
         <DiscardChangesDialog
           open={Boolean(pendingTransition)}

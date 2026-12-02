@@ -217,6 +217,99 @@ test('guards browser back navigation when the active tab has unsaved changes', a
   }
 });
 
+// Dirties the Offline tab and arms the guard as the back-guard test above does:
+// a blocked Leave-link click proves the unsaved flag is committed, then Keep editing cancels it.
+async function makeDirtyAndArmGuard() {
+  await userEvent.click(screen.getByRole('radio', { name: /Offline/i }));
+  await userEvent.click(screen.getByRole('link', { name: 'Leave settings' }));
+  await screen.findByText('You have unsaved changes. Discard them?');
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  await waitFor(() => expect(screen.queryByText('You have unsaved changes. Discard them?')).not.toBeInTheDocument());
+}
+
+test('holds browser back from a typed-hash entry, which carries no router index', async () => {
+  const originalState = window.history.state;
+  const originalUrl = window.location.href;
+  window.history.replaceState({ ...(originalState || {}), idx: 5 }, '', originalUrl);
+  const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+  try {
+    mockData();
+    renderSettings({ withLeaveLink: true });
+    await screen.findByText('Sunday Ballers');
+    await makeDirtyAndArmGuard();
+
+    // A typed hash is a new URL with a null state: a fragment entry directly after idx 5.
+    window.history.replaceState({ idx: 5 }, '', '#/typed');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    expect(screen.getByRole('dialog', { name: /You have unsaved changes/ })).toBeInTheDocument();
+    expect(goSpy).toHaveBeenCalledWith(-1);
+    expect(window.history.state.idx).toBe(6);
+  } finally {
+    goSpy.mockRestore();
+    window.history.replaceState(originalState, '', originalUrl);
+  }
+});
+
+test('holds browser back to a typed-hash entry once the tab turns dirty', async () => {
+  const originalState = window.history.state;
+  const originalUrl = window.location.href;
+  window.history.replaceState({ ...(originalState || {}), idx: 5 }, '', originalUrl);
+  const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+  try {
+    mockData();
+    renderSettings({ withLeaveLink: true });
+    await screen.findByText('Sunday Ballers');
+
+    window.history.replaceState({ idx: 5 }, '', '#/typed');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+    // The clean tab stamps and records the fragment entry, so nothing is held.
+    expect(window.history.state.idx).toBe(6);
+    expect(goSpy).not.toHaveBeenCalled();
+
+    await makeDirtyAndArmGuard();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 5 } }));
+    });
+
+    expect(screen.getByRole('dialog', { name: /You have unsaved changes/ })).toBeInTheDocument();
+    expect(goSpy).toHaveBeenCalledWith(1);
+  } finally {
+    goSpy.mockRestore();
+    window.history.replaceState(originalState, '', originalUrl);
+  }
+});
+
+test('does not hold a same-URL replacement on a dirty tab', async () => {
+  const originalState = window.history.state;
+  const originalUrl = window.location.href;
+  window.history.replaceState({ ...(originalState || {}), idx: 5 }, '', originalUrl);
+  const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+  try {
+    mockData();
+    renderSettings({ withLeaveLink: true });
+    await screen.findByText('Sunday Ballers');
+    await makeDirtyAndArmGuard();
+
+    // A navigation to the current URL replaces the entry: same URL, null state, idx kept.
+    window.history.replaceState(null, '', window.location.href);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    expect(screen.queryByRole('dialog', { name: /You have unsaved changes/ })).not.toBeInTheDocument();
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(window.history.state.idx).toBe(5);
+  } finally {
+    goSpy.mockRestore();
+    window.history.replaceState(originalState, '', originalUrl);
+  }
+});
+
 test('shows saved auction inputs for salary-cap auction drafts', async () => {
   mockData({ draft_type: 'auction' });
   renderSettings();
