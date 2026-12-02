@@ -2,10 +2,10 @@ import React from 'react';
 import { Box, Drawer, Pagination } from '@mui/material';
 import { SegmentedControl } from '../../../shared/ui';
 import {
-  BODY_FONT, Frame, FrameHead, PixelHeading, PsButton, SR_ONLY_SX, Skel,
+  BODY_FONT, Frame, FrameHead, PixelHeading, PsButton, PsCheck, SR_ONLY_SX, Skel,
 } from '../../../shared/ui/playselect';
 import {
-  PsCheck, PsField, PsIconButton, PsPageItem, PsSelect,
+  PsField, PsIconButton, PsPageItem, PsSelect,
 } from './psControls';
 
 const SORT_ICON = 'M3 2h2v9h2v2H5v1H3zM9 2h2v2h2v2H9zM9 7h4v2H9zM9 12h4v2H9z';
@@ -30,7 +30,7 @@ export default function PlayerPoolPlayselect({
   availabilityLock, availabilityFilter, availabilityOptions, onAvailability,
   leadingControl, afterAvailabilityControl,
   appliedFilters, onResetFilters,
-  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, hideOwnership = false, currentWeek, emptyCopy,
+  visiblePlayers, renderRow, renderTableHead, columnCount, bestBall, hideOwnership = false, showWatch = false, currentWeek, emptyCopy,
   loading, placeholder, showEmpty, showPager, showCount,
   totalPages, pageNumber, onPage, topRef, totalPlayers, search, stickyHead = false, regionClipped = false,
 }) {
@@ -232,7 +232,7 @@ export default function PlayerPoolPlayselect({
               '&&:focus-visible': { outline: 'none', boxShadow: 'none' },
               borderCollapse: 'separate',
               borderSpacing: 0,
-              minWidth: '950px',
+              minWidth: showWatch ? '1016px' : '950px',
               tableLayout: 'fixed',
               // stickyHead: from lg the region stops scrolling (clip, above) and the head sticks to the viewport
               // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already
@@ -240,7 +240,7 @@ export default function PlayerPoolPlayselect({
               ...(stickyHead && { '@media (min-width:1200px)': { '& thead th': { position: 'sticky', top: 0, zIndex: 2 } } }),
             }}
           >
-            <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable })}</thead>
+            <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable, showWatch })}</thead>
             <tbody>
               {placeholder && (
                 <tr><Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>{skeleton}</Box></tr>

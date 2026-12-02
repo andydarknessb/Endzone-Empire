@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { Box } from '@mui/material';
-import { PixelArrow, PixelCheck } from '../../../shared/ui/playselect';
+import { PixelArrow } from '../../../shared/ui/playselect';
 
 // Play-select form controls for the player pool (ADR 0067 wave 3, boards Waivers / WaiversPhone):
 // native elements on `ps-*` tokens, square, 44px, a 2px Dim edge (Ink on hover and focus). They keep
@@ -86,35 +86,6 @@ export function PsSelect({
           <svg width="12" height="12" viewBox="0 0 12 12"><path d={CARET} fill="currentColor" /></svg>
         </Box>
       </Box>
-    </Box>
-  );
-}
-
-/** A checkbox: the native input covers its 44px label, so the whole row is the target. */
-export function PsCheck({ label, checked, onChange }) {
-  return (
-    <Box
-      component="label"
-      sx={{
-        position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '10px', minHeight: '44px', fontSize: '15px', fontWeight: 600, cursor: 'pointer',
-        '& input:focus-visible + span': { outline: '3px solid var(--ps-focus)', boxShadow: '0 0 0 7px var(--ps-halo)' },
-      }}
-    >
-      <Box
-        component="input"
-        type="checkbox"
-        checked={checked}
-        onChange={onChange}
-        sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', m: 0, opacity: 0, cursor: 'pointer' }}
-      />
-      <Box
-        component="span"
-        aria-hidden="true"
-        sx={{ display: 'grid', placeItems: 'center', width: '24px', height: '24px', boxSizing: 'border-box', border: '2px solid var(--ps-ink)', color: 'var(--ps-ink)' }}
-      >
-        {checked ? <PixelCheck /> : null}
-      </Box>
-      <span>{label}</span>
     </Box>
   );
 }

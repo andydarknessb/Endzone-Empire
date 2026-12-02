@@ -1121,6 +1121,105 @@ test("hides the Upgrade column entirely in a best ball league", async () => {
   expect(screen.queryByTestId("player-row-upgrade")).not.toBeInTheDocument();
 });
 
+// #3099: a row's Watch checkbox sets or clears the mark, reads the list again, and is named for its player.
+test("#3099: a row's Watch checkbox sets the mark and reads the list again", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Row Watch", watching: false })] });
+  apiClient.put.mockResolvedValue({});
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  const box = await screen.findByRole("checkbox", { name: "Watch Row Watch" });
+  expect(box).not.toBeChecked();
+  const reads = apiClient.get.mock.calls.filter(([url]) => url === "/api/players").length;
+  await userEvent.click(box);
+
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith("/api/players/9/watch", null, { params: { leagueId: 1 } }));
+  await waitFor(() => expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players").length).toBeGreaterThan(reads));
+});
+
+test("#3099: a watched row's checkbox is checked and clears the mark", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Row Watch", watching: true })] });
+  apiClient.delete.mockResolvedValue({});
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  const box = await screen.findByRole("checkbox", { name: "Watch Row Watch" });
+  expect(box).toBeChecked();
+  expect(screen.getByTestId("player-row-watch")).toBeChecked();
+  await userEvent.click(box);
+
+  await waitFor(() => expect(apiClient.delete).toHaveBeenCalledWith("/api/players/9/watch", { params: { leagueId: 1 } }));
+});
+
+test("#3099: while one row's Watch is in flight, only that row's checkbox is disabled", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "First" }), player({ id: 10, name: "Second" })] });
+  let finish;
+  apiClient.put.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch First" }));
+
+  expect(screen.getByRole("checkbox", { name: "Watch First" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Second" })).toBeEnabled();
+  await act(async () => finish({}));
+});
+
+test("#3099: after the re-read, focus stays on the Watch checkbox that was pressed", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Stays Put", watching: false })] });
+  apiClient.put.mockResolvedValue({});
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Stays Put" }));
+
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Stays Put" })).toHaveFocus());
+});
+
+test("#3099: with the Watching filter on, unwatching a row removes it and moves focus to the list top", async () => {
+  const rows = [player({ id: 9, name: "Dropped", watching: true })];
+  mockBrowser({ players: rows });
+  apiClient.delete.mockImplementation(async () => {
+    rows[0] = { ...rows[0], watching: false };
+    return {};
+  });
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1&watching=true", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Dropped" }));
+
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Watch Dropped" })).not.toBeInTheDocument());
+  expect(screen.getByTestId("player-pool-top")).toHaveFocus();
+});
+
+test("#3099: a second row's press is not cleared when the first row's request ends", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "First" }), player({ id: 10, name: "Second" })] });
+  const resolvers = [];
+  apiClient.put.mockImplementation(() => new Promise((resolve) => { resolvers.push(resolve); }));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch First" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Watch Second" }));
+  await act(async () => {
+    resolvers[0]({});
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+  });
+
+  expect(screen.getByRole("checkbox", { name: "Watch Second" })).toBeDisabled();
+  await act(async () => {
+    resolvers[1]({});
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+  });
+});
+
+test("#3099: a failed Watch request re-enables the box and returns focus to it", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Retry", watching: false })] });
+  apiClient.put.mockRejectedValueOnce(new Error("Watch failed"));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Retry" }));
+
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toBeEnabled());
+  expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toHaveFocus();
+});
+
 // #1312, ADR 0040 follow-up (grill ruling Q6): the Watch toggle - the label
 // flips from the row's own `watching` field (the view=cards payload, #1309),
 // no extra fetch. On Play-select (spec #2453) the row carries no toggle; the

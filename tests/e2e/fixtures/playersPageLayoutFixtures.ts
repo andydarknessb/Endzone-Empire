@@ -96,6 +96,8 @@ function cardsPlayer(seed: Seed, index: number) {
     weeks,
     ownership: null,
     upgrade: state === 'my_team' ? null : { points: 3.2, overPlayer: { id: 1, name: 'Bench Guy' }, slot: seed.position },
+    // #3099: every other row is watched, so the layout guard sees both checkbox states.
+    watching: index % 2 === 0,
   };
 }
 
