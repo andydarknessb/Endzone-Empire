@@ -9,6 +9,7 @@ import { clearLeagueCache } from '../../hooks/useLeague';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import apiClient from '../../api/apiClient';
 import DraftSettings from '../DraftSettings/DraftSettings';
+import PushAlertToast from '../PushAlertToast/PushAlertToast';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -272,4 +273,63 @@ test('pending keeper assignment edits participate in the browser-back guard', as
   expect(await screen.findByText('Home page')).toBeInTheDocument();
   expect(screen.queryByText('Sunday Ballers')).not.toBeInTheDocument();
   clearLeagueCache();
+});
+
+// ---- Scenario 5: same-URL replacements are not held (the router index is kept) ----
+
+test('a same-URL replacement after the push-alert toast strips ?alert is not held', async () => {
+  window.history.replaceState(null, '', '/#/editor?alert=%7B%22title%22%3A%22Hi%22%7D');
+  const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+  try {
+    render(
+      <SnackbarProvider>
+        <HashRouter useTransitions={false}>
+          <PushAlertToast />
+          <NavigationGuard>
+            <Routes>
+              <Route path="/editor" element={<Editor />} />
+            </Routes>
+          </NavigationGuard>
+        </HashRouter>
+      </SnackbarProvider>
+    );
+    // The toast strips ?alert with a router replace the guard never sees; wait for it.
+    await waitFor(() => expect(window.location.hash).toBe('#/editor'));
+    const recordedIdx = window.history.state.idx;
+
+    await act(async () => { screen.getByRole('button', { name: 'Make dirty' }).click(); });
+    window.history.replaceState(null, '', window.location.href);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    expect(screen.queryByRole('dialog', { name: /You have unsaved changes/ })).not.toBeInTheDocument();
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(window.history.state.idx).toBe(recordedIdx);
+  } finally {
+    goSpy.mockRestore();
+  }
+});
+
+test('a same-URL replacement on a dirty editor after in-app navigation is not held', async () => {
+  const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+  try {
+    renderGuardedApp();
+    await act(async () => { screen.getByText('Go /step').click(); });
+    await act(async () => { screen.getByText('Go /editor').click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Make dirty' }).click(); });
+    expect(window.history.state.idx).toBe(2);
+
+    window.history.replaceState(null, '', window.location.href);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+
+    expect(screen.queryByRole('dialog', { name: /You have unsaved changes/ })).not.toBeInTheDocument();
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(window.history.state.idx).toBe(2);
+    expect(screen.getByText('Editor page')).toBeInTheDocument();
+  } finally {
+    goSpy.mockRestore();
+  }
 });
