@@ -318,6 +318,7 @@ describe('the Sort direction button (#3150)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'upgrade' } });
     expect(direction()).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'adp' } });
+    await waitFor(() => expect(reads().at(-1)[1].params).toMatchObject({ sort: 'adp' }));
     expect(screen.getByRole('button', { name: 'Sort ascending' })).toBeInTheDocument();
   });
 
