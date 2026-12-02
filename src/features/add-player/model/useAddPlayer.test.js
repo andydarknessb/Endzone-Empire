@@ -11,7 +11,7 @@ jest.mock('../../../api/apiClient', () => ({
 }));
 
 const wrapper = ({ children }) => (
-  <MemoryRouter>
+  <MemoryRouter useTransitions={false}>
     <SnackbarProvider>{children}</SnackbarProvider>
   </MemoryRouter>
 );

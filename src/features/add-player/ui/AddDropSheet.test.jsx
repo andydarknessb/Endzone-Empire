@@ -23,7 +23,7 @@ const roster = [
 
 function renderSheet(props = {}) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
     <SnackbarProvider>
       <AddDropSheet
         open

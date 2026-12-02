@@ -17,7 +17,7 @@ const player = { playerId: 9, name: 'Josh Palmer' };
 
 function renderAction(props = {}) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter useTransitions={false}>
       <SnackbarProvider>
         <AddPlayerAction player={player} leagueId={4} onAdded={jest.fn()} {...props} />
       </SnackbarProvider>
@@ -67,7 +67,7 @@ describe('the Play-select bar', () => {
 
   function renderBar(props = {}) {
     return render(
-      <MemoryRouter>
+      <MemoryRouter useTransitions={false}>
         <SnackbarProvider>
           <AddPlayerAction player={player} leagueId={4} availability={full} roster={roster} onAdded={jest.fn()} {...props} />
         </SnackbarProvider>
