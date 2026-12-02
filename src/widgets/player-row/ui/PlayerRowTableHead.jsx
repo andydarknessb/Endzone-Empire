@@ -65,7 +65,7 @@ export default function PlayerRowTableHead({
             aria-label={name}
             aria-sort={sorted ? (shownDir === 'desc' ? 'descending' : 'ascending') : undefined}
             sx={{
-              ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : { position: 'relative' }),
+              ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
               boxSizing: 'border-box',
               width: `${width}px`,
               height: '40px',
@@ -95,7 +95,6 @@ export default function PlayerRowTableHead({
                     minHeight: { xs: '44px', md: '36px' },
                     // A label wider than its column wraps rather than running into the next column.
                     whiteSpace: 'normal',
-                    lineHeight: 1.2,
                     margin: 0,
                     padding: 0,
                     border: 0,

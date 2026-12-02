@@ -268,8 +268,17 @@ test('the sortable table head at the 950px floor: labels and buttons stay inside
     }),
   );
 
-  for (const name of ['Proj Wk 13', 'Ownership', 'ROS', 'Upgrade', 'Player']) {
+  // Each press makes its column the sort with the ruled direction: descending, Player ascending (Upgrade is always descending).
+  const presses: Array<[string, RegExp, 'ascending' | 'descending']> = [
+    ['Proj Wk 13', /^Proj Wk 13/, 'descending'],
+    ['Ownership', /^Ownership/, 'descending'],
+    ['ROS', /^Rest of season/, 'descending'],
+    ['Upgrade', /^Upgrade/, 'descending'],
+    ['Player', /^Player/, 'ascending'],
+  ];
+  for (const [name, header, direction] of presses) {
     await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: header })).toHaveAttribute('aria-sort', direction);
     const all = await heads();
     expect(all.map((h) => h.text), 'the sortable head buttons').toEqual(expect.arrayContaining(['Proj Wk 13', 'Ownership', 'ROS', 'Upgrade', 'Player']));
     for (const h of all) {

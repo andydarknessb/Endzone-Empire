@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TableCell, TableRow } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
@@ -99,4 +99,17 @@ test("outside a league the figure headers are plain text, and Player is still a 
   expect(screen.queryByRole("button", { name: "Ownership" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Upgrade" })).not.toBeInTheDocument();
   expect(within(screen.getByRole("columnheader", { name: "Rest of season" })).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("from the default mount, where Upgrade is already the sort, Upgrade reads descending and a press changes nothing", async () => {
+  renderHeaders();
+  expect(await screen.findByText("Patrick Mahomes")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Upgrade" })).toHaveAttribute("aria-sort", "descending");
+  const reads = playerReads().length;
+  const before = urlSearch;
+  fireEvent.click(screen.getByRole("button", { name: "Upgrade" }));
+  await act(async () => {});
+  expect(screen.getByRole("columnheader", { name: "Upgrade" })).toHaveAttribute("aria-sort", "descending");
+  expect(playerReads()).toHaveLength(reads);
+  expect(urlSearch).toBe(before);
 });
