@@ -198,11 +198,11 @@ const PlayerPool = forwardRef(function PlayerPool(
   // A header press writes the params the Sort select writes. A column that is not the sort sorts by it,
   // descending for the figures and ascending for Player; the sorted column's own press flips the direction.
   const flipDir = () => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
-  // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
   // Outside a league the figure sorts are not offered (as the Sort select drops them), so their headers are plain text.
   const isSortable = (key) => !!selectedLeague || !LEAGUE_SCOPED_SORT_KEYS.has(key);
   const onHeaderSort = (key) => {
     if (key === sort) {
+      // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
       if (key !== "upgrade") flipDir();
     } else {
       updateParams({ sort: key === contextualDefaultSort ? "" : key, dir: key === "name" ? "" : "desc", page: 1 });
