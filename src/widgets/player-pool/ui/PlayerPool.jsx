@@ -197,9 +197,14 @@ const PlayerPool = forwardRef(function PlayerPool(
 
   // A header press writes the params the Sort select writes. A column that is not the sort sorts by it,
   // descending for the figures and ascending for Player; the sorted column's own press flips the direction.
+  const flipDir = () => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
+  // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
   const onHeaderSort = (key) => {
-    if (key === sort) updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
-    else updateParams({ sort: key === contextualDefaultSort ? "" : key, dir: key === "name" ? "" : "desc", page: 1 });
+    if (key === sort) {
+      if (key !== "upgrade") flipDir();
+    } else {
+      updateParams({ sort: key === contextualDefaultSort ? "" : key, dir: key === "name" ? "" : "desc", page: 1 });
+    }
   };
 
   const fetchPlayers = useCallback(async () => {
@@ -344,7 +349,7 @@ const PlayerPool = forwardRef(function PlayerPool(
       sortOptions={sortOptions}
       onSort={(value) => updateParams({ sort: value === contextualDefaultSort ? "" : value, page: 1 })}
       dir={dir}
-      onDir={() => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 })}
+      onDir={flipDir}
       onHeaderSort={onHeaderSort}
       watchingOnly={watchingOnly}
       onWatching={(checked) => updateParams({ watching: checked || "" })}

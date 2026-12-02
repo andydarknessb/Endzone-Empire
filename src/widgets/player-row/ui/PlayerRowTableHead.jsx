@@ -44,13 +44,15 @@ export default function PlayerRowTableHead({
     <tr>
       {columns.map(([label, align, width, name, sortKey], i) => {
         const sorted = sortKey != null && sortKey === sort;
+        // Upgrade is always descending on the server (#1309: dir is ignored), so it reports descending.
+        const shownDir = sortKey === 'upgrade' ? 'desc' : dir;
         return (
           <Box
             key={label}
             component="th"
             scope="col"
             aria-label={name}
-            aria-sort={sorted ? (dir === 'desc' ? 'descending' : 'ascending') : undefined}
+            aria-sort={sorted ? (shownDir === 'desc' ? 'descending' : 'ascending') : undefined}
             sx={{
               ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
               boxSizing: 'border-box',
@@ -93,7 +95,7 @@ export default function PlayerRowTableHead({
                 }}
               >
                 {label}
-                {sorted && <span aria-hidden="true">{dir === 'desc' ? '▼' : '▲'}</span>}
+                {sorted && <span aria-hidden="true">{shownDir === 'desc' ? '▼' : '▲'}</span>}
               </Box>
             )}
           </Box>

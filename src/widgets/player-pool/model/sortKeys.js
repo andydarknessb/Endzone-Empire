@@ -38,8 +38,8 @@ export const LEAGUE_SCOPED_SORT_KEYS = new Set(["upgrade", ...FIGURE_SORT_OPTION
 
 const PAGE_SORT_KEYS = new Set([...SORT_FIELDS.map((field) => field.key), ...LEAGUE_SCOPED_SORT_KEYS]);
 
-// The `?sort=` URL param, resolved to a sortFields KEY (or "upgrade", the one
-// page-local sort key that isn't a sortFields.js entry). Returns null when the
+// The `?sort=` URL param, resolved to a sortFields KEY (or a page-local key:
+// "upgrade" or a figure sort, none of them a sortFields.js entry). Returns null when the
 // param is absent, so the caller can fall back to its CONTEXTUAL default.
 //
 // The param carried WIRE names before #1002, so a wire name is still accepted

@@ -42,6 +42,11 @@ test('the sorted column carries aria-sort for its direction and shows an arrow; 
   expect(screen.getByRole('button', { name: 'Ownership' })).toHaveTextContent('▼');
 });
 
+test('Upgrade reports descending whatever dir says, since the server never reverses it', () => {
+  renderHead({ sort: 'upgrade', dir: 'asc', onHeaderSort: jest.fn() });
+  expect(screen.getByRole('columnheader', { name: 'Upgrade' })).toHaveAttribute('aria-sort', 'descending');
+});
+
 test('Player sorted ascending carries aria-sort ascending', () => {
   renderHead({ sort: 'name', dir: 'asc', onHeaderSort: jest.fn() });
   expect(screen.getByRole('columnheader', { name: 'Player' })).toHaveAttribute('aria-sort', 'ascending');
