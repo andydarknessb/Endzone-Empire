@@ -74,11 +74,14 @@ export default function PlayerPoolPlayselect({
         )}
         <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '8px', flex: row ? 'none' : 1 }}>
           <PsSelect label="Sort" value={sort} onChange={(event) => onSort(event.target.value)} options={sortOptions.map((o) => ({ value: o.key, label: o.label }))} width={w(170)} />
-          <PsIconButton label={`Sort ${dir === 'asc' ? 'ascending' : 'descending'}`} onClick={onDir}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
-              <path d={SORT_ICON} fill="currentColor" fillRule="evenodd" />
-            </svg>
-          </PsIconButton>
+          {/* Upgrade is always descending on the server (#1309), so there is no direction to flip (#3150). */}
+          {sort !== 'upgrade' && (
+            <PsIconButton label={`Sort ${dir === 'asc' ? 'ascending' : 'descending'}`} onClick={onDir}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
+                <path d={SORT_ICON} fill="currentColor" fillRule="evenodd" />
+              </svg>
+            </PsIconButton>
+          )}
         </Box>
         <PsCheck label="Watching" checked={watchingOnly} onChange={(event) => onWatching(event.target.checked)} />
       </>
