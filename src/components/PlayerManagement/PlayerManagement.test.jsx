@@ -1143,6 +1143,7 @@ test("#3099: a watched row's checkbox is checked and clears the mark", async () 
 
   const box = await screen.findByRole("checkbox", { name: "Watch Row Watch" });
   expect(box).toBeChecked();
+  expect(screen.getByTestId("player-row-watch")).toBeChecked();
   await userEvent.click(box);
 
   await waitFor(() => expect(apiClient.delete).toHaveBeenCalledWith("/api/players/9/watch", { params: { leagueId: 1 } }));
@@ -1185,6 +1186,38 @@ test("#3099: with the Watching filter on, unwatching a row removes it and moves 
 
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Watch Dropped" })).not.toBeInTheDocument());
   expect(screen.getByTestId("player-pool-top")).toHaveFocus();
+});
+
+test("#3099: a second row's press is not cleared when the first row's request ends", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "First" }), player({ id: 10, name: "Second" })] });
+  const resolvers = [];
+  apiClient.put.mockImplementation(() => new Promise((resolve) => { resolvers.push(resolve); }));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch First" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Watch Second" }));
+  await act(async () => {
+    resolvers[0]({});
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+  });
+
+  expect(screen.getByRole("checkbox", { name: "Watch Second" })).toBeDisabled();
+  await act(async () => {
+    resolvers[1]({});
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+  });
+});
+
+test("#3099: a failed Watch request re-enables the box and returns focus to it", async () => {
+  mockBrowser({ players: [player({ id: 9, name: "Retry", watching: false })] });
+  apiClient.put.mockRejectedValueOnce(new Error("Watch failed"));
+  renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1", path: "/player" });
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Watch Retry" }));
+
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toBeEnabled());
+  expect(screen.getByRole("checkbox", { name: "Watch Retry" })).toHaveFocus();
 });
 
 // #1312, ADR 0040 follow-up (grill ruling Q6): the Watch toggle - the label

@@ -181,9 +181,9 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
-  // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One row is in flight at a
-  // time (as Add and Claim are), and once the list is read again focus returns to the box pressed, or to the list top when a
-  // Watching filter has just dropped the row.
+  // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One pending id, as Add and
+  // Claim track theirs: a second press takes over the disabled state and each request clears only its own id. Once the list is
+  // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
   const { toggleWatch } = useWatchPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
   const [pendingWatchId, setPendingWatchId] = useState(null);
   const watchBox = useRef(null);
@@ -192,7 +192,7 @@ function PlayerManagement() {
       watchBox.current = event.target;
       setPendingWatchId(player.id);
       await toggleWatch({ playerId: player.id, watching: player.watching });
-      setPendingWatchId(null);
+      setPendingWatchId((id) => (id === player.id ? null : id));
     },
     [toggleWatch],
   );
