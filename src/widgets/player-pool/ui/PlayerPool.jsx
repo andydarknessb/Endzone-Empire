@@ -199,9 +199,9 @@ const PlayerPool = forwardRef(function PlayerPool(
   // descending for the figures and ascending for Player; the sorted column's own press flips the direction.
   const flipDir = () => updateParams({ dir: dir === "asc" ? "desc" : "", page: 1 });
   // Upgrade is always descending on the server (#1309 ruling: dir is ignored), so pressing it again changes nothing.
+  // Outside a league the figure sorts are not offered (as the Sort select drops them), so their headers are plain text.
+  const isSortable = (key) => !!selectedLeague || !LEAGUE_SCOPED_SORT_KEYS.has(key);
   const onHeaderSort = (key) => {
-    // The figure sorts need a league (the read would fall back to the default), so outside one their headers do nothing.
-    if (!selectedLeague && LEAGUE_SCOPED_SORT_KEYS.has(key)) return;
     if (key === sort) {
       if (key !== "upgrade") flipDir();
     } else {
@@ -353,6 +353,7 @@ const PlayerPool = forwardRef(function PlayerPool(
       dir={dir}
       onDir={flipDir}
       onHeaderSort={onHeaderSort}
+      isSortable={isSortable}
       watchingOnly={watchingOnly}
       onWatching={(checked) => updateParams({ watching: checked || "" })}
       availabilityLock={availabilityLock}

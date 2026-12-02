@@ -42,6 +42,12 @@ test('the sorted column carries aria-sort for its direction and shows an arrow; 
   expect(screen.getByRole('button', { name: 'Ownership' })).toHaveTextContent('▼');
 });
 
+test('a column the caller marks unsortable is plain text, not a button', () => {
+  renderHead({ onHeaderSort: jest.fn(), isSortable: (key) => key !== 'ros' });
+  expect(screen.queryByRole('button', { name: 'ROS' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Player' })).toBeInTheDocument();
+});
+
 test('Upgrade reports descending whatever dir says, since the server never reverses it', () => {
   renderHead({ sort: 'upgrade', dir: 'asc', onHeaderSort: jest.fn() });
   expect(screen.getByRole('columnheader', { name: 'Upgrade' })).toHaveAttribute('aria-sort', 'descending');

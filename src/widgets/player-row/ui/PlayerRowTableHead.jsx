@@ -27,7 +27,7 @@ export function playerRowColumnCount(bestBall, hideOwnership = false) {
  * Weeks, Availability and Action have no sort key and stay text. The caller owns the sort state.
  */
 export default function PlayerRowTableHead({
-  bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort,
+  bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort, isSortable = () => true,
 }) {
   // [label, align, width, accessible name when it differs, sort key when the column sorts]
   const columns = [
@@ -70,7 +70,7 @@ export default function PlayerRowTableHead({
               whiteSpace: 'nowrap',
             }}
           >
-            {sortKey == null ? label : (
+            {sortKey == null || !isSortable(sortKey) ? label : (
               <Box
                 component="button"
                 type="button"
