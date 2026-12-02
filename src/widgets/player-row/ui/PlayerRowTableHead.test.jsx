@@ -18,6 +18,12 @@ function renderHead(props) {
 const sortedHeaders = () =>
   screen.queryAllByRole('columnheader').filter((header) => header.hasAttribute('aria-sort'));
 
+test('without an onHeaderSort handler the sortable headers are plain text', () => {
+  renderHead({});
+  expect(screen.getByText('Upgrade')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Upgrade|ROS|Player/ })).not.toBeInTheDocument();
+});
+
 test('Upgrade is a sort button that reports its sort key', () => {
   const onHeaderSort = jest.fn();
   renderHead({ onHeaderSort });
@@ -26,7 +32,7 @@ test('Upgrade is a sort button that reports its sort key', () => {
 });
 
 test('Player, Proj Wk, ROS and Ownership are sort buttons; Weeks, Availability and Action hold no button', () => {
-  renderHead({ currentWeek: 5 });
+  renderHead({ currentWeek: 5, onHeaderSort: jest.fn() });
   ['Player', 'Proj Wk 5', 'ROS', 'Ownership', 'Upgrade'].forEach((name) =>
     expect(screen.getByRole('button', { name })).toBeInTheDocument(),
   );
@@ -39,7 +45,7 @@ test('the sorted column carries aria-sort for its direction and shows an arrow; 
   renderHead({ currentWeek: 5, sort: 'ownership', dir: 'desc', onHeaderSort: jest.fn() });
   expect(screen.getByRole('columnheader', { name: 'Ownership' })).toHaveAttribute('aria-sort', 'descending');
   expect(sortedHeaders()).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Ownership' })).toHaveTextContent('▼');
+  expect(screen.getByRole('columnheader', { name: 'Ownership' })).toHaveTextContent('▼');
 });
 
 test('a column the caller marks unsortable is plain text, not a button', () => {

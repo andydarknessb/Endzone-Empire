@@ -1,6 +1,6 @@
 /**
  * Layout guard for the Waivers page (#1613, ADR 0049), measured in Chromium at
- * 320, 390, 768 and 1280: no document overflow, every control at least 44px (the table head's sort buttons 36px, DESIGN.md:287),
+ * 320, 390, 768 and 1280: no document overflow, every control at least 44px (the table head's sort buttons 36px from md, DESIGN.md:287),
  * cards below `sm`, tabs below `md` and the side panel from `md`. jsdom has no
  * layout engine, so this follows the players-list spec rig (`page.route` API
  * stubs, `scrollWidth`/`clientWidth` and tap-target probes). It runs in the
@@ -16,7 +16,7 @@ const SM = 600;
 const MD = 900;
 
 const MIN_TARGET = 44;
-// DESIGN.md:287: buttons inside dense desktop tables may be 36px. Applies to the table head's sort buttons only (#3098).
+// DESIGN.md:287: buttons inside dense desktop tables may be 36px. Applies to the table head's sort buttons from md only; below md they are 44px (#3098).
 const DENSE_TABLE_HEAD_TARGET = 36;
 
 function probeDocument() {
@@ -43,7 +43,7 @@ function probeTapTargets() {
 }
 
 for (const width of WIDTHS) {
-  test(`the Waivers page at ${width}px: no overflow, controls at least 44px (table head 36px), the right layout`, async ({ page }) => {
+  test(`the Waivers page at ${width}px: no overflow, controls at least 44px (table head 36px from md), the right layout`, async ({ page }) => {
     await setupWaiversLayoutGuard(page);
     await page.setViewportSize({ width, height: HEIGHT });
     await page.goto(WAIVERS_URL);
@@ -85,14 +85,14 @@ for (const width of WIDTHS) {
 
     const targets = await page.evaluate(probeTapTargets);
     expect(targets.length, 'the page must expose tappable controls').toBeGreaterThan(0);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head && width >= MD ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
     expect(small, `controls under ${MIN_TARGET}px (table head under ${DENSE_TABLE_HEAD_TARGET}px) @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }
 
 // #1614: the My claims tab (Claim order and Results) at the two phone widths.
 for (const width of [320, 390]) {
-  test(`My claims at ${width}px: no overflow, controls at least 44px (table head 36px)`, async ({ page }) => {
+  test(`My claims at ${width}px: no overflow, controls at least 44px (table head 36px from md)`, async ({ page }) => {
     await setupWaiversLayoutGuard(page);
     await page.setViewportSize({ width, height: HEIGHT });
     await page.goto(`${WAIVERS_URL}?tab=claims`);
@@ -125,7 +125,7 @@ for (const width of [320, 390]) {
     expect(targets.some((t) => t.name.startsWith('Move '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Edit claim on '))).toBe(true);
     expect(targets.some((t) => t.name.startsWith('Cancel claim on '))).toBe(true);
-    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
+    const small = targets.filter((t) => Math.min(t.width, t.height) < (t.head && width >= MD ? DENSE_TABLE_HEAD_TARGET : MIN_TARGET - 1));
     expect(small, `controls under ${MIN_TARGET}px (table head under ${DENSE_TABLE_HEAD_TARGET}px) @ ${width}: ${JSON.stringify(small)}`).toEqual([]);
   });
 }

@@ -7,7 +7,7 @@
  *  - at most one cursor and at most one filled action outside a modal (here exactly one of each:
  *    Michael Wilson, the largest Upgrade the manager has not claimed);
  *  - no sideways scroll on the document or the body;
- *  - every button, link, radio, checkbox and select is at least 44px (the table head's sort buttons 36px, DESIGN.md:287);
+ *  - every button, link, radio, checkbox and select is at least 44px (the table head's sort buttons 36px from md, DESIGN.md:287);
  *  - no role="status" or role="alert" element contains a button.
  * Plus the claim sheet at both widths: its Submit claim is the one filled action in the modal and every
  * control in it is 44px.
@@ -53,8 +53,8 @@ function probe() {
       const r = el.getBoundingClientRect();
       return { name: el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 40) || el.tagName.toLowerCase(), w: Math.round(r.width), h: Math.round(r.height), head: !!el.closest('thead') };
     })
-    // The table head's sort buttons may be 36px (DESIGN.md:287, #3098); every other control keeps 44px. Literal numbers: this runs in the page.
-    .filter((t) => Math.min(t.w, t.h) < (t.head ? 35.5 : 43.5));
+    // The table head's sort buttons may be 36px from md (DESIGN.md:287, #3098); every other control keeps 44px. Literal numbers: this runs in the page.
+    .filter((t) => Math.min(t.w, t.h) < (t.head && window.innerWidth >= 900 ? 35.5 : 43.5));
   const live = Array.from(document.querySelectorAll('[role="status"], [role="alert"]'));
   return {
     cursors: Array.from(document.querySelectorAll('.cursor')).filter(visible).length,
@@ -71,7 +71,7 @@ function probe() {
 
 for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
   for (const theme of THEMES) {
-    test(`Waivers FAAB ${viewport} ${theme}, one row expanded: one cursor, one filled action, no sideways scroll, 44px controls (table head 36px)`, async ({ page }) => {
+    test(`Waivers FAAB ${viewport} ${theme}, one row expanded: one cursor, one filled action, no sideways scroll, 44px controls (table head 36px from md)`, async ({ page }) => {
       await open(page, viewport, theme);
       const toggle = page.getByRole('button', { name: `Show details for ${CURSOR_NAME}` });
       await toggle.click();
@@ -101,7 +101,7 @@ for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
       }
     });
 
-    test(`Waivers My claims ${viewport} ${theme}: the aside has no cursor or filled action, 44px controls (table head 36px), no live region holds a button`, async ({ page }) => {
+    test(`Waivers My claims ${viewport} ${theme}: the aside has no cursor or filled action, 44px controls (table head 36px from md), no live region holds a button`, async ({ page }) => {
       await open(page, viewport, theme, viewport === 'phone' ? '?tab=claims' : '');
       const aside = page.getByRole('complementary', { name: 'Waivers side panel' });
       await expect(aside).toBeVisible();

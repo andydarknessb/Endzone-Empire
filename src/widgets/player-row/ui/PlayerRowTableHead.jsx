@@ -22,9 +22,10 @@ export function playerRowColumnCount(bestBall, hideOwnership = false) {
  * labels in 13px Dim caps. A column the row omits (Ownership, Upgrade) is omitted here too, so the
  * two cannot drift.
  *
- * Sorting: Player, Proj Wk, ROS, Ownership and Upgrade are buttons that call `onHeaderSort(sortKey)`.
- * The column whose sort key is `sort` carries `aria-sort` and an arrow for `dir`, and its label is Ink.
- * Weeks, Availability and Action have no sort key and stay text. The caller owns the sort state.
+ * Sorting (#3098): a column with a sort key is a button when the caller passes `onHeaderSort` and
+ * `isSortable(sortKey)` holds; otherwise it is plain text. The button calls `onHeaderSort(sortKey)`.
+ * The column whose sort key is `sort` carries `aria-sort` and an arrow for `dir`. The caller owns the
+ * sort state. Buttons are 44px below md and 36px from md (DESIGN.md:196, :287).
  */
 export default function PlayerRowTableHead({
   bestBall = false, currentWeek, hideOwnership = false, sort, dir = 'asc', onHeaderSort, isSortable = () => true,
@@ -34,8 +35,8 @@ export default function PlayerRowTableHead({
     ['Player', 'left', 198, undefined, 'name'],
     [currentWeek != null ? `Proj Wk ${currentWeek}` : 'Proj Wk', 'right', 88, undefined, 'proj_week'],
     ['ROS', 'right', 58, 'Rest of season', 'ros'],
-    ...(hideOwnership ? [] : [['Ownership', 'right', 96, undefined, 'ownership']]),
-    ...(bestBall ? [] : [['Upgrade', 'right', 96, undefined, 'upgrade']]),
+    ...(hideOwnership ? [] : [['Ownership', 'right', 100, undefined, 'ownership']]),
+    ...(bestBall ? [] : [['Upgrade', 'right', 92, undefined, 'upgrade']]),
     [currentWeek != null ? `Weeks ${currentWeek} to 18` : 'Weeks', 'left', 118],
     ['Availability', 'left', 122],
     ['Action', 'right', 172],
@@ -43,9 +44,23 @@ export default function PlayerRowTableHead({
   return (
     <tr>
       {columns.map(([label, align, width, name, sortKey], i) => {
-        const sorted = sortKey != null && sortKey === sort;
+        const sortable = sortKey != null && !!onHeaderSort && isSortable(sortKey);
+        const sorted = sortable && sortKey === sort;
         // Upgrade is always descending on the server (#1309: dir is ignored), so it reports descending.
         const shownDir = sortKey === 'upgrade' ? 'desc' : dir;
+        // The arrow sits after the label on the left-aligned Player column, and in the cell's right padding
+        // on the right-aligned figure columns, so it never widens a label that already fills its column.
+        const arrow = sorted && (
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={align === 'right'
+              ? { position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }
+              : { ml: '4px' }}
+          >
+            {shownDir === 'desc' ? '▼' : '▲'}
+          </Box>
+        );
         return (
           <Box
             key={label}
@@ -54,7 +69,7 @@ export default function PlayerRowTableHead({
             aria-label={name}
             aria-sort={sorted ? (shownDir === 'desc' ? 'descending' : 'ascending') : undefined}
             sx={{
-              ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : null),
+              ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1 } : { position: 'relative' }),
               boxSizing: 'border-box',
               width: `${width}px`,
               height: '40px',
@@ -70,33 +85,35 @@ export default function PlayerRowTableHead({
               whiteSpace: 'nowrap',
             }}
           >
-            {sortKey == null || !isSortable(sortKey) ? label : (
-              <Box
-                component="button"
-                type="button"
-                onClick={() => onHeaderSort(sortKey)}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: align === 'right' ? 'flex-end' : 'flex-start',
-                  gap: '4px',
-                  width: '100%',
-                  minHeight: '36px',
-                  margin: 0,
-                  padding: 0,
-                  border: 0,
-                  borderRadius: 0,
-                  background: 'none',
-                  color: 'inherit',
-                  font: 'inherit',
-                  letterSpacing: 'inherit',
-                  textTransform: 'inherit',
-                  cursor: 'pointer',
-                }}
-              >
-                {label}
-                {sorted && <span aria-hidden="true">{shownDir === 'desc' ? '▼' : '▲'}</span>}
-              </Box>
+            {!sortable ? label : (
+              <>
+                <Box
+                  component="button"
+                  type="button"
+                  onClick={() => onHeaderSort(sortKey)}
+                  sx={{
+                    display: 'block',
+                    boxSizing: 'border-box',
+                    width: '100%',
+                    minHeight: { xs: '44px', md: '36px' },
+                    margin: 0,
+                    padding: 0,
+                    border: 0,
+                    borderRadius: 0,
+                    background: 'none',
+                    color: 'inherit',
+                    font: 'inherit',
+                    letterSpacing: 'inherit',
+                    textTransform: 'inherit',
+                    textAlign: align,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {label}
+                  {align !== 'right' && arrow}
+                </Box>
+                {align === 'right' && arrow}
+              </>
             )}
           </Box>
         );
