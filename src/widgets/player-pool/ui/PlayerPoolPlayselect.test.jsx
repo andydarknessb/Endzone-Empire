@@ -205,6 +205,33 @@ describe.each([
     await act(async () => second.resolve(page([player])));
     expect(status).toHaveTextContent('1 player');
   });
+
+  // A later read leaves the old rows up for a second or more: they dim until it lands, so a header's new arrow
+  // is not read against rows still in the old order. The first read's skeleton is not dimmed.
+  test('rows on screen dim while a later read is in flight, and the first read dims nothing', async () => {
+    const first = deferred();
+    const second = deferred();
+    apiClient.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderPool();
+    // The dimmed element: the table's body, or each card. The list element a pager press focuses keeps its ring at full strength.
+    const list = () => screen.getByTestId('player-pool-top');
+    const rows = () => (phone ? list().firstElementChild : list().querySelector('tbody'));
+    expect(getComputedStyle(rows()).opacity).not.toBe('0.6');
+
+    await act(async () => first.resolve(page([player])));
+    expect(getComputedStyle(rows()).opacity).not.toBe('0.6');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search this list' }), { target: { value: 'jo' } });
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    expect(screen.getByText('Patrick Mahomes')).toBeInTheDocument();
+    expect(getComputedStyle(rows()).opacity).toBe('0.6');
+    // The dim waits 200ms, so a read that lands sooner never shows it.
+    expect(getComputedStyle(rows()).transition).toContain('200ms');
+    expect(getComputedStyle(list()).opacity).not.toBe('0.6');
+
+    await act(async () => second.resolve(page([player])));
+    expect(getComputedStyle(rows()).opacity).not.toBe('0.6');
+  });
 });
 
 describe('at a phone width (#3067)', () => {

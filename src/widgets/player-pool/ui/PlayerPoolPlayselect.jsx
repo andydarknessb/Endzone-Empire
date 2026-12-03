@@ -185,6 +185,11 @@ export default function PlayerPoolPlayselect({
     </Drawer>
   );
 
+  // Rows left on screen by an earlier read dim while a later one is in flight, so a header's new arrow is not read
+  // against rows in the old order. The 200ms delay keeps a fast read from flashing; the skeleton never dims.
+  // It goes on the rows, never on the element a pager press focuses: that element's focus ring would dim with it.
+  const staleSx = loading && !placeholder ? { opacity: 0.6, transition: 'opacity 0s linear 200ms' } : null;
+
   // The list's top (#3057): a pager press focuses the list element itself, since an extra element would take a
   // flex gap (24px in PlayerManagement). scrollMarginTop keeps the rounded scroll from landing just above the edge.
   if (cardLayout) {
@@ -192,7 +197,7 @@ export default function PlayerPoolPlayselect({
       <>
         {phoneBar}
         {drawer}
-        <Box ref={topRef} role="region" aria-label="Players" data-testid="player-pool-top" tabIndex={-1} aria-busy={loading} sx={{ display: 'flex', flexDirection: 'column', gap: '10px', scrollMarginTop: '8px' }}>
+        <Box ref={topRef} role="region" aria-label="Players" data-testid="player-pool-top" tabIndex={-1} aria-busy={loading} sx={{ display: 'flex', flexDirection: 'column', gap: '10px', scrollMarginTop: '8px', ...(staleSx && { '& > *': staleSx }) }}>
           {placeholder && skeleton}
           {showEmpty && empty}
           {visiblePlayers.map((player) => (
@@ -241,6 +246,8 @@ export default function PlayerPoolPlayselect({
               // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already
               // sticky left, zIndex 1) above the body's sticky Player column.
               ...(stickyHead && { '@media (min-width:1200px)': { '& thead th': { position: 'sticky', top: 0, zIndex: 2 } } }),
+              // On tbody, not the cells: the sticky Player column would show the scrolled cells through it.
+              ...(staleSx && { '& tbody': staleSx }),
             }}
           >
             <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable, showWatch })}</thead>
