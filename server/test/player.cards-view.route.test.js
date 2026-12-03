@@ -432,6 +432,8 @@ function realProducerHandlers({ league, players }) {
     [/^SELECT COUNT\(\*\)::int AS "roster_count" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: [{ roster_count: 0 }] })],
     // upgradesFor's lineup transaction: no current starters.
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
     // upgradesFor's own-roster check: nobody on the caller's roster, nor on another team's.
     [/^SELECT "player_id" FROM "team_players" WHERE "league_id" = \$1 AND "player_id" = ANY/, () => ({ rows: [] })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: [] })],
@@ -552,6 +554,8 @@ function duplicateIdentityHandlers() {
     })],
     [/FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [] })],
     // #2166: the first-playable-week read; no schedule rows means the current week.
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [] })],

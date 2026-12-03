@@ -164,8 +164,9 @@ const game = (nfl_team, week, kickoff_at) => ({ nfl_team, week, kickoff_at: new 
 const WEAK_STARTER = { player_id: 999, slot: 'WR', name: 'Weak Starter', position: 'WR', nfl_team: null };
 
 // `position`, `lineup`, `numbers`, `availability` and `kickedTeams` default to the WR world; the RB cases below set them.
-function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [] }) {
-  createFakePool([
+function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], playerStats = [] }) {
+  const fake = createFakePool([
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, () => ({ rows: playerStats })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
     [/^SELECT "player_id", "available_at" FROM "waiver_players"/, () => ({ rows: waiverRows })],
     [/^SELECT "player_id" FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
@@ -179,7 +180,8 @@ function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = 
     [/^SELECT "id", "position", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({
       rows: candidates.map((id) => ({ id, position, nfl_team: nflTeam })),
     })],
-  ]).install(t);
+  ]);
+  fake.install(t);
   t.mock.method(lineupService, 'materializeLineup', async () => {});
   const calls = [];
   t.mock.method(projectionService, 'getWeeklyProjections', async (options) => {
@@ -191,7 +193,7 @@ function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = 
       }])),
     });
   });
-  return { calls, league };
+  return { calls, league, fake };
 }
 
 const read = (league, ids = [CANDIDATE]) => upgradesFor({ league, team: TEAM, week: 1, candidateIds: ids, now: NOW });
@@ -303,4 +305,69 @@ test('upgradesFor: a counted IR occupant whose game has kicked off this week is 
   rbWorld(t, { kickedTeams: ['KC'] });
   const { upgrades } = await read(RB_LEAGUE);
   assert.equal(upgrades.get(CANDIDATE).points, 6);
+});
+
+// ADR 0072: from week 3 a candidate with fewer than two Appearances this season has no Upgrade.
+const WK13 = '2026-12-06T17:00:00Z';
+const WEEK13 = [game('BUF', 13, WK13)];
+const APPEARANCE = { rec: 3, rec_yd: 41 };
+const BLANK = { rec: 0, rec_yd: 0 };
+const readAt = (week, { league = LEAGUE, ids = [CANDIDATE], dropPlayerId = null } = {}) =>
+  upgradesFor({ league, team: TEAM, week, candidateIds: ids, dropPlayerId, now: NOW });
+
+test('upgradesFor: from week 3 a candidate with one Appearance this season has no Upgrade and no Swap net', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  const { upgrades, swapNets } = await readAt(13, { dropPlayerId: 999 });
+  assert.equal(upgrades.get(CANDIDATE), null);
+  assert.equal(swapNets.has(CANDIDATE), false);
+});
+
+test('upgradesFor: from week 3 two Appearances keep a candidate\'s Upgrade', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: week 2 is exempt, so one Appearance keeps the Upgrade', async (t) => {
+  world(t, { schedule: [game('BUF', 2, WK2)], numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(2)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: a stat row whose values are all zero is not an Appearance', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: BLANK }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE), null);
+});
+
+test('upgradesFor: Appearances under a second identity id count toward the candidate', async (t) => {
+  world(t, {
+    schedule: WEEK13,
+    identitiesById: { [CANDIDATE]: [CANDIDATE, 5500] },
+    numbers: { [CANDIDATE]: 14, 999: 5 },
+    playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: 5500, stats: APPEARANCE }],
+  });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: a roster starter with no stat rows keeps his projection in the baseline', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 6, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 1);
+});
+
+for (const position of ['K', 'DEF']) {
+  test(`upgradesFor: from week 3 a ${position} with no Appearances keeps his Upgrade`, async (t) => {
+    const league = { ...LEAGUE, roster_slots: slots([position, 1, [position]]) };
+    world(t, { league, schedule: WEEK13, position, lineup: [{ ...WEAK_STARTER, slot: position, position }], numbers: { [CANDIDATE]: 14, 999: 5 } });
+    assert.equal((await readAt(13, { league })).upgrades.get(CANDIDATE).points, 9);
+  });
+}
+
+test('upgradesFor: from week 3 a defensive lineman with one Appearance has no Upgrade', async (t) => {
+  const league = { ...LEAGUE, roster_slots: slots(['DL', 1, ['DT']]) };
+  world(t, { league, schedule: WEEK13, position: 'DT', lineup: [{ ...WEAK_STARTER, slot: 'DL', position: 'DT' }], numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13, { league })).upgrades.get(CANDIDATE), null);
+});
+
+test('upgradesFor: a batch of candidates reads player_stats once', async (t) => {
+  const { fake } = world(t, { schedule: WEEK13, candidates: [55, 56, 57], numbers: { 55: 14, 56: 14, 57: 14, 999: 5 } });
+  await readAt(13, { ids: [55, 56, 57] });
+  assert.equal(fake.matching(/FROM "player_stats"/).length, 1);
 });
