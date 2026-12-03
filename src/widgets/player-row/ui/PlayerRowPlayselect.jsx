@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { PlayerAvatar } from '../../../shared/ui';
-import { formatPoints, hasNoHistory } from '../../../shared/lib';
+import { formatPoints, hasNoHistory, reasonLabel } from '../../../shared/lib';
 import {
   InjuryTag, PixelClock, PosTag, PsButton, PsCheck, SR_ONLY_SX,
 } from '../../../shared/ui/playselect';
@@ -94,6 +94,7 @@ function UpgradeBadge({ upgrade, currentWeek }) {
   if (!(upgrade?.points > 0)) return null;
   const later = upgrade.week != null && currentWeek != null && upgrade.week !== currentWeek;
   const points = formatPoints(upgrade.points);
+  const cover = upgradeCover(upgrade);
   return (
     <Box
       component="span"
@@ -112,7 +113,56 @@ function UpgradeBadge({ upgrade, currentWeek }) {
       }}
     >
       <span aria-hidden="true">{`+${points}${later ? ` Wk ${upgrade.week}` : ''}`}</span>
-      <Box component="span" sx={SR_ONLY_SX}>{`Upgrade plus ${points}${later ? ` in week ${upgrade.week}` : ' this week'}`}</Box>
+      <Box component="span" sx={SR_ONLY_SX}>{`Upgrade plus ${points}${later ? ` in week ${upgrade.week}` : ' this week'}${cover ? `, ${cover.said}` : ''}`}</Box>
+    </Box>
+  );
+}
+
+// The Upgrade's cover (#3169): whom it replaces. "covers bye" when the replaced player cannot play, "empty slot" when it
+// fills an open slot; a healthy replaced player or a reason reasonLabel does not know has none.
+function upgradeCover(upgrade) {
+  if (!upgrade) return null;
+  if (upgrade.overPlayer === null) return upgrade.slot ? { text: 'empty slot', said: `fills an empty ${upgrade.slot} slot` } : null;
+  const label = reasonLabel(upgrade.overPlayer?.unavailable);
+  if (!label) return null;
+  const who = [upgrade.overPlayer.name, label].filter(Boolean).join(', ');
+  return { text: `covers ${label.replace(/^on /, '')}`, said: `covers ${who}`, title: who };
+}
+
+// The caption takes the column's width and never widens it (width 0, min-width 100%), so a long reason is cut, not wrapped.
+function UpgradeCaption({ upgrade }) {
+  const cover = upgradeCover(upgrade);
+  if (!cover) return null;
+  return (
+    <Box
+      component="span"
+      aria-hidden="true"
+      title={cover.title}
+      data-testid="player-row-upgrade-caption"
+      sx={{
+        display: 'block',
+        width: 0,
+        minWidth: '100%',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        fontSize: '13px',
+        fontWeight: 400,
+        lineHeight: '16px',
+        color: 'var(--ps-dim)',
+      }}
+    >
+      {cover.text}
+    </Box>
+  );
+}
+
+// The badge over its caption in the Upgrade's column: `align` is the badge's side, and the caption inherits the cell's text-align.
+function UpgradeStack({ upgrade, currentWeek, align }) {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: align, width: '100%', minWidth: 0 }}>
+      <UpgradeBadge upgrade={upgrade} currentWeek={currentWeek} />
+      <UpgradeCaption upgrade={upgrade} />
     </Box>
   );
 }
@@ -289,7 +339,7 @@ export default function PlayerRowPlayselect({
             <Metric label="Proj Wk"><ProjWeekCell projWeek={player.projWeek} noHistory={noHistory} /></Metric>
             <Metric label="ROS">{formatPoints(player.ros?.points)}</Metric>
             {showUpgrade && player.upgrade?.points > 0 && (
-              <Metric label="Upgrade"><UpgradeBadge upgrade={player.upgrade} currentWeek={currentWeek} /></Metric>
+              <Metric label="Upgrade"><UpgradeStack upgrade={player.upgrade} currentWeek={currentWeek} align="flex-start" /></Metric>
             )}
           </Box>
           <WeekSpark weeks={player.weeks} currentWeek={currentWeek} barWidth={4} />
@@ -327,7 +377,7 @@ export default function PlayerRowPlayselect({
     <ProjWeekCell key="proj" projWeek={player.projWeek} noHistory={noHistory} />,
     formatPoints(player.ros?.points),
     ...(hideOwnership ? [] : [<OwnershipCell key="own" ownership={player.ownership} />]),
-    ...(showUpgrade ? [<UpgradeBadge key="up" upgrade={player.upgrade} currentWeek={currentWeek} />] : []),
+    ...(showUpgrade ? [<UpgradeStack key="up" upgrade={player.upgrade} currentWeek={currentWeek} align="flex-end" />] : []),
     <WeekSpark key="wk" weeks={player.weeks} currentWeek={currentWeek} />,
     <Status key="st" player={player} now={now} />,
     ...(watch ? [<WatchCheck key="watch" watch={watch} playerName={player.name} />] : []),
