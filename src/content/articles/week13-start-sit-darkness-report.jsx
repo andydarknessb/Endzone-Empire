@@ -166,7 +166,7 @@ const GAMES = [
     total: 42.5,
     weather: 'Dome',
     rain: false,
-    read: 'Kansas City is a 1.5-point favorite over the Rams in a 42.5 total, implied for 22, and the Rams for 20.5. Patrick Mahomes (QB10) is a start with full practice and no game status for Thursday, and the Rams allow the 8th-fewest QB points. Travis Kelce (TE3) is a start with 25.4 and 11.1 the last two, on 7 targets each. Kenneth Walker III (RB13) is a flex with full practice and no game status, in line for his first game since Week 9. Emmett Johnson (RB12) is a flex with 35.1, 24.3 and 19.6 in the last three with Walker out. Kyren Williams (RB15) is a flex. He was limited Wednesday (toe) with no game status. Blake Corum (RB14) is a flex with 32 carries for 28.5 last week, though Kansas City allows the 3rd-fewest RB points. Rashee Rice (WR27) is a flex with 72% of the snaps last week. Puka Nacua is out, on IR after surgery on his right knee. Davante Adams is out, on IR (hamstring).',
+    read: 'Kansas City is a 1.5-point favorite over the Rams in a 42.5 total, implied for 22, and the Rams for 20.5. Patrick Mahomes (QB10) is a start with full practice and no game status for Thursday, though the Rams allow the 8th-fewest QB points. Travis Kelce (TE3) is a start with 25.4 and 11.1 the last two, on 7 targets each. Kenneth Walker III (RB13) is a flex with full practice and no game status, in line for his first game since Week 9. Emmett Johnson (RB12) is a flex with 35.1, 24.3 and 19.6 in the last three with Walker out. Kyren Williams (RB15) is a flex. He was limited Wednesday (toe) with no game status. Blake Corum (RB14) is a flex with 32 carries for 28.5 last week, though Kansas City allows the 3rd-fewest RB points. Rashee Rice (WR27) is a flex with 72% of the snaps last week. Puka Nacua is out, on IR after surgery on his right knee. Davante Adams is out, on IR (hamstring).',
     fpa: 'KC offense vs LAR D: QB 25, RB 32, WR 30, TE 27 · LAR offense vs KC D: QB 30, RB 30, WR 31, TE 8',
     start: [
       ['Patrick Mahomes', 'QB', 'Full practice with no game status for Thursday; 19.0 a game, 35.4 and 25.0 before 7.2 last week, though the Rams allow the 8th-fewest QB points.', 'QB10', 'C10'],
@@ -247,7 +247,7 @@ const GAMES = [
     total: 54.5,
     weather: 'Retractable roof; 68F, wind 10 and an 88% chance of showers and thunderstorms outside',
     rain: false,
-    read: 'Detroit is a 4.5-point favorite over Atlanta in a 54.5 total, implied for 29.5, and Atlanta for 25. Jared Goff (QB3) is a start with 18.5 a game, and Atlanta allows the 8th-most QB points. Jahmyr Gibbs (RB1) is a start with 48.2 last week and 29.9 a game on 22.1 carries. Amon-Ra St. Brown (WR2) is a start with 10 targets for 21.6 last week. Bijan Robinson (RB3) is a start with 27 carries on 82% of the snaps for 26.3 last week. Drake London (WR8) is a start with 12 and 10 targets the last two, and Detroit allows the 9th-most WR points. Kyle Pitts Sr. (TE9) is a start at 7.6 a game, and Detroit allows the 2nd-most TE points. Sam LaPorta (TE6) is a start with 14.4 last week on 94% of the snaps. Jameson Williams (WR12) is a flex with 9 targets on 93% of the snaps last week. Atlanta has a retractable roof, so the 88% showers and thunderstorms forecast matters only if the roof is open.',
+    read: 'Detroit is a 4.5-point favorite over Atlanta in a 54.5 total, implied for 29.5, and Atlanta for 25. Jared Goff (QB3) is a start with 18.5 a game, and Atlanta allows the 8th-most QB points. Jahmyr Gibbs (RB1) is a start with 48.2 last week and 29.9 a game on 22.1 carries. Amon-Ra St. Brown (WR2) is a start with 10 targets for 21.6 last week. Bijan Robinson (RB3) is a start with 27 carries on 82% of the snaps for 26.3 last week. Drake London (WR8) is a start with 12 and 10 targets the last two, and Detroit allows the 9th-most WR points. Kyle Pitts Sr. (TE9) is a start, and Detroit allows the 2nd-most TE points, though he averages 7.6 a game. Sam LaPorta (TE6) is a start with 14.4 last week on 94% of the snaps. Jameson Williams (WR12) is a flex with 9 targets on 93% of the snaps last week. Atlanta has a retractable roof, so the 88% showers and thunderstorms forecast matters only if the roof is open.',
     fpa: 'DET offense vs ATL D: QB 8, RB 4, WR 8, TE 14 · ATL offense vs DET D: QB 2, RB 17, WR 9, TE 2',
     start: [
       ['Jared Goff', 'QB', 'Detroit implied for 29.5, the highest on the slate, in a 54.5 total, and Atlanta allows the 8th-most QB points; 18.5 a game.', 'QB3', 'C3'],
@@ -323,7 +323,7 @@ const GAMES = [
     total: 45.5,
     weather: '52F, wind 15, 96% rain',
     rain: true,
-    read: 'Chicago is a 3-point favorite over Jacksonville in a 45.5 total, implied for 24.25, and Jacksonville for 21.25. Trevor Lawrence (QB8) is a start with 18.5 a game, and Chicago allows the 13th-most QB points. Caleb Williams (QB9) is a start with 25.3 last week and 18.7 a game, though Jacksonville allows the 10th-fewest QB points. The forecast is 96% rain and 15 mph wind at 52F. Bhayshul Tuten (RB24) is a flex if active. He did not practice Wednesday (ankle, foot) after missing Week 12. Parker Washington (WR16) is a flex if active. He did not practice Wednesday (shoulder) after missing Week 12. Jakobi Meyers (WR25) is a flex, limited Wednesday (ankle), with 10 and 8 targets the last two. D\'Andre Swift (RB11) is a flex with 29.2 last week on 9 carries and 8 targets. Rome Odunze (WR21) is a flex with 26.7 last week on 9 targets. Luther Burden III (WR23) is a flex with 7 targets on 80% of the snaps. Colston Loveland is out. He is listed as out in our data and did not practice Wednesday (knee).',
+    read: 'Chicago is a 3-point favorite over Jacksonville in a 45.5 total, implied for 24.25, and Jacksonville for 21.25. Trevor Lawrence (QB8) is a start with 18.5 a game, and Chicago allows the 13th-most QB points. Caleb Williams (QB9) is a start with 25.3 last week and 18.7 a game, though Jacksonville allows the 10th-fewest QB points. The forecast is 96% rain and 15 mph wind at 52F. Bhayshul Tuten (RB24) is a flex if active. He did not practice Wednesday (ankle, foot) after missing Week 12. Parker Washington (WR16) is a flex if active. He did not practice Wednesday (shoulder) after missing Week 12. Jakobi Meyers (WR25) is a flex, limited Wednesday (ankle), with 10 and 8 targets the last two. D\'Andre Swift (RB11) is a flex with 29.2 last week on 9 carries and 8 targets. Rome Odunze (WR21) is a flex with 26.7 last week on 9 targets. Luther Burden III (WR23) is a flex with 7 targets on 80% of the snaps last week. Colston Loveland is out. He is listed as out in our data and did not practice Wednesday (knee).',
     fpa: 'JAX offense vs CHI D: QB 13, RB 13, WR 21, TE 25 · CHI offense vs JAX D: QB 23, RB 31, WR 14, TE 29',
     start: [
       ['Trevor Lawrence', 'QB', '18.5 a game and Chicago allows the 13th-most QB points, though rain and 15 mph wind are forecast and Parker Washington did not practice Wednesday.', 'QB8', 'C8'],
@@ -636,7 +636,7 @@ const GAMES = [
     total: 38.5,
     weather: '55F, wind 14, 99% light rain',
     rain: true,
-    read: 'Houston is a 2.5-point favorite over Pittsburgh in a 38.5 total, implied for 20.5 for Houston and 18 for Pittsburgh. The forecast has a 99% chance of light rain Sunday night. C.J. Stroud (QB7) is a start with 20.4, 20.5 and 24.5 the last three, though Pittsburgh allows the 4th-fewest QB points. Nico Collins (WR7) is a start at 16.3 a game, with 14.8 or more in each of his last four games, though Pittsburgh allows the 10th-fewest WR points. The Houston Texans (DST5) defense is a start, with 22 two games ago and 2 last week, and Pittsburgh is implied for 18.0. Jaylen Warren (RB17) is a flex with 20 carries on 67% of the snaps last week, for 5.6, and 14.6 a game. The Pittsburgh Steelers (DST7) defense is a start at 11.4 a game, with 31 last week, and the 38.5 total is tied for the second lowest on the slate. Mason Rudolph is a sit with 9.7 on 100% of the snaps last week, and he is first on the depth chart.',
+    read: 'Houston is a 2.5-point favorite over Pittsburgh in a 38.5 total, implied for 20.5 for Houston and 18 for Pittsburgh. The forecast has a 99% chance of light rain Sunday night. C.J. Stroud (QB7) is a start with 20.4, 20.5 and 24.5 the last three, though Pittsburgh allows the 4th-fewest QB points. Nico Collins (WR7) is a start at 16.3 a game, with 14.8 or more in each of his last four games, though Pittsburgh allows the 10th-fewest WR points. The Houston Texans (DST5) defense is a start, with 22 two games ago, though 2 last week, and Pittsburgh is implied for 18.0. Jaylen Warren (RB17) is a flex with 20 carries on 67% of the snaps last week, for 5.6, and 14.6 a game. The Pittsburgh Steelers (DST7) defense is a start at 11.4 a game, with 31 last week, and the 38.5 total is tied for the second lowest on the slate. Mason Rudolph is a sit with 9.7 on 100% of the snaps last week, and he is first on the depth chart.',
     fpa: 'HOU offense vs PIT D: QB 29, RB 18, WR 23, TE 24 · PIT offense vs HOU D: QB 17, RB 19, WR 5, TE 26',
     start: [
       ['C.J. Stroud', 'QB', '20.4, 20.5 and 24.5 the last three, 20.9 a game, though Pittsburgh allows the 4th-fewest QB points and rain is forecast Sunday night.', 'QB7', 'C7'],
@@ -1991,7 +1991,7 @@ const PIVOTS = [
 ];
 
 const CHECK_THU = [
-  ['Nobody on this card has an if-active call.', 'The Kansas City at Rams starts are Patrick Mahomes and Travis Kelce.'],
+  ['Nobody on this card has an if-active call.', 'The Kansas City at the Rams starts are Patrick Mahomes and Travis Kelce.'],
   ['Everyone else on the card.', 'Thursday locks first: make any swap between the 6:45p ET inactives and the 8:15p ET kickoff.'],
 ];
 
@@ -2090,7 +2090,7 @@ const Body = () => (
     <P>
       The Rams, New Orleans and Minnesota play indoors. Atlanta and Arizona have retractable roofs. Outside,
       Atlanta is 68F with 10 mph wind and an 88% chance of showers and thunderstorms, and Arizona is 61F and sunny.
-      Rain is the story outdoors, in five games: Tennessee (69F, 20 mph wind, 96% chance of showers and
+      Rain is in the forecast for five games: Tennessee (69F, 20 mph wind, 96% chance of showers and
       thunderstorms), Chicago (52F, 15 mph wind, 96% chance of rain), Pittsburgh Sunday night (55F, 14 mph wind,
       99% chance of light rain), Cleveland (56F, 8 mph wind, 78% chance of light rain), and Atlanta if the roof is
       open. Denver is 35F with a 34% chance of snow showers. Tampa Bay is 82F and sunny, the Giants 54F and mostly
@@ -2100,7 +2100,7 @@ const Body = () => (
 
     <H2>The Matchup Map</H2>
     <P>
-      Every offense playing this week, by the defense it faces. Each number is that defense&apos;s rank in fantasy points allowed to the position over Weeks 1 to 12: 1 allows the most, 32 the fewest. Green cells are top-eight matchups, red cells bottom-eight. The softest draws: Seattle&apos;s passing game against Dallas (1st to quarterbacks, 2nd to receivers), Washington&apos;s against Tennessee (3rd and 1st), Minnesota&apos;s backs against Carolina (1st) and Tennessee&apos;s tight ends against Washington (1st).
+      Every offense playing this week, by the defense it faces. Each number is that defense&apos;s rank in fantasy points allowed to the position over Weeks 1 to 12: 1 allows the most, 32 the fewest. Ranks 1 to 8 are tinted green as soft matchups, and ranks 25 to 32 red as tough ones. The softest draws: Seattle&apos;s passing game against Dallas (1st to quarterbacks, 2nd to receivers), Washington&apos;s against Tennessee (3rd and 1st), Minnesota&apos;s backs against Carolina (1st) and Tennessee&apos;s tight ends against Washington (1st).
     </P>
     <MatchupGrid rows={MATCHUPS} />
 
@@ -2113,7 +2113,7 @@ const Body = () => (
       color="var(--warning)"
       items={[
         ['"If active" calls', 'are void if the player does not appear. A call that turns on a practice report carries that injury on its card.'],
-        ['Engine placeholders', 'Hurts, Maye, Watson, Shough, Dart, Willis, Harvey, Achane, Gainwell, Conner, Nacua, Adams, Michael Wilson, Antonio Williams, McLaurin, Wan\'Dale Robinson, A.J. Brown, Malik Washington and Loveland carry a projection. Each is ruled out, so the projection is a placeholder.'],
+        ['Engine placeholders', 'Hurts, Maye, Watson, Shough, Dart, Willis, Harvey, Achane, Gainwell, Conner, Nacua, Adams, Michael Wilson, Antonio Williams, McLaurin, Wan\'Dale Robinson, A.J. Brown, Malik Washington and Loveland carry a projection. Each has an OUT ruling here, so the projection is a placeholder.'],
         ['Byes', 'Baltimore, Indianapolis, Las Vegas and the Jets are on bye, so 28 teams play.'],
       ]}
     />

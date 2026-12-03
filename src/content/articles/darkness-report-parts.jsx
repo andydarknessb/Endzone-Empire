@@ -174,30 +174,34 @@ export function MatchupGrid({ rows }) {
       <Box
         component="table"
         aria-label="Matchup map: opposing defense rank by position"
+        // Prose (the article body) out-ranks these selectors, so the overrides below use !important.
         sx={{
-          width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '0.86rem', fontVariantNumeric: 'tabular-nums',
+          width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontVariantNumeric: 'tabular-nums',
+          m: '0 !important', fontSize: '0.86rem !important',
+          '& thead tr': { borderBottom: '1px solid var(--border-subtle)' },
           '& tbody tr + tr': { borderTop: '1px solid var(--border-subtle)' },
+          '& tbody tr:hover': { backgroundColor: 'transparent !important' },
         }}
       >
         <Box component="thead">
           <Box component="tr">
-            <Box component="th" scope="col" sx={{ textAlign: 'left', py: 0.6, px: 0.5, fontWeight: 800, color: 'var(--text-muted)' }}>Offense</Box>
+            <Box component="th" scope="col" sx={{ px: '4px !important', py: '5px !important', borderBottom: '0 !important', color: 'var(--text-muted)' }}>Offense</Box>
             {MATCH_POS.map((pos) => (
-              <Box component="th" scope="col" key={pos} sx={{ width: '3em', textAlign: 'center', py: 0.6, px: 0.25, fontWeight: 800, color: 'var(--text-muted)' }}>{pos}</Box>
+              <Box component="th" scope="col" key={pos} sx={{ width: '3em', textAlign: 'center !important', px: '2px !important', py: '5px !important', borderBottom: '0 !important', color: 'var(--text-muted)' }}>{pos}</Box>
             ))}
           </Box>
         </Box>
         <Box component="tbody">
           {rows.map(([team, opp, ...ranks]) => (
             <Box component="tr" key={team}>
-              <Box component="th" scope="row" sx={{ textAlign: 'left', py: 0.6, px: 0.5, fontWeight: 400 }}>
+              <Box component="th" scope="row" sx={{ textAlign: 'left', py: '5px', px: '4px', fontWeight: 400 }}>
                 <Box component="span" sx={{ fontWeight: 800 }}>{team}</Box>{' '}
                 <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{opp}</Box>
               </Box>
               {ranks.map((rank, i) => {
                 const t = matchTone(rank);
                 return (
-                  <Box component="td" key={MATCH_POS[i]} data-tone={t} sx={{ textAlign: 'center', py: 0.6, px: 0.25, ...(t && MATCH_TONE_SX[t]) }}>
+                  <Box component="td" key={MATCH_POS[i]} data-tone={t} sx={{ textAlign: 'center', py: '5px !important', px: '2px !important', borderBottom: '0 !important', ...(t && MATCH_TONE_SX[t]) }}>
                     {rank}
                   </Box>
                 );
