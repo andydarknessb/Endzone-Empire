@@ -121,7 +121,7 @@ function UpgradeBadge({ upgrade, currentWeek }) {
 // The Upgrade's cover (#3169): whom it replaces. "covers bye" when the replaced player cannot play, "empty slot" when it
 // fills an open slot; a healthy replaced player or a reason reasonLabel does not know has none.
 function upgradeCover(upgrade) {
-  if (!upgrade) return null;
+  if (!(upgrade?.points > 0)) return null;
   if (upgrade.overPlayer === null) return upgrade.slot ? { text: 'empty slot', said: `fills an empty ${upgrade.slot} slot` } : null;
   const label = reasonLabel(upgrade.overPlayer?.unavailable);
   if (!label) return null;

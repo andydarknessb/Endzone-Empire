@@ -127,6 +127,7 @@ for (const variant of ['row', 'card']) {
   test(`${variant}: an Upgrade over a player on bye captions "covers bye", titles him, and names him to a screen reader`, () => {
     renderVariant(variant, { player: upgradeOver({ ...jeanty, unavailable: 'bye' }) });
     expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('covers bye');
+    expect(screen.getByTestId('player-row-upgrade-caption')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTitle('Ashton Jeanty, on bye')).toBe(screen.getByTestId('player-row-upgrade-caption'));
     expect(screen.getByText('Upgrade plus 6.2 this week, covers Ashton Jeanty, on bye')).toBeInTheDocument();
   });
@@ -140,6 +141,11 @@ for (const variant of ['row', 'card']) {
     renderVariant(variant, { player: upgradeOver(null) });
     expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('empty slot');
     expect(screen.getByText('Upgrade plus 6.2 this week, fills an empty RB slot')).toBeInTheDocument();
+  });
+
+  test(`${variant}: an Upgrade worth nothing shows no caption, even into an open slot`, () => {
+    renderVariant(variant, { player: player({ upgrade: { points: 0, week: 3, overPlayer: null, slot: 'RB' } }) });
+    expect(screen.queryByTestId('player-row-upgrade-caption')).not.toBeInTheDocument();
   });
 
   test(`${variant}: a healthy replaced player, or a reason reasonLabel does not know, shows no caption`, () => {
