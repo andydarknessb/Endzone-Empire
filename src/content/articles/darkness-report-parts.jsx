@@ -159,6 +159,65 @@ export function SlateBoard({ games }) {
   );
 }
 
+const MATCH_POS = ['QB', 'RB', 'WR', 'TE'];
+// The tint is the Chip soft technique (a translucent wash of the token colour); no success or danger tint token exists.
+const MATCH_TONE_SX = {
+  soft: { bgcolor: 'color-mix(in srgb, var(--success) 14%, transparent)', fontWeight: 800 },
+  tough: { bgcolor: 'color-mix(in srgb, var(--danger) 14%, transparent)', fontWeight: 800 },
+};
+const matchTone = (rank) => (rank <= 8 ? 'soft' : rank >= 25 ? 'tough' : undefined);
+
+// Rows are [team, opponent, qb, rb, wr, te]: each number is the opposing defense's FPA rank (1 = most points allowed).
+export function MatchupGrid({ rows }) {
+  return (
+    <Box sx={{ my: 3, width: '100%', maxWidth: 560 }}>
+      <Box
+        component="table"
+        aria-label="Matchup map: opposing defense rank by position"
+        // Prose (the article body) out-ranks these selectors, so the overrides below use !important.
+        sx={{
+          width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontVariantNumeric: 'tabular-nums',
+          m: '0 !important', fontSize: '0.86rem !important',
+          '& thead tr': { borderBottom: '1px solid var(--border-subtle)' },
+          '& tbody tr + tr': { borderTop: '1px solid var(--border-subtle)' },
+          '& tbody tr:hover': { backgroundColor: 'transparent !important' },
+        }}
+      >
+        <Box component="thead">
+          <Box component="tr">
+            <Box component="th" scope="col" sx={{ px: '4px !important', py: '5px !important', borderBottom: '0 !important', color: 'var(--text-muted)' }}>Offense</Box>
+            {MATCH_POS.map((pos) => (
+              <Box component="th" scope="col" key={pos} sx={{ width: '3em', textAlign: 'center !important', px: '2px !important', py: '5px !important', borderBottom: '0 !important', color: 'var(--text-muted)' }}>{pos}</Box>
+            ))}
+          </Box>
+        </Box>
+        <Box component="tbody">
+          {rows.map(([team, opp, ...ranks]) => (
+            <Box component="tr" key={team}>
+              <Box component="th" scope="row" sx={{ textAlign: 'left', py: '5px', px: '4px', fontWeight: 400 }}>
+                <Box component="span" sx={{ fontWeight: 800 }}>{team}</Box>{' '}
+                <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{opp}</Box>
+              </Box>
+              {ranks.map((rank, i) => {
+                const t = matchTone(rank);
+                return (
+                  <Box component="td" key={MATCH_POS[i]} data-tone={t} sx={{ textAlign: 'center', py: '5px !important', px: '2px !important', borderBottom: '0 !important', ...(t && MATCH_TONE_SX[t]) }}>
+                    {rank}
+                  </Box>
+                );
+              })}
+            </Box>
+          ))}
+        </Box>
+      </Box>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 1, fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: MATCH_TONE_SX.soft.bgcolor, mr: 0.75 }} />1 to 8: soft matchup</Box>
+        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: MATCH_TONE_SX.tough.bgcolor, mr: 0.75 }} />25 to 32: tough matchup</Box>
+      </Box>
+    </Box>
+  );
+}
+
 // Jump links to every game card. Plain anchors: the cards sit on this page.
 export function JumpGrid({ games }) {
   return (
