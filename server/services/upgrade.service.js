@@ -6,6 +6,7 @@ const projectionService = require('./projection.service');
 const lineupService = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
 const { loadIdentityIdsFor } = require('./playerIdentity.service');
+const { isValidStash } = require('./irPolicy.service');
 const { normalizeNflTeam } = require('./nflTeam');
 const { round2 } = require('./scoringRules');
 
@@ -41,7 +42,7 @@ function bestLineup(roster, rosterSlots, candidate = null) {
  * on the roster minus the optimal total without him, never below 0.
  *
  * `roster` is `[{ playerId, name, position, slot, projection, unavailable, kickedOff }]`,
- * IR excluded; an Unavailable player arrives with `projection` 0 and his reason
+ * a valid IR stash left out; an Unavailable player arrives with `projection` 0 and his reason
  * in `unavailable`.
  *
  * `overPlayer` is the roster player in the optimal lineup without the
@@ -84,7 +85,7 @@ function swapNetFor(candidate, unsortedRoster, rosterSlots, dropPlayerId) {
 }
 
 /**
- * Pure core. `roster` is the team's lineup rows, IR excluded (`playerId`,
+ * Pure core. `roster` is the team's lineup rows, a valid IR stash left out (`playerId`,
  * `slot`, `name`, `position`, `kickedOff`), `candidate` is `{ id, position }`
  * and `run` a Weekly projection read (`pointsFor`, `startVerdictFor`). Returns
  * `{ upgrade, swapNet }`: `upgrade` is null when the Start verdict refuses the
@@ -219,7 +220,8 @@ async function firstPlayableWeeks({ league, season, week, now, candidateIds, ide
  * kickoffs are compared with.
  *
  * Materializes the caller's lineup inside a transaction, reading every entry
- * but IR with whether his game has kicked off (ADR 0055), then makes ONE
+ * but a valid IR stash (an invalid one reads as a bench player) with whether
+ * his game has kicked off (ADR 0055), then makes ONE
  * `getWeeklyProjections` call for the current week over those players and
  * every candidate, plus one per distinct LATER first playable week (the roster
  * and that week's candidates, no kickoff hold: nothing has kicked off yet).
@@ -242,19 +244,22 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
         leagueId: league.id, teamId: team.id, season, week, league,
       });
       const result = await client.query(
-        `SELECT "lineup_entries"."player_id", "lineup_entries"."slot", "players"."name",
-                "players"."position", "players"."nfl_team"
+        `SELECT "lineup_entries"."player_id", "lineup_entries"."slot", "lineup_entries"."ir_attested",
+                "players"."name", "players"."position", "players"."nfl_team", "players"."injury_status"
          FROM "lineup_entries"
          JOIN "players" ON "players"."id" = "lineup_entries"."player_id"
-         WHERE "lineup_entries"."team_id" = $1 AND "lineup_entries"."season" = $2 AND "lineup_entries"."week" = $3
-           AND "lineup_entries"."slot" <> 'IR'`,
+         WHERE "lineup_entries"."team_id" = $1 AND "lineup_entries"."season" = $2 AND "lineup_entries"."week" = $3`,
         [team.id, season, week]
       );
+      // An IR occupant with no valid stash is a bench player: the manager can field him (ADR 0055, amended 2026-12-03).
+      const rows = result.rows
+        .filter((r) => r.slot !== 'IR' || !isValidStash(r))
+        .map((r) => (r.slot === 'IR' ? { ...r, slot: 'BENCH' } : r));
       // Whose game has kicked off: the same predicate the lineup lock uses.
       const kicked = await lineupService.lockedPlayerIds(client, {
-        season, week, now, players: result.rows.map((r) => ({ id: r.player_id, nflTeam: r.nfl_team })),
+        season, week, now, players: rows.map((r) => ({ id: r.player_id, nflTeam: r.nfl_team })),
       });
-      return { rosterRows: result.rows, kickedOffIds: kicked };
+      return { rosterRows: rows, kickedOffIds: kicked };
     },
     // A unique label - the guard (scripts/handRolledTransactionGuard.test.js)
     // requires every withTransaction call site to carry one.

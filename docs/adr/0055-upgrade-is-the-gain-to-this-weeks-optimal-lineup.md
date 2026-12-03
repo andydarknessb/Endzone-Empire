@@ -63,3 +63,11 @@ because roster capacity is earned by the stash and dropping him frees no spot.
 The sheet preselects the suggestion when he is in the roster list it shows,
 otherwise no drop; an edited claim still opens on its own drop, and the swap
 preview still reads `upgrade`.
+
+## Amendment (2026-12-03): an IR occupant whose stash is no longer valid counts in the baseline
+
+Point 1 left the IR slot out of the baseline. On 2026-12-03 a Manager's Players page listed eight running backs as Upgrades of 3.9 to 6.2, each equal to the candidate's whole Weekly projection. One RB starter was on bye, and the roster's only other running back, projecting 9.1 with no injury designation, sat in the IR slot. Moving him to the bench costs nothing (#1480), so the baseline was not the best lineup the roster could field, and the Upgrade sort filled with claims that change nothing.
+
+Point 1 now reads: the baseline covers the starters, the bench and any IR occupant whose stash is not valid (neither IR-eligible nor attested), who counts as a bench player. A valid stash stays out. The Swap net reads the same roster. The drop suggestion is unchanged.
+
+If the injury feed is wrong about a stashed player and the commissioner has not attested him, the baseline counts a player who cannot play, and Upgrades at his position read low until the stash is attested.

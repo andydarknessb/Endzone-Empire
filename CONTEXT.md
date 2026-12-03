@@ -1327,7 +1327,7 @@ _Avoid_: owner line, who has him, league status
 How many Weekly projection points a player would add to the manager's best
 possible lineup in his first playable week: the optimal lineup total with him
 on the roster minus the optimal total without him, over the starters and the
-bench (the IR slot excluded), never below zero. His first playable week is the
+bench (a valid IR stash excluded; an IR occupant who is neither IR-eligible nor attested counts as a bench player, since the manager can field him), never below zero. His first playable week is the
 week of the first game he can still play after he could join the roster: now
 for a Free agent, his Clear time for a player on waivers. It is what acquiring
 him can actually deliver, so it is often next week, and a pill for any week
