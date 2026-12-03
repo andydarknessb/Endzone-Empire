@@ -103,6 +103,10 @@ function buildHandlers({
     [/^SELECT COUNT\(\*\)::int AS "roster_count" FROM "team_players"/, () => ({ rows: [{ roster_count: rosterCount }] })],
     [/^SELECT "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     [/^SELECT "season", "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({
+      rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]),
+    })],
     [/^SELECT "season", "games_played", "stats" FROM "player_season_stats"/, () => ({ rows: [] })],
     // #1356 seasons[]: getRescoredPositionRank's position-group read, for the
     // current season entry every card now builds (Cory's ruling on #1356) -
