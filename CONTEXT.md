@@ -1345,7 +1345,7 @@ roster player the candidate displaces is the swap preview's other side.
 Undefined in a best ball league, where the column and tile are hidden, and for
 a player who is Out, on IR or has No NFL team, or whose first playable week
 falls after the league's last playoff week, whose pill and tile are hidden
-and who sorts last under the Upgrade sort. The same number for a free agent, a
+and who sorts last under the Upgrade sort. Undefined too, from week 3 of a season, for a candidate at any position but K and DEF with fewer than two Appearances this season: his Weekly projection keeps its number and only the Upgrade is withheld (ADR 0072). The same number for a free agent, a
 waiver candidate or another team's player, so it doubles as a trade-target
 score.
 _Avoid_: delta, gain (that is the Start/sit advice's word), improvement
