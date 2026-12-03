@@ -115,3 +115,44 @@ test('card variant: the card is the cursor frame and its one action is the fille
   expect(card).toHaveStyle({ border: '4px solid var(--ps-cursor)' });
   expect(within(card).getByRole('button', { name: 'Claim Patrick Mahomes' })).toHaveAttribute('data-variant', 'fill');
 });
+
+// #3169: the Upgrade's caption says what it replaces. The week is the row's own, so the badge reads "this week".
+const upgradeOver = (overPlayer) => player({ upgrade: { points: 6.2, week: 3, overPlayer, slot: 'RB' } });
+const jeanty = { id: 2, name: 'Ashton Jeanty' };
+const renderVariant = (variant, props) => (variant === 'card'
+  ? renderWithProviders(<PlayerRow variant="card" {...props} />)
+  : renderRow(props));
+
+for (const variant of ['row', 'card']) {
+  test(`${variant}: an Upgrade over a player on bye captions "covers bye", titles him, and names him to a screen reader`, () => {
+    renderVariant(variant, { player: upgradeOver({ ...jeanty, unavailable: 'bye' }) });
+    expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('covers bye');
+    expect(screen.getByTestId('player-row-upgrade-caption')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTitle('Ashton Jeanty, on bye')).toBe(screen.getByTestId('player-row-upgrade-caption'));
+    expect(screen.getByText('Upgrade plus 6.2 this week, covers Ashton Jeanty, on bye')).toBeInTheDocument();
+  });
+
+  test(`${variant}: an Upgrade over a player on IR captions "covers IR"`, () => {
+    renderVariant(variant, { player: upgradeOver({ ...jeanty, unavailable: 'ir' }) });
+    expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('covers IR');
+  });
+
+  test(`${variant}: an Upgrade into an empty slot captions "empty slot" and names the slot to a screen reader`, () => {
+    renderVariant(variant, { player: upgradeOver(null) });
+    expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('empty slot');
+    expect(screen.getByText('Upgrade plus 6.2 this week, fills an empty RB slot')).toBeInTheDocument();
+  });
+
+  test(`${variant}: an Upgrade worth nothing shows no caption, even into an open slot`, () => {
+    renderVariant(variant, { player: player({ upgrade: { points: 0, week: 3, overPlayer: null, slot: 'RB' } }) });
+    expect(screen.queryByTestId('player-row-upgrade-caption')).not.toBeInTheDocument();
+  });
+
+  test(`${variant}: a healthy replaced player, or a reason reasonLabel does not know, shows no caption`, () => {
+    const { unmount } = renderVariant(variant, { player: upgradeOver({ ...jeanty }) });
+    expect(screen.queryByTestId('player-row-upgrade-caption')).not.toBeInTheDocument();
+    unmount();
+    renderVariant(variant, { player: upgradeOver({ ...jeanty, unavailable: 'mystery' }) });
+    expect(screen.queryByTestId('player-row-upgrade-caption')).not.toBeInTheDocument();
+  });
+}

@@ -656,3 +656,64 @@ test('390x844: with Filters open the League select is 44px tall, and no MUI sele
   expect(box!.height, `League select height ${box!.height} in the Filters drawer`).toBe(44);
   await expect(page.locator('.ps-root .MuiSelect-select')).toHaveCount(0);
 });
+
+// #3169: the Upgrade caption under the badge says what the Upgrade covers. It is cut inside its column, never wider, and
+// it does not narrow the card's Weeks strip beside the metrics. The fixture's replaced player is on bye.
+const CAPTION = '[data-testid="player-row-upgrade-caption"]';
+
+/** The first card's caption, and its Weeks strip span (as probeWeeks measures it). */
+function probeFirstCard() {
+  const card = document.querySelector('[data-testid="player-row-card"]') as HTMLElement;
+  const caption = card.querySelector('[data-testid="player-row-upgrade-caption"]') as HTMLElement | null;
+  const columns = Array.from(card.querySelector('[data-testid="player-row-weeks"]')!.children).map((c) => c.getBoundingClientRect());
+  return {
+    caption: caption ? caption.textContent : null,
+    captionFit: caption ? { scrollWidth: caption.scrollWidth, clientWidth: caption.clientWidth } : null,
+    weeksWidth: Math.round(Math.max(...columns.map((c) => c.right)) - Math.min(...columns.map((c) => c.left))),
+  };
+}
+
+for (const [name, viewport] of [['390x844', PHONE], ['320x700', { width: 320, height: 700 }]] as const) {
+  test(`${name}: the first card's caption reads "covers bye", is not cut, and leaves the Weeks strip as wide as without it`, async ({ page }) => {
+    await setupPlayersPageLayout(page);
+    await page.setViewportSize(viewport);
+    await page.goto(PLAYERS_LAYOUT_URL);
+    await expect(page.getByTestId('player-row-card').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+
+    const withCaption = await page.evaluate(probeFirstCard);
+    await page.evaluate((selector) => document.querySelector(`[data-testid="player-row-card"] ${selector}`)?.remove(), CAPTION);
+    const withoutCaption = await page.evaluate(probeFirstCard);
+    // eslint-disable-next-line no-console
+    console.log(`PLAYERS_LAYOUT_CAPTION_CARD_${viewport.width} ${JSON.stringify({ withCaption, withoutCaption })}`);
+    expect(withCaption.caption, 'the first card names what its Upgrade covers').toBe('covers bye');
+    expect(withCaption.captionFit!.scrollWidth, `caption ${JSON.stringify(withCaption.captionFit)}`).toBeLessThanOrEqual(withCaption.captionFit!.clientWidth);
+    expect(withCaption.weeksWidth, `Weeks strip with the caption ${withCaption.weeksWidth} vs without ${withoutCaption.weeksWidth}`).toBe(withoutCaption.weeksWidth);
+  });
+}
+
+test('390x844: forcing the caption 180px wide narrows the first card\'s Weeks strip (the predicate can go red)', async ({ page }) => {
+  await setupPlayersPageLayout(page);
+  await page.setViewportSize(PHONE);
+  await page.goto(PLAYERS_LAYOUT_URL);
+  await expect(page.getByTestId('player-row-card').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const before = await page.evaluate(probeFirstCard);
+  await page.evaluate((selector) => {
+    (document.querySelector(`[data-testid="player-row-card"] ${selector}`) as HTMLElement).style.minWidth = '180px';
+  }, CAPTION);
+  const forced = await page.evaluate(probeFirstCard);
+  expect(forced.weeksWidth, `Weeks strip ${forced.weeksWidth} with a 180px caption vs ${before.weeksWidth}`).toBeLessThan(before.weeksWidth);
+});
+
+test('1440x900: the first row\'s caption reads "covers bye" and is not cut', async ({ page }) => {
+  await openDesktop(page);
+  const caption = await page.evaluate((selector) => {
+    const el = document.querySelector(`[data-testid="player-row"] ${selector}`) as HTMLElement;
+    return { text: el.textContent, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+  }, CAPTION);
+  // eslint-disable-next-line no-console
+  console.log(`PLAYERS_LAYOUT_CAPTION_ROW ${JSON.stringify(caption)}`);
+  expect(caption.text).toBe('covers bye');
+  expect(caption.scrollWidth, `caption ${JSON.stringify(caption)}`).toBeLessThanOrEqual(caption.clientWidth);
+});
