@@ -5,7 +5,7 @@ const KIT_NAMES = ['Note', 'Pill', 'Chip', 'Tag'];
 // The layout components the weekly reports share from darkness-report-parts.jsx.
 // They moved out of week 9, the last published week, so they are guarded from week 10.
 export const SHARED_PART_NAMES = [
-  'Flag', 'SplitBar', 'CallList', 'GameCard', 'SlateBoard', 'JumpGrid',
+  'Flag', 'SplitBar', 'CallList', 'GameCard', 'SlateBoard', 'MatchupGrid', 'JumpGrid',
   'InjuryGroup', 'TierBoard', 'RulingCard', 'RailList', 'WindowChecklist',
   'BidTrack', 'PriorityCard', 'FaabLadder', 'OpponentChart',
 ];
