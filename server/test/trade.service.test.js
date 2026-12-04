@@ -428,6 +428,22 @@ test('executeTrade: a rostered player trades during the post-draft blanket waive
   fake.assertClean();
 });
 
+test('executeTrade: a trade leg adds no second id, so a rostered twin does not refuse it (#3203)', async (t) => {
+  const fake = createFakePool([
+    [/^WITH "roster_identity" AS \(/, () => ({ rows: [{ twin_id: 77 }] })],
+    ...tradeWorldHandlers({ counts: new Map([[41, 5], [42, 5]]), stashes: new Map([[41, 0], [42, 0]]) }),
+  ]);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await executeTrade(client, { trade, league, items, teams });
+  client.release();
+
+  assert.equal(fake.matching(insert('team_players')).length, 1, 'the player moved');
+  assert.equal(fake.matching(/^WITH "roster_identity" AS \(/).length, 0, 'the trade leg skips the identity check');
+  fake.assertClean();
+});
+
 // --- withTransaction routing (ADR 0033, #1064 Ruling 5) ---------------------
 // The representative pair for this child: cancelTrade is the thinnest of the
 // six sites now routed through withTransaction, so it is the one that proves

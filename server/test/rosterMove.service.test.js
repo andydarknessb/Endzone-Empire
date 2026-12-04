@@ -44,6 +44,7 @@ function moveWorld({
   nflTeam = 'MIN',
   kickedOff = [],
   currentEntry = null,
+  twin = null,
   writes = [],
 } = {}) {
   const schedule = Object.fromEntries(kickedOff.map((team) => [team, KICKED_OFF_AT]));
@@ -101,6 +102,8 @@ function moveWorld({
     // materializeLineup's roster read: an empty roster stops it before any
     // seeding, which is what keeps this suite about the roster move itself.
     [/^SELECT "team_players"."player_id"/, () => ({ rows: [] })],
+    // rosteredTwinId: another id of this Player's identity set on a roster in this League.
+    [/^WITH "roster_identity" AS \(/, () => ({ rows: twin ? [{ twin_id: twin }] : [] })],
   ]);
 }
 
@@ -217,6 +220,30 @@ test('add: a valid stash puts him back in IR', async () => {
   assert.ok(restore, 'the undo replays the stash the drop interrupted');
   assert.deepEqual(restore.params, [5, 10, 21, CURRENT_SEASON, CURRENT_WEEK, 'IR', true]);
   assert.equal(writes.filter((w) => w.kind === 'bench').length, 0);
+});
+
+test('add: a second id of a Player already rostered in this League is refused', async () => {
+  const { add } = require('../services/rosterMove.service');
+  const fake = moveWorld({ twin: 77 });
+  const client = await fake.connect();
+
+  await assert.rejects(
+    add(client, { league: league(), teamId: 10, playerId: 21, position: 'RB' }),
+    { statusCode: 409, message: 'player is already rostered in this league' }
+  );
+  assert.equal(fake.matching(/^INSERT INTO "team_players"/).length, 0);
+  assert.deepEqual(fake.matching(/^WITH "roster_identity" AS \(/)[0].params, [5, 21]);
+});
+
+test('add: skipIdentity inserts past a rostered twin (a trade moves a rostered Player)', async () => {
+  const { add } = require('../services/rosterMove.service');
+  const fake = moveWorld({ twin: 77 });
+  const client = await fake.connect();
+
+  await add(client, { league: league(), teamId: 10, playerId: 21, position: 'RB', skipIdentity: true });
+
+  assert.equal(fake.matching(/^INSERT INTO "team_players"/).length, 1);
+  assert.equal(fake.matching(/^WITH "roster_identity" AS \(/).length, 0);
 });
 
 test('add: no stash benches him like any other acquisition', async () => {

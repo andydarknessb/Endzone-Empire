@@ -459,7 +459,8 @@ async function executeTrade(client, { trade, league, items, teams, byCommissione
     // The giving side's release and lineup step, then the receiving side's
     // roster row and bench (#2535). Not undoable, so no stash is recorded.
     // Nothing is bypassed on the release: capacity, the position cap and the
-    // waiver hold are acquire-only.
+    // waiver hold are acquire-only. The receiving side moves a rostered Player and
+    // adds no second id, so it skips the identity check (#3203).
     await rosterMove.drop(client, {
       league, teamId: item.from_team_id, playerId: item.player_id, undoable: false,
     });
@@ -469,6 +470,7 @@ async function executeTrade(client, { trade, league, items, teams, byCommissione
       playerId: item.player_id,
       bypass: [ROSTER_GATE.KICKOFF_HOLD, ROSTER_GATE.WAIVER_HOLD],
       moves: settled,
+      skipIdentity: true,
     });
   }
   await client.query(
