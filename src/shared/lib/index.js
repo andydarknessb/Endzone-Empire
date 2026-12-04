@@ -141,3 +141,5 @@ export { chipsForRosterSlots } from './positionChips';
 // from here like every other island consumer (#1815). `fakeAudioContext` is
 // test support and stays out of this index.
 export { createChiptune, MAX_MASTER_GAIN } from './chiptune';
+// The focus hand-off (CONTEXT.md, Focus hand-off; #2897, #2906): the Lineup page hands focus over through it.
+export { useFocusHandOff } from './focusHandOff';
