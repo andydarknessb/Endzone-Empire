@@ -250,6 +250,14 @@ test('the KICKOFF_HOLD token disables the kicked-off check, with no waiver row',
   await assert.doesNotReject(assertRosterWriteAllowed(client, { ...ACQUIRE, bypass: [ROSTER_GATE.KICKOFF_HOLD] }));
 });
 
+test('a KICKOFF_HOLD-only bypass never reads the kickoff (ed396c24): no nfl_games read, no indeterminate refusal', async () => {
+  // waiver_period_hours is unreadable, so any kickoff read would refuse ROSTER_GATE_INDETERMINATE.
+  const fake = gateWorld({ league: { waiver_period_hours: null }, playerTeam: 'KC', kickedOffTeams: ['KC'] });
+  const client = await fake.connect();
+  await assert.doesNotReject(assertRosterWriteAllowed(client, { ...ACQUIRE, bypass: [ROSTER_GATE.KICKOFF_HOLD] }));
+  assert.equal(fake.matching(/FROM "nfl_games"/).length, 0, 'the kickoff schedule is never asked');
+});
+
 test('the KICKOFF_HOLD token does not skip the existing waiver-row check', async () => {
   // A real waiver_players row still refuses, even with KICKOFF_HOLD bypassed:
   // the new bypass exempts the schedule question alone, not the on-waivers one.

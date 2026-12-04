@@ -19,7 +19,7 @@ function worldFor() {
     })],
     [select('leagues'), () => ({
       rows: [{
-        id: 1, name: 'Sunday Ballers', roster_limit: 14, waiver_type: 'faab', current_season: 2026,
+        id: 1, name: 'Sunday Ballers', roster_limit: 14, waiver_type: 'faab', current_season: 2026, draft_status: 'complete',
         current_week: 1, waiver_period_hours: 24, waivers_clear_at: null,
       }],
     })],

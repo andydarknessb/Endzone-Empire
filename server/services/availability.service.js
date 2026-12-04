@@ -49,6 +49,8 @@ function latestOf(clears) {
  * schedule to clear from. Past the clear, `teams` is empty: no kickoff holds anyone.
  */
 async function kickoffHold(client, { league, now = new Date() }) {
+  // ADR 0043: a League still drafting has no kickoff hold (the roster gate asks only once the draft is complete).
+  if (league.draft_status !== 'complete') return NO_KICKOFF;
   if (league.current_season == null || league.current_week == null) return NO_KICKOFF;
   const season = league.current_season;
   const week = league.current_week;

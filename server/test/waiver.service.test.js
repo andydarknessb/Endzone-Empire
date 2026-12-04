@@ -1451,6 +1451,38 @@ test('submitClaim accepts the same claim when its drop is in the same cap group'
   fake.assertClean();
 });
 
+test('submitClaim accepts a kicked-off Player with no waiver row: the kickoff hold is a hold to claim (#3194)', async (t) => {
+  // Kicked off an hour ago in a live week: no waiver_players row and no blanket window.
+  const fake = createFakePool([
+    [/^SELECT \* FROM "leagues"/, () => ({
+      rows: [{
+        id: 1, pickem_only: false, waiver_type: 'priority', transactions_locked: false,
+        waivers_clear_at: null, roster_limit: 16, ir_slots: 0, draft_status: 'complete',
+        current_season: 2026, current_week: 2, waiver_period_hours: 24,
+      }],
+    })],
+    [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, locked: false }] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({ rows: [] })],
+    [/^SELECT "id", "nfl_team" FROM "players"/, (text, [ids]) => ({ rows: ids.map((id) => ({ id, nfl_team: 'KCK' })) })],
+    [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [{ nfl_team: 'KCK' }] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({
+      rows: [{ nfl_team: 'KCK', kickoff_at: new Date(Date.now() - 3600e3) }],
+    })],
+    [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: 0 }] })],
+    [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
+    [select('players'), () => ({ rows: [{ id: 500, position: 'RB', nfl_team: 'KCK' }] })],
+    [/^SELECT COALESCE/, () => ({ rows: [{ next: 1 }] })],
+    [select('waiver_claims'), () => ({ rows: [] })],
+    [insert('waiver_claims'), () => ({ rows: [{ id: 1, status: 'pending' }] })],
+  ]).install(t);
+
+  const claim = await submitClaim({ leagueId: 1, userId: 8, playerId: 500, dropPlayerId: null, bid: 0 });
+  assert.equal(claim.status, 'pending');
+  assert.equal(fake.matching(insert('waiver_claims')).length, 1);
+  fake.assertClean();
+});
+
 test('submitClaim refuses a no-drop claim when the roster is already at capacity', async (t) => {
   const fake = createFakePool([
     [/^SELECT \* FROM "leagues"/, () => ({

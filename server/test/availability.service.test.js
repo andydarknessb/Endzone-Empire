@@ -23,6 +23,7 @@ const AFTER_CLEAR = new Date(WEEK_CLEAR.getTime() + 60 * 1000);
 function league(overrides = {}) {
   return {
     id: LEAGUE_ID,
+    draft_status: 'complete',
     current_season: 2026,
     current_week: 2,
     waiver_period_hours: 24,
@@ -131,6 +132,14 @@ test('the kickoff hold alone: a kicked-off unrostered Player before the week cle
 
 test('the kickoff hold ends at the week clear: the same Player after it is a free agent', async () => {
   const answer = await answerOf(poolFor({ players: KICKED_PLAYER, schedule: KICKOFF_SCHEDULE }), { now: AFTER_CLEAR });
+  assert.equal(answer.state, STATE.FREE_AGENT);
+  assert.deepEqual(answer.holds, []);
+});
+
+test('a League still drafting has no kickoff hold (ADR 0043): a kicked-off Player is a free agent', async () => {
+  const answer = await answerOf(poolFor({ players: KICKED_PLAYER, schedule: KICKOFF_SCHEDULE }), {
+    leagueRow: league({ draft_status: 'active' }),
+  });
   assert.equal(answer.state, STATE.FREE_AGENT);
   assert.deepEqual(answer.holds, []);
 });
