@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import renderWithProviders from '../../test-utils/renderWithProviders';
-import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
+import { loose, mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import apiClient from '../../api/apiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { invalidate, read } from '../../lib/resourceCache';
@@ -180,18 +180,19 @@ const BASELINE = {
   '/api/team/lineup?leagueId=1&week=3': { data: [] },
   '/api/team/lineup?leagueId=1&week=4': { data: [] },
   '/api/team/lineup?leagueId=1&week=7': { data: [] },
-  '/api/user/action-items?tz=America%2FChicago': { data: [] },
+  // tz is the viewer's zone (UTC on CI, the host's elsewhere), so the key is a prefix.
+  '/api/user/action-items?tz=': loose({ data: [] }, 'prefix'),
 };
 
 // Baseline, then the test's own entries on top; records unnamed GETs for afterEach.
 const mockGets = (overrides = {}) => {
-  const named = { ...BASELINE, ...overrides };
-  mockGetByUrl(named);
+  mockGetByUrl({ ...BASELINE, ...overrides });
   const answer = apiClient.get.getMockImplementation();
-  apiClient.get.mockImplementation((url) => {
-    if (!Object.prototype.hasOwnProperty.call(named, url)) unnamedGets.push(url);
-    return answer(url);
-  });
+  // The helper's rejection names the URL it could not match: record exactly those.
+  apiClient.get.mockImplementation((url) => answer(url).catch((err) => {
+    if (err.message === `unexpected GET ${url}`) unnamedGets.push(url);
+    throw err;
+  }));
 };
 
 const renderPage = (leagueId = 1) =>
