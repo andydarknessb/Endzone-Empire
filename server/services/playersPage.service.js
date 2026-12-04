@@ -536,6 +536,14 @@ async function readPlayersPage(query, { db = pool } = {}) {
         AND "player_id" = ANY("players"."identity_ids")
         AND "available_at" > now()
     )`);
+    // A pending Waiver claim waiting on him puts him on waivers too (CONTEXT.md, Free agent).
+    params.push(leagueIdNum);
+    where.push(`NOT EXISTS (
+      SELECT 1 FROM "waiver_claims"
+      WHERE "league_id" = $${params.length}
+        AND "player_id" = ANY("players"."identity_ids")
+        AND "status" = 'pending'
+    )`);
   } else if (availability === 'waivers' && blanketWaiversOpen) {
     params.push(leagueIdNum);
     where.push(`NOT EXISTS (
@@ -551,12 +559,17 @@ async function readPlayersPage(query, { db = pool } = {}) {
         AND "player_id" = ANY("players"."identity_ids")
     )`);
     params.push(leagueIdNum);
-    where.push(`EXISTS (
+    where.push(`(EXISTS (
       SELECT 1 FROM "waiver_players"
       WHERE "league_id" = $${params.length}
         AND "player_id" = ANY("players"."identity_ids")
         AND "available_at" > now()
-    )`);
+    ) OR EXISTS (
+      SELECT 1 FROM "waiver_claims"
+      WHERE "league_id" = $${params.length}
+        AND "player_id" = ANY("players"."identity_ids")
+        AND "status" = 'pending'
+    ))`);
   } else if (availability === 'my_team') {
     params.push(leagueIdNum, userId);
     where.push(`EXISTS (
