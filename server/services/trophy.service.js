@@ -6,6 +6,7 @@ const { notify } = require('./activity.service');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { slotEligible, parseLineupSettings } = require('./lineup.service');
 const { round2 } = require('./scoringRules');
+const { decideChampion } = require('./seasonChampion');
 
 /**
  * Trophies: automatic awards written after weekly scoring (and, once the
@@ -142,16 +143,8 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
       if (history.rows[0] && history.rows[0].champion_team_id) {
         championTeamId = history.rows[0].champion_team_id;
       } else {
-        const playoffFinals = matchups
-          .filter((m) => m.is_playoff && !m.is_consolation && m.final)
-          .sort((a, b) => b.week - a.week);
-        const last = playoffFinals[0];
-        if (last) {
-          championTeamId =
-            Number(last.home_score) >= Number(last.away_score)
-              ? last.home_team_id
-              : last.away_team_id;
-        }
+        const decided = decideChampion(matchups);
+        if (decided) championTeamId = decided.teamId;
       }
       if (championTeamId) {
         const label = `${season} League Champion`;
