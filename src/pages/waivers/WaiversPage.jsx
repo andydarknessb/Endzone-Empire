@@ -19,7 +19,7 @@ import {
 import { lineupModel } from '../../entities/roster';
 import { toDecisionCardEntry } from '../../entities/player';
 import { PlayerPool } from '../../widgets/player-pool';
-import PlayerRow, { PlayerRowTableHead, playerRowColumnCount } from '../../widgets/player-row';
+import PlayerRow, { PlayerRowTableHead, playerRowColumnCount, playerRowMinWidth } from '../../widgets/player-row';
 import WaiverSummary from '../../widgets/waiver-summary';
 import WaiverClaims from '../../widgets/waiver-claims';
 import WaiverRowDetail from './WaiverRowDetail';
@@ -461,6 +461,7 @@ export default function WaiversPage() {
                 cardsBelow="sm"
                 emptyCopy="No players are on waivers"
                 columnCount={playerRowColumnCount(bestBall, !ownershipKnown)}
+                tableMinWidth={playerRowMinWidth(bestBall, !ownershipKnown)}
                 renderTableHead={(headProps) => <PlayerRowTableHead {...headProps} hideOwnership={!ownershipKnown} />}
                 renderRow={rowFor}
                 onLoaded={handleLoaded}
