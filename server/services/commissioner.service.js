@@ -30,6 +30,7 @@ const { emailBanHash } = require('./leagueMembership.service');
 const { teamForPick } = require('./draftOrder.service');
 const { getStandings: getPickemStandings, getSeasonSlate } = require('./pickem.service');
 const { OUTCOME: PICKEM_RESULT_OUTCOME, resultOf: pickemSeasonResultOf } = require('./pickemSeasonResult.service');
+const { decideChampion } = require('./seasonChampion');
 
 class CommissionerError extends Error {
   constructor(statusCode, message, { code, ...details } = {}) {
@@ -473,12 +474,9 @@ async function rolloverSeason({ leagueId, userId }) {
         // reads the Trophy it committed, or decides first and the award reads
         // league_history and names the same Team. No cycle: the League row is taken
         // FOR NO KEY UPDATE and the award's FK check takes FOR KEY SHARE.
-        const playoffFinals = matchupsResult.rows
-          .filter((m) => m.is_playoff && !m.is_consolation && m.final)
-          .sort((a, b) => b.week - a.week);
-        const decider = playoffFinals[0];
-        if (decider) {
-          await lockTwoKeyXact(client, leagueId, (league.current_season * 100) + decider.week);
+        const decided = decideChampion(matchupsResult.rows);
+        if (decided) {
+          await lockTwoKeyXact(client, leagueId, (league.current_season * 100) + decided.week);
         }
         const awardedChampion = await client.query(
           `SELECT "team_id" FROM "trophies"
@@ -489,12 +487,8 @@ async function rolloverSeason({ leagueId, userId }) {
           championAwarded = true;
           championTeamId = Number(awardedChampion.rows[0].team_id);
         } else {
-          // Champion: winner of the last final, non-consolation playoff game
-          championTeamId = decider
-            ? (Number(decider.home_score) >= Number(decider.away_score)
-              ? decider.home_team_id
-              : decider.away_team_id)
-            : (standings[0] ? standings[0].teamId : null);
+          // Champion: the decided final, else the top of the standings
+          championTeamId = decided ? decided.teamId : (standings[0] ? standings[0].teamId : null);
         }
         championUserId =
           teamsResult.rows.find((team) => team.id === championTeamId)?.owner_id || null;
