@@ -1474,6 +1474,7 @@ test('submitClaim accepts a kicked-off Player with no waiver row: the kickoff ho
     [select('players'), () => ({ rows: [{ id: 500, position: 'RB', nfl_team: 'KCK' }] })],
     [/^SELECT COALESCE/, () => ({ rows: [{ next: 1 }] })],
     [select('waiver_claims'), () => ({ rows: [] })],
+    [insert('waiver_players'), () => ({ rows: [] })],
     [insert('waiver_claims'), () => ({ rows: [{ id: 1, status: 'pending' }] })],
   ]).install(t);
 
