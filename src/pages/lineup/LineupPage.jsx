@@ -5,7 +5,7 @@ import { PsButton, Skel, psRootSx } from '../../shared/ui/playselect';
 import { useLeague } from '../../hooks/useLeague';
 import { useLiveGameStates, useLiveScores, useWeekMatchups, viewerMatchupOf, matchupBoard } from '../../entities/matchup';
 import {
-  deriveLeaguePhase, LEAGUE_PHASE, computeByeClusters, worstByeCluster, formatInstant, useNow,
+  deriveLeaguePhase, LEAGUE_PHASE, computeByeClusters, worstByeCluster, formatInstant, useNow, useFocusHandOff,
 } from '../../shared/lib';
 import LineupLedger, { gameStatusKind } from '../../widgets/lineup-ledger';
 import TeamSummaryStrip from '../../widgets/team-summary-strip';
@@ -35,18 +35,6 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 // A Slot a Starter sits in: anything but Bench, IR or taxi (#2967).
 const isStartingSlot = (slot) => slot != null && !['BENCH', 'IR', 'TAXI'].includes(slot);
-
-// The element that takes focus for a player after a move (#2897, #2906): the `-select` button of the row holding him, or
-// the active phone bar button when the phone view hides that row. Null when no row holds him.
-function focusTargetFor({ playerId, sections, compact, phoneView, barButtons }) {
-  const holder = [
-    ...sections.starters.map((row) => ({ row, section: 'starters' })),
-    ...[...sections.ir, ...sections.bench].map((row) => ({ row, section: 'bench' })),
-  ].find(({ row }) => row.entry?.playerId === playerId);
-  if (!holder) return null;
-  if (compact && holder.section !== phoneView) return barButtons[phoneView];
-  return document.querySelector(`[data-testid="${holder.row.testId}-select"]`);
-}
 
 /**
  * The Lineup page slice (ADR 0037, #1237; Play-select since ADR 0067 wave 3, spec #2347): replaces the legacy
@@ -160,11 +148,10 @@ export default function LineupPage() {
   // side by side. A move from Bench that changes a starting Slot returns the
   // view to Starters (#2967, `submitMove`).
   const [phoneView, setPhoneView] = useState('starters');
-  // The phone bar's buttons, and which one the Ledger's #1425 auto-switch
-  // wants focused once it lands (accessibility risk review finding, #1425) -
-  // `null` when the current `phoneView` came from the manager's own bar click.
+  // The phone bar's buttons: a phone section switch that hides a row's section hands focus to the one it shows (#1425).
   const phoneBarButtonRefs = useRef({});
-  const pendingBarFocusRef = useRef(null);
+  // The Ledger's row handle: focus and scroll reach a row by Player id through it (LineupLedger's rowFor).
+  const ledgerRef = useRef(null);
   const theme = useTheme();
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
 
@@ -315,10 +302,8 @@ export default function LineupPage() {
       if (landing || vacated) {
         scrollAfterSwitchRef.current = landing ? { playerId: landing.playerId } : { slotType: current.get(vacated.playerId) };
         setPhoneView('starters');
-        // The switch hides the Bench section, so the hand-off the press set up must not wait on the button it pressed:
-        // a null button or opener sends both effects to focusTargetFor.
-        if (swapFocusRef.current) swapFocusRef.current.button = null;
-        if (deferredFocusRef.current) deferredFocusRef.current.opener = null;
+        // The switch hides the Bench section, so the hand-off the press set up must not wait on the button it pressed.
+        handOff.releaseControl();
       }
     }
     return submit(moves);
@@ -331,20 +316,17 @@ export default function LineupPage() {
     hasEligibleTarget,
   });
   // #2897: a completed swap can unmount the row pressed last (an occupied Bench row is keyed by its player, an empty
-  // one by its index), and focus on it then falls to <body>. The click that completes a swap remembers the pressed
-  // button and the player focus should follow; the layout effect below acts once the swap has rendered.
+  // one by its index), and focus on it then falls to <body>. The click that completes a swap hands the pressed button and
+  // the player focus should follow to the focus hand-off, which acts once the swap has rendered.
   // shortcut: repeats useSwapPlayers' own test for a click that completes a swap, have the hook report it if that test grows.
-  const swapFocusRef = useRef(null);
-  // #2906: a hand-off the quick pick or the Decision card waits on until that overlay has closed (the effect below).
-  const deferredFocusRef = useRef(null);
   const onLedgerRowClick = (entry, slotType, event) => {
     if (swap.selectedEntry && entry?.playerId !== swap.selectedEntry.playerId && swap.isEligibleTarget(entry, slotType)) {
-      swapFocusRef.current = {
-        button: event.currentTarget,
-        playerId: entry?.playerId ?? swap.selectedEntry.playerId,
+      handOff.request({
+        key: { playerId: entry?.playerId ?? swap.selectedEntry.playerId },
+        from: event.currentTarget,
         // A pointer press must not scroll the page to the row that takes focus; a key press should (its detail is 0).
         preventScroll: event.detail > 0,
-      };
+      });
     }
     swap.onRowClick(entry, slotType, event);
   };
@@ -395,7 +377,7 @@ export default function LineupPage() {
     if (!swapOffer) return;
     const { outEntry, inEntry } = swapOffer;
     // #2906: the offer's Swap unmounts with the consume below; focus follows the Bench player it starts (#2897's rule).
-    swapFocusRef.current = { button: event.currentTarget, playerId: inEntry.playerId, preventScroll: event.detail > 0 };
+    handOff.request({ key: { playerId: inEntry.playerId }, from: event.currentTarget, preventScroll: event.detail > 0 });
     consumeRequestedSwap();
     submitMove([
       { playerId: outEntry.playerId, slot: inEntry.slot },
@@ -510,92 +492,59 @@ export default function LineupPage() {
     if (key === 'outlook') swap.cancelSelection();
     setPhoneView(key);
   };
-  // The Ledger's #1425 auto-switch lands here: record which bar button should
-  // take focus (see the effect below), then switch.
+  // The Ledger's #1425 auto-switch lands here. The row the manager just activated sits inside the section that is about to
+  // become `display:none`, and a hidden focused element is dropped to `<body>` per the HTML spec (WCAG 1.4.10 reflow puts a
+  // zoomed desktop keyboard user below `sm` too). The hand-off moves focus to the bar button the switch lands on, once that
+  // render has put it in the DOM: the manager's only signal the section changed, without a second live region (ADR 0037).
+  // A switch to the view already shown needs no hand-off: the bar button keeps the focus it has.
   const onLedgerTabChange = (key) => {
-    pendingBarFocusRef.current = key;
+    if (key !== phoneView) handOff.request({ key: { bar: key }, from: null, preventScroll: false });
     setPhoneView(key);
   };
-  // Risk review finding (accessibility, #1425): the row the manager just
-  // activated sits inside the section that is about to become `display:none`,
-  // and a hidden focused element is dropped to `<body>` per the HTML spec (not
-  // a "mobile only" edge case either - WCAG 1.4.10 reflow puts a zoomed
-  // desktop keyboard user below `sm` too). This moves focus to the bar button
-  // the auto-switch just landed on, once that render has put it in the DOM:
-  // it restores the focus the hidden section lost and is the manager's only
-  // signal the section changed - a real screen-reader announcement ("Bench,
-  // toggle button, pressed") - without adding a second live region (ADR 0037
-  // keeps the Snackbar the page's only one). A manager who switches the view
-  // by hand never hits this: their click already carries focus, so
-  // `pendingBarFocusRef` stays unset and this effect is a no-op.
-  useEffect(() => {
-    if (pendingBarFocusRef.current !== phoneView) return;
-    pendingBarFocusRef.current = null;
-    phoneBarButtonRefs.current[phoneView]?.focus();
-  }, [phoneView]);
-  // #2897: focus follows the moved player. While the remembered button is in the document nothing moves, so a pressed
-  // row that stays mounted keeps focus as it always has. Once that button is gone and focus has fallen to <body>, focus
-  // goes to the row holding the player, or to the active bar button when the phone view hides that row. The button that
-  // took focus is remembered in turn, so a failed save whose rollback unmounts it sends focus back with the player.
-  useLayoutEffect(() => {
-    const pending = swapFocusRef.current;
-    if (!pending || !sections) return;
-    if (pending.button && (pending.button.isConnected || document.activeElement !== document.body)) {
-      // Focus sits on a live element: forget the swap once the manager has moved on from its button.
-      if (document.activeElement !== pending.button) swapFocusRef.current = null;
-      return;
-    }
-    const target = focusTargetFor({ playerId: pending.playerId, sections, compact, phoneView, barButtons: phoneBarButtonRefs.current });
-    if (!target) {
-      swapFocusRef.current = null;
-      return;
-    }
-    target.focus({ preventScroll: pending.preventScroll });
-    pending.button = target;
-  }, [sections, compact, phoneView]);
-
-  // #2967: the Starter row a phone move from Bench changed is scrolled into view, nearest alignment, once the view has
-  // switched and the optimistic patch has rendered. The page's CSS scroll-behavior is auto, so this does not animate.
+  // #2897: focus follows the moved player. The hand-off keeps a control that stays in the page, and once the control that
+  // took focus is gone and focus has fallen to <body>, it goes to the row holding the player, or to the active bar button
+  // when the phone view hides that row. The control that takes focus is remembered in turn, so a failed save whose
+  // rollback unmounts it sends focus back with the player. #2967: the changed Starter row is scrolled into view through
+  // the Ledger's handle, nearest alignment, once the view has switched and the optimistic patch has rendered.
   useLayoutEffect(() => {
     const target = scrollAfterSwitchRef.current;
     if (!target || !sections) return;
     scrollAfterSwitchRef.current = null;
-    const row = sections.starters.find((r) => (target.playerId != null
-      ? r.entry?.playerId === target.playerId
-      : r.slotType === target.slotType && !r.entry));
-    // jsdom has no scrollIntoView, so a test that does not stub it reads nothing here.
-    if (row) document.querySelector(`[data-testid="${row.testId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    ledgerRef.current?.scrollStarterIntoView(target);
   }, [sections, phoneView]);
 
   // #2906: the quick pick and the Decision card hold focus in their own overlay until it closes, and MUI hands focus back
-  // to the opener in a passive cleanup of that close. The hand-off waits for it as a passive effect too: a focus call in
-  // the layout effect lands before that cleanup and is pulled back into the closing menu or card.
+  // to the opener in a passive cleanup of that close; the hand-off waits for those overlays and acts after that cleanup.
   const quickPickOpen = swap.quickPick != null;
   const decisionCardOpen = decisionCardEntryId != null;
-  useEffect(() => {
-    const pending = deferredFocusRef.current;
-    if (!pending || quickPickOpen || decisionCardOpen || !sections) return;
-    deferredFocusRef.current = null;
-    // An opener still in place kept focus through the close, and #2897 leaves focus where it is.
-    if (pending.opener?.isConnected) return;
-    const target = focusTargetFor({ playerId: pending.playerId, sections, compact, phoneView, barButtons: phoneBarButtonRefs.current });
-    if (!target) return;
-    target.focus({ preventScroll: pending.preventScroll });
-    swapFocusRef.current = { button: target, playerId: pending.playerId, preventScroll: pending.preventScroll };
-  }, [quickPickOpen, decisionCardOpen, sections, compact, phoneView]);
+  // Where a hand-off's focus goes (#2897, #2906): a Player's swap button, or the active phone bar button when the phone
+  // view hides his section. A bar key names the phone bar button itself.
+  const resolveFocusTarget = (key) => {
+    if (key.bar) return phoneBarButtonRefs.current[key.bar];
+    // An opener still in place kept focus through its overlay's close, and focus stays where it is (#2897). A phone switch
+    // since the overlay opened may have hidden the opener's section, so the opener then counts as gone (#2967).
+    if (key.opener?.isConnected && key.view === phoneView) return null;
+    const holder = ledgerRef.current?.rowFor(key.playerId);
+    if (!holder) return null;
+    if (compact && holder.section !== phoneView) return phoneBarButtonRefs.current[phoneView];
+    return holder.select;
+  };
+  const handOff = useFocusHandOff({ overlays: [quickPickOpen, decisionCardOpen], resolve: resolveFocusTarget });
   // These submit at once (a quick pick closes its menu, the card stays open), so each records what the hand-off needs first.
   // #2950: a pointer pick (detail > 0) must not scroll the page to the holder row, and a refused save's rollback keeps that.
+  // The overlay holds focus until it closes (its exit transition keeps the focused item in the page), so these hand-offs take
+  // no focus check: the opener named in the key decides, in resolveFocusTarget.
   const onQuickPickSelect = (playerId, event) => {
-    // An earlier swap's hand-off is over once a quick pick starts; this one waits in deferredFocusRef.
-    swapFocusRef.current = null;
-    deferredFocusRef.current = { opener: swap.quickPick?.anchorEl ?? null, playerId, preventScroll: event?.detail > 0 };
+    handOff.request({
+      key: { playerId, opener: swap.quickPick?.anchorEl ?? null, view: phoneView }, from: null, preventScroll: event?.detail > 0,
+    });
     swap.handleQuickPickSelect(playerId);
   };
   const onCardSwap = (moves) => {
-    // An earlier swap's hand-off is over once the card submits; this one waits in deferredFocusRef.
-    swapFocusRef.current = null;
     // #2946: a close that never reaches the card's onClose keeps the browser's scroll.
-    deferredFocusRef.current = { opener: decisionCardOpenerRef.current, playerId: decisionCardEntryId, preventScroll: false };
+    handOff.request({
+      key: { playerId: decisionCardEntryId, opener: decisionCardOpenerRef.current, view: phoneView }, from: null, preventScroll: false,
+    });
     submitMove(moves);
   };
 
@@ -734,7 +683,7 @@ export default function LineupPage() {
                         <Skel width="100%" height={220} />
                       </Box>
                     ) : (
-                      <LineupLedger
+                      <LineupLedger ref={ledgerRef}
                         sections={sections}
                         liveGamesByKey={liveGamesByKey}
                         disabled={leagueUnsettled}
@@ -889,7 +838,7 @@ export default function LineupPage() {
         open={decisionCardEntryId != null}
         onClose={(event) => {
           // #2946: a pointer close (detail > 0) tells the pending hand-off not to scroll to the holder row.
-          if (deferredFocusRef.current) deferredFocusRef.current.preventScroll = event?.detail > 0;
+          handOff.setPreventScroll(event?.detail > 0);
           setDecisionCardEntryId(null);
           setDecisionCardCompareId(null);
         }}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { Frame, FrameHead, PixelHeading } from '../../../shared/ui/playselect';
 import { spent } from '../../../entities/roster';
@@ -46,7 +46,7 @@ const EMPTY_SECTIONS = { starters: [], bench: [], ir: [] };
  * not the page - see the effect below for the exact rule. Moving focus to the
  * bar button the switch lands on is the page's job, since the bar is its own.
  */
-export default function LineupLedger({
+const LineupLedger = forwardRef(function LineupLedger({
   sections,
   liveGamesByKey,
   disabled,
@@ -63,8 +63,9 @@ export default function LineupLedger({
   cursorKey = null,
   cursorTone = true,
   cursorNote = null,
-}) {
+}, ref) {
   const theme = useTheme();
+  const rootRef = useRef(null);
   // Below `sm` only (#1425 ruling): at `sm` and up both sections are always
   // visible (the Box `sx` below only hides one at `xs`), so the section flip
   // below has no useful effect there and AC7 requires it never fires. jsdom
@@ -154,8 +155,30 @@ export default function LineupLedger({
   });
   const listSx = { listStyle: 'none', m: 0, p: { xs: '2px 6px 6px', sm: '4px 12px 8px' } };
 
+  // The page's focus and scroll reach a row through this handle, by Player id, never by a selector of its own
+  // (CONTEXT.md, Focus hand-off). The section is the one the row is drawn in: IR folds into 'bench', as the phone view does.
+  useImperativeHandle(ref, () => ({
+    rowFor(playerId) {
+      const inStarters = starters.find((row) => row.entry?.playerId === playerId);
+      const row = inStarters ?? [...ir, ...bench].find((r) => r.entry?.playerId === playerId);
+      if (!row) return null;
+      return {
+        section: inStarters ? 'starters' : 'bench',
+        select: rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`) ?? null,
+      };
+    },
+    // The Starter row a move from Bench changed (#2967): by Player id, or for a Slot left empty by its type.
+    scrollStarterIntoView(target) {
+      const row = starters.find((r) => (target.playerId != null
+        ? r.entry?.playerId === target.playerId
+        : r.slotType === target.slotType && !r.entry));
+      // jsdom has no scrollIntoView, so a test that does not stub it reads nothing here.
+      if (row) rootRef.current?.querySelector(`[data-testid="${row.testId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    },
+  }), [starters, bench, ir]);
+
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px' }}>
+    <Box ref={rootRef} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px' }}>
       <Box data-testid="ledger-starters-section" sx={{ display: mobileTab === 'starters' ? 'block' : { xs: 'none', sm: 'block' } }}>
         <Frame labelledBy="ledger-starters-h" data-testid="ledger-starters" head={<FrameHead><PixelHeading id="ledger-starters-h">Starters</PixelHeading></FrameHead>}>
           <Box component="ul" sx={listSx}>{rows(starters)}</Box>
@@ -174,4 +197,6 @@ export default function LineupLedger({
       </Box>
     </Box>
   );
-}
+});
+
+export default LineupLedger;
