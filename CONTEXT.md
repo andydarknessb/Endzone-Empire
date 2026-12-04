@@ -11,6 +11,14 @@ apparatus that decides whether that engine is allowed to change.
 MUI `<Button>` is the house button component; plain `.btn` classes are legacy
 (#309).
 
+**Focus hand-off**:
+When the control holding focus is removed from the page, focus moves to the
+control that now stands for the same thing, or to a named fallback when there
+is none. A move that removes the pressed row, a section that is drawn again in
+another place and a list that is read again are all hand-offs.
+_Avoid_: focus restore, focus management, focus rescue (the Draft room hook's
+name)
+
 ## Language
 Bold marks a headword and the Sense markers; a term in running prose is a capitalised plain word, and a capitalised term matching a headword refers to that entry.
 
@@ -1283,8 +1291,9 @@ _Avoid_: Waiver wire (the old page title), waiver list, claims page
 
 **Availability**:
 Which of four states a player is in for one team's manager: Free agent, on
-waivers (dropped, or kicked off this week, until the week clears), Rostered by
-another team, or on your team. The action a surface offers follows the state:
+waivers (a waiver hold set by a drop, a kickoff or the draft is open on him,
+or a Waiver claim is waiting on him), Rostered by another team, or on your
+team. The action a surface offers follows the state:
 Add, Claim, Propose trade, or the lineup.
 _Avoid_: status (the column), ownership (a different fact, below)
 
