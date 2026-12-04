@@ -12,7 +12,7 @@ const {
 const { createFakePool, select, insert, update, remove } = require('./helpers/fakePool');
 const lineupService = require('../services/lineup.service');
 const pool = require('../modules/pool');
-const { isOnWaivers } = require('../services/waiverStatus');
+const { availabilityFor, STATE } = require('../services/availability.service');
 
 const claim = (id, teamId, bid = 0, createdAt = '2026-07-11T00:00:00Z') => ({
   id,
@@ -78,7 +78,7 @@ test('submitClaim refuses a player who is already a free agent', async (t) => {
       rows: [{ id: 1, pickem_only: false, waiver_type: 'priority', transactions_locked: false, waivers_clear_at: null, draft_status: 'complete' }],
     })],
     [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, locked: false }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [select('waiver_players'), () => ({ rows: [] })],
   ]).install(t);
 
@@ -119,7 +119,7 @@ test('claimTarget admits an unrostered player during the blanket waiver window',
     [/^SELECT "id", "name", "position", "nfl_team" FROM "players"/, () => ({
       rows: [{ id: 500, name: 'Blanket Waiver Player', position: 'WR', nfl_team: 'DAL' }],
     })],
-    [/^SELECT 1 FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players"/, () => ({ rows: [] })],
     [select('waiver_players'), () => ({ rows: [] })],
   ]).install(t);
 
@@ -178,7 +178,7 @@ test('claimTarget and processWaivers agree on the same frozen league row (#966)'
       { id: 9, league_id: 1, team_id: 31, player_id: 500, drop_player_id: null, bid: 0, status: 'pending', created_at: '2026-07-11T00:00:00Z' },
     ] })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1, locked: false }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
   ]).install(t);
@@ -206,7 +206,7 @@ const capacityLeague = { id: 1, waiver_type: 'priority', roster_limit: 16, ir_sl
 
 function claimWorld({ rostered, stashed, onStashQuery, twin = null }) {
   return createFakePool([
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: rostered }] })],
     [select('lineup_entries'), (text, params) => {
@@ -312,7 +312,7 @@ const capLeague = { id: 1, waiver_type: 'priority', roster_limit: 16, ir_slots: 
 
 function capWorld({ positions, atPosition }) {
   return createFakePool([
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: atPosition }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
@@ -380,7 +380,7 @@ test('processWaivers: a Team over a cap keeps its players; a claim at that posit
     [update('leagues'), () => ({ rows: [], rowCount: 0 })],
     [select('waiver_claims'), () => ({ rows: claims })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1 }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     // Three RBs on a cap of 2: over the cap, and nothing is taken away.
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, (text, params) => ({ rows: [{ n: params[1].includes('RB') ? 3 : 0 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
@@ -422,7 +422,7 @@ test('processWaivers: an over-cap Team swaps within the cap group and wins', asy
     [update('leagues'), () => ({ rows: [], rowCount: 0 })],
     [select('waiver_claims'), () => ({ rows: claims })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1 }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: rbOnRoster }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
@@ -467,7 +467,7 @@ test('processWaivers: a claim that never fit its cap keeps the cap reason when a
     [update('leagues'), () => ({ rows: [], rowCount: 0 })],
     [select('waiver_claims'), () => ({ rows: claims })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1 }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, (text, params) => ({ rows: [{ n: params[1].includes('RB') ? 2 : 0 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 13 + fake.matching(/^INSERT INTO "team_players"/).length }] })],
     [select('players'), () => ({ rows: [{ id: 500, position: 'RB' }, { id: 501, position: 'WR' }] })],
@@ -508,7 +508,7 @@ test('processWaivers: the winning claim benches the acquired player', async (t) 
       { id: 9, league_id: 1, team_id: 31, player_id: 500, drop_player_id: null, bid: 0, status: 'pending', created_at: '2026-07-11T00:00:00Z' },
     ] })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1 }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
     [insert('team_players'), () => ({ rows: [], rowCount: 1 })],
@@ -547,7 +547,7 @@ test('processWaivers: a frozen league awards nothing; the claims stay pending (#
       { id: 9, league_id: 1, team_id: 31, player_id: 500, drop_player_id: null, bid: 0, status: 'pending', created_at: '2026-07-11T00:00:00Z' },
     ] })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1, locked: false }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
   ]).install(t);
@@ -620,7 +620,7 @@ test('processWaivers: the claim drop records no undo, unlike the two undoable dr
       { id: 9, league_id: 1, team_id: 31, player_id: 500, drop_player_id: 77, bid: 0, status: 'pending', created_at: '2026-07-11T00:00:00Z' },
     ] })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1 }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
@@ -682,7 +682,7 @@ test('processWaivers: a locked Team\'s higher bid does not beat another Team\'s 
         { id: 32, league_id: 1, owner_id: 9, user_id: 9, waiver_priority: 2, faab_remaining: 100, locked: false },
       ],
     })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('players'), () => ({ rows: [{ id: 500, position: 'RB' }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
@@ -720,7 +720,7 @@ test('processWaivers: a locked Team\'s due claim stays pending with its FAAB unt
     [update('leagues'), () => ({ rows: [], rowCount: 0 })],
     [select('waiver_claims'), () => ({ rows: claims })],
     [select('teams'), () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, user_id: 8, waiver_priority: 1, faab_remaining: 100, locked }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('players'), () => ({ rows: [{ id: 500, position: 'RB' }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
@@ -938,12 +938,15 @@ function waiverPlayersTable(seed = []) {
       }
       return { rows: [] };
     },
-    // isOnWaivers' read: an unexpired row for (league, player).
-    isOnWaiversHandler: (nowRef) => (text, params) => {
-      const [leagueId, playerId] = params;
-      const row = rows.find((r) => r.league_id === leagueId && r.player_id === playerId
-        && new Date(r.available_at) > nowRef.current);
-      return { rows: row ? [{ '?column?': 1 }] : [] };
+    // The Availability module's holds read: the unexpired rows for (league, players), by the instant it is given.
+    holdsHandler: (nowRef) => (text, params) => {
+      const [leagueId, playerIds] = params;
+      return {
+        rows: rows
+          .filter((r) => r.league_id === leagueId && playerIds.includes(r.player_id)
+            && new Date(r.available_at) > nowRef.current)
+          .map((r) => ({ player_id: r.player_id, available_at: r.available_at, claim: false })),
+      };
     },
     // processWaivers' cleanup DELETE: every row past its clear, for a league.
     removeExpiredHandler: (nowRef) => (text, params) => {
@@ -1342,8 +1345,9 @@ test('kickoff hold, then claim-target, submit-claim and processing, all through 
     [/^UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*$/, () => ({ rows: [league] })],
     [select('teams'), () => ({ rows: [team] })],
     [/^SELECT "id", "name", "position", "nfl_team" FROM "players"/, () => ({ rows: [player] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })], // never rostered before the award
-    [/^SELECT 1 FROM "waiver_players"/, table.isOnWaiversHandler(nowRef)],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })], // never rostered before the award
+    [/^SELECT 1 FROM "team_players" WHERE "league_id" = \$1 AND "player_id" = \$2/, () => ({ rows: [] })], // claimTarget's own rostered check
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, table.holdsHandler(nowRef)],
     [/^SELECT 1 FROM "waiver_claims" WHERE "team_id"/, () => ({ rows: [] })], // no pending duplicate
     [/MAX\("claim_order"\)/,() => ({ rows: [{ next: 1 }] })], // the new claim joins the Claim order last
     [insert('waiver_claims'), () => ({ rows: [claimRow] })],
@@ -1414,8 +1418,8 @@ const submitCapWorld = (t, { atPosition, positions }) => createFakePool([
     }],
   })],
   [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, locked: false }] })],
-  [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-  [select('waiver_players'), () => ({ rows: [{ 1: 1 }] })],
+  [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+  [select('waiver_players'), (text, [, [pid]]) => ({ rows: [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] })],
   [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
   [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: atPosition }] })],
   [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
@@ -1456,8 +1460,8 @@ test('submitClaim refuses a no-drop claim when the roster is already at capacity
       }],
     })],
     [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, locked: false }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [select('waiver_players'), () => ({ rows: [{ 1: 1 }] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [select('waiver_players'), (text, [, [pid]]) => ({ rows: [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 14 }] })],
     [select('waiver_claims'), () => ({ rows: [] })],
   ]).install(t);
@@ -1631,7 +1635,7 @@ const contestedWorld = (t, { waiverType, claims, faabRemaining = 100 }) => {
     [select('teams'), () => ({ rows: [31, 32, 33].map((id, i) => ({
       id, league_id: 1, owner_id: id, user_id: id, waiver_priority: i + 1, faab_remaining: faabRemaining,
     })) })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
     [insert('team_players'), () => ({ rows: [], rowCount: 1 })],
@@ -1718,23 +1722,29 @@ test('processWaivers: an invalid claim keeps its reason and names no winner (#16
 
 // A player whose waiver window has cleared still has claims waiting for the next
 // processing tick; anyone adding him as a free agent in that gap would sink them.
-// The fake answers per the SQL asked: it only counts a pending claim when the
-// query looks at "waiver_claims".
-function isOnWaiversWorld(t, { pendingClaim }) {
+// The fake answers the Availability module's holds read with the one pending claim.
+function holdsWorld(t, { pendingClaim }) {
   return createFakePool([
-    [/^SELECT 1 FROM "waiver_players"/, (text) => ({
-      rows: pendingClaim && /"waiver_claims"[^]*'pending'/.test(text) ? [{ '?column?': 1 }] : [],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({
+      rows: pendingClaim ? [{ player_id: 9, available_at: null, claim: true }] : [],
     })],
   ]).install(t);
 }
 const clearedLeague = { id: 1, waivers_clear_at: null };
 
-test('isOnWaivers: a cleared window with a pending claim is still on waivers', async (t) => {
-  isOnWaiversWorld(t, { pendingClaim: true });
-  assert.equal(await isOnWaivers(pool, { league: clearedLeague, playerId: 9 }), true);
+// The claim checks' question: is he in the Availability module's waivers state?
+async function onWaiversFor(client, { league, playerId }) {
+  const answer = (await availabilityFor(client, { league, teamId: 1, players: [{ id: playerId }] })).get(playerId);
+  return answer.state === STATE.WAIVERS;
+}
+
+test('availability: a cleared window with a pending claim is still on waivers', async (t) => {
+  holdsWorld(t, { pendingClaim: true });
+  assert.equal(await onWaiversFor(pool, { league: clearedLeague, playerId: 9 }), true);
 });
 
-test('isOnWaivers: a cleared window with no pending claim is a free agent', async (t) => {
-  isOnWaiversWorld(t, { pendingClaim: false });
-  assert.equal(await isOnWaivers(pool, { league: clearedLeague, playerId: 9 }), false);
+test('availability: a cleared window with no pending claim is a free agent', async (t) => {
+  holdsWorld(t, { pendingClaim: false });
+  assert.equal(await onWaiversFor(pool, { league: clearedLeague, playerId: 9 }), false);
 });

@@ -86,7 +86,7 @@ function mockBasePool(t, { league, players, poolQueries = [], ownershipRows = []
     if (text.includes('FROM "player_season_stats"')) return { rows: [] };
     if (text.includes('COUNT(*)::int AS "roster_count"')) return { rows: [{ roster_count: 0 }] };
     // Only reached by plain (non-view=cards) sort=upgrade requests: the
-    // default view's attachLeagueAvailability runs regardless of sort.
+    // default view's attachAvailability runs regardless of sort.
     if (text.includes('FROM "team_players"')) return { rows: [] };
     if (text.includes('FROM "waiver_players"')) return { rows: [] };
     if (text.includes('FROM "player_ownership"')) {
@@ -452,7 +452,7 @@ function realProducerHandlers({ league, players }) {
     [/FROM "waiver_players"/, () => ({ rows: [] })],
     // view=cards ownership: one read per page, no ESPN snapshot here.
     [/FROM "player_ownership"/, () => ({ rows: [] })],
-    // The default (non-cards) view's attachLeagueAvailability, reached by the
+    // The default (non-cards) view's attachAvailability, reached by the
     // plain sort=upgrade case below.
     [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
   ];

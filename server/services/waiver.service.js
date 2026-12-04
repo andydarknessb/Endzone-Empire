@@ -7,10 +7,9 @@ const { fantasySeasonLiveWhereSql } = require('./leaguePhase');
 const { normalizeNflTeam } = require('./nflTeam');
 // Module object, not destructured: the seam tests mock benchAcquiredPlayer.
 const lineupService = require('./lineup.service');
-// isOnWaivers lives in its own leaf so the roster gate can share it without a
-// circular require back into this module (#944; see waiverStatus.js). Kept in
-// this module's exports below so existing importers are untouched.
-const { isOnWaivers } = require('./waiverStatus');
+// The Availability module answers "is he on waivers" for the roster gate and both
+// claim checks; it sits below this module, so no circular require (#944).
+const { availabilityFor, STATE } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
 const { rosteredTwinId } = require('./playerIdentity.service');
@@ -165,6 +164,20 @@ async function placeOnWaiversUndoable(client, { league, teamId, playerId, stash 
 }
 
 /**
+ * Whether a claim may name this Player: the Availability module's `waivers` state,
+ * every hold included, the kickoff hold too, so a Player the list labels waivers
+ * can be claimed (a Free agent is added, never claimed).
+ */
+async function onWaivers(client, { league, teamId, playerId }) {
+  const answer = (await availabilityFor(client, {
+    league,
+    teamId,
+    players: [{ id: playerId, ids: [playerId] }],
+  })).get(playerId);
+  return answer.state === STATE.WAIVERS;
+}
+
+/**
  * The single player a manager selected from Player Browser to claim. This is
  * intentionally a targeted read rather than a second waiver list: a blanket
  * waiver window applies to every unrostered player and must not turn the
@@ -198,7 +211,7 @@ async function claimTarget({ leagueId, userId, playerId }) {
     [leagueId, playerId]
   );
   if (rostered.rows[0]) throw new WaiverError(409, 'player is already rostered in this league');
-  if (!(await isOnWaivers(pool, { league, playerId }))) {
+  if (!(await onWaivers(pool, { league, teamId: team.id, playerId }))) {
     throw new WaiverError(409, 'player is not on waivers');
   }
   return player;
@@ -242,7 +255,7 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
       [leagueId, playerId]
     );
     if (rostered.rows[0]) throw new WaiverError(409, 'player is already rostered in this league');
-    if (!(await isOnWaivers(client, { league, playerId }))) {
+    if (!(await onWaivers(client, { league, teamId: team.id, playerId }))) {
       throw new WaiverError(409, 'player is not on waivers');
     }
 
@@ -444,7 +457,7 @@ async function reorderClaims({ leagueId, userId, claimIds }) {
  * due list on EVERY scheduler tick for the rest of the season, and every
  * listing re-runs the waiver-results email digest (NanaGoat's 66 copies of one
  * "WON" email, 2026-09-02). Every reader already treats a past window and a
- * NULL one identically (isOnWaivers, the Player Browser's window flag), so
+ * NULL one identically (the Availability module's blanket hold, the Player Browser's window flag), so
  * NULLing it changes no read model. Guarded on `<= now()` because a
  * commissioner may trigger processing while the window is still open, and an
  * open window must survive that. Runs inside the caller's transaction, after
@@ -1003,7 +1016,6 @@ module.exports = {
   placeOnWaivers,
   placeOnWaiversForPlayers,
   placeOnWaiversUndoable,
-  isOnWaivers,
   submitClaim,
   cancelClaim,
   editClaim,

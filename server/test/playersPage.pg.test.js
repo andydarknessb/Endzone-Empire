@@ -77,9 +77,29 @@ if (!ENABLED) {
       leagueId: String(leagueId),
       search: 'Zq Pending Claim Player',
     };
+
+    // #3194: a kicked-off, unrostered Player with no waiver row. His team kicked off
+    // an hour ago in this League's week, so the kickoff hold is open until the week
+    // clear (the week's last kickoff plus the League's 24-hour waiver period).
+    const kickedId = (await one(
+      `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ('Zq Kicked Off Player', 'RB', 'ZKO') RETURNING "id"`
+    )).id;
+    playerIds.push(kickedId);
+    await pool.query(
+      `INSERT INTO "nfl_games" ("season", "week", "nfl_team", "opponent", "kickoff_at")
+       VALUES (2026, 1, 'ZKO', 'ZKX', now() - interval '1 hour')`
+    );
+    world.kickedPlayerId = kickedId;
+    world.kickedQuery = {
+      userId: user.id,
+      page: 1,
+      leagueId: String(leagueId),
+      search: 'Zq Kicked Off Player',
+    };
   });
 
   test.after(async () => {
+    await pool.query(`DELETE FROM "nfl_games" WHERE "season" = 2026 AND "week" = 1 AND "nfl_team" = 'ZKO'`);
     if (leagueId) await pool.query('DELETE FROM "leagues" WHERE "id" = $1', [leagueId]);
     if (playerIds.length) await pool.query('DELETE FROM "players" WHERE "id" = ANY($1)', [playerIds]);
     if (userIds.length) await pool.query('DELETE FROM "users" WHERE "id" = ANY($1)', [userIds]);
@@ -102,5 +122,28 @@ if (!ENABLED) {
     const result = await readPlayersPage({ ...world.query }, { db: pool });
     const row = result.players.find((p) => p.id === world.playerId);
     assert.equal(row.availability.state, 'waivers');
+  });
+
+  // #3194: the kickoff hold reaches the Players page. A kicked-off Player with no
+  // waiver row is on waivers, and the label, the free_agent filter and the waivers
+  // filter agree on it. Red on integration: its label is free_agent, the list reads no kickoff.
+  test('a kicked-off unrostered Player is labelled waivers, with the week clear as his Clear time', async () => {
+    const result = await readPlayersPage({ ...world.kickedQuery }, { db: pool });
+    const row = result.players.find((p) => p.id === world.kickedPlayerId);
+    assert.equal(row.availability.state, 'waivers');
+    const [{ clear }] = (await pool.query(
+      `SELECT MAX("kickoff_at") + interval '24 hours' AS "clear" FROM "nfl_games" WHERE "season" = 2026 AND "week" = 1`
+    )).rows;
+    assert.equal(new Date(row.availability.availableAt).getTime(), new Date(clear).getTime());
+  });
+
+  test('availability=free_agent leaves a kicked-off Player out', async () => {
+    const result = await readPlayersPage({ ...world.kickedQuery, availability: 'free_agent' }, { db: pool });
+    assert.deepEqual(idsOf(result), []);
+  });
+
+  test('availability=waivers returns a kicked-off Player', async () => {
+    const result = await readPlayersPage({ ...world.kickedQuery, availability: 'waivers' }, { db: pool });
+    assert.deepEqual(idsOf(result), [world.kickedPlayerId]);
   });
 }

@@ -434,7 +434,7 @@ async function executeTrade(client, { trade, league, items, teams, byCommissione
     // insert: the freeze, the receiving Team's lock and the waiver hold. It runs
     // BEFORE the give-side delete because the waiver hold reads an unrostered
     // player as on waivers while the post-draft blanket window is open
-    // (isOnWaivers), and once the delete has run every traded player looks
+    // (the Availability module's blanket hold), and once the delete has run every traded player looks
     // unrostered, so every trade in that window was refused (#2274). KICKOFF_HOLD
     // is bypassed because a trade moves an already-rostered player, never a Free
     // agent (ADR 0043; lead ruling on issue #1376). The existing waiver-row check

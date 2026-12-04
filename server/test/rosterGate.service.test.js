@@ -68,9 +68,12 @@ function gateWorld({
     [/^SELECT .* FROM "teams" WHERE "id" = \$1 FOR UPDATE/, () => ({ rows: teamRow ? [teamRow] : [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ n: rosterCount }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: positionCount }] })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: onWaivers ? [{ 1: 1 }] : [] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [/^SELECT "nfl_team" FROM "players" WHERE "id" = \$1/, () => ({ rows: [{ nfl_team: playerTeam }] })],
+    // The Availability module's reads (availability.service.js) for the one player the gate asks.
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, [pid]]) => ({
+      rows: onWaivers ? [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] : [],
+    })],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "id", "nfl_team" FROM "players"/, (text, [[pid]]) => ({ rows: [{ id: pid, nfl_team: playerTeam }] })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: kickedOffTeams.map((nflTeam) => ({ nfl_team: nflTeam })) })],
     // The week's kickoffs, for the week clear (weekLastKickoff): each kicked-off team at kickoffAt.
     [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({

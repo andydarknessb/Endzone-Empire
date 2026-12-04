@@ -68,8 +68,8 @@ function moveWorld({
       () => ({ rows: [{ id: 10, locked: teamLocked }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" WHERE "team_id"/,
       () => ({ rows: [{ n: rosterCount }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"player_id", "available_at", FALSE AS "claim") FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "matchups"/, () => ({ rows: [] })],
     [/^SELECT "nfl_team" FROM "players"/, () => ({ rows: [{ nfl_team: nflTeam }] })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({

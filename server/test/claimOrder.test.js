@@ -66,6 +66,12 @@ function processWorld(t, { league, teams, rosters, claims, pending = claims, nam
     [/^SELECT "faab_remaining" FROM "teams"/, (text, [id]) => ({ rows: [{ faab_remaining: state.faab.get(id) }] })],
     [select('teams'), () => ({ rows: teams })],
     [/^SELECT "name" FROM "players"/, (text, [id]) => ({ rows: [{ name: names[id] || `Player ${id}` }] })],
+    // The Availability module's roster read: the rostered ids of the ones asked.
+    [/^SELECT "team_id", "player_id" FROM "team_players" WHERE "league_id"/, (text, [, ids]) => ({
+      rows: ids
+        .filter((id) => [...state.rosters.values()].some((s) => s.has(id)))
+        .map((id) => ({ team_id: 999, player_id: id })),
+    })],
     [/^SELECT 1 FROM "team_players" WHERE "league_id"/, (text, [, pid]) => ({
       rows: [...state.rosters.values()].some((s) => s.has(pid)) ? [{ 1: 1 }] : [],
     })],
@@ -262,8 +268,8 @@ test('submitClaim locks the league row and takes max(claim_order)+1 for the team
       rows: [{ id: 1, pickem_only: false, waiver_type: 'priority', transactions_locked: false, waivers_clear_at: null, roster_limit: 16, ir_slots: 2, draft_status: 'complete' }],
     })],
     [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 8, locked: false }] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [select('waiver_players'), () => ({ rows: [{ 1: 1 }] })],
+    [/^SELECT (?:1|"team_id", "player_id") FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [select('waiver_players'), (text, [, [pid]]) => ({ rows: [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 5 }] })],
     [select('lineup_entries'), () => ({ rows: [{ n: 0 }] })],
     [/^SELECT 1 FROM "waiver_claims"/, () => ({ rows: [] })],

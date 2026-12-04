@@ -7,6 +7,7 @@ const { getWeekOpponents } = require('./nflWeekOpponents');
 const { normalizeNflTeam } = require('./nflTeam');
 const { requireMember, MembershipError } = require('./leagueMembership.service');
 const { rosterablePositions } = require('./lineup.service');
+const { attachAvailability, kickoffHold } = require('./availability.service');
 const irPolicy = require('./irPolicy.service');
 const projectionService = require('./projection.service');
 const { LEAGUE_SCOPED_SORT_FIELDS } = require('./playerSort');
@@ -179,56 +180,6 @@ async function figureByPlayerId(sortField, players, { figures, league, season })
     }
   }
   return figureById;
-}
-
-async function attachLeagueAvailability(db, players, { leagueId, teamId, blanketWaiversOpen }) {
-  const identityIds = [
-    ...new Set(players.flatMap((player) => player.identity_ids || [player.id])),
-  ];
-  if (identityIds.length === 0) return;
-
-  const [rosterResult, waiverResult] = await Promise.all([
-    db.query(
-      `SELECT "team_id", "player_id" FROM "team_players"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2)`,
-      [leagueId, identityIds],
-    ),
-    db.query(
-      `SELECT "player_id", "available_at" FROM "waiver_players"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "available_at" > now()
-       UNION ALL
-       SELECT "player_id", NULL FROM "waiver_claims"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "status" = 'pending'`,
-      [leagueId, identityIds],
-    ),
-  ]);
-  const rosterTeamByPlayerId = new Map(
-    rosterResult.rows.map((row) => [row.player_id, row.team_id]),
-  );
-  // A pending claim row has a null clear time; a real clear time wins over it.
-  const waiverByPlayerId = new Map();
-  for (const row of waiverResult.rows) {
-    if (!waiverByPlayerId.get(row.player_id)) waiverByPlayerId.set(row.player_id, row.available_at);
-  }
-
-  for (const player of players) {
-    const identities = player.identity_ids || [player.id];
-    const rosterTeamId = identities
-      .map((id) => rosterTeamByPlayerId.get(id))
-      .find(Boolean);
-    if (rosterTeamId) {
-      player.availability = {
-        state: rosterTeamId === teamId ? 'my_team' : 'rostered',
-      };
-      continue;
-    }
-    const availableAt = identities
-      .map((id) => waiverByPlayerId.get(id))
-      .find(Boolean);
-    player.availability = identities.some((id) => waiverByPlayerId.has(id)) || blanketWaiversOpen
-      ? { state: 'waivers', availableAt }
-      : { state: 'free_agent' };
-  }
 }
 
 // Attaches `projected_points` (the "17-game pace" - a full-season projection
@@ -450,6 +401,14 @@ async function readPlayersPage(query, { db = pool } = {}) {
   const blanketWaiversOpen = Boolean(
     league?.waivers_clear_at && new Date(league.waivers_clear_at) > new Date(),
   );
+  // The Availability module's kickoff hold for the League's week: the list labels
+  // each row with it, and the availability filter takes its team list as a parameter,
+  // so the two cannot disagree. A view=cards read labels by the Decision card service
+  // and needs it only when it filters on availability.
+  const kickoff = memberTeam && league && (availability || view !== 'cards')
+    ? await kickoffHold(db, { league })
+    : null;
+  const kickedTeams = kickoff ? [...kickoff.teams] : [];
 
   // ADR 0045 / CONTEXT.md's Rosterable position: a pool query carrying a
   // league returns only players at that league's rosterable positions - the
@@ -544,6 +503,9 @@ async function readPlayersPage(query, { db = pool } = {}) {
         AND "player_id" = ANY("players"."identity_ids")
         AND "status" = 'pending'
     )`);
+    // The kickoff hold: a kicked-off team's Player is on waivers until the week clear.
+    params.push(kickedTeams);
+    where.push(`NOT (COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
   } else if (availability === 'waivers' && blanketWaiversOpen) {
     params.push(leagueIdNum);
     where.push(`NOT EXISTS (
@@ -559,17 +521,19 @@ async function readPlayersPage(query, { db = pool } = {}) {
         AND "player_id" = ANY("players"."identity_ids")
     )`);
     params.push(leagueIdNum);
+    const leagueParam = params.length;
+    params.push(kickedTeams);
     where.push(`(EXISTS (
       SELECT 1 FROM "waiver_players"
-      WHERE "league_id" = $${params.length}
+      WHERE "league_id" = $${leagueParam}
         AND "player_id" = ANY("players"."identity_ids")
         AND "available_at" > now()
     ) OR EXISTS (
       SELECT 1 FROM "waiver_claims"
-      WHERE "league_id" = $${params.length}
+      WHERE "league_id" = $${leagueParam}
         AND "player_id" = ANY("players"."identity_ids")
         AND "status" = 'pending'
-    ))`);
+    ) OR COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
   } else if (availability === 'my_team') {
     params.push(leagueIdNum, userId);
     where.push(`EXISTS (
@@ -805,11 +769,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
   }
 
   if (memberTeam && view !== 'cards') {
-    await attachLeagueAvailability(db, pagePlayers, {
-      leagueId: leagueIdNum,
-      teamId: memberTeam.id,
-      blanketWaiversOpen,
-    });
+    await attachAvailability(db, pagePlayers, { league, teamId: memberTeam.id, kickoff });
   }
 
   // view=cards (#1309): the Decision-card-shaped per-row fields, all scoped
