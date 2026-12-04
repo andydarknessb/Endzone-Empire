@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate, setResource } from '../../../lib/resourceCache';
 import StandingsTable from '../index';
 import { winPctLabel } from '../model/useStandingsTable';
@@ -138,17 +139,6 @@ const preseasonRows = (count = 8) =>
     playoffSeed: i + 1,
   }));
 
-// `pending: true` never resolves, which is the loading branch.
-const mockGetByUrl = (byUrl) => {
-  apiClient.get.mockImplementation((url) => {
-    const match = Object.keys(byUrl).find((key) => String(url).startsWith(key));
-    const answer = match ? byUrl[match] : undefined;
-    if (!answer) return Promise.reject(new Error(`unmocked GET ${url}`));
-    if (answer.pending) return new Promise(() => {});
-    if (answer.reject) return Promise.reject(answer.reject);
-    return Promise.resolve(answer);
-  });
-};
 
 // The league is put in the shared cache rather than fetched, because the
 // standings read is keyed by the league's current week (useStandings): mounted

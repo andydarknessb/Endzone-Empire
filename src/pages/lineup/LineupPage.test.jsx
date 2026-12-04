@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import supabase from '../../api/supabaseClient';
 import { invalidate } from '../../lib/resourceCache';
 import { PENDING_LINEUP_MUTATIONS_KEY } from '../../lib/pendingLineupMutations';
@@ -288,13 +289,23 @@ const rulesUnder = (el, media = '') => {
   return found;
 };
 
-function mockGetByUrl(map) {
-  apiClient.get.mockImplementation((url) =>
-    Object.prototype.hasOwnProperty.call(map, url)
-      ? Promise.resolve(map[url])
-      : Promise.reject(new Error(`unexpected GET ${url}`))
-  );
-}
+// GETs that tests here read without naming. The old local copy rejected each one
+// as unexpected, so each is named here as a rejection: the same behaviour, now declared.
+const UNNAMED_GETS = {
+  '/api/league/1/matchups?week=3': { reject: new Error('matchups not read by this test') },
+  '/api/league/1/matchups?week=2': { reject: new Error('matchups not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=4&reload=1': { reject: new Error('advice not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=4&reload=2': { reject: new Error('advice not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=2': { reject: new Error('advice not read by this test') },
+  '/api/players/1/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/2/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/10/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/40/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/waivers?leagueId=1': { reject: new Error('waivers not read by this test') },
+  '/api/team/lineup?leagueId=2': { reject: new Error('lineup for league 2 not read by this test') },
+  '/api/league/2': { reject: new Error('league 2 not read by this test') },
+};
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 function baseUrls(overrides = {}) {
   return {
@@ -309,7 +320,7 @@ function baseUrls(overrides = {}) {
 }
 
 const renderPage = (overrides = {}) => {
-  mockGetByUrl(baseUrls(overrides));
+  mockNamed(baseUrls(overrides));
   return renderWithProviders(<LineupPage />, { route: '/team?leagueId=1', path: '/team' });
 };
 
@@ -1061,7 +1072,7 @@ describe('#2897: focus after a completed swap', () => {
   describe('#2906: a quick pick, a Bench what-if Swap or a Decision card Start', () => {
     const whatIfRoute = '/team?leagueId=1&swapOut=2&swapIn=40';
     const renderAt = (route, overrides = {}) => {
-      mockGetByUrl(baseUrls(overrides));
+      mockNamed(baseUrls(overrides));
       return renderWithProviders(<LineupPage />, { route, path: '/team' });
     };
     const pressSwapOffer = async (user) => {
@@ -2280,7 +2291,7 @@ test("the week's matchups list is read once for the page, not once per surface (
   // Order-independent: the lineup GET (which carries the week the page reads) is
   // held on a deferred promise until the widgets' matchups GET has settled, so the
   // page's own read mounts after the settle and is served by the TTL, not a reload.
-  mockGetByUrl(baseUrls());
+  mockNamed(baseUrls());
   const answer = apiClient.get.getMockImplementation();
   let releaseLineup;
   const lineupGate = new Promise((resolve) => {

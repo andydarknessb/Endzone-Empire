@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import JoinRequests from '../index';
 
@@ -38,15 +39,6 @@ const leagueResponse = ({ league = {}, teams = [], viewerTeamId = 1 } = {}) => (
 });
 
 const screenedPublicLeague = (overrides = {}) => ({ is_public: true, join_approval: true, ...overrides });
-
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) return Promise.resolve(value);
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
 
 const renderWidget = (leagueId = 42) => renderWithProviders(<JoinRequests leagueId={leagueId} />);
 

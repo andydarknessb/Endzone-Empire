@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { loose, mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import CommissionerTools, { clearCommissionerDrafts } from './CommissionerTools';
 // Imported the way templates.parity.test.js reads the server leaf: rosterSlots
@@ -14,6 +15,15 @@ import CommissionerTools, { clearCommissionerDrafts } from './CommissionerTools'
 // Standard template's rendered rows are pinned to below.
 import { DEFAULT_ROSTER_SLOTS as SERVER_DEFAULT_ROSTER_SLOTS } from '../../../server/services/rosterSlots';
 import { findToast } from '../../test-utils/toast';
+
+// Reads the tests here never name. The old local copy answered each one empty, so it still does.
+const UNNAMED_GETS = {
+  '/api/commissioner/league/1/bans': { data: [] },
+  '/api/commissioner/league/2/bans': { data: [] },
+  '/api/scoring/rules': { data: [] },
+  'join-requests': loose({ data: [] }, 'suffix'),
+};
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -71,16 +81,6 @@ const usernameDistinctTeams = [
   { id: 2, teamId: 2, name: 'End Zone Elites', faab_remaining: 60, locked: false },
 ];
 
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) {
-        return value && value.reject ? Promise.reject(value.reject) : Promise.resolve(value);
-      }
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
 
 const renderTools = (props = {}) =>
   renderWithProviders(
@@ -98,7 +98,7 @@ const renderTools = (props = {}) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetByUrl();
+  mockNamed();
   // The unsaved-edit drafts are handed across an unmount through a module-level
   // stash (that is the whole point of them: collapsing the disclosure above
   // unmounts this tree), so they outlive a test the way they outlive a
@@ -224,10 +224,10 @@ test('calls out immediate general-setting effects and destructive team removal',
 // carries no Team ID yet - it is identified by the proposed Team name alone
 // (CONTEXT.md's Admission entry), never by the requester's username.
 test('the join-request queue identifies each request by proposed Team name only, never the username', async () => {
-  mockGetByUrl({
-    'join-requests': {
+  mockNamed({
+    'join-requests': loose({
       data: [{ id: 5, username: 'wideout_wendy', team_name: "Wendy's Wideouts", created_at: '2026-08-20T12:00:00.000Z' }],
-    },
+    }, 'suffix'),
   });
   renderTools({ league: league({ is_public: true, join_approval: true }) });
 
@@ -241,10 +241,10 @@ test('the join-request queue identifies each request by proposed Team name only,
 // label genuinely guards rather than papering over a data bug. A blank
 // reads as "Former manager", never as an orphan " · <date>" with no name.
 test('a join request with a blank Team name renders "Former manager", not an orphan bullet', async () => {
-  mockGetByUrl({
-    'join-requests': {
+  mockNamed({
+    'join-requests': loose({
       data: [{ id: 5, username: 'wideout_wendy', team_name: '', created_at: '2026-08-20T12:00:00.000Z' }],
-    },
+    }, 'suffix'),
   });
   renderTools({ league: league({ is_public: true, join_approval: true }) });
 
@@ -434,7 +434,7 @@ test('Remove & ban is offered after the draft, skips CPU teams, and posts to the
 });
 
 test('the bans list names each ban by Team name, and Lift ban deletes it', async () => {
-  mockGetByUrl({ '/api/commissioner/league/1/bans': { data: [{ id: 7, team_name: 'Banned Bandits', created_at: '2026-10-01' }] } });
+  mockNamed({ '/api/commissioner/league/1/bans': { data: [{ id: 7, team_name: 'Banned Bandits', created_at: '2026-10-01' }] } });
   apiClient.delete.mockResolvedValueOnce({ data: { leagueId: 1, banId: 7 } });
   renderTools({ viewerTeamId: 99, teams: usernameDistinctTeams });
 
@@ -566,7 +566,7 @@ const SCORING_DEFAULTS_FIXTURE = {
   idp: { soloTackle: 1, sack: 2 },
 };
 
-const mockScoringRules = () => mockGetByUrl({
+const mockScoringRules = () => mockNamed({
   '/api/scoring/rules': { data: { defaults: SCORING_DEFAULTS_FIXTURE, presets: {} } },
 });
 
@@ -598,7 +598,7 @@ test('Scoring Settings unlocks the IDP fields when the league has DP enabled', a
 });
 
 test('the PPR presets set only the reception rate, as one radio group', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/scoring/rules': { data: { defaults: {
       ...SCORING_DEFAULTS_FIXTURE,
       receiving: { yards: 0.1, reception: 0.5, touchdowns: 6 },
@@ -919,7 +919,7 @@ test('toggling Continuous Waivers hides the clear-period select and saves 0 hour
 
 test('Force Roster Move requires confirmation before calling force-transaction', async () => {
   apiClient.post.mockResolvedValue({});
-  mockGetByUrl({
+  mockNamed({
     '/api/players': { data: { players: [{ id: 55, name: 'Puka Nacua', position: 'WR', nfl_team: 'LAR' }] } },
   });
   renderTools();
@@ -968,12 +968,12 @@ test('FAAB Budget Editor pre-fills the selected team\'s remaining FAAB and saves
 });
 
 test('Manual Score Correction fetches the matchup and applies a point adjustment', async () => {
-  mockGetByUrl({
-    '/matchups': {
+  mockNamed({
+    '/matchups': loose({
       data: [
         { id: 9, season: 2026, week: 3, home_team_id: 1, away_team_id: 2, home_score: 100, away_score: 90, home_team_name: "Alice's Team", away_team_name: "Bob's Team" },
       ],
-    },
+    }, 'suffix'),
   });
   apiClient.post.mockResolvedValue({
     data: { id: 9, season: 2026, week: 3, home_team_id: 1, away_team_id: 2, home_score: 105, away_score: 90 },
@@ -1100,12 +1100,12 @@ describe.each([
   ['the tolerated { error: <code>, message } envelope', { error: 'CORRECTION_WINDOW_EXPIRED', message: 'Manual score modifications for this week are locked.' }],
 ])('Manual Score Correction on %s', (_label, refusalBody) => {
   test('preserves input and locks submission after the correction window expires', async () => {
-  mockGetByUrl({
-    '/matchups': {
+  mockNamed({
+    '/matchups': loose({
       data: [
         { id: 9, season: 2026, week: 3, home_team_id: 1, away_team_id: 2, home_score: 100, away_score: 90, home_team_name: "Alice's Team", away_team_name: "Bob's Team" },
       ],
-    },
+    }, 'suffix'),
   });
   apiClient.post.mockRejectedValue({ response: { status: 403, data: refusalBody } });
   renderTools();
@@ -1601,12 +1601,12 @@ test('Start New Season falls back to the error field when the envelope carries n
 // NOT trip the lock, proving the code-preferring `notify` fix above never
 // reaches that branch.
 test('Manual Score Correction shows the message and stays unlocked for a refusal other than window-expired', async () => {
-  mockGetByUrl({
-    '/matchups': {
+  mockNamed({
+    '/matchups': loose({
       data: [
         { id: 9, season: 2026, week: 3, home_team_id: 1, away_team_id: 2, home_score: 100, away_score: 90, home_team_name: "Alice's Team", away_team_name: "Bob's Team" },
       ],
-    },
+    }, 'suffix'),
   });
   apiClient.post.mockRejectedValue({
     response: {
