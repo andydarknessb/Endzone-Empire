@@ -107,8 +107,8 @@ async function rosteredTwinId(client, { leagueId, playerId }) {
 }
 
 /**
- * Autopick's twin exclusion (#3212), built from the same keys `rosteredTwinId` matches,
- * so the candidate pool and the refusal cannot disagree. `cte` is one WITH entry (`$1` =
+ * Autopick's twin exclusion (#3212), built on the same name and Team-code keys
+ * `rosteredTwinId` matches (position is compared the same way in both). `cte` is one WITH entry (`$1` =
  * the League id) that reads the League's rostered identities once per statement;
  * `notRosteredTwin` is the predicate for a candidate row aliased "players", false when
  * that row's identity set is on a roster in the League.

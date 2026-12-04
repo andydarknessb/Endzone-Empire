@@ -148,8 +148,9 @@ if (!ENABLED) {
     below = Number(res.rows[0].lowest ?? 0) - 100;
   });
 
+  test.afterEach(clearCase);
+
   test.after(async () => {
-    await clearCase();
     for (const ownerId of owners || []) await pool.query('DELETE FROM "users" WHERE "id" = $1', [ownerId]);
     await pool.end();
   });
@@ -165,78 +166,58 @@ if (!ENABLED) {
   }
 
   test('Autopick never offers a twin of a Player already rostered in the League (case 1)', async () => {
-    try {
-      const { leagueId, team1Id, twin, other } = await twinWorld();
+    const { leagueId, team1Id, twin, other } = await twinWorld();
 
-      const { outcome, landPickIds } = await autopickWithSpies(leagueId);
+    const { outcome, landPickIds } = await autopickWithSpies(leagueId);
 
-      assert.ok(outcome, 'the Autopick landed');
-      assert.ok(!landPickIds.includes(twin), `the twin was offered to landPick: ${landPickIds.join(', ')}`);
-      assert.deepEqual(await rosterOf(leagueId, team1Id), [other], 'the pick landed is the unrostered Player');
-    } finally {
-      await clearCase();
-    }
+    assert.ok(outcome, 'the Autopick landed');
+    assert.ok(!landPickIds.includes(twin), `the twin was offered to landPick: ${landPickIds.join(', ')}`);
+    assert.deepEqual(await rosterOf(leagueId, team1Id), [other], 'the pick landed is the unrostered Player');
   });
 
   test('a same-name, same-Team-code twin at a different position is still offered (case 2)', async () => {
-    try {
-      const { leagueId, team1Id, twin } = await twinWorld({ twinPosition: 'RB' });
+    const { leagueId, team1Id, twin } = await twinWorld({ twinPosition: 'RB' });
 
-      const { outcome, landPickIds } = await autopickWithSpies(leagueId);
+    const { outcome, landPickIds } = await autopickWithSpies(leagueId);
 
-      assert.ok(outcome, 'the Autopick landed');
-      assert.equal(landPickIds[0], twin, `the first offered id is the different-position twin: ${landPickIds.join(', ')}`);
-      assert.deepEqual(await rosterOf(leagueId, team1Id), [twin], 'the different-position twin is picked');
-    } finally {
-      await clearCase();
-    }
+    assert.ok(outcome, 'the Autopick landed');
+    assert.equal(landPickIds[0], twin, `the first offered id is the different-position twin: ${landPickIds.join(', ')}`);
+    assert.deepEqual(await rosterOf(leagueId, team1Id), [twin], 'the different-position twin is picked');
   });
 
   test('a same-name, same-position twin with a different Team code is still offered (case 3)', async () => {
-    try {
-      const { leagueId, team1Id, twin } = await twinWorld({ twinTeam: 'LV' });
+    const { leagueId, team1Id, twin } = await twinWorld({ twinTeam: 'LV' });
 
-      const { outcome, landPickIds } = await autopickWithSpies(leagueId);
+    const { outcome, landPickIds } = await autopickWithSpies(leagueId);
 
-      assert.ok(outcome, 'the Autopick landed');
-      assert.equal(landPickIds[0], twin, `the first offered id is the different-Team-code twin: ${landPickIds.join(', ')}`);
-      assert.deepEqual(await rosterOf(leagueId, team1Id), [twin], 'the different-Team-code twin is picked');
-    } finally {
-      await clearCase();
-    }
+    assert.ok(outcome, 'the Autopick landed');
+    assert.equal(landPickIds[0], twin, `the first offered id is the different-Team-code twin: ${landPickIds.join(', ')}`);
+    assert.deepEqual(await rosterOf(leagueId, team1Id), [twin], 'the different-Team-code twin is picked');
   });
 
   test('a twin rostered only in a second League is still offered (case 4)', async () => {
-    try {
-      const drafting = await seedPlayer('Twin Receiver', 'WR', 'KC', below - 3);
-      const rostered = await seedPlayer('Twin Receiver', 'WR', 'KC', below - 2);
-      await seedLeague([rostered]);
-      const { leagueId, team1Id } = await seedLeague([]);
+    const drafting = await seedPlayer('Twin Receiver', 'WR', 'KC', below - 3);
+    const rostered = await seedPlayer('Twin Receiver', 'WR', 'KC', below - 2);
+    await seedLeague([rostered]);
+    const { leagueId, team1Id } = await seedLeague([]);
 
-      const { outcome, landPickIds } = await autopickWithSpies(leagueId);
+    const { outcome, landPickIds } = await autopickWithSpies(leagueId);
 
-      assert.ok(outcome, 'the Autopick landed');
-      assert.equal(landPickIds[0], drafting, `the first offered id is the twin not rostered here: ${landPickIds.join(', ')}`);
-      assert.deepEqual(await rosterOf(leagueId, team1Id), [drafting], 'the twin rostered elsewhere does not block the pick');
-    } finally {
-      await clearCase();
-    }
+    assert.ok(outcome, 'the Autopick landed');
+    assert.equal(landPickIds[0], drafting, `the first offered id is the twin not rostered here: ${landPickIds.join(', ')}`);
+    assert.deepEqual(await rosterOf(leagueId, team1Id), [drafting], 'the twin rostered elsewhere does not block the pick');
   });
 
   test('the candidate statement carries the shared identity key and is the only one that does (case 5)', async () => {
-    try {
-      const { leagueId } = await twinWorld();
+    const { leagueId } = await twinWorld();
 
-      const { beforeLandPick } = await autopickWithSpies(leagueId);
+    const { beforeLandPick } = await autopickWithSpies(leagueId);
 
-      const keyed = beforeLandPick.filter((sql) => sql.includes('fn_normalize_nfl_team'));
-      assert.equal(keyed.length, 1, `exactly one statement before landPick carries the identity key, found ${keyed.length}`);
-      assert.ok(
-        keyed[0].includes('"draft_queue"."rank"'),
-        'the keyed statement is the candidate SELECT, one statement for the whole pool (no per-candidate read)'
-      );
-    } finally {
-      await clearCase();
-    }
+    const keyed = beforeLandPick.filter((sql) => sql.includes('fn_normalize_nfl_team'));
+    assert.equal(keyed.length, 1, `exactly one statement before landPick carries the identity key, found ${keyed.length}`);
+    assert.ok(
+      keyed[0].includes('"draft_queue"."rank"'),
+      'the keyed statement is the candidate SELECT, one statement for the whole pool (no per-candidate read)'
+    );
   });
 }
