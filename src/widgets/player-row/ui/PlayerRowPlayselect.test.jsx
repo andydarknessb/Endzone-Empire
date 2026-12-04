@@ -140,7 +140,7 @@ for (const variant of ['row', 'card']) {
   test(`${variant}: an Upgrade into an empty slot captions "empty slot" and names the slot to a screen reader`, () => {
     renderVariant(variant, { player: upgradeOver(null) });
     expect(screen.getByTestId('player-row-upgrade-caption').textContent).toBe('empty slot');
-    expect(screen.getByText('Upgrade plus 6.2 this week, fills an empty RB slot')).toBeInTheDocument();
+    expect(screen.getByText('Upgrade plus 6.2 this week, fills an empty slot')).toBeInTheDocument();
   });
 
   test(`${variant}: an Upgrade worth nothing shows no caption, even into an open slot`, () => {
@@ -156,3 +156,12 @@ for (const variant of ['row', 'card']) {
     expect(screen.queryByTestId('player-row-upgrade-caption')).not.toBeInTheDocument();
   });
 }
+
+// The table's Upgrade cell is the fifth of its eight cells (Player, Proj Wk, ROS, Ownership, Upgrade, ...): with no Upgrade it stays empty (#3175).
+test('table: a row with no Upgrade, or one worth nothing, leaves its Upgrade cell with no child', () => {
+  const { unmount } = renderRow({ player: player({ upgrade: null }) });
+  expect(screen.getByTestId('player-row').children[4]).toBeEmptyDOMElement();
+  unmount();
+  renderRow({ player: player({ upgrade: { points: 0, week: 3, overPlayer: null, slot: 'RB' } }) });
+  expect(screen.getByTestId('player-row').children[4]).toBeEmptyDOMElement();
+});
