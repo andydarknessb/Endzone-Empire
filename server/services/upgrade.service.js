@@ -272,8 +272,8 @@ async function thinHistoryIds({ season, week, currentWeek, candidateIds, identit
  * set: a duplicate-source row for a rostered athlete must still read as "already
  * yours", formal review f1), with No NFL team (the engine still carries his old
  * per-game pace until v3.2, #1438 story 5), with no playable week through the
- * league's last playoff week, from week 3 with fewer than two Appearances this
- * season (ADR 0072), or refused by `upgradeOver`.
+ * league's last playoff week, from week 3 with fewer than two Appearances in the
+ * season's weeks before the current one (ADR 0072), or refused by `upgradeOver`.
  */
 async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = null, now = new Date(), season = league.current_season }) {
   const ids = [...new Set((candidateIds || []).map(Number).filter(Number.isInteger))];

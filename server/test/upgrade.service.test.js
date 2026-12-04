@@ -307,7 +307,7 @@ test('upgradesFor: a counted IR occupant whose game has kicked off this week is 
   assert.equal(upgrades.get(CANDIDATE).points, 6);
 });
 
-// ADR 0072: from week 3 a candidate with fewer than two Appearances this season has no Upgrade.
+// ADR 0072: from week 3 a candidate with fewer than two Appearances in the season's weeks before the current one has no Upgrade.
 const WK13 = '2026-12-06T17:00:00Z';
 const WEEK13 = [game('BUF', 13, WK13)];
 // The read's rows: one per stat row, with its gameTeam label and whether its line has a figure.
