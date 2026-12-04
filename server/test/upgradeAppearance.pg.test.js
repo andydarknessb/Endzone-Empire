@@ -63,7 +63,7 @@ if (!ENABLED) {
   });
 
   test.after(async () => {
-    await pool.query(`DELETE FROM "player_stats" WHERE "season" = $1`, [SEASON]);
+    await pool.query(`DELETE FROM "player_stats" WHERE "player_id" = ANY($1::int[])`, [[...players.values()]]);
     await pool.query(`DELETE FROM "players" WHERE "id" = ANY($1::int[])`, [[...players.values()]]);
     await pool.end();
   });
