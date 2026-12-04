@@ -248,6 +248,11 @@ function waiverWorld({ kickedOff = [], removals = [] } = {}) {
     [select('teams'), () => ({
       rows: [{ id: 10, league_id: 5, owner_id: 7, user_id: 7, waiver_priority: 1, faab_remaining: 100 }],
     })],
+    // The Availability module's roster read (availability.service.js): every player but
+    // the claimed one (30) is on a roster.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
+      rows: ids.filter((id) => id !== 30).map((id) => ({ team_id: 999, player_id: id })),
+    })],
     [/^SELECT 1 FROM "team_players"/, (text, params) => (
       // The claimed player is unrostered; the drop player is on the roster.
       { rows: params[1] === 30 ? [] : [{ 1: 1 }] }
@@ -408,8 +413,12 @@ function tradeWorld({ kickedOff = [], removals = [] } = {}) {
     [/^SELECT "id", "locked" FROM "teams" WHERE "id" = \$1 FOR UPDATE/, (text, params) => ({
       rows: [{ id: params[0], locked: false }],
     })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: [] })],
+    [/^SELECT (?:1|"player_id", "available_at", FALSE AS "claim") FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players"/, () => ({ rows: [{ 1: 1 }] })],
+    // The Availability module's roster read: the traded player is on the giving Team's roster.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
+      rows: ids.map((id) => ({ team_id: 999, player_id: id })),
+    })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 10 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "lineup_entries"/, () => ({ rows: [{ n: 0 }] })],
     [/^DELETE FROM "team_players"/, () => ({ rows: [], rowCount: 1 })],

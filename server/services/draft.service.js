@@ -326,7 +326,7 @@ async function undoDrop({ leagueId, userId, playerId }) {
         [leagueId, playerId]
       );
       // He is back on a roster, so every pending claim on him is now unwinnable
-      // and would hold him on waivers (isOnWaivers) until a later tick (#2296).
+      // and would hold him on waivers (the Availability module's waiver hold) until a later tick (#2296).
       const withdrawn = await client.query(
         `UPDATE "waiver_claims" SET "status" = 'cancelled', "updated_at" = now()
          FROM "teams"

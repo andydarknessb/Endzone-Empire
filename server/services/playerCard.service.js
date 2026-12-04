@@ -47,7 +47,7 @@ class PlayerCardError extends Error {
 
 /**
  * `availability` (Ruling item 6): `state` is computed the same way
- * `player.router.js`'s list loop (`attachLeagueAvailability`) computes it,
+ * the Players list's label (`attachAvailability`, availability.service.js) computes it,
  * duplicated here on purpose rather than shared - the router's loop is left
  * as is in this ticket and adopts this function in #1309. `identityIds`
  * (via `loadIdentityIds`, formal review f1) matches the same duplicate-source

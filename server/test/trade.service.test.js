@@ -50,8 +50,8 @@ function tradeWorldHandlers({
   // an earlier write advances its own state here.
   onRosterWrite = () => {},
   waiversClearAt = null,
-  // The league-wide "is this player rostered?" read the on-waivers check makes
-  // (isOnWaivers): by default always yes, a test overrides it to track deletes.
+  // The league-wide "is this player rostered?" read the Availability module's
+  // blanket check makes: by default always yes, a test overrides it to track deletes.
   rosteredNow = () => true,
 }) {
   return [
@@ -75,7 +75,11 @@ function tradeWorldHandlers({
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, (text, params) => ({
       rows: [{ n: positionCounts(params[0], params[1]) }],
     })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: [] })],
+    // The Availability module's reads (availability.service.js): the roster and the holds.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
+      rows: ids.filter((id) => rosteredNow(id)).map((id) => ({ team_id: 999, player_id: id })),
+    })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, (text, params) => (
       { rows: [{ n: counts.get(params[0]) }] }

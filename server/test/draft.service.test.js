@@ -2,7 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { teamIndexForPick, addFreeAgent, undoDrop, dropPlayer } = require('../services/draft.service');
 const lineupService = require('../services/lineup.service');
-const { isOnWaivers } = require('../services/waiverStatus');
+const { availabilityFor, STATE } = require('../services/availability.service');
+
+// The Availability module's on-waivers question for one player (the waiver gate's).
+const onWaivers = async (client, { league, playerId }) =>
+  (await availabilityFor(client, { league, teamId: 1, players: [{ id: playerId }] })).get(playerId).state === STATE.WAIVERS;
 const { placeOnWaivers } = require('../services/waiver.service');
 const { createFakePool, select, insert, update, remove } = require('./helpers/fakePool');
 const { PickemOnlyLeagueError } = require('../services/leagueType');
@@ -129,7 +133,11 @@ function freeAgencyPool({ rostered, stashed, stashQueries, onWaivers = false }) 
       if (stashQueries) stashQueries.push(params);
       return { rows: [{ n: stashed }] };
     }],
-    [select('waiver_players'), () => ({ rows: onWaivers ? [{ 1: 1 }] : [] })],
+    // The Availability module's reads for the one player the gate asks about.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, [pid]]) => ({
+      rows: onWaivers ? [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] : [],
+    })],
     // The roster gate's kicked-off check (#1376): nobody has kicked off in
     // this world, so it never adds a refusal beyond the on-waivers one above.
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [] })],
@@ -676,7 +684,7 @@ test('undoDrop: a player who had no current-week row when he was dropped benches
 
 test('undoDrop: withdraws every pending claim on the player in this league, notifies each claimer once, and clears the waiver gate (#2296)', async (t) => {
   // A stateful claims table: the UPDATE flips matching rows and RETURNs their
-  // owners, and the isOnWaivers read sees whatever is still pending.
+  // owners, and the Availability module's holds read sees whatever is still pending.
   const claims = [
     { id: 1, league_id: 1, player_id: 500, owner_id: 21, status: 'pending' },
     { id: 2, league_id: 1, player_id: 500, owner_id: 22, status: 'pending' },
@@ -695,8 +703,9 @@ test('undoDrop: withdraws every pending claim on the player in this league, noti
         hit.forEach((c) => { c.status = 'cancelled'; });
         return { rows: hit.map((c) => ({ id: c.id, owner_id: c.owner_id })) };
       }],
-      [/^SELECT 1 FROM "waiver_players" WHERE .* UNION ALL SELECT 1 FROM "waiver_claims"/, (text, [leagueId, playerId]) => ({
-        rows: pendingOn(leagueId, playerId).slice(0, 1).map(() => ({ 1: 1 })),
+      [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+      [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [leagueId, [playerId]]) => ({
+        rows: pendingOn(leagueId, playerId).slice(0, 1).map(() => ({ player_id: playerId, available_at: null, claim: true })),
       })],
       [insert('notifications'), () => ({ rows: [] })],
     ],
@@ -704,7 +713,7 @@ test('undoDrop: withdraws every pending claim on the player in this league, noti
   recordBenching(t, fake);
   recordRestoring(t);
 
-  assert.equal(await isOnWaivers(fake, { league: { id: 1 }, playerId: 500 }), true, 'a pending claim holds the player before the undo');
+  assert.equal(await onWaivers(fake, { league: { id: 1 }, playerId: 500 }), true, 'a pending claim holds the player before the undo');
 
   await undoDrop({ leagueId: 1, userId: 7, playerId: 500 });
 
@@ -713,6 +722,6 @@ test('undoDrop: withdraws every pending claim on the player in this league, noti
   assert.deepEqual(notes.map((n) => n.params.slice(0, 3)), [[21, 1, 'waiver_result'], [22, 1, 'waiver_result']]);
   assert.match(notes[0].params[3], /no longer available.*drop was undone/);
   assert.deepEqual(JSON.parse(notes[0].params[4]), { claimId: 1, playerId: 500 });
-  assert.equal(await isOnWaivers(fake, { league: { id: 1 }, playerId: 500 }), false, 'the waiver gate is clear once the undo commits');
+  assert.equal(await onWaivers(fake, { league: { id: 1 }, playerId: 500 }), false, 'the waiver gate is clear once the undo commits');
   fake.assertClean();
 });

@@ -1,5 +1,4 @@
-const { isOnWaivers } = require('./waiverStatus');
-const { lockedPlayerIds, weekLastKickoff } = require('./lineup.service');
+const { availabilityFor, HOLD } = require('./availability.service');
 const { DraftError } = require('./draftError');
 const { rosterFit, positionCapGroup, parsePositionCaps, countAtPositionGroup } = require('./rosterFit.service');
 
@@ -96,44 +95,6 @@ async function assertPositionCapNotReached(client, { teamId, positionCaps, posit
 }
 
 /**
- * Whether the player's OWN NFL team has kicked off for the league's current
- * season and week (#1376, ADR 0043): kickoff puts an unrostered player on
- * waivers the same way a drop does, so the Add is refused from the kickoff
- * instant even in the minutes before the scheduler tick has written his
- * waiver_players row (ticket 1). The gate reads the player's team from the
- * `players` table itself here, matching its existing rule of never trusting
- * a caller-supplied fact (#940 story 15) - a caller passes no team at all.
- *
- * Defers the actual schedule comparison to the lineup lock's own predicate,
- * `lockedPlayerIds` (lineup.service.js), rather than re-deriving it a second
- * way: one kicked-off answer for the whole app, not two that can drift.
- *
- * The hold ends at the week clear (ADR 0043, 2026-11-09 amendment): the week's
- * last kickoff plus the League's waiver period. From then on a kicked-off
- * unrostered Player is a Free agent, whether or not the week has advanced.
- */
-async function isPlayersTeamKickedOff(client, { league, playerId }) {
-  const playerResult = await client.query(
-    `SELECT "nfl_team" FROM "players" WHERE "id" = $1`,
-    [playerId]
-  );
-  const nflTeam = playerResult.rows[0] ? playerResult.rows[0].nfl_team : null;
-  const locked = await lockedPlayerIds(client, {
-    season: league.current_season,
-    week: league.current_week,
-    players: [{ id: playerId, nflTeam }],
-  });
-  if (!locked.has(playerId)) return false;
-
-  const lastKickoff = await weekLastKickoff(client, { season: league.current_season, week: league.current_week });
-  if (!lastKickoff) return true;
-  if (!Number.isFinite(league.waiver_period_hours)) {
-    throw new DraftError(500, 'roster gate cannot read the waiver period; refusing', 'ROSTER_GATE_INDETERMINATE');
-  }
-  return Date.now() < lastKickoff.getTime() + league.waiver_period_hours * 60 * 60 * 1000;
-}
-
-/**
  * The roster-acquisition checks shared by a Pick (pick.service.commitPick) and a
  * post-draft free-agent add (draft.service.js's addFreeAgent), #782 ruling 2: roster capacity,
  * the per-position cap, and - for a completed draft only - the on-waivers gate.
@@ -166,24 +127,26 @@ async function assertRosterAcquisitionAllowed(client, { league, teamId, playerId
   // Post-draft pickups are free agency: players still on waivers must be claimed
   // through the waiver process instead. An active draft never reaches this branch
   // (a Pick is not a waiver claim), so it is a no-op for pick.service.commitPick.
-  if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && league.draft_status === 'complete' &&
-      await isOnWaivers(client, { league, playerId })) {
-    throw new DraftError(409, 'player is on waivers; submit a waiver claim instead');
-  }
-
-  // A kicked-off team is the same hold, just not yet written as a waiver_players
-  // row (#1376, ADR 0043) - but it is its OWN token, KICKOFF_HOLD, not folded
-  // into WAIVER_HOLD above (lead ruling on issue #1376): a trade moves an
-  // already-rostered player, never a Free agent, so trade.service.js's
-  // receiving-side gate bypasses KICKOFF_HOLD alone, and the existing
-  // waiver-row check above still runs for it unchanged. It runs only when
-  // NEITHER token is bypassed, so every caller that already bypasses
-  // WAIVER_HOLD wholesale (a waiver-claim award, the commissioner override)
-  // is unaffected with no edits of its own.
-  if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && !skip.has(ROSTER_GATE.KICKOFF_HOLD) &&
-      league.draft_status === 'complete' &&
-      await isPlayersTeamKickedOff(client, { league, playerId })) {
-    throw new DraftError(409, 'player is on waivers; submit a waiver claim instead');
+  // The holds are the Availability module's (availability.service.js): a waiver
+  // row, a pending claim and the blanket window are WAIVER_HOLD's; the kickoff hold
+  // is its own token, KICKOFF_HOLD (#1376, ADR 0043; lead ruling on issue #1376).
+  // A trade moves an already-rostered player, never a Free agent, so trade.service.js's
+  // receiving-side gate bypasses KICKOFF_HOLD alone. The kickoff hold is asked only
+  // when NEITHER token is bypassed, so a caller that bypasses WAIVER_HOLD wholesale
+  // (a waiver-claim award, the commissioner override) is unaffected with no edits.
+  if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && league.draft_status === 'complete') {
+    // A bypassed KICKOFF_HOLD is never read here (a trade's receiving gate), so the kickoff read is skipped.
+    const { holds } = (await availabilityFor(client, {
+      league,
+      teamId,
+      players: [{ id: playerId, ids: [playerId] }],
+      kickoff: skip.has(ROSTER_GATE.KICKOFF_HOLD) ? { teams: new Set(), clearAt: null } : undefined,
+    })).get(playerId);
+    const waiverHeld = holds.some((hold) => hold !== HOLD.KICKOFF);
+    const kickoffHeld = holds.includes(HOLD.KICKOFF) && !skip.has(ROSTER_GATE.KICKOFF_HOLD);
+    if (waiverHeld || kickoffHeld) {
+      throw new DraftError(409, 'player is on waivers; submit a waiver claim instead');
+    }
   }
 }
 
