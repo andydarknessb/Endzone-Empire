@@ -122,7 +122,7 @@ function UpgradeBadge({ upgrade, currentWeek }) {
 // fills an open slot; a healthy replaced player or a reason reasonLabel does not know has none.
 function upgradeCover(upgrade) {
   if (!(upgrade?.points > 0)) return null;
-  if (upgrade.overPlayer === null) return upgrade.slot ? { text: 'empty slot', said: `fills an empty ${upgrade.slot} slot` } : null;
+  if (upgrade.overPlayer === null) return upgrade.slot ? { text: 'empty slot', said: 'fills an empty slot' } : null;
   const label = reasonLabel(upgrade.overPlayer?.unavailable);
   if (!label) return null;
   const who = [upgrade.overPlayer.name, label].filter(Boolean).join(', ');
@@ -159,6 +159,7 @@ function UpgradeCaption({ upgrade }) {
 
 // The badge over its caption in the Upgrade's column: `align` is the badge's side, and the caption inherits the cell's text-align.
 function UpgradeStack({ upgrade, currentWeek, align }) {
+  if (!(upgrade?.points > 0)) return null;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: align, width: '100%', minWidth: 0 }}>
       <UpgradeBadge upgrade={upgrade} currentWeek={currentWeek} />
