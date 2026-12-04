@@ -135,10 +135,12 @@ async function assertRosterAcquisitionAllowed(client, { league, teamId, playerId
   // when NEITHER token is bypassed, so a caller that bypasses WAIVER_HOLD wholesale
   // (a waiver-claim award, the commissioner override) is unaffected with no edits.
   if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && league.draft_status === 'complete') {
+    // A bypassed KICKOFF_HOLD is never read here (a trade's receiving gate), so the kickoff read is skipped.
     const { holds } = (await availabilityFor(client, {
       league,
       teamId,
       players: [{ id: playerId, ids: [playerId] }],
+      kickoff: skip.has(ROSTER_GATE.KICKOFF_HOLD) ? { teams: new Set(), clearAt: null } : undefined,
     })).get(playerId);
     const waiverHeld = holds.some((hold) => hold !== HOLD.KICKOFF);
     const kickoffHeld = holds.includes(HOLD.KICKOFF) && !skip.has(ROSTER_GATE.KICKOFF_HOLD);
