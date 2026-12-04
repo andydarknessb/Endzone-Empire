@@ -812,9 +812,11 @@ async function claimFailureReason(client, { league, team, claim }) {
     `SELECT 1 FROM "team_players" WHERE "league_id" = $1 AND "player_id" = $2`,
     [league.id, claim.player_id]
   );
+  if (rostered.rows[0]) return 'player is no longer available';
   // A twin of a Player already rostered in this League is no longer available either (#3203).
-  const twin = await rosteredTwinId(client, { leagueId: league.id, playerId: claim.player_id });
-  if (rostered.rows[0] || twin !== null) return 'player is no longer available';
+  if ((await rosteredTwinId(client, { leagueId: league.id, playerId: claim.player_id })) !== null) {
+    return 'player is no longer available';
+  }
 
   if (league.waiver_type === 'faab') {
     const faab = await client.query(`SELECT "faab_remaining" FROM "teams" WHERE "id" = $1`, [team.id]);

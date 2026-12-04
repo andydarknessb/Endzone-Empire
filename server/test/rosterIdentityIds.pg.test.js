@@ -201,6 +201,30 @@ if (!ENABLED) {
     assert.equal(await rosterRows(scopeTeamA, twin), 1);
   });
 
+  test('same run: a twin claimed after a sibling win in that Waiver run ends invalid, and the win stands', async () => {
+    const sibling = await seedPlayer('RII Same Run', 'TE');
+    const siblingTwin = await seedPlayer('RII Same Run', 'TE');
+    const ownerC = await seedUser('rii_pg_run_c');
+    const run = await seedLeague({ name: 'RII PG Same Run', inviteCode: 'riirn001', owner: ownerA, draftStatus: 'complete' });
+    const teamB = await seedTeam(run, ownerB, 2);
+    const teamC = await seedTeam(run, ownerC, 3);
+    const claimFor = (teamId, playerId, bid, order) => one(
+      `INSERT INTO "waiver_claims" ("league_id", "team_id", "player_id", "bid", "claim_order")
+       VALUES ($1, $2, $3, $4, $5) RETURNING "id"`,
+      [run, teamId, playerId, bid, order]
+    );
+    const winning = (await claimFor(teamB, sibling, 5, 1)).id;
+    const twinClaim = (await claimFor(teamC, siblingTwin, 3, 2)).id;
+
+    await waiver.processWaivers({ leagueId: run });
+
+    const statusOf = async (claimId) => (await one('SELECT "status" FROM "waiver_claims" WHERE "id" = $1', [claimId])).status;
+    assert.equal(await statusOf(winning), 'won');
+    assert.equal(await statusOf(twinClaim), 'invalid');
+    assert.equal(await rosterRows(teamB, sibling), 1);
+    assert.equal(await rosterRows(teamC, siblingTwin), 0);
+  });
+
   test('the trade leg moves a rostered Player past a rostered twin: no second id is added, so it executes', async () => {
     // Legacy data: playerA on Team A and the twin on Team C, both rostered in one League.
     const ownerC = await seedUser('rii_pg_c');
