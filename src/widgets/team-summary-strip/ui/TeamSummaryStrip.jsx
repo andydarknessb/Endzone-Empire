@@ -28,7 +28,9 @@ import { useTeamSummaryStrip } from '../model/useTeamSummaryStrip';
  * suggestions plus the open-slot fills (`advice.openSlotFills`): the moves the
  * plan line above Apply names, so "+23.0 pts · 2 swaps" and "Two moves" agree. It is
  * still not the movePlan's own internal move count (which also counts a solo
- * bench demotion with no replacement).
+ * bench demotion with no replacement). The points are the `gain` prop (the
+ * page's `adviceGain`, the figure the plan line above Apply names, #3182), not
+ * a subtraction of the advice's totals.
  *
  * The attention chips (#1239 shipped the Bye cluster chip; #1330 adds the
  * other two the parent spec #1232 user story 19 names: "attention chips for
@@ -63,7 +65,7 @@ import { useTeamSummaryStrip } from '../model/useTeamSummaryStrip';
  * outlined Ink tags (the Bye cluster one carries the warning pictogram), never red or amber.
  */
 export default function TeamSummaryStrip({
-  leagueId, week, viewerTeamId, lineup, advice, worstByeCluster, scoreEvent, bestBall, openSlot = false,
+  leagueId, week, viewerTeamId, lineup, advice, gain, worstByeCluster, scoreEvent, bestBall, openSlot = false,
 }) {
   const { status, viewer, opponent, winProbability, lockedStarters, totalStarters } = useTeamSummaryStrip({
     leagueId,
@@ -77,15 +79,13 @@ export default function TeamSummaryStrip({
   // The moves the plan makes: each swap suggestion, and each bench player it starts in an empty slot.
   const suggestionCount = (Array.isArray(advice?.suggestions) ? advice.suggestions.length : 0)
     + (Array.isArray(advice?.openSlotFills) ? advice.openSlotFills.length : 0);
-  const gain =
-    advice?.optimalTotal != null && advice?.projectedTotal != null
-      ? advice.optimalTotal - advice.projectedTotal
-      : null;
   // A Skel bar while the advice is out, so the tile never says "Lineup set" before it lands.
   const pending = Boolean(advice?.pending);
+  // `gain` is the plan's points, handed in by the page (#3182); with none, the tile counts the moves and drops the points.
+  const points = gain != null ? `+${formatPoints(gain)} pts · ` : '';
   const adviceValue =
     suggestionCount > 0
-      ? `+${formatPoints(gain)} pts · ${suggestionCount} swap${suggestionCount === 1 ? '' : 's'}`
+      ? `${points}${suggestionCount} swap${suggestionCount === 1 ? '' : 's'}`
       : advice?.failed ? 'Not available' : openSlot ? 'No bench move' : 'Lineup set';
 
   // AC4: the worst bye cluster earns its own attention chip only at the
