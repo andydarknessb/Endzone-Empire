@@ -14,8 +14,8 @@ MUI `<Button>` is the house button component; plain `.btn` classes are legacy
 **Focus hand-off**:
 When the control holding focus is removed from the page, focus moves to the
 control that now stands for the same thing, or to a named fallback when there
-is none. A move that takes the pressed row off the screen, a section that is
-drawn again in another place and a list that is read again are all hand-offs.
+is none. A move that removes the pressed row, a section that is drawn again in
+another place and a list that is read again are all hand-offs.
 _Avoid_: focus restore, focus management, focus rescue (the Draft room hook's
 name)
 
