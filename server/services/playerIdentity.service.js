@@ -106,4 +106,26 @@ async function rosteredTwinId(client, { leagueId, playerId }) {
   return result.rows[0] ? result.rows[0].twin_id : null;
 }
 
-module.exports = { loadIdentityIdsFor, loadIdentityIds, rosteredTwinId };
+/**
+ * Autopick's twin exclusion (#3212), built from the same keys `rosteredTwinId` matches,
+ * so the candidate pool and the refusal cannot disagree. `cte` is one WITH entry (`$1` =
+ * the League id) that reads the League's rostered identities once per statement;
+ * `notRosteredTwin` is the predicate for a candidate row aliased "players", false when
+ * that row's identity set is on a roster in the League.
+ */
+const rosteredTwinSql = {
+  cte: `"rostered_identity" AS (
+    SELECT ${nameKey('"rostered".')} AS "name_key", "rostered"."position", ${teamKey('"rostered".')} AS "team_key"
+    FROM "players" "rostered"
+    JOIN "team_players" ON "team_players"."player_id" = "rostered"."id"
+    WHERE "team_players"."league_id" = $1
+  )`,
+  notRosteredTwin: `NOT EXISTS (
+    SELECT 1 FROM "rostered_identity"
+    WHERE "rostered_identity"."name_key" = ${nameKey('"players".')}
+      AND "rostered_identity"."position" = "players"."position"
+      AND "rostered_identity"."team_key" = ${teamKey('"players".')}
+  )`,
+};
+
+module.exports = { loadIdentityIdsFor, loadIdentityIds, rosteredTwinId, rosteredTwinSql };
