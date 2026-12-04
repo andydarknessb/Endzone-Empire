@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import renderWithProviders from '../../test-utils/renderWithProviders';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import apiClient from '../../api/apiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { invalidate, read } from '../../lib/resourceCache';
@@ -15,9 +16,10 @@ import LeagueTrophiesPage from '../league-trophies';
 
 // The page reads the league through the shared apiClient (via useLeague ->
 // useResource), so the whole client is mocked and every GET is answered by the
-// URL-keyed dispatcher below. This is the ONE test seam the six later dashboard
-// tickets extend: they add their endpoints to `mockGetByUrl` and their payload
-// shapes to the fixture builders, without editing the tests already here.
+// URL-keyed dispatcher below (`mockGets`, over the shared `mockGetByUrl`). This
+// is the ONE test seam the six later dashboard tickets extend: they add their
+// endpoints to `BASELINE` and their payload shapes to the fixture builders,
+// without editing the tests already here.
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
@@ -55,6 +57,9 @@ jest.mock('../../components/ChatPanel/ChatPanel', () => {
 // gets the layout the page has always been tested at; a test that cares sets it
 // before rendering.
 let viewport = 1440;
+
+// GETs the dispatcher rejected unnamed; afterEach fails the test that asked, naming them.
+let unnamedGets = [];
 
 beforeEach(() => {
   // Clear ALL shared resource caches (ADR 0004), not the league alone: the
@@ -94,7 +99,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  const unnamed = unnamedGets;
+  unnamedGets = [];
   jest.clearAllMocks();
+  expect(unnamed).toEqual([]);
 });
 
 // A `teams[]` of length n. Widgets in later tickets add the per-team fields they
@@ -145,25 +153,44 @@ const pickemOnlyLeague = (overrides = {}) =>
     teams: buildTeams(20),
   });
 
-/**
- * Build a URL-keyed apiClient.get mock. `overrides` maps a URL (matched exactly
- * or as a trailing path segment via endsWith) to a resolved value, a
- * `{ reject: <error> }` marker, or a `{ pending: true }` marker for a request
- * that stays on the wire for the rest of the test. Unmatched URLs fall back to
- * an empty response. Exact/suffix matching (not a loose `includes`) keeps a key
- * like '/api/league/1' from also matching a nested '/api/league/1/...' request.
- * This mirrors the legacy dashboard test's dispatcher so the two read the same.
- */
-const mockGetByUrl = (overrides = {}) => {
+// The GETs this file's tests let through unanswered, each with the empty body it
+// got before the shared helper (#3180). A test adds or overrides entries on top
+// (`mockGets`); a GET named in neither rejects. /api/league/1 is each test's own.
+const BASELINE = {
+  '/api/league/1/draft-grades': { data: [] },
+  '/api/league/1/matchups': { data: [] },
+  '/api/league/1/matchups?week=17': { data: [] },
+  '/api/league/1/matchups?week=18': { data: [] },
+  '/api/league/1/matchups?week=2': { data: [] },
+  '/api/league/1/matchups?week=3': { data: [] },
+  '/api/league/1/matchups?week=4': { data: [] },
+  '/api/league/1/matchups?week=6': { data: [] },
+  '/api/league/1/matchups?week=7': { data: [] },
+  '/api/league/1/transactions': { data: [] },
+  '/api/league/1/trophies': { data: [] },
+  '/api/pickem/league/1/settings': { data: [] },
+  '/api/pickem/league/1/standings': { data: [] },
+  '/api/scoring/league/1/power-rankings': { data: [] },
+  '/api/scoring/league/1/recap': { data: [] },
+  '/api/scoring/league/1/standings': { data: [] },
+  '/api/team/lineup/advice?leagueId=1&week=1': { data: [] },
+  '/api/team/lineup/advice?leagueId=1&week=3': { data: [] },
+  '/api/team/lineup?leagueId=1&week=1': { data: [] },
+  '/api/team/lineup?leagueId=1&week=18': { data: [] },
+  '/api/team/lineup?leagueId=1&week=3': { data: [] },
+  '/api/team/lineup?leagueId=1&week=4': { data: [] },
+  '/api/team/lineup?leagueId=1&week=7': { data: [] },
+  '/api/user/action-items?tz=America%2FChicago': { data: [] },
+};
+
+// Baseline, then the test's own entries on top; records unnamed GETs for afterEach.
+const mockGets = (overrides = {}) => {
+  const named = { ...BASELINE, ...overrides };
+  mockGetByUrl(named);
+  const answer = apiClient.get.getMockImplementation();
   apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) {
-        if (value && value.reject) return Promise.reject(value.reject);
-        if (value && value.pending) return new Promise(() => {}); // never settles
-        return Promise.resolve(value);
-      }
-    }
-    return Promise.resolve({ data: [] });
+    if (!Object.prototype.hasOwnProperty.call(named, url)) unnamedGets.push(url);
+    return answer(url);
   });
 };
 
@@ -221,7 +248,7 @@ const precedes = (a, b) =>
 // --- loading + error ------------------------------------------------------
 
 test('shows a loading placeholder until the league arrives', () => {
-  mockGetByUrl({ '/api/league/1': { pending: true } });
+  mockGets({ '/api/league/1': { pending: true } });
   renderPage();
   const loading = screen.getByTestId('dashboard-loading');
   expect(loading).toBeInTheDocument();
@@ -231,7 +258,7 @@ test('shows a loading placeholder until the league arrives', () => {
 });
 
 test('a failed league read renders a titled dead end, one alert, and a control that re-fires it', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': { reject: { response: { data: { error: 'league not found' } } } },
   });
   renderPage();
@@ -268,7 +295,7 @@ test("page shell: pick'em standings do not widen the document", async () => {
   // wide inside a 328px Container, leaving the right of every card on the app
   // background and the whole document panning sideways.
   viewport = 360;
-  mockGetByUrl({ '/api/league/1': pickemOnlyLeague() });
+  mockGets({ '/api/league/1': pickemOnlyLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -305,7 +332,7 @@ test("page shell: pick'em standings do not widen the document", async () => {
 });
 
 test('page shell: both main-grid tracks have a zero minimum, so a wide table cannot push the document', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -326,7 +353,7 @@ test('page shell: a member\'s null-rendering wrappers collapse instead of buying
   // null for a non-commissioner, CommissionerStrip.jsx's own gate). In the
   // shell's 22px stack an empty wrapper still takes a turn, which is where the
   // blank bands came from.
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -338,7 +365,7 @@ test('page shell: a member\'s null-rendering wrappers collapse instead of buying
 test('page shell: a viewer with no team of their own loses the hero column, not just the card', async () => {
   // A viewer who owns no Team (a commissioner who never joined): viewerTeamId
   // is the per-viewer field that answers it (#112), not a scan of teams[].
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(12),
@@ -359,7 +386,7 @@ test('page shell: a viewer with no team of their own loses the hero column, not 
 // one column) and the wide left track at md, with My team in the right track
 // spanning both rows so the Pick'em panel can sit under the matchup.
 test('hero: the matchup comes first in the DOM and takes the wide left track at md', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': inSeasonLeague(),
     '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
   });
@@ -383,7 +410,7 @@ test('hero: the matchup comes first in the DOM and takes the wide left track at 
 // With no Pick'em panel the grid has no "p" row at all: an empty track would add a 24px gap under the
 // phone column and soak up half the stretch beside My team at md, leaving the matchup card short.
 test("hero: with no Pick'em panel the areas hold only the matchup and My team", async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -399,7 +426,7 @@ test("hero: with no Pick'em panel the areas hold only the matchup and My team", 
 // in-season cases red. While the season is live the phase chip is the header's
 // news; the team count and the finished draft are background.
 test('in-season: h1 league name with the Week/phase chip only, no team count or Draft Complete', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   expect(await screen.findByRole('heading', { level: 1, name: 'MinneApple' })).toBeInTheDocument();
@@ -411,7 +438,7 @@ test('in-season: h1 league name with the Week/phase chip only, no team count or 
 });
 
 test('playoffs: the season is still live, so the count and Draft Complete chips stay hidden', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague({ season_status: 'playoffs' }) });
+  mockGets({ '/api/league/1': inSeasonLeague({ season_status: 'playoffs' }) });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -421,7 +448,7 @@ test('playoffs: the season is still live, so the count and Draft Complete chips 
 });
 
 test('season complete: the head carries the phase chip only, no team count and no Draft Complete', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague({ season_status: 'complete' }) });
+  mockGets({ '/api/league/1': inSeasonLeague({ season_status: 'complete' }) });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -432,7 +459,7 @@ test('season complete: the head carries the phase chip only, no team count and n
 });
 
 test('pre-draft: shows the pre-draft phase label and team count and no Draft Complete chip', async () => {
-  mockGetByUrl({ '/api/league/1': preDraftLeague() });
+  mockGets({ '/api/league/1': preDraftLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -442,7 +469,7 @@ test('pre-draft: shows the pre-draft phase label and team count and no Draft Com
 });
 
 test("pick'em-only: in season it shows the live week chip alone, with no team count and no draft chip", async () => {
-  mockGetByUrl({ '/api/league/1': pickemOnlyLeague() });
+  mockGets({ '/api/league/1': pickemOnlyLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -457,7 +484,7 @@ test("pick'em-only: in season it shows the live week chip alone, with no team co
 // --- copy-invite feature slice --------------------------------------------
 
 test('commissioner (invite_code present): the Invite button copies the join link and confirms', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague({ invite_code: 'abc123' }) });
+  mockGets({ '/api/league/1': inSeasonLeague({ invite_code: 'abc123' }) });
   renderPage();
 
   const inviteButton = await screen.findByRole('button', { name: /invite/i });
@@ -478,7 +505,7 @@ test('commissioner (invite_code present): the Invite button copies the join link
 });
 
 test('non-commissioner (no invite_code): no Invite button is rendered', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -488,7 +515,7 @@ test('non-commissioner (no invite_code): no Invite button is rendered', async ()
 // --- grid frame -----------------------------------------------------------
 
 test('lays out the hero and main grid regions as empty landmarks', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -518,7 +545,7 @@ const layoutV2League = (overrides = {}) =>
   });
 
 test('v2 slot order: hero, strip, recap, around-the-league, main, quick actions, trophy', async () => {
-  mockGetByUrl({ '/api/league/1': layoutV2League() });
+  mockGets({ '/api/league/1': layoutV2League() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -566,7 +593,7 @@ test.each([
   ['playoffs', () => layoutV2League({ season_status: 'playoffs' })],
   ['season complete', () => layoutV2League({ season_status: 'complete' })],
 ])('rail occupant, %s: Recent activity rides the rail beside the standings and there is no Draft Grades', async (_phase, build) => {
-  mockGetByUrl({ '/api/league/1': build() });
+  mockGets({ '/api/league/1': build() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -591,7 +618,7 @@ test.each([
   [20, 15],
   [25, 17],
 ])('the rail card shows ceil(teams * 3 / 4) rows at md, at most 17: %i teams, %i rows', async (teams, rows) => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(teams),
@@ -609,7 +636,7 @@ test.each([
 // must start them at the top; a stretched grid draws the 3-row frame to the 12-row standings height. In
 // season the 9-row rail is full and the row still stretches.
 test('a completed league top-aligns the main row so the 3-row feed does not stretch', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'complete', current_week: 18 },
       teams: buildTeams(12),
@@ -625,7 +652,7 @@ test('a completed league top-aligns the main row so the 3-row feed does not stre
 });
 
 test('an in-season league keeps the main row stretched (the 9-row rail is full)', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(12),
@@ -653,7 +680,7 @@ test.each([
   ['3 rows', { data: transactionRows(3) }],
   ['8 rows', { data: transactionRows(8) }],
 ])('a short feed stacks Recent activity under the standings: %s', async (_name, feed) => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(12),
@@ -669,7 +696,7 @@ test.each([
 });
 
 test('a feed that fills the rail keeps the standings beside it (9 rows at 12 teams)', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(12),
@@ -684,7 +711,7 @@ test('a feed that fills the rail keeps the standings beside it (9 rows at 12 tea
 });
 
 test('while the feed is loading the main row stays two columns', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': leagueDetail({
       league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
       teams: buildTeams(12),
@@ -705,7 +732,7 @@ test.each([
   ['fantasy', () => layoutV2League()],
   ["pick'em-only", () => pickemOnlyLeague()],
 ])('%s: Quick Actions is one full-width section under the shell, with no grid pairing', async (_kind, build) => {
-  mockGetByUrl({ '/api/league/1': build() });
+  mockGets({ '/api/league/1': build() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -719,7 +746,7 @@ test.each([
 });
 
 test("a member renders no strip slot content and the wrapper collapses", async () => {
-  mockGetByUrl({ '/api/league/1': layoutV2League({ is_commissioner: false }) });
+  mockGets({ '/api/league/1': layoutV2League({ is_commissioner: false }) });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -729,7 +756,7 @@ test("a member renders no strip slot content and the wrapper collapses", async (
 });
 
 test("pick'em-only branch mounts the strip, pick'em standings and Quick Actions, and none of the fantasy slots", async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': pickemOnlyLeague({ is_commissioner: true }),
   });
   renderPage();
@@ -751,7 +778,7 @@ test("pick'em-only branch mounts the strip, pick'em standings and Quick Actions,
 });
 
 test("pick'em-only: one Pick'em Standings heading names the card and no second Standings heading stacks under it", async () => {
-  mockGetByUrl({ '/api/league/1': pickemOnlyLeague() });
+  mockGets({ '/api/league/1': pickemOnlyLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -770,7 +797,7 @@ test("pick'em-only: one Pick'em Standings heading names the card and no second S
 // bind a grid-track rule (cssFor + a regex over the emitted declaration), per
 // the ruling.
 test('hero grid binds align-items: stretch so My Team and the matchup card share the row height', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -858,7 +885,7 @@ const powerRankingsResponse = (viewerRank = 6) => ({
 const lineupResponse = () => ({ data: { week: 3, season: 2026, teamId: 1, entries: [] } });
 
 test('my-team card shows the viewer Team name from teams[] with a You tag', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
   });
@@ -872,7 +899,7 @@ test('my-team card shows the viewer Team name from teams[] with a You tag', asyn
 });
 
 test('my-team card: draft-grades fixture fills the grade and roster-value tiles', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse(),
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -890,7 +917,7 @@ test('my-team card: draft-grades fixture fills the grade and roster-value tiles'
 // projections exist yet). Number(null) is 0, which is exactly the "0 roster
 // value" production showed; the tile must not render at all (#1979 L13).
 test('my-team card: a null roster value drops the tile, not a 0 or a dash, while the grade still shows', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse({ rosterValue: null }),
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -904,7 +931,7 @@ test('my-team card: a null roster value drops the tile, not a 0 or a dash, while
 });
 
 test('my-team card: a 404 from draft-grades drops the grade and value tiles rather than dashing them', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': { reject: { response: { status: 404 } } },
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -921,7 +948,7 @@ test('my-team card: a 404 from draft-grades drops the grade and value tiles rath
 });
 
 test('my-team card: no Proj. finish tile until power-rankings has been computed (404)', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': { reject: { response: { status: 404 } } },
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -937,7 +964,7 @@ test('my-team card: no Proj. finish tile until power-rankings has been computed 
 });
 
 test('my-team card: a power-rankings fixture placing the viewer 6th reads "6th"', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': powerRankingsResponse(6),
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -950,7 +977,7 @@ test('my-team card: a power-rankings fixture placing the viewer 6th reads "6th"'
 });
 
 test('my-team card: the record and the standing line show once games have been played', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': standingsResponse({ wins: 3, losses: 1, ties: 0, rank: 2 }),
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -965,7 +992,7 @@ test('my-team card: the record and the standing line show once games have been p
 });
 
 test('my-team card: preseason (no games played) omits the secondary record line', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague({ league: { draft_status: 'complete', season_status: 'regular' } }),
     '/api/scoring/league/1/standings': standingsResponse({ wins: 0, losses: 0, ties: 0, rank: 1 }),
   });
@@ -979,7 +1006,7 @@ test('my-team card: preseason (no games played) omits the secondary record line'
 });
 
 test('my-team card: while standings are pending the card holds its layout with skeletons', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { pending: true },
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -996,7 +1023,7 @@ test('my-team card: while standings are pending the card holds its layout with s
 });
 
 test('my-team card: a standings 500 shows one danger panel in the card while the page header chips still render', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { reject: { response: { status: 500, data: { error: 'boom' } } } },
     '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
@@ -1088,7 +1115,7 @@ const standingsTableGetCount = () =>
   ).length;
 
 test('standings-table: in-season renders the full table, a team count, names from teams[], and one You badge', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague(),
     '/api/scoring/league/1/standings': standingsTableResponse(standingsTableRows(12)),
   });
@@ -1133,7 +1160,7 @@ test('standings-table: in-season renders the full table, a team count, names fro
 });
 
 test('standings-table: in-season renders the viewer record as W-L (no ties) and points to one decimal', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague(),
     '/api/scoring/league/1/standings': standingsTableResponse(standingsTableRows(12)),
   });
@@ -1150,7 +1177,7 @@ test('standings-table: in-season renders the viewer record as W-L (no ties) and 
 });
 
 test('standings-table: preseason draws Rank and Team only and shows the after-Week-1 note', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTablePreseasonLeague(),
     '/api/scoring/league/1/standings': standingsTableResponse(standingsTablePreseasonRows(8)),
   });
@@ -1169,7 +1196,7 @@ test('standings-table: preseason draws Rank and Team only and shows the after-We
 });
 
 test('standings-table: pending standings shows one skeleton row per team and marks the card busy', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague(),
     '/api/scoring/league/1/standings': { pending: true },
   });
@@ -1183,7 +1210,7 @@ test('standings-table: pending standings shows one skeleton row per team and mar
 });
 
 test('standings-table: a standings 500 shows one danger panel while the page header still renders', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague(),
     '/api/scoring/league/1/standings': { reject: { response: { status: 500, data: { error: 'boom' } } } },
   });
@@ -1197,7 +1224,7 @@ test('standings-table: a standings 500 shows one danger panel while the page hea
 });
 
 test('standings-table: advancing the league current week causes a second standings GET (1 -> 2)', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague({ current_week: 3 }),
     '/api/scoring/league/1/standings': standingsTableResponse(standingsTableRows(12)),
   });
@@ -1211,7 +1238,7 @@ test('standings-table: advancing the league current week causes a second standin
   // The week advances. Re-point the league mock and invalidate the shared league
   // cache so the mounted page re-reads it; the standings key is week-scoped, so
   // week 4 is a new entry and a second GET.
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': standingsTableLeague({ current_week: 4 }),
     '/api/scoring/league/1/standings': standingsTableResponse(standingsTableRows(12)),
   });
@@ -1309,7 +1336,7 @@ const findStartedMatchup = async () => {
 const opponentFigure = (card) => within(card).getByTestId('matchup-figure-opponent');
 
 test('matchup card: heading, both Team names from teams[], and each projected total beside a Proj label', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerPaired),
     [MP_DETAIL_URL]: mpMatchupDetail(),
@@ -1335,7 +1362,7 @@ test('matchup card: heading, both Team names from teams[], and each projected to
 
 // Viewer first (spec #2402): an away viewer's Team is drawn first and carries its own figure.
 test('matchup card: an away viewer sees their own Team first, with their own projected total', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([{ id: 55, week: 1, season: 2026, home_team_id: 7, away_team_id: 3, final: false }]),
     [MP_DETAIL_URL]: {
@@ -1359,7 +1386,7 @@ test('matchup card: an away viewer sees their own Team first, with their own pro
 });
 
 test('matchup card: the Matchup link goes to the matchup detail page and is named for both teams', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerPaired),
     [MP_DETAIL_URL]: mpMatchupDetail(),
@@ -1377,7 +1404,7 @@ test('matchup card: the Matchup link goes to the matchup detail page and is name
 });
 
 test('matchup card: with no matchup for the viewer this week, the card reads "No matchup this week" and has no links', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerUnpaired),
   });
@@ -1391,7 +1418,7 @@ test('matchup card: with no matchup for the viewer this week, the card reads "No
 });
 
 test('matchup card: a 500 from the matchups list shows one danger panel in the card while my-team and the header still render', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: { reject: { response: { status: 500, data: { error: 'boom' } } } },
   });
@@ -1407,7 +1434,7 @@ test('matchup card: a 500 from the matchups list shows one danger panel in the c
 });
 
 test('matchup card: exactly one matchups-list GET is made, and it carries the current week', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerPaired),
     [MP_DETAIL_URL]: mpMatchupDetail(),
@@ -1426,7 +1453,7 @@ test('matchup card: exactly one matchups-list GET is made, and it carries the cu
 });
 
 test('matchup card: with no current week the card reads "No matchup this week" and requests no week-scoped matchups list', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague({
       league: { draft_status: 'complete', season_status: 'regular', current_week: null },
     }),
@@ -1448,7 +1475,7 @@ test('matchup card: with no current week the card reads "No matchup this week" a
 });
 
 test('matchup card: while the matchups list is pending the card holds layout with skeletons and is aria-busy', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: { pending: true },
   });
@@ -1462,7 +1489,7 @@ test('matchup card: while the matchups list is pending the card holds layout wit
 });
 
 test('matchup card: while the detail read is pending the pairing shows with skeletoned totals and stays aria-busy', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerPaired),
     [MP_DETAIL_URL]: { pending: true },
@@ -1478,7 +1505,7 @@ test('matchup card: while the detail read is pending the pairing shows with skel
 });
 
 test('matchup card: a failed detail read degrades the projected totals to a placeholder without erroring the card', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList(mpViewerPaired),
     [MP_DETAIL_URL]: { reject: { response: { status: 500 } } },
@@ -1505,7 +1532,7 @@ test('matchup card: a failed detail read degrades the projected totals to a plac
 // over the detail read, and falls back to the detail only when either side is
 // null there (never on a bare falsy check: a legitimate 0 is a value).
 test('matchup card: list row with both expected finals present renders them and never reads the detail', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([
       { ...mpViewerPaired[0], home_expected_final: 101.2, away_expected_final: 97.5 },
@@ -1524,7 +1551,7 @@ test('matchup card: list row with both expected finals present renders them and 
 });
 
 test('matchup card: list row with one side null falls back to the detail read and renders its values', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([
       { ...mpViewerPaired[0], home_expected_final: null, away_expected_final: 97.5 },
@@ -1544,7 +1571,7 @@ test('matchup card: list row with one side null falls back to the detail read an
 });
 
 test('matchup card: a list value of 0 is a real value, not a trigger for the detail read', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([
       { ...mpViewerPaired[0], home_expected_final: 0, away_expected_final: 45.6 },
@@ -1569,7 +1596,7 @@ test('matchup card: a list value of 0 is a real value, not a trigger for the det
 // aria-busy hang (a null detail URL would otherwise park that read on
 // 'loading' forever).
 test('matchup card: a best-ball league skips the detail read, rendering both placeholders once the list resolves', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague({
       league: {
         draft_status: 'complete',
@@ -1611,7 +1638,7 @@ const mpLiveRow = (overrides = {}) => ({
 });
 
 test('matchup card: a live matchup is the Board-black scoreboard, with the margin under the viewer, a live chip and a polite sentence', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([mpLiveRow(), mpViewerPaired[1]]),
   });
@@ -1645,7 +1672,7 @@ test('matchup card: a live matchup is the Board-black scoreboard, with the margi
 });
 
 test('matchup card: a trailing viewer reads "Down" and the opponent is the leader', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([mpLiveRow({ home_score: '40.0', away_score: '44.5' }), mpViewerPaired[1]]),
   });
@@ -1657,7 +1684,7 @@ test('matchup card: a trailing viewer reads "Down" and the opponent is the leade
 });
 
 test('matchup card: a final matchup is a result on Board black, not a live screen', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': mpLeague(),
     [MP_LIST_URL]: mpMatchupsList([
       mpLiveRow({ status: 'final', final: true, home_score: '118.4', away_score: '96.2' }),
@@ -1768,7 +1795,7 @@ const quickActionsTrophies = () => ({
 // The Playbook says each destination once (DESIGN.md "Say it once"): in season it is one line of links
 // that ends in the trophy case, and it drops every tile another frame on the page already links.
 test('quick-actions: in season the Playbook is one link row ending in the trophy case, and drops what the page shows elsewhere', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     '/api/league/1/trophies': quickActionsTrophies(),
   });
@@ -1793,7 +1820,7 @@ test('quick-actions: in season the Playbook is one link row ending in the trophy
 // In season the Play and Moves links are one "League pages" row right under Your move (before the hero).
 // It is its own landmark, labelled "League pages" before its first link, and Pick'em joins it only on a league with pick'em on.
 test('quick-actions: in season a League pages row sits under Your move and before the hero, with the Play and Moves links', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     '/api/league/1/trophies': quickActionsTrophies(),
     ...actionItems([]),
@@ -1813,7 +1840,7 @@ test('quick-actions: in season a League pages row sits under Your move and befor
 });
 
 test("quick-actions: with pick'em on, the League pages row carries Pick'em after Game Center", async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     '/api/league/1/trophies': quickActionsTrophies(),
     '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
@@ -1828,7 +1855,7 @@ test("quick-actions: with pick'em on, the League pages row carries Pick'em after
 });
 
 test("quick-actions: with pick'em on, the in-season Playbook has no Pick'em link", async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     '/api/league/1/trophies': quickActionsTrophies(),
     '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
@@ -1845,7 +1872,7 @@ test("quick-actions: with pick'em on, the in-season Playbook has no Pick'em link
 });
 
 test('the commissioner strip follows the hero before the draft', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({
       league: {
         draft_status: 'pending', season_status: 'pending', current_week: 3, is_commissioner: true,
@@ -1859,7 +1886,7 @@ test('the commissioner strip follows the hero before the draft', async () => {
 });
 
 test("the commissioner strip follows the pick'em standings on a pick'em-only league", async () => {
-  mockGetByUrl({ '/api/league/1': pickemOnlyLeague({ is_commissioner: true }) });
+  mockGets({ '/api/league/1': pickemOnlyLeague({ is_commissioner: true }) });
   renderPage();
 
   const standings = await screen.findByTestId('dashboard-pickem-standings');
@@ -1867,7 +1894,7 @@ test("the commissioner strip follows the pick'em standings on a pick'em-only lea
 });
 
 test('the commissioner strip follows the trophy room on a complete league', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague({ season_status: 'complete', is_commissioner: true }) });
+  mockGets({ '/api/league/1': inSeasonLeague({ season_status: 'complete', is_commissioner: true }) });
   renderPage();
 
   const trophy = await screen.findByTestId('slot-trophy-case');
@@ -1879,7 +1906,7 @@ test('the commissioner strip follows the trophy room on a complete league', asyn
 // archive (CONTEXT.md "Season archive"), and clicking through to it renders
 // "The Hall of Fame is empty." with the weekly awards nowhere on screen.
 test('quick-actions: the trophy link opens the live trophy case, not the empty archive', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     '/api/league/1/trophies': quickActionsTrophies(),
   });
@@ -1905,7 +1932,7 @@ test('quick-actions: the trophy link opens the live trophy case, not the empty a
 });
 
 test('quick-actions: a pre-draft commissioner fixture adds Draft Settings and the League group holds the four league tiles', async () => {
-  mockGetByUrl({ '/api/league/1': quickActionsLeague({ league: { draft_status: 'pending', season_status: 'pending', current_week: 3, is_commissioner: true } }) });
+  mockGets({ '/api/league/1': quickActionsLeague({ league: { draft_status: 'pending', season_status: 'pending', current_week: 3, is_commissioner: true } }) });
   renderPage();
 
   const card = await screen.findByTestId('quick-actions');
@@ -1933,7 +1960,7 @@ test('quick-actions: two starters on a current-week bye mark Set Lineup Recommen
   const roster = quickActionsFullRoster().map((row) =>
     row.slot === 'QB' || row.id === 12 ? { ...row, bye_week: 3, onBye: true } : row
   );
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({
       league: {
         draft_status: 'complete',
@@ -1960,7 +1987,7 @@ test('quick-actions: a full roster with no current-week byes shows no Recommende
   // there is no recommendation, not a coincidence of missing config. The full
   // roster also carries DEF One's off-week bye (bye_week 5 vs current_week 3),
   // so this asserts the widget counts current-week byes only.
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({
       league: {
         draft_status: 'complete',
@@ -1984,7 +2011,7 @@ test('quick-actions: a full roster with no current-week byes shows no Recommende
 test('quick-actions: a starter missing from a slot the league requires marks Set Lineup Recommended and names the empty-slot count', async () => {
   // Standard slots require two WRs; drop one so a single WR fills the slot.
   const roster = quickActionsFullRoster().filter((row) => row.id !== 15);
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({
       league: {
         draft_status: 'complete',
@@ -2004,7 +2031,7 @@ test('quick-actions: a starter missing from a slot the league requires marks Set
 });
 
 test('quick-actions: a 500 from the lineup read leaves every card rendered and none in an error state', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: { reject: { response: { status: 500 } } },
   });
@@ -2041,7 +2068,7 @@ const lineupGets = () =>
   apiClient.get.mock.calls.filter(([url]) => String(url).startsWith('/api/team/lineup'));
 
 test('quick-actions: with a full lineup, Quick Actions and My Team agree it is set, off one lineup request', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsAgreementLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
   });
@@ -2057,7 +2084,7 @@ test('quick-actions: with a full lineup, Quick Actions and My Team agree it is s
 
 test('quick-actions: with an empty starting slot, Quick Actions and My Team both report it', async () => {
   const entries = quickActionsFullRoster().filter((row) => row.id !== 15);
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsAgreementLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(entries),
   });
@@ -2076,7 +2103,7 @@ test('quick-actions: a spent starting slot counts as filled in Quick Actions and
   const entries = quickActionsFullRoster().map((row) =>
     row.slot === 'FLEX' ? { ...row, spent: true, onBye: false } : row
   );
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsAgreementLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(entries),
   });
@@ -2091,7 +2118,7 @@ test('quick-actions: a spent starting slot counts as filled in Quick Actions and
 });
 
 test('my team: this league\'s Lineup problem in Action items replaces "Lineup set" and its check, though every slot is filled', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsAgreementLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
     ...actionItems([
@@ -2109,7 +2136,7 @@ test('my team: this league\'s Lineup problem in Action items replaces "Lineup se
 });
 
 test('quick-actions: the page never reads /api/team/roster', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsAgreementLeague(),
     [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
   });
@@ -2121,7 +2148,7 @@ test('quick-actions: the page never reads /api/team/roster', async () => {
 });
 
 test('quick-actions: a drafting-phase fixture marks Draft Room Recommended', async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({ league: { draft_status: 'active', season_status: 'regular', current_week: 3 } }),
   });
   renderPage();
@@ -2133,7 +2160,7 @@ test('quick-actions: a drafting-phase fixture marks Draft Room Recommended', asy
 });
 
 test("quick-actions: a pick'em-only in-season fixture shows only Pick'em, Activity, History and League Rules, and never marks Pick'em Recommended", async () => {
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': quickActionsLeague({
       league: { pickem_only: true, draft_status: 'pending', season_status: 'regular', current_week: 6 },
     }),
@@ -2189,7 +2216,7 @@ const cutoverFantasyGets = () =>
 test('cutover: a fantasy member composes the chat launcher, recap and trophy case alongside the widget slices', async () => {
   // inSeasonLeague() is a member (is_commissioner false, no invite_code) with a
   // draft-complete, in-season, 12-team league.
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': inSeasonLeague(),
     '/api/scoring/league/1/recap': {
       data: { season: 2026, week: 2, data: { generatedAt: '2026-10-13T14:00:00.000Z', narrative: 'A recap.', facts: {} } },
@@ -2231,7 +2258,7 @@ test('cutover: the chat launcher carries the unread count the chat panel reports
   // The chat stand-in reports this on mount, standing in for messages that
   // arrived while the drawer was closed.
   mockChatUnread = 3;
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   // The launcher's accessible name carries the count (so a screen-reader user
@@ -2250,7 +2277,7 @@ test('chat drawer: modal below sm', async () => {
   // supplies none. Red-tell: hard-coding the variant back to 'persistent'
   // turns this case red (the dialog semantics are derived from it).
   viewport = 390;
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   const launcher = await screen.findByRole('button', { name: 'Open league chat' });
@@ -2281,7 +2308,7 @@ test('chat drawer: modal below sm', async () => {
 });
 
 test('chat drawer: at sm and up it stays the docked panel, with no dialog claim', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   const launcher = await screen.findByRole('button', { name: 'Open league chat' });
@@ -2303,7 +2330,7 @@ test('chat drawer: the unread count survives an open and a close', async () => {
   // restarts from zero on the next open.
   viewport = 390;
   mockChatUnread = 3;
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   const launcher = await screen.findByRole('button', {
@@ -2322,7 +2349,7 @@ test('chat drawer: the unread count survives an open and a close', async () => {
 test('chat launcher: below sm the Chat button sits in the page head', async () => {
   // Red-tell: leaving the launcher at the page end below sm turns this case red.
   viewport = 390;
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   const head = await screen.findByTestId('dashboard-head');
@@ -2330,7 +2357,7 @@ test('chat launcher: below sm the Chat button sits in the page head', async () =
 });
 
 test('chat launcher: from sm it stays the fixed button at the page end, not in the head', async () => {
-  mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+  mockGets({ '/api/league/1': inSeasonLeague() });
   renderPage();
 
   const head = await screen.findByTestId('dashboard-head');
@@ -2340,7 +2367,7 @@ test('chat launcher: from sm it stays the fixed button at the page end, not in t
 
 test("cutover: a pick'em-only member shows pick'em standings and the Pick'em action, omits every fantasy slice, and fires no fantasy read", async () => {
   // pickemOnlyLeague() is a member, pickem_only, in season at week 6.
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': pickemOnlyLeague(),
     '/api/league/1/trophies': {
       data: [{ id: 1, season: 2026, week: 0, type: 'pickem_champion', label: "Pick'em Champion", team_id: 1, team_name: 'Team 1' }],
@@ -2415,7 +2442,7 @@ const cutoverLiveIdentityMocks = {
 };
 
 test('cutover: a team-profile rename writes through to the standings rows with no second league GET', async () => {
-  mockGetByUrl(cutoverLiveIdentityMocks);
+  mockGets(cutoverLiveIdentityMocks);
   renderPage();
 
   const standingsCard = await screen.findByTestId('standings-table');
@@ -2456,7 +2483,7 @@ test('cutover: a team-profile rename writes through to the standings rows with n
 // `useLeague.js` itself calls) rather than mounting CommissionerTools here,
 // since that mount is gone from this page for good.
 test('cutover: a team-profile rename also patches the raw name column in the shared league cache (read by the commissioner console on a different page, #1107)', async () => {
-  mockGetByUrl(cutoverLiveIdentityMocks);
+  mockGets(cutoverLiveIdentityMocks);
   renderPage();
 
   await screen.findByTestId('standings-table');
@@ -2485,7 +2512,7 @@ test('cutover: a standings 500 errors the my-team card while matchup, recent act
   // error; AC5 only claims the other four surfaces stay normal, which they do.
   // The matchups list is left to the dispatcher's empty fallback, so matchup
   // preview settles on its own honest empty state, not an error.
-  mockGetByUrl({
+  mockGets({
     '/api/league/1': cutoverIdentityLeague(),
     '/api/scoring/league/1/standings': { reject: { response: { status: 500 } } },
     '/api/league/1/transactions': { data: transactionRows(3) },
@@ -2528,7 +2555,7 @@ const cutoverPreDraftLeague = (overrides = {}) =>
   });
 
 test('cutover: a pre-draft fantasy league with a draft_date renders the draft countdown; nothing else does', async () => {
-  mockGetByUrl({ '/api/league/1': cutoverPreDraftLeague() });
+  mockGets({ '/api/league/1': cutoverPreDraftLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -2545,7 +2572,7 @@ test('cutover: a pre-draft fantasy league with a draft_date renders the draft co
 });
 
 test('cutover: the Draft Day countdown precedes the hero on a pre-draft league', async () => {
-  mockGetByUrl({ '/api/league/1': cutoverPreDraftLeague() });
+  mockGets({ '/api/league/1': cutoverPreDraftLeague() });
   renderPage();
 
   const hero = await screen.findByTestId('dashboard-hero');
@@ -2553,7 +2580,7 @@ test('cutover: the Draft Day countdown precedes the hero on a pre-draft league',
 });
 
 test('cutover: the Draft Day card links to the Draft Room', async () => {
-  mockGetByUrl({ '/api/league/1': cutoverPreDraftLeague() });
+  mockGets({ '/api/league/1': cutoverPreDraftLeague() });
   renderPage();
 
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -2566,7 +2593,7 @@ test('cutover: the Draft Day card links to the Draft Room', async () => {
 
 test('cutover: no draft countdown once the draft_date is absent, past pre-draft, or pick\'em-only', async () => {
   // Pre-draft but no date set: the surface is gated off (matches legacy).
-  mockGetByUrl({ '/api/league/1': preDraftLeague() });
+  mockGets({ '/api/league/1': preDraftLeague() });
   const { unmount } = renderPage();
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
   expect(screen.queryByTestId('slot-draft-countdown')).not.toBeInTheDocument();
@@ -2574,7 +2601,7 @@ test('cutover: no draft countdown once the draft_date is absent, past pre-draft,
 
   // In season (past pre-draft): gated off even with a date present.
   invalidate(undefined, { reload: false });
-  mockGetByUrl({ '/api/league/1': inSeasonLeague({ draft_date: '2099-09-01T18:00:00.000Z' }) });
+  mockGets({ '/api/league/1': inSeasonLeague({ draft_date: '2099-09-01T18:00:00.000Z' }) });
   const { unmount: unmount2 } = renderPage();
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
   expect(screen.queryByTestId('slot-draft-countdown')).not.toBeInTheDocument();
@@ -2582,7 +2609,7 @@ test('cutover: no draft countdown once the draft_date is absent, past pre-draft,
 
   // Pick'em-only: no draft at all.
   invalidate(undefined, { reload: false });
-  mockGetByUrl({ '/api/league/1': pickemOnlyLeague({ draft_date: '2099-09-01T18:00:00.000Z' }) });
+  mockGets({ '/api/league/1': pickemOnlyLeague({ draft_date: '2099-09-01T18:00:00.000Z' }) });
   renderPage();
   await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
   expect(screen.queryByTestId('slot-draft-countdown')).not.toBeInTheDocument();
@@ -2642,7 +2669,7 @@ const gameDayMocks = (extra = {}) => ({
 
 describe('game day (the viewer\'s matchup is live)', () => {
   test('the head says how many matchups are live, in the Live chip', async () => {
-    mockGetByUrl(gameDayMocks());
+    mockGets(gameDayMocks());
     renderPage();
 
     await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
@@ -2651,7 +2678,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
   });
 
   test('order: the scoreboard leads, then My team at full width, the Pick\'em panel, the strip, the recap, around the league and the main grid', async () => {
-    mockGetByUrl(gameDayMocks({
+    mockGets(gameDayMocks({
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
       '/api/scoring/league/1/recap': {
         data: { season: 2026, week: 0, data: { generatedAt: '2026-10-13T14:00:00.000Z', narrative: 'A recap.', facts: {} } },
@@ -2684,7 +2711,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
   });
 
   test('League pages follows the hero on game day when nothing is urgent', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -2693,7 +2720,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
   });
 
   test('League pages sits under Your move on game day when a lock is inside the hour', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([lineupItem(IN_MINUTES(45))])));
+    mockGets(gameDayMocks(actionItems([lineupItem(IN_MINUTES(45))])));
     renderPage();
 
     const yourMove = await screen.findByTestId('slot-your-move');
@@ -2703,7 +2730,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
   });
 
   test('Around the league folds to the viewer\'s three rival games and Recent activity to three rows', async () => {
-    mockGetByUrl(gameDayMocks());
+    mockGets(gameDayMocks());
     renderPage();
 
     const around = await screen.findByTestId('around-the-league');
@@ -2718,7 +2745,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
 
   test('on a phone the Invite control leaves the head for the commissioner strip', async () => {
     viewport = 390;
-    mockGetByUrl(gameDayMocks());
+    mockGets(gameDayMocks());
     renderPage();
 
     const strip = await screen.findByTestId('commissioner-strip');
@@ -2730,7 +2757,7 @@ describe('game day (the viewer\'s matchup is live)', () => {
   });
 
   test('on a desktop the Invite control stays in the head', async () => {
-    mockGetByUrl(gameDayMocks());
+    mockGets(gameDayMocks());
     renderPage();
 
     await screen.findByTestId('commissioner-strip');
@@ -2758,7 +2785,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   });
 
   test('a fantasy plus pick\'em league shows the panel with the viewer\'s rank, points, week and gap to the leader', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': scheduledLeague(),
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
       '/api/pickem/league/1/standings': pickemStandings(),
@@ -2778,7 +2805,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   });
 
   test('a tied rank reads T-n', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': scheduledLeague(),
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
       '/api/pickem/league/1/standings': pickemStandings({ rank: 2 }),
@@ -2791,7 +2818,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   test("a week with no points reads Not available in the panel's week stat", async () => {
     const standings = pickemStandings();
     standings.data.standings[1].weekly = { 6: 9 };
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': scheduledLeague(),
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
       '/api/pickem/league/1/standings': standings,
@@ -2802,7 +2829,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   });
 
   test('a fantasy-only league has no Pick\'em panel, and reads no pick\'em standings', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': scheduledLeague(),
       '/api/pickem/league/1/settings': { data: { enabled: false, mode: 'straight' } },
       '/api/pickem/league/1/standings': pickemStandings(),
@@ -2817,7 +2844,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   });
 
   test('the panel appears in season only: a pre-draft league with pick\'em on has none', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': leagueDetail({ league: { draft_status: 'pending' }, teams: buildTeams(8), viewerTeamId: 1 }),
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
     });
@@ -2828,7 +2855,7 @@ describe('before kickoff the hero is the matchup, My team and the Pick\'em panel
   });
 
   test('a panel whose viewer has no row yet renders nothing, and its wrapper collapses', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': scheduledLeague(),
       '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
       '/api/pickem/league/1/standings': { data: { season: 2026, mode: 'straight', viewerTeamId: 1, standings: [] } },
@@ -2864,7 +2891,7 @@ describe('a completed season', () => {
   });
 
   test('opens on the trophy room, with no matchup, My team or Around the league, and keeps the Playbook frame', async () => {
-    mockGetByUrl({ '/api/league/1': completeLeague(), '/api/league/1/trophies': trophies() });
+    mockGets({ '/api/league/1': completeLeague(), '/api/league/1/trophies': trophies() });
     renderPage();
 
     const room = await screen.findByTestId('trophy-case');
@@ -2890,7 +2917,7 @@ describe('a completed season', () => {
   });
 
   test('"Your season" prints the viewer\'s rank of the Teams, record and points for, under the champion banner', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': completeLeague(),
       '/api/league/1/trophies': trophies(),
       '/api/scoring/league/1/standings': sixthOfTwelve(),
@@ -2908,7 +2935,7 @@ describe('a completed season', () => {
     const mine = {
       id: 12, season: 2026, week: 4, type: 'top_scorer', label: 'Top Scorer', team_id: 1, team_name: 'Squad 1',
     };
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': completeLeague(),
       '/api/league/1/trophies': { data: [champion, { ...trophies().data[1] }, { ...trophies().data[2] }, mine] },
       '/api/scoring/league/1/standings': sixthOfTwelve(),
@@ -2928,7 +2955,7 @@ describe('a completed season', () => {
   });
 
   test('a viewer with no Team gets no "Your season" line', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': leagueDetail({
         league: { draft_status: 'complete', season_status: 'complete', current_week: 3, current_season: 2026 },
         teams: buildTeams(12),
@@ -2945,7 +2972,7 @@ describe('a completed season', () => {
   });
 
   test('the standings are read once on a complete league: the viewer row comes up from the table', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': completeLeague(),
       '/api/league/1/trophies': trophies(),
       '/api/scoring/league/1/standings': sixthOfTwelve(),
@@ -2958,7 +2985,7 @@ describe('a completed season', () => {
 
   // Red-tell: removing the completed-league case from rowLimit leaves the 12-team limit of 9, so the 8 rows show as 8.
   test('Recent activity keeps to three rows on a completed league, as on game day (12 teams, eight transactions)', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': completeLeague(),
       '/api/league/1/trophies': trophies(),
       '/api/scoring/league/1/standings': sixthOfTwelve(),
@@ -2972,7 +2999,7 @@ describe('a completed season', () => {
   });
 
   test('a completed league with no trophies has no trophy room', async () => {
-    mockGetByUrl({ '/api/league/1': completeLeague(), '/api/league/1/trophies': { data: [] } });
+    mockGets({ '/api/league/1': completeLeague(), '/api/league/1/trophies': { data: [] } });
     renderPage();
 
     await screen.findByTestId('dashboard-main');
@@ -2984,7 +3011,7 @@ describe('a completed season', () => {
     const many = [champion, ...Array.from({ length: 8 }, (_, i) => ({
       id: 20 + i, season: 2026, week: i + 1, type: 'weekly_high', label: 'Weekly High', team_id: 2, team_name: 'Terrific T',
     }))];
-    mockGetByUrl({ '/api/league/1': completeLeague(), '/api/league/1/trophies': { data: many } });
+    mockGets({ '/api/league/1': completeLeague(), '/api/league/1/trophies': { data: many } });
     renderPage();
 
     const room = await screen.findByTestId('trophy-case');
@@ -3015,7 +3042,7 @@ describe('the recap panel', () => {
   });
 
   test('is a tertiary frame labelled as a recap, with its narrative, fact rows in the product\'s order and the time it was generated', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), '/api/scoring/league/1/recap': recap() });
+    mockGets({ '/api/league/1': inSeasonLeague(), '/api/scoring/league/1/recap': recap() });
     renderPage();
 
     const card = await screen.findByTestId('recap-card');
@@ -3033,7 +3060,7 @@ describe('the recap panel', () => {
 
   test('a commissioner of the current season can rebuild it, and the rebuilt recap replaces the one on screen', async () => {
     apiClient.post.mockResolvedValue(recap({ narrative: 'Rebuilt narrative.' }));
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague({ is_commissioner: true, current_season: 2026 }),
       '/api/scoring/league/1/recap': recap(),
     });
@@ -3046,7 +3073,7 @@ describe('the recap panel', () => {
   });
 
   test('no recap yet, no panel: the wrapper collapses', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), '/api/scoring/league/1/recap': { reject: { response: { status: 404 } } } });
+    mockGets({ '/api/league/1': inSeasonLeague(), '/api/scoring/league/1/recap': { reject: { response: { status: 404 } } } });
     renderPage();
 
     await screen.findByTestId('dashboard-main');
@@ -3068,7 +3095,7 @@ describe('the pick\'em-only body', () => {
   });
 
   test('is the pool standings in a primary frame: the viewer strip, then the table with the viewer\'s row on Play blue', async () => {
-    mockGetByUrl({ '/api/league/1': pickemOnlyLeague(), '/api/pickem/league/1/standings': standings() });
+    mockGets({ '/api/league/1': pickemOnlyLeague(), '/api/pickem/league/1/standings': standings() });
     renderPage();
 
     const card = await screen.findByTestId('pickem-standings');
@@ -3088,7 +3115,7 @@ describe('the pick\'em-only body', () => {
   });
 
   test('wears no cursor and no filled action of its own', async () => {
-    mockGetByUrl({ '/api/league/1': pickemOnlyLeague(), '/api/pickem/league/1/standings': standings() });
+    mockGets({ '/api/league/1': pickemOnlyLeague(), '/api/pickem/league/1/standings': standings() });
     renderPage();
 
     const card = await screen.findByTestId('pickem-standings');
@@ -3098,7 +3125,7 @@ describe('the pick\'em-only body', () => {
   });
 
   test('a tie for the best week: the tile names every tied week', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': pickemOnlyLeague(),
       '/api/pickem/league/1/standings': {
         data: {
@@ -3149,7 +3176,7 @@ const actionItems = (items) => ({ [ACTION_URL]: { data: { generatedAt: new Date(
 describe('Your move', () => {
   test('two items with the same deadline are one card with two feet, the badge equals the cards, and one cursor and one filled foot', async () => {
     const lock = IN_MINUTES(6 * 60);
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague(),
       ...actionItems([
         lineupItem(lock),
@@ -3174,7 +3201,7 @@ describe('Your move', () => {
   });
 
   test('a waiver claims info item and a join requests item for the league are not in Your move', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague(),
       ...actionItems([
         item('waiver_claims', null, {
@@ -3195,7 +3222,7 @@ describe('Your move', () => {
   });
 
   test('an empty item list is the calm "You\'re set" card', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), ...actionItems([]) });
+    mockGets({ '/api/league/1': inSeasonLeague(), ...actionItems([]) });
     renderPage();
 
     const section = await screen.findByTestId('your-move');
@@ -3205,7 +3232,7 @@ describe('Your move', () => {
   });
 
   test('only this league\'s items count', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague(),
       ...actionItems([{ ...lineupItem(IN_MINUTES(120)), leagueId: 2, id: 'lineup_problem:2' }]),
     });
@@ -3215,7 +3242,7 @@ describe('Your move', () => {
   });
 
   test('while the read is in flight a placeholder holds Your move\'s place, and the calm card replaces it when the read answers empty; a failed read is one danger panel that re-reads', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+    mockGets({ '/api/league/1': inSeasonLeague() });
     const served = apiClient.get.getMockImplementation();
     let answer;
     apiClient.get.mockImplementation((url) => (url === ACTION_URL
@@ -3231,21 +3258,21 @@ describe('Your move', () => {
     unmount();
 
     invalidate(undefined, { reload: false });
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), [ACTION_URL]: { reject: { response: { status: 500 } } } });
+    mockGets({ '/api/league/1': inSeasonLeague(), [ACTION_URL]: { reject: { response: { status: 500 } } } });
     renderPage();
     expect(await screen.findByText("Couldn't check what needs you")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try checking your plays again' })).toBeInTheDocument();
   });
 
   test('a completed league with the read in flight draws no placeholder', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague({ season_status: 'complete' }), [ACTION_URL]: { pending: true } });
+    mockGets({ '/api/league/1': inSeasonLeague({ season_status: 'complete' }), [ACTION_URL]: { pending: true } });
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
     expect(screen.queryByTestId('your-move-pending')).not.toBeInTheDocument();
   });
 
   test('a viewer with no Team and nothing due reads "No team in this league", not "You\'re set"', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': leagueDetail({
         league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
         teams: buildTeams(12),
@@ -3262,7 +3289,7 @@ describe('Your move', () => {
   });
 
   test('a pick\'em-only league with no Team and nothing due keeps the calm "You\'re set", not "No team in this league"', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': leagueDetail({
         league: { pickem_only: true, draft_status: 'pending', season_status: 'regular', current_week: 6 },
         teams: buildTeams(8),
@@ -3278,7 +3305,7 @@ describe('Your move', () => {
   });
 
   test('pre-draft Commissioner: the open-seats Play is the one filled foot, it copies the invite and the page does not navigate', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': preDraftLeague({ is_commissioner: true, invite_code: 'abc123' }),
       ...actionItems([item('seats_open', null, {
         title: '2 open seats before the draft',
@@ -3303,20 +3330,20 @@ describe('Your move', () => {
   });
 
   test('a revisit with cached items keeps the card on screen while the items re-read', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), ...actionItems([lineupItem(IN_MINUTES(6 * 60))]) });
+    mockGets({ '/api/league/1': inSeasonLeague(), ...actionItems([lineupItem(IN_MINUTES(6 * 60))]) });
     const { unmount } = renderPage();
     await screen.findByTestId('your-move');
     unmount();
 
     // The shared items entry survives the unmount; the league and the rest are read again.
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), [ACTION_URL]: { pending: true } });
+    mockGets({ '/api/league/1': inSeasonLeague(), [ACTION_URL]: { pending: true } });
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
     expect(screen.getByTestId('your-move')).toBeInTheDocument();
   });
 
   test('the lead lineup card names the swap from the Forecast: Start {in} for {out} · +{gain} pts', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague(),
       ...actionItems([lineupItem(IN_MINUTES(6 * 60))]),
       '/api/team/lineup/advice?leagueId=1&week=3': {
@@ -3337,7 +3364,7 @@ describe('Your move', () => {
   });
 
   test('with no suggestion there is no swap note, and the item\'s own detail reads', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': inSeasonLeague(),
       ...actionItems([lineupItem(IN_MINUTES(6 * 60))]),
       '/api/team/lineup/advice?leagueId=1&week=3': { data: { suggestions: [], movePlan: [] } },
@@ -3350,7 +3377,7 @@ describe('Your move', () => {
   });
 
   test('a league with no lineup play makes no advice read', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), ...actionItems([picksItem(IN_MINUTES(6 * 60))]) });
+    mockGets({ '/api/league/1': inSeasonLeague(), ...actionItems([picksItem(IN_MINUTES(6 * 60))]) });
     renderPage();
 
     await screen.findByTestId('your-move');
@@ -3382,7 +3409,7 @@ describe('Try again keeps focus on Your move', () => {
   const tryAgain = () => screen.findByRole('button', { name: 'Try checking your plays again' });
 
   test('with nothing cached, focus lands on the placeholder the press draws, then on the card when the read answers', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+    mockGets({ '/api/league/1': inSeasonLeague() });
     const settle = actionReads([failed, { hold: true }]);
     renderPage();
 
@@ -3395,7 +3422,7 @@ describe('Try again keeps focus on Your move', () => {
   });
 
   test('with nothing cached, a retry that fails again leaves focus on the new panel\'s Try again button in Your move', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+    mockGets({ '/api/league/1': inSeasonLeague() });
     actionReads([failed, failed]);
     renderPage();
 
@@ -3406,7 +3433,7 @@ describe('Try again keeps focus on Your move', () => {
   });
 
   test('focus on a control outside Your move is left where it is when the read settles', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+    mockGets({ '/api/league/1': inSeasonLeague() });
     const settle = actionReads([failed, { hold: true }]);
     renderPage();
 
@@ -3420,12 +3447,12 @@ describe('Try again keeps focus on Your move', () => {
   });
 
   test('over cached items, a failed re-read and a press that draws the card at once keep focus in Your move', async () => {
-    mockGetByUrl({ '/api/league/1': inSeasonLeague(), ...actionItems([lineupItem(IN_MINUTES(6 * 60))]) });
+    mockGets({ '/api/league/1': inSeasonLeague(), ...actionItems([lineupItem(IN_MINUTES(6 * 60))]) });
     const { unmount } = renderPage();
     await screen.findByTestId('your-move');
     unmount();
 
-    mockGetByUrl({ '/api/league/1': inSeasonLeague() });
+    mockGets({ '/api/league/1': inSeasonLeague() });
     actionReads([failed, { hold: true }]);
     renderPage();
 
@@ -3434,7 +3461,7 @@ describe('Try again keeps focus on Your move', () => {
   });
 
   test('on game day with nothing urgent, a failed read then Try again keeps focus in the hero, on the placeholder and then the card', async () => {
-    mockGetByUrl(gameDayMocks());
+    mockGets(gameDayMocks());
     const settle = actionReads([failed, { hold: true }]);
     renderPage();
     await screen.findByText('3 matchups live');
@@ -3451,7 +3478,7 @@ describe('Try again keeps focus on Your move', () => {
 // AC4: on game day a lock inside the hour puts Your move first; otherwise the live scoreboard leads.
 describe('game day order', () => {
   test('with the action-items read pending the placeholder holds Your move\'s place inside the hero, after the matchup', async () => {
-    mockGetByUrl(gameDayMocks({ [ACTION_URL]: { pending: true } }));
+    mockGets(gameDayMocks({ [ACTION_URL]: { pending: true } }));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -3460,7 +3487,7 @@ describe('game day order', () => {
   });
 
   test('with an item locking in 45 minutes Your move precedes the live matchup, under a red cursor', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([lineupItem(IN_MINUTES(45)), picksItem(IN_MINUTES(45))])));
+    mockGets(gameDayMocks(actionItems([lineupItem(IN_MINUTES(45)), picksItem(IN_MINUTES(45))])));
     renderPage();
 
     const move = await screen.findByTestId('slot-your-move');
@@ -3473,7 +3500,7 @@ describe('game day order', () => {
   });
 
   test('with nothing under an hour the live matchup precedes Your move', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([lineupItem(IN_MINUTES(5 * 60))])));
+    mockGets(gameDayMocks(actionItems([lineupItem(IN_MINUTES(5 * 60))])));
     renderPage();
 
     const matchup = await screen.findByTestId('slot-matchup-preview');
@@ -3485,7 +3512,7 @@ describe('game day order', () => {
   });
 
   test('with nothing due the scoreboard leads and Your move is the calm card, no cursor and no filled action', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     renderPage();
 
     const matchup = await screen.findByTestId('slot-matchup-preview');
@@ -3513,7 +3540,7 @@ describe('game day: focus holds across the one-hour flip', () => {
   afterEach(() => { jest.useRealTimers(); });
 
   test('focus on a Fix lineup link stays on that control when its lock crosses one hour', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
+    mockGets(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -3526,7 +3553,7 @@ describe('game day: focus holds across the one-hour flip', () => {
   });
 
   test('focus on a control outside Your move is not moved when a lock crosses one hour', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
+    mockGets(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -3541,7 +3568,7 @@ describe('game day: focus holds across the one-hour flip', () => {
 
   // The hero itself is not moved by the flip: a link in My team, which stays in the hero, keeps focus.
   test('focus on a My team link inside the hero is not moved when a lock crosses one hour', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
+    mockGets(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
     renderPage();
 
     const myTeam = await screen.findByTestId('slot-my-team');
@@ -3555,7 +3582,7 @@ describe('game day: focus holds across the one-hour flip', () => {
 
   test('a shared lock with a Fix lineup foot and a Make picks foot keeps focus on Make picks across the flip', async () => {
     const lock = IN_MINUTES(61);
-    mockGetByUrl(gameDayMocks(actionItems([fixLineupItem(lock), picksItem(lock)])));
+    mockGets(gameDayMocks(actionItems([fixLineupItem(lock), picksItem(lock)])));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -3570,7 +3597,7 @@ describe('game day: focus holds across the one-hour flip', () => {
   // The flip moves the League pages row across the hero. React moves a DOM node that it keeps, so the hero is
   // checked for added or removed nodes, not only for focus: an observer on the body sees a remount or a move.
   test('the hero node is neither added nor removed when the League pages row moves across the flip', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
+    mockGets(gameDayMocks(actionItems([fixLineupItem(IN_MINUTES(61))])));
     renderPage();
 
     const hero = await screen.findByTestId('dashboard-hero');
@@ -3599,7 +3626,7 @@ describe('Advance week', () => {
 
   test('with a game still to settle it is disabled and the reason is text', async () => {
     const rows = [{ ...mpViewerPaired[0], status: 'live' }, ...finalRows().slice(1)];
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
@@ -3612,14 +3639,14 @@ describe('Advance week', () => {
 
   test('a week already marked final (final: true) opens it too', async () => {
     const rows = mpViewerPaired.map((r) => ({ ...r, status: 'final', final: true, home_score: 100, away_score: 90 }));
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
     renderPage();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Advance to Week 2' })).toBeEnabled());
   });
 
   test('a failed week read says so, stays disabled and offers a retry that re-reads the week', async () => {
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': advanceLeague(),
       [MP_LIST_URL]: { reject: { response: { status: 500 } } },
       ...actionItems([]),
@@ -3631,7 +3658,7 @@ describe('Advance week', () => {
     expect(screen.getByRole('button', { name: 'Advance to Week 2' })).toHaveAttribute('aria-describedby', reason.id);
     const reads = () => apiClient.get.mock.calls.filter(([url]) => url === MP_LIST_URL).length;
     const before = reads();
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
     await userEvent.click(screen.getByRole('button', { name: 'Try checking Week 1 games again' }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Advance to Week 2' })).toBeEnabled());
@@ -3639,7 +3666,7 @@ describe('Advance week', () => {
   });
 
   test('with every game final it is enabled and the reason is gone', async () => {
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
@@ -3649,7 +3676,7 @@ describe('Advance week', () => {
 
   test('confirming posts the week and the league re-reads', async () => {
     apiClient.post.mockResolvedValue({ data: {} });
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
@@ -3661,7 +3688,7 @@ describe('Advance week', () => {
 
   test('a successful advance re-reads the action items', async () => {
     apiClient.post.mockResolvedValue({ data: {} });
-    mockGetByUrl({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
+    mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(finalRows()), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
@@ -3703,7 +3730,7 @@ describe('live updates', () => {
   test('a scores:updated event changes the score, the "As of" stamp and the live region sentence', async () => {
     const clock = jest.spyOn(Date, 'now');
     clock.mockReturnValue(new Date(2026, 9, 18, 14, 40).getTime());
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     renderPage();
 
     const card = await (async () => {
@@ -3749,7 +3776,7 @@ describe('live updates', () => {
   });
 
   test('a reconnect re-reads the week matchups', async () => {
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     renderPage();
     await screen.findByTestId('matchup-versus');
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
@@ -3763,7 +3790,7 @@ describe('live updates', () => {
   test('"As of" is the time the read completed, not the time of a cached remount', async () => {
     const clock = jest.spyOn(Date, 'now');
     clock.mockReturnValue(new Date(2026, 9, 18, 14, 40, 50).getTime());
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     const { unmount } = renderPage();
     await screen.findByTestId('matchup-as-of');
     expect(screen.getByTestId('matchup-as-of')).toHaveTextContent('As of 2:40 PM');
@@ -3779,7 +3806,7 @@ describe('live updates', () => {
   test('only a current-week event that touches the viewer matchup moves the stamp and the announcement', async () => {
     const clock = jest.spyOn(Date, 'now');
     clock.mockReturnValue(new Date(2026, 9, 18, 14, 40).getTime());
-    mockGetByUrl(gameDayMocks(actionItems([])));
+    mockGets(gameDayMocks(actionItems([])));
     renderPage();
     await screen.findByTestId('matchup-as-of');
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
@@ -3803,7 +3830,7 @@ describe('live updates', () => {
       mpLiveRow({ status: 'live' }),
       { ...mpViewerPaired[1], status: 'played', home_score: 100, away_score: 90 },
     ];
-    mockGetByUrl({
+    mockGets({
       '/api/league/1': mpLeague({ league: { draft_status: 'complete', season_status: 'regular', current_week: 1, is_commissioner: true } }),
       [MP_LIST_URL]: mpMatchupsList(rows),
       ...actionItems([]),
@@ -3849,7 +3876,7 @@ describe('the one cursor and the one filled action', () => {
   ];
 
   test.each(fixtures)('%s: %i cursor, %i filled action', async (_name, build, extra, cursors, filled) => {
-    mockGetByUrl({ ...extra, '/api/league/1': build() });
+    mockGets({ ...extra, '/api/league/1': build() });
     renderPage();
 
     await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
