@@ -2869,8 +2869,9 @@ describe('QA round 2 (wave 3)', () => {
     expect(screen.getAllByTestId('suggestion-card')).toHaveLength(2);
   });
 
-  // #3182: with nothing dismissed the Forecast reports null, so the tile reads the plan's gain from the advice as a whole.
-  test('with none dismissed the tile and the plan line read the same gain (#3182)', async () => {
+  // #3182: with nothing dismissed the Forecast reports null, and the tile must read the plan's gain (the summed suggestion
+  // gains), not the server totals' difference: here 120 - 90 = 30 while the gains sum to 14.1.
+  test('with none dismissed the tile and the plan line read the plan gain, not the server totals (#3182)', async () => {
     const first = adviceSuggestion({
       slot: 'WR',
       gain: 10.1,
@@ -2882,7 +2883,7 @@ describe('QA round 2 (wave 3)', () => {
       [ADVICE_URL]: {
         data: adviceBody({
           projectedTotal: 90,
-          optimalTotal: 104.1,
+          optimalTotal: 120,
           suggestions: [first, second],
           movePlan: [
             { playerId: 30, fromSlot: 'WR', toSlot: 'BENCH' }, { playerId: 11, fromSlot: 'BENCH', toSlot: 'WR' },
