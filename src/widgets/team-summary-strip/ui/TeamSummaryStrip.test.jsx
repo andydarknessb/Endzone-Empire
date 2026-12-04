@@ -156,18 +156,29 @@ test('the advice tile shows the gain and swap count when the advice names a sugg
   mockGetByUrl({ [LIST_URL]: { data: [] } });
   renderStrip({
     lineup: lineup([]),
-    advice: { suggestions: [{ slot: 'RB' }], movePlan: [{ playerId: 1, toSlot: 'RB' }], projectedTotal: 90, optimalTotal: 96.5 },
+    advice: { suggestions: [{ slot: 'RB' }], movePlan: [{ playerId: 1, toSlot: 'RB' }] },
+    gain: 6.5,
   });
   expect(await screen.findByTestId('strip-advice')).toHaveTextContent('+6.5 pts · 1 swap');
+});
+
+// The page hands the plan's gain in as a number; the tile never works it out from the advice's totals.
+test('the advice tile drops the gain part when it is given none', async () => {
+  mockGetByUrl({ [LIST_URL]: { data: [] } });
+  renderStrip({ lineup: lineup([]), advice: { suggestions: [{ slot: 'RB' }], movePlan: [] } });
+  const tile = await screen.findByTestId('strip-advice');
+  expect(tile).toHaveTextContent('1 swap');
+  expect(tile).not.toHaveTextContent('pts');
 });
 
 test('the advice tile pluralizes two or more swaps', async () => {
   mockGetByUrl({ [LIST_URL]: { data: [] } });
   renderStrip({
     lineup: lineup([]),
-    advice: { suggestions: [{ slot: 'RB' }, { slot: 'WR' }], movePlan: [], projectedTotal: 90, optimalTotal: 100 },
+    advice: { suggestions: [{ slot: 'RB' }, { slot: 'WR' }], movePlan: [] },
+    gain: 10,
   });
-  expect(await screen.findByTestId('strip-advice')).toHaveTextContent('2 swaps');
+  expect(await screen.findByTestId('strip-advice')).toHaveTextContent('+10.0 pts · 2 swaps');
 });
 
 // #2886: while the first advice is out the tile holds a Skel bar; a failed read says "Not available".
@@ -207,13 +218,13 @@ test('the advice tile reads "No bench move" when there is no suggestion and a st
 
 test('open-slot fills count as moves: one swap plus one fill reads "2 swaps"', async () => {
   mockGetByUrl({ [LIST_URL]: { data: [] } });
-  renderStrip({ advice: { suggestions: [{}], openSlotFills: [{ name: 'Tyjae Spears', slot: 'FLEX' }], optimalTotal: 143, projectedTotal: 120 } });
+  renderStrip({ advice: { suggestions: [{}], openSlotFills: [{ name: 'Tyjae Spears', slot: 'FLEX' }] }, gain: 23 });
   expect(await screen.findByTestId('strip-advice')).toHaveTextContent('+23.0 pts · 2 swaps');
 });
 
 test('a move plan still reads the gain and the swap count, open slot or not', async () => {
   mockGetByUrl({ [LIST_URL]: { data: [] } });
-  renderStrip({ advice: { suggestions: [{}, {}], optimalTotal: 143, projectedTotal: 120 }, openSlot: true });
+  renderStrip({ advice: { suggestions: [{}, {}] }, gain: 23, openSlot: true });
   expect(await screen.findByTestId('strip-advice')).toHaveTextContent('+23.0 pts · 2 swaps');
 });
 
@@ -227,7 +238,8 @@ test('the advice tile renders even when the matchup read errors, never hidden be
   mockGetByUrl({ [LIST_URL]: Promise.reject(new Error('boom')) });
   renderStrip({
     lineup: lineup([]),
-    advice: { suggestions: [{ slot: 'RB' }], movePlan: [], projectedTotal: 90, optimalTotal: 96.5 },
+    advice: { suggestions: [{ slot: 'RB' }], movePlan: [] },
+    gain: 6.5,
   });
   expect(await screen.findByTestId('strip-advice')).toHaveTextContent('+6.5 pts · 1 swap');
 });

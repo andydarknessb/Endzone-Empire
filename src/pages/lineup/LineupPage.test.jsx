@@ -46,6 +46,20 @@ jest.mock('../../components/Snackbar/SnackbarProvider', () => ({
   useSnackbar: () => mockNotify,
 }));
 
+// #3182: a spy on the Ledger's props, so a test can see what the page hands it (the real Ledger renders as before).
+const mockLedgerProps = [];
+jest.mock('../../widgets/lineup-ledger', () => {
+  const actual = jest.requireActual('../../widgets/lineup-ledger');
+  return {
+    __esModule: true,
+    ...actual,
+    default: function LedgerSpy(props) {
+      mockLedgerProps.push(props);
+      return actual.default(props);
+    },
+  };
+});
+
 let liveGameRows = [];
 let liveGameHandler = null;
 function installSupabase() {
@@ -2853,5 +2867,41 @@ describe('QA round 2 (wave 3)', () => {
 
     await waitFor(() => expect(screen.getByTestId('strip-advice')).toHaveTextContent('+10.0 pts · 2 swaps'));
     expect(screen.getAllByTestId('suggestion-card')).toHaveLength(2);
+  });
+
+  // #3182: with nothing dismissed the Forecast reports null, so the tile reads the plan's gain from the advice as a whole.
+  test('with none dismissed the tile and the plan line read the same gain (#3182)', async () => {
+    const first = adviceSuggestion({
+      slot: 'WR',
+      gain: 10.1,
+      current: { playerId: 30, name: 'Out Guy', projection: 0, opponent: 'JAX', startVerdict: { outcome: 'unavailable', reason: 'out' }, distribution: { p10: 0, p90: 0 } },
+      suggested: { playerId: 11, name: 'Other Guy', projection: 10.1, opponent: 'PHI', distribution: { p10: 3, p90: 19 } },
+    });
+    const second = adviceSuggestion({ slot: 'RB', gain: 4 });
+    renderPage(withEntries([qb(), rb(), outWr(), benchWr()], {
+      [ADVICE_URL]: {
+        data: adviceBody({
+          projectedTotal: 90,
+          optimalTotal: 104.1,
+          suggestions: [first, second],
+          movePlan: [
+            { playerId: 30, fromSlot: 'WR', toSlot: 'BENCH' }, { playerId: 11, fromSlot: 'BENCH', toSlot: 'WR' },
+            { playerId: 2, fromSlot: 'RB', toSlot: 'BENCH' }, { playerId: 10, fromSlot: 'BENCH', toSlot: 'RB' },
+          ],
+        }),
+      },
+    }));
+    await screen.findByTestId('start-sit-apply');
+    expect(screen.getByTestId('strip-advice')).toHaveTextContent('+14.1 pts · 2 swaps');
+    expect(screen.getByTestId('start-sit-plan-line')).toHaveTextContent('+14.1 pts');
+  });
+
+  // #3182: the page no longer hands the Ledger the lineup, which the Ledger never read.
+  test('the page hands the Ledger no lineup prop (#3182)', async () => {
+    mockLedgerProps.length = 0;
+    renderPage(withEntries([qb(), rb(), wr(), benchWr()]));
+    await screen.findByText('Josh Allen');
+    expect(mockLedgerProps.length).toBeGreaterThan(0);
+    mockLedgerProps.forEach((props) => expect(Object.keys(props)).not.toContain('lineup'));
   });
 });
