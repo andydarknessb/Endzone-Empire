@@ -11,53 +11,53 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 // return (#2906); `preventScroll` reaches `focus()` (#2946, #2950); and the control that takes focus is remembered, so a
 // refused save whose rollback unmounts it sends focus on again (#2897). A hand-off with no target moves nothing and ends.
 export function useFocusHandOff({ overlays = [], resolve }) {
-  const asked = useRef(null);
-  const took = useRef(null);
+  const pending = useRef(null); // a request, settled by the next passive effect after the render it asked for
+  const holding = useRef(null); // the control a hand-off put focus on, watched until it leaves
   const latest = useRef({ overlays, resolve });
   useLayoutEffect(() => { latest.current = { overlays, resolve }; });
-  const handOff = ({ key, preventScroll }) => {
+  const moveFocus = ({ key, preventScroll }) => {
     const target = latest.current.resolve(key);
     if (!target) {
-      took.current = null;
+      holding.current = null;
       return;
     }
     target.focus({ preventScroll });
-    took.current = { key, el: target, preventScroll };
+    holding.current = { key, el: target, preventScroll };
   };
   useEffect(() => {
     // A named overlay that is still open keeps the request waiting; this passive effect runs after its focus return.
     if (latest.current.overlays.some(Boolean)) return;
-    const ask = asked.current;
+    const ask = pending.current;
     if (ask) {
-      asked.current = null;
-      took.current = null;
+      pending.current = null;
+      holding.current = null;
       // The control is still in the page: if it kept focus through the press, it is the one the hand-off watches.
       if (ask.from?.isConnected) {
-        if (document.activeElement === ask.from) took.current = { key: ask.key, el: ask.from, preventScroll: ask.preventScroll };
+        if (document.activeElement === ask.from) holding.current = { key: ask.key, el: ask.from, preventScroll: ask.preventScroll };
         return;
       }
       // The control left, but focus is on a live control: the manager moved on.
       if (ask.from && document.activeElement !== document.body) return;
-      handOff(ask);
+      moveFocus(ask);
       return;
     }
-    const held = took.current;
+    const held = holding.current;
     if (!held) return;
     if (held.el.isConnected) {
-      if (document.activeElement !== held.el) took.current = null;
+      if (document.activeElement !== held.el) holding.current = null;
       return;
     }
     if (document.activeElement !== document.body) {
-      took.current = null;
+      holding.current = null;
       return;
     }
-    handOff(held);
+    moveFocus(held);
   });
   return {
-    request: (ask) => { asked.current = ask; },
+    request: (ask) => { pending.current = ask; },
     // The control that held focus is hidden by this move: the next render hands off whatever holds focus.
-    releaseControl: () => { if (asked.current) asked.current = { ...asked.current, from: null }; },
+    releaseControl: () => { if (pending.current) pending.current = { ...pending.current, from: null }; },
     // A pointer close (detail > 0) asks the held hand-off not to scroll to its holder.
-    setPreventScroll: (preventScroll) => { if (asked.current) asked.current = { ...asked.current, preventScroll }; },
+    setPreventScroll: (preventScroll) => { if (pending.current) pending.current = { ...pending.current, preventScroll }; },
   };
 }

@@ -501,11 +501,8 @@ export default function LineupPage() {
     if (key !== phoneView) handOff.request({ key: { bar: key }, from: null, preventScroll: false });
     setPhoneView(key);
   };
-  // #2897: focus follows the moved player. The hand-off keeps a control that stays in the page, and once the control that
-  // took focus is gone and focus has fallen to <body>, it goes to the row holding the player, or to the active bar button
-  // when the phone view hides that row. The control that takes focus is remembered in turn, so a failed save whose
-  // rollback unmounts it sends focus back with the player. #2967: the changed Starter row is scrolled into view through
-  // the Ledger's handle, nearest alignment, once the view has switched and the optimistic patch has rendered.
+  // #2967: the Starter row a phone move from Bench changed is scrolled into view through the Ledger's handle, nearest
+  // alignment, once the view has switched and the optimistic patch has rendered. Focus hand-offs go through useFocusHandOff.
   useLayoutEffect(() => {
     const target = scrollAfterSwitchRef.current;
     if (!target || !sections) return;

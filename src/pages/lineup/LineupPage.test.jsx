@@ -1,6 +1,6 @@
 /* eslint-disable testing-library/no-node-access, testing-library/prefer-presence-queries -- the cursor, fill and live-region facts are DOM structure, which Testing Library has no query for */
 import React from 'react';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
@@ -1057,6 +1057,22 @@ describe('#2897: focus after a completed swap', () => {
       await user.keyboard('{Enter}');
       await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
     };
+
+    test('a Decision card opened without focusing its name returns focus to the row holding the player after a Start', async () => {
+      const user = userEvent.setup();
+      apiClient.put.mockResolvedValue({ data: {} });
+      renderPage(benchRbLineup());
+      await screen.findByTestId('slot-row-RB-0-select');
+      act(() => { document.activeElement?.blur(); });
+      expect(document.body).toHaveFocus();
+      fireEvent.click(await screen.findByRole('button', { name: 'Bench RB Fast' }));
+      await screen.findByTestId('decision-card');
+      await startFromCard(user);
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
+      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
+    });
 
     test('a pointer close after a Decision card Start hands focus to the holder row with preventScroll', async () => {
       const user = userEvent.setup();

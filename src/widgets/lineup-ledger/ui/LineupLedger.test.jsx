@@ -261,3 +261,15 @@ test('the row handler is never stale', async () => {
   expect(newOnRowClick).toHaveBeenCalledWith(props.sections.starters[0].entry, 'QB', expect.anything());
   expect(oldOnRowClick).not.toHaveBeenCalled();
 });
+// The handle the page reaches rows through (CONTEXT.md, Focus hand-off): by Player id, never by a test id of its own.
+describe('the row handle', () => {
+  test('rowFor names the section a row is drawn in and its swap button, by Player id', () => {
+    const ref = React.createRef();
+    renderLedger({ ref });
+    expect(ref.current.rowFor(1).section).toBe('starters');
+    expect(ref.current.rowFor(1).select).toBe(screen.getByTestId('slot-row-QB-0-select'));
+    expect(ref.current.rowFor(2).section).toBe('bench');
+    expect(ref.current.rowFor(2).select).toBe(screen.getByTestId('slot-row-BENCH-0-select'));
+    expect(ref.current.rowFor(99)).toBeNull();
+  });
+});
