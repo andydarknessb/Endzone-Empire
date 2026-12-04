@@ -155,8 +155,7 @@ const LineupLedger = forwardRef(function LineupLedger({
   });
   const listSx = { listStyle: 'none', m: 0, p: { xs: '2px 6px 6px', sm: '4px 12px 8px' } };
 
-  // The page's focus and scroll reach a row through this handle, by Player id, never by a selector of its own
-  // (CONTEXT.md, Focus hand-off). The section is the one the row is drawn in: IR folds into 'bench', as the phone view does.
+  // The page's focus and scroll reach a row through this handle, by Player id (CONTEXT.md, Focus hand-off). The section is the one the row is drawn in: IR folds into 'bench', as the phone view does.
   useImperativeHandle(ref, () => ({
     rowFor(playerId) {
       const inStarters = starters.find((row) => row.entry?.playerId === playerId);
