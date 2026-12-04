@@ -72,7 +72,8 @@ const BYE_OPTIONS = [{ value: "", label: "Any" }, ...Array.from({ length: 18 }, 
  * passes `sm`). `emptyCopy` replaces the default empty message until a filter or search is applied, and a zero total draws no pager (#3094).
  *
  * `hideOwnership` / `bestBall`: the footer's definitions line follows the table head's columns (#3095).
- * `showWatch`: the table head takes its Watch column and the table its wider minimum (#3099); the caller's row draws the checkbox.
+ * `showWatch`: the table head takes its Watch column (#3099); the caller's row draws the checkbox. `tableMinWidth` (px): the table's
+ * minimum width, the caller's columns' sum (#3152).
  *
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
@@ -90,6 +91,7 @@ const PlayerPool = forwardRef(function PlayerPool(
     renderRow,
     renderTableHead,
     columnCount,
+    tableMinWidth,
     onLoaded,
     onError,
     leadingControl,
@@ -563,7 +565,7 @@ const PlayerPool = forwardRef(function PlayerPool(
               "&&:focus-visible": { outline: "none", boxShadow: "none" },
               borderCollapse: "separate",
               borderSpacing: 0,
-              minWidth: showWatch ? "1016px" : "950px",
+              minWidth: tableMinWidth ? `${tableMinWidth}px` : undefined,
               tableLayout: "fixed",
               // stickyHead: from lg the region stops scrolling (clip, above) and the head sticks to the viewport
               // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already

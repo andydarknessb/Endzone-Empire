@@ -6,7 +6,7 @@ import {
   InjuryTag, PixelClock, PosTag, PsButton, PsCheck, SR_ONLY_SX,
 } from '../../../shared/ui/playselect';
 import { clearsUnderHour } from '../../../entities/waiver-claim';
-import { playerRowColumnCount } from './PlayerRowTableHead';
+import { playerRowColumnCount, visibleColumns } from '../model/columns';
 import { weeksForSparkline } from '../model/weeksAdapter';
 import {
   ProjWeekCell, OwnershipCell, availabilityOf, clearsText,
@@ -379,24 +379,25 @@ export default function PlayerRow({
     );
   }
 
-  const cells = [
-    <Identity key="id" player={player} onOpenPlayer={onOpenPlayer} />,
-    <ProjWeekCell key="proj" projWeek={player.projWeek} noHistory={noHistory} />,
-    formatPoints(player.ros?.points),
-    ...(hideOwnership ? [] : [<OwnershipCell key="own" ownership={player.ownership} />]),
-    ...(showUpgrade ? [<UpgradeStack key="up" upgrade={player.upgrade} currentWeek={currentWeek} align="flex-end" />] : []),
-    <WeekSpark key="wk" weeks={player.weeks} currentWeek={currentWeek} />,
-    <Status key="st" player={player} now={now} />,
-    ...(watch ? [<WatchCheck key="watch" watch={watch} playerName={player.name} />] : []),
-    <Box key="act" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
-      <ExpandToggle expansion={expansion} playerName={player.name} />
-      <Action action={action} playerId={player.id} />
-    </Box>,
-  ];
-  // Player, then the figure columns (right-aligned), Weeks, Status and Watch left, Action right.
-  const rightFrom = 1;
-  const rightTo = 3 + (hideOwnership ? 0 : 1) + (showUpgrade ? 1 : 0);
-  const align = (i) => (i === cells.length - 1 || (i >= rightFrom && i < rightTo) ? 'right' : 'left');
+  // Each cell by its column key. The row draws the table's visible columns, in table order, at the table's alignment.
+  const content = {
+    player: <Identity player={player} onOpenPlayer={onOpenPlayer} />,
+    projWeek: <ProjWeekCell projWeek={player.projWeek} noHistory={noHistory} />,
+    ros: formatPoints(player.ros?.points),
+    ownership: <OwnershipCell ownership={player.ownership} />,
+    upgrade: <UpgradeStack upgrade={player.upgrade} currentWeek={currentWeek} align="flex-end" />,
+    weeks: <WeekSpark weeks={player.weeks} currentWeek={currentWeek} />,
+    availability: <Status player={player} now={now} />,
+    watch: watch && <WatchCheck watch={watch} playerName={player.name} />,
+    action: (
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
+        <ExpandToggle expansion={expansion} playerName={player.name} />
+        <Action action={action} playerId={player.id} />
+      </Box>
+    ),
+  };
+  const cells = visibleColumns({ bestBall, hideOwnership, showWatch: !!watch })
+    .map((column) => ({ column, cell: content[column.key] }));
   const open = expansion?.expanded;
   const ruleBelow = open ? 'none' : '2px solid var(--ps-rule)';
   const frame = (i) => (cursor
@@ -418,15 +419,14 @@ export default function PlayerRow({
         className={cursor ? 'cursor' : undefined}
         sx={cursor ? { borderColor: cursorColor(cursor) } : undefined}
       >
-        {cells.map((cell, i) => (
+        {cells.map(({ column, cell }, i) => (
           <Box
-            // eslint-disable-next-line react/no-array-index-key
-            key={i}
+            key={column.key}
             component={i === 0 ? 'th' : 'td'}
             scope={i === 0 ? 'row' : undefined}
             sx={{
               ...CELL,
-              textAlign: align(i),
+              textAlign: column.align,
               fontVariantNumeric: 'tabular-nums',
               ...frame(i),
               ...(i === 0 ? { position: 'sticky', left: 0, zIndex: 1, fontWeight: 600 } : null),

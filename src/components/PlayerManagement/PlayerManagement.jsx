@@ -7,7 +7,7 @@ import PlayerDecisionCard, { myTeam, freeAgent, waivers, rostered } from "../../
 import { toDecisionCardEntry } from "../../entities/player";
 import { useWaiverClaims, claimOrderMap } from "../../entities/waiver-claim";
 import { PlayerPool, PsSelect } from "../../widgets/player-pool";
-import PlayerRow, { PlayerRowTableHead, playerRowColumnCount } from "../../widgets/player-row";
+import PlayerRow, { PlayerRowTableHead, playerRowColumnCount, playerRowMinWidth } from "../../widgets/player-row";
 import { AddDropSheet, useAddPlayer } from "../../features/add-player";
 import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-player";
 import { useClaimPlayer } from "../../features/claim-player";
@@ -465,6 +465,7 @@ function PlayerManagement() {
         ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
         showWatch={showWatch}
         columnCount={playerRowColumnCount(bestBall, false, showWatch)}
+        tableMinWidth={playerRowMinWidth(bestBall, false, showWatch)}
         renderTableHead={(headProps) => <PlayerRowTableHead {...headProps} />}
         renderRow={(player, variant) => (
           <PlayerRow

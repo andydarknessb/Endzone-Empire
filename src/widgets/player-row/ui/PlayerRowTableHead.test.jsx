@@ -2,7 +2,8 @@ import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { Table, TableBody, TableHead } from '@mui/material';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
-import PlayerRowTableHead, { playerRowColumnCount } from './PlayerRowTableHead';
+import PlayerRowTableHead from './PlayerRowTableHead';
+import { playerRowColumnCount } from '../model/columns';
 
 function renderHead(props) {
   return renderWithProviders(

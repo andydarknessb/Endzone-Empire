@@ -389,11 +389,11 @@ describe("the Play-select pool", () => {
     apiClient.get.mockResolvedValue({ data: { players: [waiverPlayer], totalPages: 1, total: 1, context: null } });
   });
   
-  // #3152: the table's minimum width follows the Watch column (#3099): 1016px with it, 950px without.
-  test.each([[true, '1016px'], [false, '950px']])('showWatch %s: the table is at least %s wide', async (showWatch, minWidth) => {
-    renderPlainPool({ showWatch });
+  // The table's minimum width is its caller's: the caller's columns sum to it (player-row's column table).
+  test('the table is at least the minimum width its caller gives it', async () => {
+    renderPlainPool({ tableMinWidth: 1016 });
     const table = await screen.findByRole('table', { name: 'Players' });
-    expect(getComputedStyle(table).minWidth).toBe(minWidth);
+    expect(getComputedStyle(table).minWidth).toBe('1016px');
   });
   
   test('a Players frame, native labelled controls, a Play-select pager and the same reads', async () => {
