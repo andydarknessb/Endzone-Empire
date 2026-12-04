@@ -7,7 +7,7 @@ const lineupService = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
 const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { isValidStash } = require('./irPolicy.service');
-const { madeAppearance } = require('./madeAppearance');
+const { normalizeTeamKey } = require('./projectionFeatures');
 const { normalizeNflTeam } = require('./nflTeam');
 const { round2 } = require('./scoringRules');
 
@@ -214,25 +214,38 @@ const MIN_APPEARANCES = 2;
 /**
  * The candidates ADR 0072 withholds the Upgrade from: from week 3 of the season,
  * any candidate but a kicker or a defense with fewer than two Appearances this
- * season, counted over his full identity set in ONE `player_stats` read. Weeks 1
- * and 2 are exempt: nobody can have two games yet.
+ * season, counted over his full identity set in ONE `player_stats` read. An
+ * Appearance is `isAppearance`'s test, a `gameTeam` label or a non-zero figure,
+ * counted in distinct weeks before the league's current week. Weeks 1 and 2 are
+ * exempt: nobody can have two games yet.
  */
-async function thinHistoryIds({ season, week, candidateIds, identityIdsById, positionById }) {
+async function thinHistoryIds({ season, week, currentWeek, candidateIds, identityIdsById, positionById }) {
   const subjects = week >= THIN_HISTORY_FROM_WEEK
     ? candidateIds.filter((id) => !['K', 'DEF'].includes(positionById.get(id)))
     : [];
   if (subjects.length === 0) return new Set();
   const identitiesOf = (id) => identityIdsById.get(id) || [id];
   const { rows } = await pool.query(
-    `SELECT "player_id", "stats" FROM "player_stats" WHERE "season" = $1 AND "player_id" = ANY($2::int[])`,
-    [season, [...new Set(subjects.flatMap(identitiesOf))]]
+    `SELECT "player_id", "week", "stats"->>'gameTeam' AS "game_team",
+            CASE WHEN jsonb_typeof("stats") = 'object' THEN EXISTS (
+              SELECT 1 FROM jsonb_each("stats") AS kv
+              WHERE jsonb_typeof(kv.value) = 'number' AND kv.value <> '0'::jsonb
+            ) ELSE false END AS "has_figure"
+     FROM "player_stats"
+     WHERE "season" = $1 AND "player_id" = ANY($2::int[]) AND "week" < $3`,
+    [season, [...new Set(subjects.flatMap(identitiesOf))], currentWeek]
   );
-  const appearances = new Map();
+  const appearanceWeeks = new Map();
   for (const row of rows) {
-    if (madeAppearance(row.stats)) appearances.set(row.player_id, (appearances.get(row.player_id) || 0) + 1);
+    if (row.week >= currentWeek) continue;
+    if (normalizeTeamKey(row.game_team) === null && !row.has_figure) continue;
+    if (!appearanceWeeks.has(row.player_id)) appearanceWeeks.set(row.player_id, new Set());
+    appearanceWeeks.get(row.player_id).add(row.week);
   }
-  return new Set(subjects.filter((id) => identitiesOf(id)
-    .reduce((sum, identityId) => sum + (appearances.get(identityId) || 0), 0) < MIN_APPEARANCES));
+  return new Set(subjects.filter((id) => {
+    const weeks = new Set(identitiesOf(id).flatMap((identityId) => [...(appearanceWeeks.get(identityId) || [])]));
+    return weeks.size < MIN_APPEARANCES;
+  }));
 }
 
 /**
@@ -259,8 +272,8 @@ async function thinHistoryIds({ season, week, candidateIds, identityIdsById, pos
  * set: a duplicate-source row for a rostered athlete must still read as "already
  * yours", formal review f1), with No NFL team (the engine still carries his old
  * per-game pace until v3.2, #1438 story 5), with no playable week through the
- * league's last playoff week, from week 3 with fewer than two Appearances this
- * season (ADR 0072), or refused by `upgradeOver`.
+ * league's last playoff week, from week 3 with fewer than two Appearances in the
+ * season's weeks before the current one (ADR 0072), or refused by `upgradeOver`.
  */
 async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = null, now = new Date(), season = league.current_season }) {
   const ids = [...new Set((candidateIds || []).map(Number).filter(Number.isInteger))];
@@ -320,7 +333,7 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
     league, season, week, now, candidateIds: readable, identityIdsById, nflTeamById,
   });
 
-  const thin = await thinHistoryIds({ season, week, candidateIds: readable, identityIdsById, positionById });
+  const thin = await thinHistoryIds({ season, week, currentWeek: league.current_week, candidateIds: readable, identityIdsById, positionById });
 
   const rosterIds = rosterRows.map((r) => r.player_id);
   // `getWeeklyProjections` handles an empty player set, returning a valid
@@ -368,4 +381,4 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   return { upgrades, swapNets, pointsFor, run };
 }
 
-module.exports = { upgradesFor, upgradeOver };
+module.exports = { upgradesFor, upgradeOver, thinHistoryIds };

@@ -104,8 +104,8 @@ function buildHandlers({
     [/^SELECT "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     [/^SELECT "season", "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
-    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({
-      rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]),
+    [/^SELECT "player_id", "week", "stats"->>/, (text, params) => ({
+      rows: params[1].flatMap((id) => [params[2] - 2, params[2] - 1].map((week) => ({ player_id: id, week, game_team: null, has_figure: true }))),
     })],
     [/^SELECT "season", "games_played", "stats" FROM "player_season_stats"/, () => ({ rows: [] })],
     // #1356 seasons[]: getRescoredPositionRank's position-group read, for the
