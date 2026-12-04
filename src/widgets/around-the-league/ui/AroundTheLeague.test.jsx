@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import AroundTheLeague from '../index';
 
@@ -10,7 +11,7 @@ import AroundTheLeague from '../index';
  * around-the-league slice tests (#1103). The widget owns two reads (useLeague
  * -> useResource, entities/matchup's useLeagueMatchups -> a plain apiClient
  * GET plus the score/identity feeds), so the whole client is mocked and every
- * GET is answered by the URL-keyed dispatcher below - the same seam
+ * GET is answered by the shared URL-keyed mockGetByUrl - the same seam
  * matchup-preview's and my-team-summary's widget tests use. The score feed's
  * socket is swapped for a controllable fake through the app's own test hook
  * (window.__ENDZONE_TEST_SOCKET_FACTORY__, src/api/socket.js), exactly as
@@ -125,15 +126,8 @@ function leagueResponse(league = {}) {
 }
 
 // The standings read (the rival pick on game day) answers a default table unless a test overrides it.
-function mockGetByUrl(overrides) {
-  const map = { [STANDINGS_URL]: standingsOf(), ...overrides };
-  apiClient.get.mockImplementation((url) => {
-    if (Object.prototype.hasOwnProperty.call(map, url)) {
-      const value = map[url];
-      return value && value.reject ? Promise.reject(value.reject) : Promise.resolve(value);
-    }
-    return Promise.reject(new Error(`unexpected GET ${url}`));
-  });
+function mockAround(overrides) {
+  mockGetByUrl({ [STANDINGS_URL]: standingsOf(), ...overrides });
 }
 
 function renderWidget(props = {}) {
@@ -181,7 +175,7 @@ const STANDINGS_URL = `/api/scoring/league/${LEAGUE_ID}/standings`;
 
 describe('AroundTheLeague', () => {
   it('renders the other five matchups, not the viewer\'s own, with both Team names and projections', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -214,7 +208,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('shows every matchup to a viewer with no Team of their own', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: { ...leagueResponse(), data: { ...leagueResponse().data, viewerTeamId: null } },
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -225,7 +219,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('describes each tile in one sentence with both sides, the figures and the win probability for the first', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -249,7 +243,7 @@ describe('AroundTheLeague', () => {
       matchupRow(5, 9, 10),
       matchupRow(6, 11, 12),
     ];
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
       [STANDINGS_URL]: standingsOf(),
@@ -275,7 +269,7 @@ describe('AroundTheLeague', () => {
       matchupRow(5, 9, 10),
       matchupRow(6, 11, 12),
     ];
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
       [STANDINGS_URL]: standingsOf(),
@@ -316,7 +310,7 @@ describe('AroundTheLeague', () => {
       matchupRow(5, 9, 10),
       matchupRow(6, 11, 12),
     ];
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
       [STANDINGS_URL]: { reject: new Error('standings down') },
@@ -328,7 +322,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('links the tail and the last tile to this league\'s Game Center', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -342,7 +336,7 @@ describe('AroundTheLeague', () => {
 
   it('links each tile to its own matchup detail, and keeps the Game Center link for a tile with no id (#1981 L6)', async () => {
     const rows = [matchupRow(1, 1, 2), { ...matchupRow(2, 5, 6), id: null }];
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
     });
@@ -355,7 +349,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('lays the strip on three equal columns before kickoff and four on game day, at md and up', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -368,7 +362,7 @@ describe('AroundTheLeague', () => {
 
     // Game day: three rival tiles plus the link tile make four cells.
     invalidate(undefined, { reload: false });
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SIX_MATCHUPS },
     });
@@ -379,7 +373,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('never lays out more columns than it has cells: two rival tiles and the link tile fill three', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SIX_MATCHUPS.slice(0, 3) },
     });
@@ -451,7 +445,7 @@ describe('AroundTheLeague', () => {
 
   it('labels each figure with what it is, for assistive tech reading a bare number', async () => {
     const rows = [matchupRow(1, 1, 2), matchupRow(2, 5, 6, { status: 'live', home_score: '30.0', away_score: '20.0' })];
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: rows },
     });
@@ -473,7 +467,7 @@ describe('AroundTheLeague', () => {
       home_score: '75.0',
       away_score: '70.0',
     });
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: [unknownStatusMatchup] },
     });
@@ -492,7 +486,7 @@ describe('AroundTheLeague', () => {
       home_expected_final: null,
       away_expected_final: null,
     });
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: [noProjectionMatchup] },
     });
@@ -505,7 +499,7 @@ describe('AroundTheLeague', () => {
 
   it('is reachable by keyboard below md, where the tiles scroll sideways', async () => {
     mobile = true;
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });
@@ -520,7 +514,7 @@ describe('AroundTheLeague', () => {
   });
 
   it('never wears the cursor: the one cursor belongs to Your move', async () => {
-    mockGetByUrl({
+    mockAround({
       [`/api/league/${LEAGUE_ID}`]: leagueResponse(),
       [`/api/league/${LEAGUE_ID}/matchups`]: { data: SCHEDULED_SIX },
     });

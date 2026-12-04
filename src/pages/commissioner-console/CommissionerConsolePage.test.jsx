@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
 import { publishTeamProfileUpdate, TEAM_PROFILE_UPDATED_EVENT } from '../../lib/teamProfileEvents';
 import CommissionerConsolePage from './index';
@@ -140,23 +141,10 @@ const leagueResponse = ({ league = {}, teams, viewerTeamId = 1 } = {}) => ({
   },
 });
 
-// Matches LeagueDashboardPage.test.jsx's own dispatcher: a plain value
-// resolves as the GET's data, a `{ reject: <error> }` marker rejects the
-// promise, and a `{ pending: true }` marker never settles (for the loading
-// branch). Exact/suffix matching keeps '/api/league/42' from also matching
-// a nested '/api/league/42/...' request.
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) {
-        if (value && value.reject) return Promise.reject(value.reject);
-        if (value && value.pending) return new Promise(() => {}); // never settles
-        return Promise.resolve(value);
-      }
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
+// Answers come from the shared mockGetByUrl: a plain value resolves as the
+// GET's data, a `{ reject: <error> }` marker rejects, and a `{ pending: true }`
+// marker never settles (for the loading branch). Keys match the exact URL, so
+// '/api/league/42' does not also match a nested '/api/league/42/...' request.
 
 const renderPage = (leagueId = 42) =>
   renderWithProviders(<CommissionerConsolePage />, {

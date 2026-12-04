@@ -1,12 +1,12 @@
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
 import renderWithProviders from '../../test-utils/renderWithProviders';
-import apiClient from '../../api/apiClient';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import LeagueTrophiesPage from './index';
 
 // The page reads the trophies (useTrophies) and the league row (useLeague,
 // for the champion avatar only) through the shared apiClient, so every GET is
-// answered by the same URL-keyed dispatcher the dashboard test uses.
+// answered by the URL-keyed mockGetByUrl.
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn() },
@@ -16,17 +16,6 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) {
-        if (value && value.reject) return Promise.reject(value.reject);
-        return Promise.resolve(value);
-      }
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
 
 const leagueResponse = () => ({
   data: {

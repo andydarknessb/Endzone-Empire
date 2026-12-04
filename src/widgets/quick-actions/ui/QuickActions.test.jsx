@@ -1,9 +1,16 @@
 import React from 'react';
 import { screen, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
-import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import QuickActions from '../index';
+
+// The lineup read the tiles make; the old local copy answered it empty, and so does this one.
+const UNNAMED_GETS = {
+  '/api/team/lineup?leagueId=1&week=11': { data: [] },
+  '/api/team/lineup?leagueId=1&week=12': { data: [] },
+};
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 /**
  * quick-actions slice tests (T7; one column per group #1993). The page-level
@@ -16,7 +23,7 @@ import QuickActions from '../index';
  * Same seam as the sibling slices: the widget reads the league through the
  * shared apiClient (useLeague -> useResource) and its one extra read through
  * useEndpoint, so the whole client is mocked and every GET is answered by the
- * URL-keyed dispatcher below.
+ * shared URL-keyed mockGetByUrl.
  */
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -51,20 +58,11 @@ const leagueResponse = (league = {}) => ({
   },
 });
 
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) return Promise.resolve(value);
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
-
 // An empty roster with no `roster_slots` on the league yields no empty-slot
 // count and no byes, so nothing in these fixtures is incidentally Recommended
 // and the absence assertions below mean what they say.
 const renderWidget = (league = {}) => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(league), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(league), [ROSTER_URL]: { data: [] } });
   return renderWithProviders(<QuickActions leagueId={1} />);
 };
 
@@ -186,7 +184,7 @@ test('a tile is a Play-blue link with a pixel pictogram, the destination and its
 });
 
 test('omit drops the tiles the page already shows elsewhere, and a group that empties goes with them', async () => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
   renderWithProviders(<QuickActions leagueId={1} omit={['lineup', 'waivers', 'trades', 'game-center', 'activity']} />);
   await screen.findByTestId('quick-actions');
 
@@ -201,7 +199,7 @@ test('omit drops the tiles the page already shows elsewhere, and a group that em
 });
 
 test('the row variant is one line of links, then the page\'s own trailing links', async () => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
   renderWithProviders(
     <QuickActions
       leagueId={1}
@@ -224,7 +222,7 @@ test('the row variant is one line of links, then the page\'s own trailing links'
 
 // The League pages row on the dashboard is this variant with its own name, testId and groups.
 test('the row variant takes its name, testId and only-groups, and a null lead drops the leading label', async () => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
   renderWithProviders(
     <QuickActions
       leagueId={1}
@@ -249,14 +247,14 @@ test('the row variant takes its name, testId and only-groups, and a null lead dr
 });
 
 test('the row variant leads with its name when no lead is passed', async () => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
   renderWithProviders(<QuickActions leagueId={1} variant="row" name="League pages" />);
 
   expect(await screen.findByRole('navigation', { name: 'League pages' })).toHaveTextContent(/^League pages/);
 });
 
 test('the row variant prints a lead that is passed in place of its name', async () => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
+  mockNamed({ '/api/league/1': leagueResponse(), [ROSTER_URL]: { data: [] } });
   renderWithProviders(<QuickActions leagueId={1} variant="row" name="League pages" lead="Jump to" />);
 
   expect(await screen.findByRole('navigation', { name: 'League pages' })).toHaveTextContent(/^Jump to/);
@@ -383,7 +381,7 @@ test.each([
   ['pre-draft', { draft_status: 'pending', season_status: 'pending' }],
   ['drafting', { draft_status: 'active', season_status: 'regular' }],
 ])('a %s league renders no Set Lineup tile', async (_phase, league) => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/1': leagueResponse({ ...league, current_week: 1, roster_slots: STANDARD_SLOTS }),
     [lineupUrl(1)]: emptyLineup(1),
   });
@@ -405,7 +403,7 @@ test('in season the Set Lineup tile renders', async () => {
 });
 
 test('in season an empty starting slot is still recommended with its count', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/1': leagueResponse({ current_week: 3, roster_slots: STANDARD_SLOTS }),
     [lineupUrl(3)]: emptyLineup(3),
   });
@@ -419,7 +417,7 @@ test('in season an empty starting slot is still recommended with its count', asy
 // Red-tell (#2932): removing the phase limit from any of the five in-season cards
 // turns this case red, since a finished season has nothing they can do.
 test('a completed season renders Draft Room and none of the five in-season cards', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/1': leagueResponse({
       draft_status: 'complete',
       season_status: 'complete',

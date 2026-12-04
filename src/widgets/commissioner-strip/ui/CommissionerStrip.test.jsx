@@ -2,8 +2,13 @@ import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import CommissionerStrip from '../index';
+
+// The matchups read the strip makes on mount; the old local copy answered it empty, and so does this one.
+const UNNAMED_GETS = { '/api/league/42/matchups?week=6': { data: [] } };
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 /**
  * commissioner-strip slice tests (#1108). The strip replaces the retired
@@ -88,15 +93,6 @@ const fullyConfiguredLeague = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) return Promise.resolve(value);
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
-
 const renderStrip = (leagueId = 42) => renderWithProviders(<CommissionerStrip leagueId={leagueId} />);
 
 const getUrls = () => apiClient.get.mock.calls.map(([url]) => url);
@@ -114,7 +110,7 @@ const settleReads = async () => {
 // --- presence and gating ----------------------------------------------------
 
 test('a member renders nothing', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({
       league: { is_commissioner: false, is_public: true, join_approval: true },
     }),
@@ -130,7 +126,7 @@ test('a member renders nothing', async () => {
 });
 
 test('a commissioner in a live fantasy week sees no settings facts, but the advance control and both console links', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({
       league: fullyConfiguredLeague({ is_public: true, join_approval: true }),
     }),
@@ -163,7 +159,7 @@ test('a commissioner in a live fantasy week sees no settings facts, but the adva
 });
 
 test('the strip mounts no legacy administration tree at any width', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse() });
+  mockNamed({ '/api/league/42': leagueResponse() });
   renderStrip();
 
   await screen.findByTestId('commissioner-strip');
@@ -178,7 +174,7 @@ test('the strip mounts no legacy administration tree at any width', async () => 
 // --- the join-requests badge -------------------------------------------------
 
 test('a pending count of 0 renders no join requests row', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({ league: { is_public: true, join_approval: true } }),
     '/api/league/42/join-requests': { data: [] },
   });
@@ -190,7 +186,7 @@ test('a pending count of 0 renders no join requests row', async () => {
 });
 
 test('a commissioner of a private league fetches no queue and shows no Badge', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({ league: { is_public: false, join_approval: true } }),
   });
   renderStrip();
@@ -204,7 +200,7 @@ test('a commissioner of a private league fetches no queue and shows no Badge', a
 // --- pick'em-only leagues ----------------------------------------------------
 
 test("a pick'em-only league renders no advance control", async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({
       league: { ...fullyConfiguredLeague(), pickem_only: true },
     }),
@@ -218,7 +214,7 @@ test("a pick'em-only league renders no advance control", async () => {
 });
 
 test('a league with no current week shows no advance control', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({ league: { current_week: null } }),
   });
   renderStrip();
@@ -238,7 +234,7 @@ test.each([
   ['drafting', { draft_status: 'active', season_status: 'regular' }],
   ['complete', { draft_status: 'complete', season_status: 'complete' }],
 ])('no Advance control while the league is %s, but administration stays', async (_phase, league) => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: { current_week: 1, ...league } }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: { current_week: 1, ...league } }) });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -252,7 +248,7 @@ test.each([
   ['in season', { draft_status: 'complete', season_status: 'regular' }],
   ['in the playoffs', { draft_status: 'complete', season_status: 'playoffs' }],
 ])('the Advance control shows %s', async (_phase, league) => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: { current_week: 6, ...league } }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: { current_week: 6, ...league } }) });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -266,7 +262,7 @@ test.each([
 // block is the heading alone now: the board drops "Visible to commissioners only" (the head line of the
 // page carries who sees what), and the frame is the tertiary tier, a Pixel 16 heading on a 2px edge.
 test('the title block is the Commissioner heading alone, with no count and no audience line', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({
       league: { co_commissioners: [{ teamId: 4 }, { teamId: 7 }] },
     }),
@@ -282,7 +278,7 @@ test('the title block is the Commissioner heading alone, with no count and no au
 // --- the invite row ----------------------------------------------------------
 
 test('an invite control passed by the page is the first row, with its note', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse() });
+  mockNamed({ '/api/league/42': leagueResponse() });
   renderWithProviders(<CommissionerStrip leagueId={42} invite={<button type="button">Invite TNR-7K4Q</button>} />);
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -293,7 +289,7 @@ test('an invite control passed by the page is the first row, with its note', asy
 });
 
 test('without an invite control there is no invite row', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse() });
+  mockNamed({ '/api/league/42': leagueResponse() });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -305,7 +301,7 @@ test('without an invite control there is no invite row', async () => {
 const preDraftLeague = { draft_status: 'pending', season_status: 'regular', draft_date: null };
 
 test('a commissioner of a pre-draft fantasy league with no draft time gets a Set draft time link', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -322,7 +318,7 @@ test.each([
   ['an in-season league', { draft_status: 'complete', season_status: 'regular', draft_date: null }],
   ["a pick'em-only league", { ...preDraftLeague, pickem_only: true }],
 ])('%s shows no Set draft time link', async (_name, league) => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league }) });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -330,7 +326,7 @@ test.each([
 });
 
 test('a member of a pre-draft league with no draft time sees nothing', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: { ...preDraftLeague, is_commissioner: false } }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: { ...preDraftLeague, is_commissioner: false } }) });
   const { container } = renderStrip();
   await settleReads();
 
@@ -338,7 +334,7 @@ test('a member of a pre-draft league with no draft time sees nothing', async () 
 });
 
 test('Set draft time is the first row when the page passes no invite', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
   renderStrip();
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -347,7 +343,7 @@ test('Set draft time is the first row when the page passes no invite', async () 
 });
 
 test('Set draft time is the second row, after the Invite row', async () => {
-  mockGetByUrl({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
+  mockNamed({ '/api/league/42': leagueResponse({ league: preDraftLeague }) });
   renderWithProviders(<CommissionerStrip leagueId={42} invite={<button type="button">Invite TNR-7K4Q</button>} />);
 
   const card = await screen.findByTestId('commissioner-strip');
@@ -356,7 +352,7 @@ test('Set draft time is the second row, after the Invite row', async () => {
 });
 
 test('Set draft time renders before the join requests row', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/42': leagueResponse({ league: { ...preDraftLeague, is_public: true, join_approval: true } }),
     '/api/league/42/join-requests': { data: [{ id: 7 }] },
   });

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../api/apiClient';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
 import { buildFactRows, formatGenerated, useRecap } from './RecapCard';
 
@@ -17,15 +18,6 @@ beforeEach(() => {
 afterEach(() => {
   jest.clearAllMocks();
 });
-
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) return Promise.resolve(value);
-    }
-    return Promise.reject(new Error(`unmocked GET ${url}`));
-  });
-};
 
 const leagueResponse = (isCommissioner, currentSeason = 2026) => ({
   data: {

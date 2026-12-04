@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import useBoardPresenter from './useBoardPresenter';
 
@@ -78,12 +79,6 @@ const weekResponse = (overrides = {}) => ({
   },
 });
 
-const mockGetByUrl = (map) => {
-  apiClient.get.mockImplementation((url) =>
-    Object.prototype.hasOwnProperty.call(map, url)
-      ? Promise.resolve(map[url])
-      : Promise.reject(new Error(`unexpected GET ${url}`)));
-};
 
 test('defaults the week to the league\'s own current week and groups games by kickoff window', async () => {
   mockGetByUrl({ '/api/league/1': leagueResponse(), '/api/pickem/league/1/week/3': weekResponse() });
