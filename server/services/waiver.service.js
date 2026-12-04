@@ -279,8 +279,8 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
     );
     if (dupe.rows[0]) throw new WaiverError(409, 'you already have a pending claim on this player');
 
-    // Only the scheduler's kickoff tick writes this row, so a claim made after kickoff
-    // would be due now at processing. Write the row the tick would: the week clear.
+    // Besides the kickoff tick, only this write places the row, so a claim made after
+    // kickoff would be due now at processing. Write the row the tick would: the week clear.
     if (answer.holds.includes(HOLD.KICKOFF) && answer.clearAt) {
       await placeOnWaiversForPlayers(client, {
         leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
