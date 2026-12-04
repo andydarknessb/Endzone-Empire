@@ -111,7 +111,7 @@ if (!ENABLED) {
 
     // Free-agent league and Waiver league: a complete draft, Team A already rostered on A.
     free.league = await seedLeague({ name: 'RII PG Free Agent', inviteCode: 'riifa001', owner: ownerA, draftStatus: 'complete' });
-    free.teamB = await seedTeam(free.league, ownerB, 2);
+    await seedTeam(free.league, ownerB, 2);
     await seedTeam(free.league, ownerA, 1);
     await addFreeAgent({ leagueId: free.league, userId: ownerA, playerId: playerA });
 
@@ -122,7 +122,7 @@ if (!ENABLED) {
 
     // Drafting league: Team A (position 1) is on the clock first and picks A; Team B is next.
     pick.league = await seedLeague({ name: 'RII PG Drafting', inviteCode: 'riidr001', owner: ownerA, draftStatus: 'active' });
-    pick.teamB = await seedTeam(pick.league, ownerB, 2);
+    await seedTeam(pick.league, ownerB, 2);
     await seedTeam(pick.league, ownerA, 1);
     await commitPick({ leagueId: pick.league, by: { kind: 'manager', userId: ownerA }, playerId: playerA });
   });
