@@ -567,6 +567,8 @@ test('sort=upgrade: a Position-baseline candidate sorts after an evidenced one w
       rows: players.map(({ id, position, nfl_team }) => ({ id, position, nfl_team })),
     })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [{ player_id: 999, slot: 'QB', name: 'Weak Starter', position: 'QB', nfl_team: null }] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
     [/^WITH "target" AS \(/, () => ({ rows: players.map(({ id }) => ({ id })) })],
     [/FROM "nfl_games"|FROM "player_season_stats"/, () => ({ rows: [] })],
     [/COUNT\(\*\)::int AS "roster_count"/, () => ({ rows: [{ roster_count: 0 }] })],
@@ -636,6 +638,8 @@ test('sort=upgrade: equal Upgrades order by the candidate\'s Weekly projection, 
       rows: players.map(({ id, position, nfl_team }) => ({ id, position, nfl_team })),
     })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [{ player_id: 999, slot: 'QB', name: 'Strong Starter', position: 'QB', nfl_team: null }] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
     [/^WITH "target" AS \(/, () => ({ rows: players.map(({ id }) => ({ id })) })],
     [/FROM "nfl_games"|FROM "player_season_stats"/, () => ({ rows: [] })],
     [/COUNT\(\*\)::int AS "roster_count"/, () => ({ rows: [{ roster_count: 0 }] })],
@@ -714,6 +718,8 @@ test('sort=upgrade: rows mixing first playable weeks order by points descending 
       rows: players.map(({ id, position, nfl_team }) => ({ id, position, nfl_team })),
     })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [{ player_id: 999, slot: 'QB', name: 'Weak Starter', position: 'QB', nfl_team: null }] })],
+    // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
     [/^WITH "target" AS \(/, () => ({ rows: players.map(({ id }) => ({ id })) })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
     [/FROM "nfl_games"|FROM "player_season_stats"/, () => ({ rows: [] })],

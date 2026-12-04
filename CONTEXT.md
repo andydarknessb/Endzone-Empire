@@ -1327,7 +1327,7 @@ _Avoid_: owner line, who has him, league status
 How many Weekly projection points a player would add to the manager's best
 possible lineup in his first playable week: the optimal lineup total with him
 on the roster minus the optimal total without him, over the starters and the
-bench (the IR slot excluded), never below zero. His first playable week is the
+bench (a valid IR stash excluded; an IR occupant who is neither IR-eligible nor attested counts as a bench player, since the manager can field him), never below zero. His first playable week is the
 week of the first game he can still play after he could join the roster: now
 for a Free agent, his Clear time for a player on waivers. It is what acquiring
 him can actually deliver, so it is often next week, and a pill for any week
@@ -1345,9 +1345,11 @@ roster player the candidate displaces is the swap preview's other side.
 Undefined in a best ball league, where the column and tile are hidden, and for
 a player who is Out, on IR or has No NFL team, or whose first playable week
 falls after the league's last playoff week, whose pill and tile are hidden
-and who sorts last under the Upgrade sort. The same number for a free agent, a
-waiver candidate or another team's player, so it doubles as a trade-target
-score.
+and who sorts last under the Upgrade sort. Undefined too, from week 3 of a
+season, for a candidate at any position but K and DEF with fewer than two
+Appearances this season: his Weekly projection keeps its number and only the
+Upgrade is withheld (ADR 0072). The same number for a free agent, a waiver
+candidate or another team's player, so it doubles as a trade-target score.
 _Avoid_: delta, gain (that is the Start/sit advice's word), improvement
 
 **Swap net**:

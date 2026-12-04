@@ -161,36 +161,39 @@ const LEAGUE = {
 };
 const game = (nfl_team, week, kickoff_at) => ({ nfl_team, week, kickoff_at: new Date(kickoff_at) });
 
-function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE] }) {
-  createFakePool([
+const WEAK_STARTER = { player_id: 999, slot: 'WR', name: 'Weak Starter', position: 'WR', nfl_team: null };
+
+// `position`, `lineup`, `numbers`, `availability` and `kickedTeams` default to the WR world; the RB cases below set them.
+function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], playerStats = [] }) {
+  const fake = createFakePool([
+    [/^SELECT "player_id", "stats" FROM "player_stats"/, () => ({ rows: playerStats })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
     [/^SELECT "player_id", "available_at" FROM "waiver_players"/, () => ({ rows: waiverRows })],
     [/^SELECT "player_id" FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [/^SELECT "lineup_entries"\."player_id"/, () => ({
-      rows: [{ player_id: 999, slot: 'WR', name: 'Weak Starter', position: 'WR', nfl_team: null }],
-    })],
-    [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [] })],
+    [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: lineup })],
+    [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: kickedTeams.map((nfl_team) => ({ nfl_team })) })],
     // Every players row sharing a candidate's identity: the scalar form for one id, the batch form for many.
     [/^WITH "target" AS \(/, (text, params) => (text.includes('ANY($1::int[])')
       ? { rows: params[0].flatMap((id) => (identitiesById[id] || [id]).map((identity_id) => ({ requested_id: id, identity_id }))) }
       : { rows: (identitiesById[params[0]] || [params[0]]).map((id) => ({ id })) })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: ownRosterRows })],
     [/^SELECT "id", "position", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({
-      rows: candidates.map((id) => ({ id, position: 'WR', nfl_team: nflTeam })),
+      rows: candidates.map((id) => ({ id, position, nfl_team: nflTeam })),
     })],
-  ]).install(t);
+  ]);
+  fake.install(t);
   t.mock.method(lineupService, 'materializeLineup', async () => {});
   const calls = [];
   t.mock.method(projectionService, 'getWeeklyProjections', async (options) => {
     calls.push(options);
-    const points = (id) => (id === 999 ? 5 : (options.week === 1 ? 14 : 11));
+    const points = (id) => (id in numbers ? numbers[id] : (id === 999 ? 5 : (options.week === 1 ? 14 : 11)));
     return projectionService.toWeeklyProjectionResult({
       projections: new Map(options.playerIds.map((id) => [id, {
-        mean: points(id), median: points(id), factors: { availability: { available: true } },
+        mean: points(id), median: points(id), factors: { availability: availability[id] || { available: true } },
       }])),
     });
   });
-  return { calls, league };
+  return { calls, league, fake };
 }
 
 const read = (league, ids = [CANDIDATE]) => upgradesFor({ league, team: TEAM, week: 1, candidateIds: ids, now: NOW });
@@ -255,4 +258,116 @@ test('upgradesFor: a candidate with No NFL team gets null: the engine still carr
   world(t, { schedule: [game('BUF', 1, WK1_AFTER_NOW)], nflTeam: null });
   const { upgrades } = await read(LEAGUE);
   assert.equal(upgrades.get(CANDIDATE), null);
+});
+
+// The IR-slot occupant (ADR 0055, amended 2026-12-03). One RB slot: the starter 998 is on bye (Unavailable,
+// so his engine number 20 counts as 0), the stashed RB 997 sits in the IR slot at 9, the candidate RB 55 projects 6.
+const RB_LEAGUE = { ...LEAGUE, roster_slots: RB1 };
+const BYE_STARTER = { player_id: 998, slot: 'RB', name: 'Bye Starter', position: 'RB', nfl_team: 'DET' };
+const rbWorld = (t, { stash = {}, kickedTeams = [] } = {}) => world(t, {
+  league: RB_LEAGUE,
+  position: 'RB',
+  schedule: [game('BUF', 1, WK1_AFTER_NOW)],
+  lineup: [BYE_STARTER, { player_id: 997, slot: 'IR', name: 'Stashed RB', position: 'RB', nfl_team: 'KC', injury_status: null, ir_attested: false, ...stash }],
+  numbers: { 998: 20, 997: 9, 55: 6 },
+  availability: { 998: { available: false, reason: 'bye' } },
+  kickedTeams,
+});
+
+test('upgradesFor: an IR occupant whose stash is not valid counts as a bench player, so a candidate who adds nothing reads 0', async (t) => {
+  rbWorld(t);
+  const { upgrades } = await read(RB_LEAGUE);
+  assert.equal(upgrades.get(CANDIDATE).points, 0, 'the stashed RB (9) fills the bye starter\'s slot; the candidate (6) would not');
+});
+
+test('upgradesFor: an IR occupant with injury status Out has a valid stash, so he stays out and the candidate reads 6', async (t) => {
+  rbWorld(t, { stash: { injury_status: 'O' } });
+  const { upgrades } = await read(RB_LEAGUE);
+  assert.equal(upgrades.get(CANDIDATE).points, 6);
+});
+
+test('upgradesFor: an attested IR occupant has a valid stash, so he stays out and the candidate reads 6', async (t) => {
+  rbWorld(t, { stash: { ir_attested: true } });
+  const { upgrades } = await read(RB_LEAGUE);
+  assert.equal(upgrades.get(CANDIDATE).points, 6);
+});
+
+test('upgradesFor: a Swap net is read over the roster with the counted IR occupant in it', async (t) => {
+  rbWorld(t);
+  const { swapNets } = await upgradesFor({
+    league: RB_LEAGUE, team: TEAM, week: 1, candidateIds: [CANDIDATE], dropPlayerId: 998, now: NOW,
+  });
+  // Dropping the bye starter, the stashed RB covers his slot: the candidate (6) adds nothing, so the net is 0 (6 without him).
+  assert.deepEqual(swapNets.get(CANDIDATE), { points: 0, week: 1 });
+});
+
+test('upgradesFor: a counted IR occupant whose game has kicked off this week is held, so the candidate reads 6', async (t) => {
+  rbWorld(t, { kickedTeams: ['KC'] });
+  const { upgrades } = await read(RB_LEAGUE);
+  assert.equal(upgrades.get(CANDIDATE).points, 6);
+});
+
+// ADR 0072: from week 3 a candidate with fewer than two Appearances this season has no Upgrade.
+const WK13 = '2026-12-06T17:00:00Z';
+const WEEK13 = [game('BUF', 13, WK13)];
+const APPEARANCE = { rec: 3, rec_yd: 41 };
+const BLANK = { rec: 0, rec_yd: 0 };
+const readAt = (week, { league = LEAGUE, ids = [CANDIDATE], dropPlayerId = null } = {}) =>
+  upgradesFor({ league, team: TEAM, week, candidateIds: ids, dropPlayerId, now: NOW });
+
+test('upgradesFor: from week 3 a candidate with one Appearance this season has no Upgrade and no Swap net', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  const { upgrades, swapNets } = await readAt(13, { dropPlayerId: 999 });
+  assert.equal(upgrades.get(CANDIDATE), null);
+  assert.equal(swapNets.has(CANDIDATE), false);
+});
+
+test('upgradesFor: from week 3 two Appearances keep a candidate\'s Upgrade', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: week 2 is exempt, so one Appearance keeps the Upgrade', async (t) => {
+  world(t, { schedule: [game('BUF', 2, WK2)], numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(2)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: a stat row whose values are all zero is not an Appearance', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: BLANK }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE), null);
+});
+
+test('upgradesFor: Appearances under a second identity id count toward the candidate', async (t) => {
+  world(t, {
+    schedule: WEEK13,
+    identitiesById: { [CANDIDATE]: [CANDIDATE, 5500] },
+    numbers: { [CANDIDATE]: 14, 999: 5 },
+    playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: 5500, stats: APPEARANCE }],
+  });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 9);
+});
+
+test('upgradesFor: a roster starter with no stat rows keeps his projection in the baseline', async (t) => {
+  world(t, { schedule: WEEK13, numbers: { [CANDIDATE]: 6, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }, { player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13)).upgrades.get(CANDIDATE).points, 1);
+});
+
+for (const position of ['K', 'DEF']) {
+  test(`upgradesFor: from week 3 a ${position} with no Appearances keeps his Upgrade`, async (t) => {
+    const league = { ...LEAGUE, roster_slots: slots([position, 1, [position]]) };
+    world(t, { league, schedule: WEEK13, position, lineup: [{ ...WEAK_STARTER, slot: position, position }], numbers: { [CANDIDATE]: 14, 999: 5 } });
+    assert.equal((await readAt(13, { league })).upgrades.get(CANDIDATE).points, 9);
+  });
+}
+
+test('upgradesFor: from week 3 a defensive lineman with one Appearance has no Upgrade', async (t) => {
+  const league = { ...LEAGUE, roster_slots: slots(['DL', 1, ['DT']]) };
+  world(t, { league, schedule: WEEK13, position: 'DT', lineup: [{ ...WEAK_STARTER, slot: 'DL', position: 'DT' }], numbers: { [CANDIDATE]: 14, 999: 5 }, playerStats: [{ player_id: CANDIDATE, stats: APPEARANCE }] });
+  assert.equal((await readAt(13, { league })).upgrades.get(CANDIDATE), null);
+});
+
+test('upgradesFor: a batch of candidates reads player_stats once', async (t) => {
+  const { fake } = world(t, { schedule: WEEK13, candidates: [55, 56, 57], numbers: { 55: 14, 56: 14, 57: 14, 999: 5 } });
+  await readAt(13, { ids: [55, 56, 57] });
+  assert.equal(fake.matching(/FROM "player_stats"/).length, 1);
 });
