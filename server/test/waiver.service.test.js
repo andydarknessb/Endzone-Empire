@@ -204,7 +204,7 @@ test('claimTarget and processWaivers agree on the same frozen league row (#966)'
 
 const capacityLeague = { id: 1, waiver_type: 'priority', roster_limit: 16, ir_slots: 2 };
 
-function claimWorld({ rostered, stashed, onStashQuery }) {
+function claimWorld({ rostered, stashed, onStashQuery, twin = null }) {
   return createFakePool([
     [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ 1: 1 }] })],
@@ -213,8 +213,25 @@ function claimWorld({ rostered, stashed, onStashQuery }) {
       if (onStashQuery) onStashQuery(text, params);
       return { rows: [{ n: stashed }] };
     }],
+    [/^WITH "roster_identity" AS \(/, () => ({ rows: twin ? [{ twin_id: twin }] : [] })],
   ]);
 }
+
+test('claimFailureReason: a twin of a Player already rostered in this League is no longer available', async () => {
+  const fake = claimWorld({ rostered: 3, stashed: 0, twin: 900 });
+  const client = await fake.connect();
+
+  const reason = await claimFailureReason(client, {
+    league: capacityLeague,
+    team: { id: 31 },
+    claim: { player_id: 500, drop_player_id: null, bid: 0 },
+  });
+  client.release();
+
+  assert.equal(reason, 'player is no longer available');
+  assert.deepEqual(fake.matching(/^WITH "roster_identity" AS \(/)[0].params, [1, 500]);
+  fake.assertClean();
+});
 
 test('claimFailureReason: a full team with no stash is rejected at the draft roster size', async () => {
   let stashParams;

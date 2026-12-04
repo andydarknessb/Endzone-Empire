@@ -1,5 +1,10 @@
 const pool = require('../modules/pool');
 
+// The identity key every reader shares: normalized name, position and Team code.
+// `t` qualifies the columns ('"players".') or leaves them bare ('').
+const nameKey = (t = '') => `LOWER(REGEXP_REPLACE(TRIM(${t}"name"), '\\s+', ' ', 'g'))`;
+const teamKey = (t = '') => `COALESCE(fn_normalize_nfl_team(${t}"nfl_team"), '')`;
+
 /**
  * `Map<playerId, identityIds[]>` for every id in `playerIds`, under the SAME
  * partition `player.router.js`'s `player_identities` CTE uses (normalized
@@ -27,15 +32,15 @@ async function loadIdentityIdsFor(playerIds) {
     const [id] = ids;
     const result = await pool.query(
       `WITH "target" AS (
-         SELECT LOWER(REGEXP_REPLACE(TRIM("name"), '\\s+', ' ', 'g')) AS "name_key",
+         SELECT ${nameKey()} AS "name_key",
                 "position",
-                COALESCE(fn_normalize_nfl_team("nfl_team"), '') AS "team_key"
+                ${teamKey()} AS "team_key"
          FROM "players" WHERE "id" = $1
        )
        SELECT "players"."id" FROM "players", "target"
-       WHERE LOWER(REGEXP_REPLACE(TRIM("players"."name"), '\\s+', ' ', 'g')) = "target"."name_key"
+       WHERE ${nameKey('"players".')} = "target"."name_key"
          AND "players"."position" = "target"."position"
-         AND COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = "target"."team_key"`,
+         AND ${teamKey('"players".')} = "target"."team_key"`,
       [id]
     );
     const found = result.rows.map((r) => r.id);
@@ -46,17 +51,17 @@ async function loadIdentityIdsFor(playerIds) {
   const result = await pool.query(
     `WITH "target" AS (
        SELECT "id" AS "requested_id",
-              LOWER(REGEXP_REPLACE(TRIM("name"), '\\s+', ' ', 'g')) AS "name_key",
+              ${nameKey()} AS "name_key",
               "position",
-              COALESCE(fn_normalize_nfl_team("nfl_team"), '') AS "team_key"
+              ${teamKey()} AS "team_key"
        FROM "players" WHERE "id" = ANY($1::int[])
      )
      SELECT "target"."requested_id" AS "requested_id", "players"."id" AS "identity_id"
      FROM "target"
      JOIN "players"
-       ON LOWER(REGEXP_REPLACE(TRIM("players"."name"), '\\s+', ' ', 'g')) = "target"."name_key"
+       ON ${nameKey('"players".')} = "target"."name_key"
       AND "players"."position" = "target"."position"
-      AND COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = "target"."team_key"`,
+      AND ${teamKey('"players".')} = "target"."team_key"`,
     [ids]
   );
   for (const row of result.rows) {
@@ -76,4 +81,29 @@ async function loadIdentityIds(playerId) {
   return map.get(playerId) || [playerId];
 }
 
-module.exports = { loadIdentityIdsFor, loadIdentityIds };
+/**
+ * The id of another `players` row in `playerId`'s identity set that is on a roster
+ * in `leagueId`, or null (#3203). Runs on the caller's transaction client, so the
+ * write that checks it sees the roster it is about to change.
+ */
+async function rosteredTwinId(client, { leagueId, playerId }) {
+  const result = await client.query(
+    `WITH "roster_identity" AS (
+       SELECT ${nameKey()} AS "name_key", "position", ${teamKey()} AS "team_key"
+       FROM "players" WHERE "id" = $2
+     )
+     SELECT "players"."id" AS "twin_id"
+     FROM "team_players"
+     JOIN "players" ON "players"."id" = "team_players"."player_id", "roster_identity"
+     WHERE "team_players"."league_id" = $1
+       AND "players"."id" <> $2
+       AND ${nameKey('"players".')} = "roster_identity"."name_key"
+       AND "players"."position" = "roster_identity"."position"
+       AND ${teamKey('"players".')} = "roster_identity"."team_key"
+     LIMIT 1`,
+    [leagueId, playerId]
+  );
+  return result.rows[0] ? result.rows[0].twin_id : null;
+}
+
+module.exports = { loadIdentityIdsFor, loadIdentityIds, rosteredTwinId };

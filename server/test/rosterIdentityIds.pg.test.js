@@ -1,17 +1,17 @@
 /**
- * Disposable-Postgres guard for #3201 (spec #3178): can a second id of a Player
- * already Rostered in a League be added to another Team in that League?
+ * Disposable-Postgres guard for #3201 (spec #3178), reproduced by #3203: can a second id
+ * of a Player already Rostered in a League be added to another Team in that League?
  *
  * Readers match a Player by his identity set (playerIdentity.service.js: the same
- * normalized name, position and Team code). The three write paths below match one
- * player id. Each is driven through its real service against a real Postgres:
+ * normalized name, position and Team code). Each write path below is driven through its
+ * real service against a real Postgres:
  *   - the free-agent add (draft.service addFreeAgent, which writes via rosterMove.add);
  *   - the award of a Waiver claim (waiver.service processWaivers);
- *   - a Pick in a League still drafting (pick.service commitPick).
- * A path that refuses the second id asserts the refusal. A path that allows it is
- * marked `todo`: its reason records the outcome observed on the run that wrote this
- * file, the suite stays green, and the PR body links the bug issue. Remove the
- * `todo` when the path starts refusing.
+ *   - a Pick in a League still drafting (pick.service commitPick);
+ *   - the trade leg (trade.service executeTrade), which moves a rostered Player and must
+ *     still execute while a rostered twin sits on another Team.
+ * A refusal is asserted by its status code and message, so the wrong fix (a check keyed
+ * on the same id, a gate that throws inside the Waiver run) cannot pass.
  *
  * Gated like the other *.pg.test.js files: PG_TESTS=1 or ROSTER_IDENTITY_IDS_PG_TESTS=1
  * must be set, and every DATABASE_URL* variable must be ABSENT. CI migration-smoke runs it.
@@ -33,6 +33,7 @@ if (!ENABLED) {
   const pool = require('../modules/pool');
   const { addFreeAgent } = require('../services/draft.service');
   const { commitPick } = require('../services/pick.service');
+  const { executeTrade } = require('../services/trade.service');
   const waiver = require('../services/waiver.service');
   const { loadIdentityIdsFor } = require('../services/playerIdentity.service');
   // The free-agent add and processWaivers refresh through the Draft room broadcast (#745).
@@ -52,10 +53,10 @@ if (!ENABLED) {
     userIds.push(id);
     return id;
   }
-  async function seedPlayer(name, position) {
+  async function seedPlayer(name, position, nflTeam = 'KC') {
     const id = (await one(
-      `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ($1, $2, 'KC') RETURNING "id"`,
-      [name, position]
+      `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ($1, $2, $3) RETURNING "id"`,
+      [name, position, nflTeam]
     )).id;
     playerIds.push(id);
     return id;
@@ -82,19 +83,27 @@ if (!ENABLED) {
       [leagueId, owner, `RII Team ${position}`, position]
     )).id;
   }
+  // Rosters of one Team holding one player id: 0 or 1.
+  async function rosterRows(teamId, playerId) {
+    return (await one(
+      'SELECT COUNT(*)::int AS "n" FROM "team_players" WHERE "team_id" = $1 AND "player_id" = $2',
+      [teamId, playerId]
+    )).n;
+  }
 
-  // 'allowed', or 'refused: <message>' when the write rejects.
-  async function outcomeOf(run) {
+  // The error a write rejects with, or null when it is allowed.
+  async function refusalOf(run) {
     try {
       await run();
-      return 'allowed';
+      return null;
     } catch (error) {
-      return `refused: ${error.message}`;
+      return error;
     }
   }
 
   // Two players rows that share one identity set: same name, position and Team code.
   const TWIN_NAME = 'RII Twin Player';
+  const ALREADY_ROSTERED = 'player is already rostered in this league';
   let ownerA = null;
   let ownerB = null;
   let playerA = null;
@@ -111,7 +120,7 @@ if (!ENABLED) {
 
     // Free-agent league and Waiver league: a complete draft, Team A already rostered on A.
     free.league = await seedLeague({ name: 'RII PG Free Agent', inviteCode: 'riifa001', owner: ownerA, draftStatus: 'complete' });
-    await seedTeam(free.league, ownerB, 2);
+    free.teamB = await seedTeam(free.league, ownerB, 2);
     await seedTeam(free.league, ownerA, 1);
     await addFreeAgent({ leagueId: free.league, userId: ownerA, playerId: playerA });
 
@@ -122,7 +131,7 @@ if (!ENABLED) {
 
     // Drafting league: Team A (position 1) is on the clock first and picks A; Team B is next.
     pick.league = await seedLeague({ name: 'RII PG Drafting', inviteCode: 'riidr001', owner: ownerA, draftStatus: 'active' });
-    await seedTeam(pick.league, ownerB, 2);
+    pick.teamB = await seedTeam(pick.league, ownerB, 2);
     await seedTeam(pick.league, ownerA, 1);
     await commitPick({ leagueId: pick.league, by: { kind: 'manager', userId: ownerA }, playerId: playerA });
   });
@@ -141,18 +150,15 @@ if (!ENABLED) {
     assert.deepEqual([...map.get(twin)].sort((x, y) => x - y), both);
   });
 
-  test('a free-agent add of a second id of a rostered Player is refused', {
-    todo: 'observed on 960b4cbf: free-agent add allowed, second id rostered on Team B beside Team A (bug #3203)',
-  }, async () => {
-    assert.match(
-      await outcomeOf(() => addFreeAgent({ leagueId: free.league, userId: ownerB, playerId: twin })),
-      /^refused/
-    );
+  test('a free-agent add of a second id of a rostered Player is refused', async () => {
+    const refusal = await refusalOf(() => addFreeAgent({ leagueId: free.league, userId: ownerB, playerId: twin }));
+    assert.ok(refusal, 'the second id was allowed onto Team B');
+    assert.equal(refusal.statusCode, 409);
+    assert.equal(refusal.message, ALREADY_ROSTERED);
+    assert.equal(await rosterRows(free.teamB, twin), 0);
   });
 
-  test('the award of a Waiver claim for a second id is refused', {
-    todo: 'observed on 960b4cbf: Waiver claim for the second id won by Team B (bug #3203)',
-  }, async () => {
+  test('the award of a Waiver claim for a second id is refused: the claim is invalid, and the run goes on', async () => {
     const claim = (await one(
       `INSERT INTO "waiver_claims" ("league_id", "team_id", "player_id", "bid", "claim_order")
        VALUES ($1, $2, $3, 5, 1) RETURNING "id"`,
@@ -160,15 +166,85 @@ if (!ENABLED) {
     )).id;
     await waiver.processWaivers({ leagueId: waive.league });
     const { status } = await one('SELECT "status" FROM "waiver_claims" WHERE "id" = $1', [claim]);
-    assert.notEqual(status, 'won', `the claim for the second id was awarded to Team B (status ${status})`);
+    assert.equal(status, 'invalid');
+    assert.equal(await rosterRows(waive.teamB, twin), 0);
   });
 
-  test('a Pick of a second id in a League still drafting is refused', {
-    todo: 'observed on 960b4cbf: Pick of the second id allowed, Team B on the clock (bug #3203)',
-  }, async () => {
-    assert.match(
-      await outcomeOf(() => commitPick({ leagueId: pick.league, by: { kind: 'manager', userId: ownerB }, playerId: twin })),
-      /^refused/
+  test('a Pick of a second id in a League still drafting is refused, and Team B stays on the clock', async () => {
+    const clockBefore = (await one('SELECT "current_pick" FROM "leagues" WHERE "id" = $1', [pick.league])).current_pick;
+    const refusal = await refusalOf(() => commitPick({ leagueId: pick.league, by: { kind: 'manager', userId: ownerB }, playerId: twin }));
+    assert.ok(refusal, 'the second id was picked');
+    assert.equal(refusal.statusCode, 409);
+    assert.equal(refusal.message, ALREADY_ROSTERED);
+    assert.equal(await rosterRows(pick.teamB, twin), 0);
+    const clockAfter = (await one('SELECT "current_pick" FROM "leagues" WHERE "id" = $1', [pick.league])).current_pick;
+    assert.equal(clockAfter, clockBefore);
+  });
+
+  test('negative control: a same-name player at another position is not a twin, so the free-agent add succeeds', async () => {
+    const other = await seedPlayer(TWIN_NAME, 'RB');
+    await addFreeAgent({ leagueId: free.league, userId: ownerB, playerId: other });
+    assert.equal(await rosterRows(free.teamB, other), 1);
+  });
+
+  test('negative control: a same-name, same-position player with another Team code is not a twin, so the add succeeds', async () => {
+    const other = await seedPlayer(TWIN_NAME, 'WR', 'DAL');
+    await addFreeAgent({ leagueId: free.league, userId: ownerB, playerId: other });
+    assert.equal(await rosterRows(free.teamB, other), 1);
+  });
+
+  test('League scope: the second id is allowed in a League where neither id is rostered', async () => {
+    const scope = await seedLeague({ name: 'RII PG Scope', inviteCode: 'riisc001', owner: ownerA, draftStatus: 'complete' });
+    const scopeTeamA = await seedTeam(scope, ownerA, 1);
+    await seedTeam(scope, ownerB, 2);
+    await addFreeAgent({ leagueId: scope, userId: ownerA, playerId: twin });
+    assert.equal(await rosterRows(scopeTeamA, twin), 1);
+  });
+
+  test('the trade leg moves a rostered Player past a rostered twin: no second id is added, so it executes', async () => {
+    // Legacy data: playerA on Team A and the twin on Team C, both rostered in one League.
+    const ownerC = await seedUser('rii_pg_c');
+    const trd = await seedLeague({ name: 'RII PG Trade', inviteCode: 'riitr001', owner: ownerA, draftStatus: 'complete' });
+    const teamA = await seedTeam(trd, ownerA, 1);
+    const teamB = await seedTeam(trd, ownerB, 2);
+    const teamC = await seedTeam(trd, ownerC, 3);
+    await pool.query(
+      'INSERT INTO "team_players" ("league_id", "team_id", "player_id") VALUES ($1, $2, $3), ($1, $4, $5)',
+      [trd, teamA, playerA, teamC, twin]
     );
+    const trade = await one(
+      `INSERT INTO "trades" ("league_id", "proposing_team_id", "receiving_team_id", "status")
+       VALUES ($1, $2, $3, 'accepted') RETURNING "id"`,
+      [trd, teamA, teamB]
+    );
+    const items = [{ from_team_id: teamA, to_team_id: teamB, player_id: playerA }];
+    await pool.query(
+      'INSERT INTO "trade_items" ("trade_id", "player_id", "from_team_id", "to_team_id") VALUES ($1, $2, $3, $4)',
+      [trade.id, playerA, teamA, teamB]
+    );
+    const league = await one('SELECT * FROM "leagues" WHERE "id" = $1', [trd]);
+    const teams = new Map([
+      [teamA, { id: teamA, name: 'RII Team 1', owner_id: ownerA }],
+      [teamB, { id: teamB, name: 'RII Team 2', owner_id: ownerB }],
+    ]);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await executeTrade(client, {
+        trade: { id: trade.id, proposing_team_id: teamA, receiving_team_id: teamB }, league, items, teams,
+      });
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    assert.equal(await rosterRows(teamA, playerA), 0);
+    assert.equal(await rosterRows(teamB, playerA), 1);
+    assert.equal(await rosterRows(teamC, twin), 1);
+    assert.equal((await one('SELECT "status" FROM "trades" WHERE "id" = $1', [trade.id])).status, 'executed');
   });
 }
