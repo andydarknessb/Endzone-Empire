@@ -254,7 +254,6 @@ test('an Unavailable projection week keeps its reason, not "no history"', () => 
 });
 
 /* eslint-disable testing-library/no-node-access -- the Play-select look is asserted by its class and markup (.cursor, MUI roots), which have no role */
-// ADR 0067 wave 3: `look` defaults to the dash row; the Waivers page passes "playselect".
 const waiverPlayer = (overrides = {}) => ({
   id: 1,
   name: 'Patrick Mahomes',
