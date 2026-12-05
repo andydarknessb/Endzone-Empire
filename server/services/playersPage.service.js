@@ -401,11 +401,10 @@ async function readPlayersPage(query, { db = pool } = {}) {
   const blanketWaiversOpen = Boolean(
     league?.waivers_clear_at && new Date(league.waivers_clear_at) > new Date(),
   );
-  // The Availability module's kickoff hold for the League's week: the list labels
-  // each row with it, and the availability filter takes its team list as a parameter,
-  // so the two cannot disagree. A view=cards read labels by the Decision card service
-  // and needs it only when it filters on availability.
-  const kickoff = memberTeam && league && (availability || view !== 'cards')
+  // The Availability module's kickoff hold for the League's week, read once per member
+  // read and handed to every Availability reader on it: the list's labels, the card read
+  // for view=cards and both Upgrade reads, so none of them can disagree (#3195).
+  const kickoff = memberTeam && league
     ? await kickoffHold(db, { league })
     : null;
   const kickedTeams = kickoff ? [...kickoff.teams] : [];
@@ -725,6 +724,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
       league,
       team: memberTeam,
       season: currentSeasonYear,
+      kickoff,
       week: league.current_week,
       candidateIds: settled.map((p) => p.id),
     });
@@ -791,7 +791,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
       : await readWeeklyRuns(league, pagePlayers.map((p) => p.id), currentSeasonYear);
 
     const [availabilityMap, weeksByPlayer, rosMap, watchingMap, ownershipMap] = await Promise.all([
-      playerCardService.availabilityForMany({ league, team: memberTeam, players: pagePlayers }),
+      playerCardService.availabilityForMany({ league, team: memberTeam, players: pagePlayers, kickoff }),
       playerCardService.buildWeeksForPage({
         league,
         players: pagePlayers,
@@ -840,6 +840,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
         league,
         team: memberTeam,
         season: currentSeasonYear,
+        kickoff,
         week: league.current_week,
         candidateIds: pagePlayers.map((p) => p.id),
       });

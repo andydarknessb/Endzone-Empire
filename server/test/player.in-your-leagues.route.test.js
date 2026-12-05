@@ -76,8 +76,18 @@ test('three leagues (pre-draft, my_team, rostered) return two entries, in league
       /FROM "team_players" JOIN "teams" ON "teams"\."id" = "team_players"\."team_id"/,
       (_text, params) => {
         const [leagueId] = params;
-        if (leagueId === 2) return { rows: [{ team_id: 202, team_name: 'Beta Squad' }] }; // viewer's own team
-        if (leagueId === 3) return { rows: [{ team_id: 999, team_name: 'Rival Squad' }] }; // another team
+        if (leagueId === 2) return { rows: [{ player_id: 55, team_id: 202, team_name: 'Beta Squad' }] }; // viewer's own team
+        if (leagueId === 3) return { rows: [{ player_id: 55, team_id: 999, team_name: 'Rival Squad' }] }; // another team
+        return { rows: [] };
+      },
+    ],
+    // The Availability module's roster read, which the card takes state from (#3195).
+    [
+      /^SELECT "team_id", "player_id" FROM "team_players"/,
+      (_text, params) => {
+        const [leagueId] = params;
+        if (leagueId === 2) return { rows: [{ team_id: 202, player_id: 55 }] };
+        if (leagueId === 3) return { rows: [{ team_id: 999, player_id: 55 }] };
         return { rows: [] };
       },
     ],
@@ -127,11 +137,12 @@ test('an unrostered player returns free_agent or waivers exactly as availability
     IDENTITY_HANDLER,
     ROSTER_COUNT_HANDLER,
     [/FROM "team_players" JOIN "teams" ON "teams"\."id" = "team_players"\."team_id"/, () => ({ rows: [] })],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
     [
       /FROM "waiver_players"/,
       (_text, params) => {
         const [leagueId] = params;
-        if (leagueId === 5) return { rows: [{ available_at: '2026-09-20T00:00:00.000Z' }] };
+        if (leagueId === 5) return { rows: [{ player_id: 55, available_at: '2026-09-20T00:00:00.000Z', claim: false }] };
         return { rows: [] };
       },
     ],

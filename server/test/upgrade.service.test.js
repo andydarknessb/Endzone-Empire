@@ -164,12 +164,19 @@ const game = (nfl_team, week, kickoff_at) => ({ nfl_team, week, kickoff_at: new 
 const WEAK_STARTER = { player_id: 999, slot: 'WR', name: 'Weak Starter', position: 'WR', nfl_team: null };
 
 // `position`, `lineup`, `numbers`, `availability` and `kickedTeams` default to the WR world; the RB cases below set them.
-function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], playerStats = [] }) {
+function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], weekKickoffRows = [], playerStats = [] }) {
   const fake = createFakePool([
     [/^SELECT "player_id", "week", "stats"->>/, () => ({ rows: playerStats })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
-    [/^SELECT "player_id", "available_at" FROM "waiver_players"/, () => ({ rows: waiverRows })],
-    [/^SELECT "player_id" FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    // The Availability module's hold read and roster read (#3195): the first-playable-week read takes them from there.
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({
+      rows: waiverRows.map((row) => ({ ...row, claim: false })),
+    })],
+    [/^SELECT "team_id", "player_id" FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: weekKickoffRows })],
+    [/^SELECT "id", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({
+      rows: candidates.map((id) => ({ id, nfl_team: nflTeam })),
+    })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: lineup })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: kickedTeams.map((nfl_team) => ({ nfl_team })) })],
     // Every players row sharing a candidate's identity: the scalar form for one id, the batch form for many.
@@ -398,4 +405,31 @@ test('upgradesFor: a batch of candidates reads player_stats once', async (t) => 
   const { fake } = world(t, { schedule: WEEK13, candidates: [55, 56, 57], numbers: { 55: 14, 56: 14, 57: 14, 999: 5 } });
   await readAt(13, { ids: [55, 56, 57] });
   assert.equal(fake.matching(/FROM "player_stats"/).length, 1);
+});
+
+// #3195 b: the Clear time is the Availability module's, kickoff hold included. BUF kicked off in week 1
+// (before NOW), so the week clear is that kickoff plus waiver_period_hours.
+const WK3 = '2026-09-27T17:00:00Z';
+const kickedLeague = (waiver_period_hours) => ({ ...LEAGUE, draft_status: 'complete', waiver_period_hours });
+const kickedBufWorld = (t, league) => world(t, {
+  league,
+  schedule: [game('BUF', 1, WK1_BEFORE_NOW), game('BUF', 2, WK2), game('BUF', 3, WK3)],
+  kickedTeams: ['BUF'],
+  weekKickoffRows: [{ nfl_team: 'BUF', kickoff_at: new Date(WK1_BEFORE_NOW) }],
+});
+
+test('upgradesFor (#3195 b): a kicked-off Player whose Clear time falls after his next kickoff joins at the first game after it', async (t) => {
+  // 08:00 13 Sep + 336h = 08:00 27 Sep: after his 20 Sep kickoff, before his 27 Sep one.
+  const league = kickedLeague(336);
+  kickedBufWorld(t, league);
+  const { upgrades } = await read(league);
+  assert.equal(upgrades.get(CANDIDATE).week, 3);
+});
+
+test('upgradesFor (#3195 b control): a Clear time before his next kickoff keeps the next week', async (t) => {
+  // 08:00 13 Sep + 72h = 08:00 16 Sep: before his 20 Sep kickoff.
+  const league = kickedLeague(72);
+  kickedBufWorld(t, league);
+  const { upgrades } = await read(league);
+  assert.equal(upgrades.get(CANDIDATE).week, 2);
 });
