@@ -57,7 +57,7 @@ if (!ENABLED) {
   // One League with a claimant (priority 1) and another team (priority 2). The blanket
   // window and the Player's own row are SQL intervals from now(), or null for none.
   // The claim is inserted directly, not through submitClaim, so no kickoff row is written.
-  async function world({ blanket, row = null, rostered = false }) {
+  async function world({ blanket, row = null, rostered = false, playerId: reuse = null }) {
     seq += 1;
     const leagueId = (await one(
       `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "current_season", "current_week",
@@ -78,11 +78,11 @@ if (!ENABLED) {
        VALUES ($1, $2, 'CTD Other', 2) RETURNING "id"`,
       [leagueId, userIds[1]]
     )).id;
-    const playerId = (await one(
+    const playerId = reuse ?? (await one(
       `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ($1, 'RB', 'WCD') RETURNING "id"`,
       [`WCLD Player ${seq}`]
     )).id;
-    playerIds.push(playerId);
+    if (reuse === null) playerIds.push(playerId);
     if (row !== null) {
       await pool.query(
         `INSERT INTO "waiver_players" ("league_id", "player_id", "available_at") VALUES ($1, $2, now() + $3::interval)`,
@@ -160,5 +160,16 @@ if (!ENABLED) {
     await waiver.processAllDueWaivers();
     assert.equal((await claimOf(w.claimId)).status, 'invalid');
     assert.equal(await rosterTeamOf(w.leagueId, w.playerId), w.other);
+  });
+
+  test('1e: a Player rostered in another League is not rostered here, so the claim here stays pending', async () => {
+    const elsewhere = await world({ blanket: '1 hour', rostered: true });
+    const here = await world({ blanket: '1 hour', playerId: elsewhere.playerId });
+    await waiver.processAllDueWaivers();
+    // Called directly too: the scheduler's list never reaches this League, so only this run reads its roster join.
+    await waiver.processWaivers({ leagueId: here.leagueId });
+    assert.equal((await claimOf(here.claimId)).status, 'pending');
+    assert.equal(await rosterTeamOf(here.leagueId, here.playerId), null);
+    assert.equal(await rosterTeamOf(elsewhere.leagueId, elsewhere.playerId), elsewhere.other);
   });
 }
