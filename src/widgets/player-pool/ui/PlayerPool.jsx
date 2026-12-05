@@ -284,8 +284,8 @@ const PlayerPool = forwardRef(function PlayerPool(
   useEffect(() => {
     fetchPlayers();
   }, [fetchPlayers]);
-  // focusTop: a caller whose row a Watching filter just dropped sends focus to the list top (#3099).
-  useImperativeHandle(ref, () => ({ refresh: fetchPlayers, focusTop: () => topRef.current?.focus({ preventScroll: true }) }), [fetchPlayers]);
+  // top: the list top, the focus hand-off's fallback when a Watching filter dropped the row (#3099).
+  useImperativeHandle(ref, () => ({ refresh: fetchPlayers, top: () => topRef.current }), [fetchPlayers]);
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = searchInput.trim();
