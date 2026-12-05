@@ -5,6 +5,7 @@ const request = require('supertest');
 const { signToken } = require('../modules/auth');
 const waivers = require('../services/waiver.service');
 const waiverRouter = require('../routes/waivers.router');
+const { CLEAR_TIME_SQL } = require('../services/availability.service');
 
 const previousSecret = process.env.JWT_SECRET;
 process.env.JWT_SECRET = 'waiver-claim-target-route-test-secret';
@@ -132,7 +133,10 @@ test('GET /api/waivers: a resolved claim carries its week and a pending claim ca
   assert.equal(byId[3].clear_at, null);
 
   const claimsQuery = fake.matching(select('waiver_claims'))[0];
-  assert.match(claimsQuery.text, /"waiver_players"\."available_at" AS "clear_at"/);
+  assert.ok(CLEAR_TIME_SQL, 'the Clear time is exported by the Availability module');
+  // The fake pool collapses whitespace in the text it records, so compare the squashed expression.
+  assert.ok(claimsQuery.text.includes(CLEAR_TIME_SQL.replace(/\s+/g, ' ').trim()), 'the claims read takes the Clear time from the shared expression');
+  assert.doesNotMatch(claimsQuery.text, /COALESCE/, 'no COALESCE of the row and the blanket remains');
   assert.match(claimsQuery.text, /"waiver_players"\."league_id" = \$2/, 'joined on league and player');
   assert.equal(fake.matching(/FROM "nfl_games"/).length, 1, 'week bounds load once per request, not per claim');
   assert.deepEqual(fake.matching(/FROM "nfl_games"/)[0].params, [2026, 18], "the league's current_season reaches the bounds query");

@@ -5,6 +5,7 @@ const waivers = require('../services/waiver.service');
 const { isLeagueCommissioner } = require('../services/leagueRole.service');
 const { requireMember } = require('../services/leagueMembership.service');
 const { deriveNflWeek, getSeasonWeekBounds } = require('../services/pickemSeason.service');
+const { CLEAR_TIME_SQL } = require('../services/availability.service');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -30,13 +31,16 @@ router.get('/', async (req, res) => {
               "add"."name" AS "player_name", "add"."position" AS "player_position",
               "drop"."name" AS "drop_player_name",
               "winner"."name" AS "winning_team_name",
-              "waiver_players"."available_at" AS "clear_at"
+              ${CLEAR_TIME_SQL} AS "clear_at"
        FROM "waiver_claims"
        JOIN "players" "add" ON "add"."id" = "waiver_claims"."player_id"
        LEFT JOIN "players" "drop" ON "drop"."id" = "waiver_claims"."drop_player_id"
        LEFT JOIN "teams" "winner" ON "winner"."id" = "waiver_claims"."winning_team_id"
+       JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
        LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = $2
          AND "waiver_players"."player_id" = "waiver_claims"."player_id"
+       LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+         AND "team_players"."player_id" = "waiver_claims"."player_id"
        WHERE "waiver_claims"."team_id" = $1
        ORDER BY "waiver_claims"."created_at" DESC
        LIMIT 50`,
