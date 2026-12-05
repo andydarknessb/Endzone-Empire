@@ -458,8 +458,10 @@ function cardPoolHandlers(player, { ownershipRow = null, depthRow = null, roster
     [/^WITH "target" AS \(/, () => ({ rows: [{ id: player.id }] })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: [] })],
     [/^SELECT "id", "position", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({ rows: [{ id: player.id, position: player.position }] })],
-    [/^SELECT "team_players"\."team_id", "teams"\."name"/, () => ({ rows: [] })],
-    [/^SELECT "available_at" FROM "waiver_players"/, () => ({ rows: [] })],
+    [/^SELECT "team_players"\."team_id", "team_players"\."player_id", "teams"\."name"/, () => ({ rows: [] })],
+    // The Availability module's roster and hold reads (#3195): the card's state and Clear time come from there.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT COUNT\(\*\)::int AS "roster_count" FROM "team_players"/, () => ({ rows: [{ roster_count: 0 }] })],
     [/^SELECT "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     [/^SELECT "season", "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
