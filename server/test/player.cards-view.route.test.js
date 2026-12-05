@@ -86,7 +86,7 @@ function mockBasePool(t, { league, players, poolQueries = [], ownershipRows = []
     if (text.includes('FROM "player_season_stats"')) return { rows: [] };
     if (text.includes('COUNT(*)::int AS "roster_count"')) return { rows: [{ roster_count: 0 }] };
     // Only reached by plain (non-view=cards) sort=upgrade requests: the
-    // default view's attachLeagueAvailability runs regardless of sort.
+    // default view's attachAvailability runs regardless of sort.
     if (text.includes('FROM "team_players"')) return { rows: [] };
     if (text.includes('FROM "waiver_players"')) return { rows: [] };
     if (text.includes('FROM "player_ownership"')) {
@@ -433,7 +433,7 @@ function realProducerHandlers({ league, players }) {
     // upgradesFor's lineup transaction: no current starters.
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [] })],
     // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
-    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
+    [/^SELECT "player_id", "week", "stats"->>/, (text, params) => ({ rows: params[1].flatMap((id) => [params[2] - 2, params[2] - 1].map((week) => ({ player_id: id, week, game_team: null, has_figure: true }))) })],
     // upgradesFor's own-roster check: nobody on the caller's roster, nor on another team's.
     [/^SELECT "player_id" FROM "team_players" WHERE "league_id" = \$1 AND "player_id" = ANY/, () => ({ rows: [] })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: [] })],
@@ -452,7 +452,7 @@ function realProducerHandlers({ league, players }) {
     [/FROM "waiver_players"/, () => ({ rows: [] })],
     // view=cards ownership: one read per page, no ESPN snapshot here.
     [/FROM "player_ownership"/, () => ({ rows: [] })],
-    // The default (non-cards) view's attachLeagueAvailability, reached by the
+    // The default (non-cards) view's attachAvailability, reached by the
     // plain sort=upgrade case below.
     [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
   ];
@@ -521,6 +521,26 @@ test('sort=upgrade: pool.query and lineup-transaction call counts are the same f
 });
 
 // ---------------------------------------------------------------------------
+// #3195 c: a view=cards read with no availability filter still takes the kickoff hold, so a kicked-off
+// Player with no waiver row reads waivers. The League is draft_status 'complete' so the hold reads.
+test('view=cards (#3195 c): a kicked-off Player with no waiver row reads waivers, with no availability filter', async (t) => {
+  const league = { ...makeLeague({ currentWeek: 17 }), draft_status: 'complete', waiver_period_hours: 48 };
+  const kickoff = new Date(Date.now() - 60 * 60 * 1000);
+  createFakePool([
+    [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [{ nfl_team: 'SF' }] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [{ nfl_team: 'SF', kickoff_at: kickoff }] })],
+    [/^SELECT "id", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({ rows: [{ id: 1, nfl_team: 'SF' }] })],
+    ...realProducerHandlers({ league, players: makePlayers(1) }),
+  ]).install(t);
+  mockRealProducerServices(t);
+
+  const res = await request(app).get('/api/players?view=cards&leagueId=1').set('Authorization', TOKEN());
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.players[0].availability.state, 'waivers');
+});
+
+// ---------------------------------------------------------------------------
 // N=1 vs batch parity (formal-1309-f2): loadIdentityIdsFor and
 // availabilityForMany each fork on `players.length === 1` into a hand-copied
 // scalar SQL branch (forced by playerCard.service.test.js's out-of-Scope
@@ -555,11 +575,14 @@ function duplicateIdentityHandlers() {
     [/FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT "lineup_entries"\."player_id"/, () => ({ rows: [] })],
     // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
-    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({ rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]) })],
+    [/^SELECT "player_id", "week", "stats"->>/, (text, params) => ({ rows: params[1].flatMap((id) => [params[2] - 2, params[2] - 1].map((week) => ({ player_id: id, week, game_team: null, has_figure: true }))) })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [] })],
     // #2166: the first-playable-week read; no schedule rows means the current week.
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [] })],
-    [/^SELECT "player_id" FROM "team_players" WHERE "league_id" = \$1 AND "player_id" = ANY/, () => ({ rows: [] })],
+    // The Availability module's roster read, which the card takes state from (#3195).
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, params) => ({
+      rows: params[1].includes(101) ? [{ team_id: 55, player_id: 101 }] : [],
+    })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: [] })],
     [/^SELECT "id", "position", "nfl_team" FROM "players" WHERE "id" = ANY/, (text, params) => ({
       rows: params[0].map((id) => ({ id, position: 'RB', nfl_team: 'SF' })),

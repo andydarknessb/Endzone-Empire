@@ -289,14 +289,7 @@ export default function LineupPage() {
   const [visibleSuggestions, setVisibleSuggestions] = useState(null);
   // A list the panel reported for other advice (a week change, a reload) is ignored until it reports again.
   const visibleNow = visibleSuggestions && visibleSuggestions.every((s) => forecast.suggestions.includes(s)) ? visibleSuggestions : null;
-  const stripAdvice = visibleNow
-    ? {
-      ...forecast,
-      suggestions: visibleNow,
-      projectedTotal: 0,
-      optimalTotal: adviceGain({ suggestions: visibleNow, openSlotFills: forecast.openSlotFills }) ?? 0,
-    }
-    : forecast;
+  const stripAdvice = visibleNow ? { ...forecast, suggestions: visibleNow } : forecast;
   // The one Lineup write (spec #2042): swap, the Start/sit card's Apply, the
   // Bench what-if and the Decision card all hand move plans to its `submit`.
   // It clears the week's cached Matchups list itself when a save lands (#1881), as drop-player does for a roster change.
@@ -728,6 +721,7 @@ export default function LineupPage() {
                       viewerTeamId={myTeamId}
                       lineup={lineup}
                       advice={stripAdvice}
+                      gain={adviceGain(stripAdvice)}
                       worstByeCluster={worstCluster}
                       scoreEvent={scoreEvent}
                       bestBall={bestBall}
@@ -741,7 +735,6 @@ export default function LineupPage() {
                       </Box>
                     ) : (
                       <LineupLedger
-                        lineup={lineup}
                         sections={sections}
                         liveGamesByKey={liveGamesByKey}
                         disabled={leagueUnsettled}

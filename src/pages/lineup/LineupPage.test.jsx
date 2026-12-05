@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import supabase from '../../api/supabaseClient';
 import { invalidate } from '../../lib/resourceCache';
 import { PENDING_LINEUP_MUTATIONS_KEY } from '../../lib/pendingLineupMutations';
@@ -44,6 +45,20 @@ const mockNotify = jest.fn();
 jest.mock('../../components/Snackbar/SnackbarProvider', () => ({
   useSnackbar: () => mockNotify,
 }));
+
+// #3182: a spy on the Ledger's props, so a test can see what the page hands it (the real Ledger renders as before).
+const mockLedgerProps = [];
+jest.mock('../../widgets/lineup-ledger', () => {
+  const actual = jest.requireActual('../../widgets/lineup-ledger');
+  return {
+    __esModule: true,
+    ...actual,
+    default: function LedgerSpy(props) {
+      mockLedgerProps.push(props);
+      return actual.default(props);
+    },
+  };
+});
 
 let liveGameRows = [];
 let liveGameHandler = null;
@@ -288,13 +303,23 @@ const rulesUnder = (el, media = '') => {
   return found;
 };
 
-function mockGetByUrl(map) {
-  apiClient.get.mockImplementation((url) =>
-    Object.prototype.hasOwnProperty.call(map, url)
-      ? Promise.resolve(map[url])
-      : Promise.reject(new Error(`unexpected GET ${url}`))
-  );
-}
+// GETs that tests here read without naming. The old local copy rejected each one
+// as unexpected, so each is named here as a rejection: the same behaviour, now declared.
+const UNNAMED_GETS = {
+  '/api/league/1/matchups?week=3': { reject: new Error('matchups not read by this test') },
+  '/api/league/1/matchups?week=2': { reject: new Error('matchups not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=4&reload=1': { reject: new Error('advice not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=4&reload=2': { reject: new Error('advice not read by this test') },
+  '/api/team/lineup/advice?leagueId=1&week=2': { reject: new Error('advice not read by this test') },
+  '/api/players/1/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/2/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/10/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/players/40/card?leagueId=1&week=4': { reject: new Error('card not read by this test') },
+  '/api/waivers?leagueId=1': { reject: new Error('waivers not read by this test') },
+  '/api/team/lineup?leagueId=2': { reject: new Error('lineup for league 2 not read by this test') },
+  '/api/league/2': { reject: new Error('league 2 not read by this test') },
+};
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 function baseUrls(overrides = {}) {
   return {
@@ -309,7 +334,7 @@ function baseUrls(overrides = {}) {
 }
 
 const renderPage = (overrides = {}) => {
-  mockGetByUrl(baseUrls(overrides));
+  mockNamed(baseUrls(overrides));
   return renderWithProviders(<LineupPage />, { route: '/team?leagueId=1', path: '/team' });
 };
 
@@ -1061,7 +1086,7 @@ describe('#2897: focus after a completed swap', () => {
   describe('#2906: a quick pick, a Bench what-if Swap or a Decision card Start', () => {
     const whatIfRoute = '/team?leagueId=1&swapOut=2&swapIn=40';
     const renderAt = (route, overrides = {}) => {
-      mockGetByUrl(baseUrls(overrides));
+      mockNamed(baseUrls(overrides));
       return renderWithProviders(<LineupPage />, { route, path: '/team' });
     };
     const pressSwapOffer = async (user) => {
@@ -2280,7 +2305,7 @@ test("the week's matchups list is read once for the page, not once per surface (
   // Order-independent: the lineup GET (which carries the week the page reads) is
   // held on a deferred promise until the widgets' matchups GET has settled, so the
   // page's own read mounts after the settle and is served by the TTL, not a reload.
-  mockGetByUrl(baseUrls());
+  mockNamed(baseUrls());
   const answer = apiClient.get.getMockImplementation();
   let releaseLineup;
   const lineupGate = new Promise((resolve) => {
@@ -2842,5 +2867,42 @@ describe('QA round 2 (wave 3)', () => {
 
     await waitFor(() => expect(screen.getByTestId('strip-advice')).toHaveTextContent('+10.0 pts · 2 swaps'));
     expect(screen.getAllByTestId('suggestion-card')).toHaveLength(2);
+  });
+
+  // #3182: with nothing dismissed the Forecast reports null, and the tile must read the plan's gain (the summed suggestion
+  // gains), not the server totals' difference: here 120 - 90 = 30 while the gains sum to 14.1.
+  test('with none dismissed the tile and the plan line read the plan gain, not the server totals (#3182)', async () => {
+    const first = adviceSuggestion({
+      slot: 'WR',
+      gain: 10.1,
+      current: { playerId: 30, name: 'Out Guy', projection: 0, opponent: 'JAX', startVerdict: { outcome: 'unavailable', reason: 'out' }, distribution: { p10: 0, p90: 0 } },
+      suggested: { playerId: 11, name: 'Other Guy', projection: 10.1, opponent: 'PHI', distribution: { p10: 3, p90: 19 } },
+    });
+    const second = adviceSuggestion({ slot: 'RB', gain: 4 });
+    renderPage(withEntries([qb(), rb(), outWr(), benchWr()], {
+      [ADVICE_URL]: {
+        data: adviceBody({
+          projectedTotal: 90,
+          optimalTotal: 120,
+          suggestions: [first, second],
+          movePlan: [
+            { playerId: 30, fromSlot: 'WR', toSlot: 'BENCH' }, { playerId: 11, fromSlot: 'BENCH', toSlot: 'WR' },
+            { playerId: 2, fromSlot: 'RB', toSlot: 'BENCH' }, { playerId: 10, fromSlot: 'BENCH', toSlot: 'RB' },
+          ],
+        }),
+      },
+    }));
+    await screen.findByTestId('start-sit-apply');
+    expect(screen.getByTestId('strip-advice')).toHaveTextContent('+14.1 pts · 2 swaps');
+    expect(screen.getByTestId('start-sit-plan-line')).toHaveTextContent('+14.1 pts');
+  });
+
+  // #3182: the page no longer hands the Ledger the lineup, which the Ledger never read.
+  test('the page hands the Ledger no lineup prop (#3182)', async () => {
+    mockLedgerProps.length = 0;
+    renderPage(withEntries([qb(), rb(), wr(), benchWr()]));
+    await screen.findByText('Josh Allen');
+    expect(mockLedgerProps.length).toBeGreaterThan(0);
+    mockLedgerProps.forEach((props) => expect(Object.keys(props)).not.toContain('lineup'));
   });
 });

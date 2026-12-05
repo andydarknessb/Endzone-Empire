@@ -2,6 +2,7 @@ const { injuryDesignationName, isValidStash } = require('./irPolicy.service');
 const { normalizeNflTeam } = require('./nflTeam');
 const { deriveLeaguePhase, LEAGUE_PHASE } = require('./leaguePhase');
 const { isPickemOnly } = require('./leagueType');
+const { CLEAR_TIME_SQL } = require('./availability.service');
 
 /**
  * Home status: the answers the pre-lockout digests, the Home to-do list
@@ -1065,20 +1066,21 @@ const ACTION_ITEM_BUILDERS = {
   },
 
   // The caller's pending waiver claims, by the earliest Clear time
-  // (waivers.router's clear_at, falling back to the post-draft blanket
-  // window the way waiver processing does).
+  // (CLEAR_TIME_SQL, the same one the Waivers route reads).
   async waiver_claims(ctx) {
     const fantasy = ctx.leagues.filter((l) => !isPickemOnly(l));
     if (fantasy.length === 0) return [];
     const result = await ctx.db.query(
       `SELECT "waiver_claims"."league_id", COUNT(*)::int AS "pending",
-              MIN(COALESCE("waiver_players"."available_at", "leagues"."waivers_clear_at")) AS "next_clear_at",
+              MIN(${CLEAR_TIME_SQL}) AS "next_clear_at",
               MAX("waiver_claims"."created_at") AS "newest_at"
        FROM "waiver_claims"
        JOIN "teams" ON "teams"."id" = "waiver_claims"."team_id"
        JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
        LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
          AND "waiver_players"."player_id" = "waiver_claims"."player_id"
+       LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+         AND "team_players"."player_id" = "waiver_claims"."player_id"
        WHERE "teams"."owner_id" = $1 AND "waiver_claims"."league_id" = ANY($2)
          AND "waiver_claims"."status" = 'pending'
        GROUP BY "waiver_claims"."league_id"`,

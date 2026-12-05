@@ -19,6 +19,8 @@
  * lists honest.
  */
 const { assertRosterWriteAllowed, DIRECTION } = require('./rosterGate.service');
+const { DraftError } = require('./draftError');
+const { rosteredTwinId } = require('./playerIdentity.service');
 // Module object, not destructured: the seam tests mock benchAcquiredPlayer.
 const lineupService = require('./lineup.service');
 
@@ -35,8 +37,11 @@ const lineupService = require('./lineup.service');
  * `position` feeds the gate's position cap; a caller that bypasses POSITION_CAP
  * may leave it out. `moves` is the Team's pending move set when the caller writes
  * several moves in turn (a trade leg); the gate checks fit against it, not this one add alone.
+ *
+ * A second id of a Player already rostered in this League is refused (#3203).
+ * `skipIdentity` is for a write that moves a rostered Player and adds no id: the trade leg.
  */
-async function add(client, { league, teamId, playerId, position, stash = null, bypass, moves }) {
+async function add(client, { league, teamId, playerId, position, stash = null, bypass, moves, skipIdentity = false }) {
   await assertRosterWriteAllowed(client, {
     leagueId: league.id,
     teamId,
@@ -46,6 +51,9 @@ async function add(client, { league, teamId, playerId, position, stash = null, b
     bypass,
     moves,
   });
+  if (!skipIdentity && (await rosteredTwinId(client, { leagueId: league.id, playerId })) !== null) {
+    throw new DraftError(409, 'player is already rostered in this league');
+  }
   await client.query(
     `INSERT INTO "team_players" ("league_id", "team_id", "player_id") VALUES ($1, $2, $3)`,
     [league.id, teamId, playerId]

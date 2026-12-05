@@ -10,6 +10,7 @@ const bestAvailable = require('./bestAvailable.service');
 const startingNeed = require('./startingNeed');
 const { parseLineupSettings, rosterablePositions } = require('./lineup.service');
 const { draftRounds } = require('./rosterShape');
+const { rosteredTwinSql } = require('./playerIdentity.service');
 // draftActivity requires only teamIdentity, so there is no cycle back to this
 // module (unlike pick.service, required lazily in autoPick): a top-level
 // require is safe.
@@ -500,8 +501,11 @@ async function autoPick({ leagueId }) {
   if (!onTheClock) return null;
 
   const lastSeason = await lastCompletedNflSeason();
+  // A twin of a Player already rostered here is refused by rosterMove.add (#3203), so
+  // it is never offered: the exclusion is the same identity key the refusal uses (#3212).
   const candidatesRes = await pool.query(
-    `SELECT "players"."id", "players"."name", "players"."adp", "players"."position",
+    `WITH ${rosteredTwinSql.cte}
+     SELECT "players"."id", "players"."name", "players"."adp", "players"."position",
             "players"."nfl_team",
             "draft_queue"."rank" AS "queue_rank",
             "season_points"."fantasy_points" AS "last_season_points"
@@ -512,7 +516,8 @@ async function autoPick({ leagueId }) {
        AND "draft_queue"."team_id" = $2
      LEFT JOIN "player_season_stats" "season_points"
        ON "season_points"."player_id" = "players"."id" AND "season_points"."season" = $3
-     WHERE "team_players"."id" IS NULL`,
+     WHERE "team_players"."id" IS NULL
+       AND ${rosteredTwinSql.notRosteredTwin}`,
     [leagueId, onTheClock.id, lastSeason]
   );
 

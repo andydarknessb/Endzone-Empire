@@ -7,12 +7,12 @@ const { fantasySeasonLiveWhereSql } = require('./leaguePhase');
 const { normalizeNflTeam } = require('./nflTeam');
 // Module object, not destructured: the seam tests mock benchAcquiredPlayer.
 const lineupService = require('./lineup.service');
-// isOnWaivers lives in its own leaf so the roster gate can share it without a
-// circular require back into this module (#944; see waiverStatus.js). Kept in
-// this module's exports below so existing importers are untouched.
-const { isOnWaivers } = require('./waiverStatus');
+// The Availability module answers "is he on waivers" for the roster gate and both
+// claim checks; it sits below this module, so no circular require (#944).
+const { availabilityFor, STATE, HOLD, CLEAR_TIME_SQL } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
+const { rosteredTwinId } = require('./playerIdentity.service');
 // The one writer of a single-player Roster move (#2535).
 const rosterMove = require('./rosterMove.service');
 
@@ -164,6 +164,20 @@ async function placeOnWaiversUndoable(client, { league, teamId, playerId, stash 
 }
 
 /**
+ * The Availability answer when a claim may name this Player: the `waivers` state,
+ * every hold included, the kickoff hold too, so a Player the list labels waivers
+ * can be claimed (a Free agent is added, never claimed). Null otherwise.
+ */
+async function onWaivers(client, { league, teamId, playerId }) {
+  const answer = (await availabilityFor(client, {
+    league,
+    teamId,
+    players: [{ id: playerId, ids: [playerId] }],
+  })).get(playerId);
+  return answer.state === STATE.WAIVERS ? answer : null;
+}
+
+/**
  * The single player a manager selected from Player Browser to claim. This is
  * intentionally a targeted read rather than a second waiver list: a blanket
  * waiver window applies to every unrostered player and must not turn the
@@ -197,7 +211,7 @@ async function claimTarget({ leagueId, userId, playerId }) {
     [leagueId, playerId]
   );
   if (rostered.rows[0]) throw new WaiverError(409, 'player is already rostered in this league');
-  if (!(await isOnWaivers(pool, { league, playerId }))) {
+  if (!(await onWaivers(pool, { league, teamId: team.id, playerId }))) {
     throw new WaiverError(409, 'player is not on waivers');
   }
   return player;
@@ -241,9 +255,8 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
       [leagueId, playerId]
     );
     if (rostered.rows[0]) throw new WaiverError(409, 'player is already rostered in this league');
-    if (!(await isOnWaivers(client, { league, playerId }))) {
-      throw new WaiverError(409, 'player is not on waivers');
-    }
+    const answer = await onWaivers(client, { league, teamId: team.id, playerId });
+    if (!answer) throw new WaiverError(409, 'player is not on waivers');
 
     if (dropPlayerId) {
       const onMyTeam = await client.query(
@@ -265,6 +278,14 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
       [team.id, playerId]
     );
     if (dupe.rows[0]) throw new WaiverError(409, 'you already have a pending claim on this player');
+
+    // Besides the kickoff tick, only this write places the row, so a claim made after
+    // kickoff would be due now at processing. Write the row the tick would: the week clear.
+    if (answer.holds.includes(HOLD.KICKOFF) && answer.clearAt) {
+      await placeOnWaiversForPlayers(client, {
+        leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
+      });
+    }
 
     // A new claim joins the team's Claim order last, from any surface.
     const nextOrder = await client.query(
@@ -443,7 +464,7 @@ async function reorderClaims({ leagueId, userId, claimIds }) {
  * due list on EVERY scheduler tick for the rest of the season, and every
  * listing re-runs the waiver-results email digest (NanaGoat's 66 copies of one
  * "WON" email, 2026-09-02). Every reader already treats a past window and a
- * NULL one identically (isOnWaivers, the Player Browser's window flag), so
+ * NULL one identically (the Availability module's blanket hold, the Player Browser's window flag), so
  * NULLing it changes no read model. Guarded on `<= now()` because a
  * commissioner may trigger processing while the window is still open, and an
  * open window must survive that. Runs inside the caller's transaction, after
@@ -510,18 +531,19 @@ async function processWaivers({ leagueId }) {
     async ({ client, league }) => {
     if (!league) throw new WaiverError(404, 'league not found');
 
-    // Due = the player's individual window expired, or he has no individual
-    // window and the post-draft blanket window (if any) has expired.
+    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL, the same one the Waivers
+    // route reads). A rostered Player has no Clear time, so his claim is due at once.
     // The row lock makes a cancelClaim that races this run wait, then see a non-pending claim.
     const dueResult = await client.query(
       `SELECT "waiver_claims".*
        FROM "waiver_claims"
+       JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
        LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
          AND "waiver_players"."player_id" = "waiver_claims"."player_id"
+       LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+         AND "team_players"."player_id" = "waiver_claims"."player_id"
        WHERE "waiver_claims"."league_id" = $1 AND "waiver_claims"."status" = 'pending'
-         AND COALESCE("waiver_players"."available_at",
-                      (SELECT "waivers_clear_at" FROM "leagues" WHERE "id" = $1),
-                      now()) <= now()
+         AND COALESCE(${CLEAR_TIME_SQL}, now()) <= now()
        ORDER BY "waiver_claims"."player_id", "waiver_claims"."id"
        FOR UPDATE OF "waiver_claims"`,
       [leagueId]
@@ -812,6 +834,10 @@ async function claimFailureReason(client, { league, team, claim }) {
     [league.id, claim.player_id]
   );
   if (rostered.rows[0]) return 'player is no longer available';
+  // A twin of a Player already rostered in this League is no longer available either (#3203).
+  if ((await rosteredTwinId(client, { leagueId: league.id, playerId: claim.player_id })) !== null) {
+    return 'player is no longer available';
+  }
 
   if (league.waiver_type === 'faab') {
     const faab = await client.query(`SELECT "faab_remaining" FROM "teams" WHERE "id" = $1`, [team.id]);
@@ -972,8 +998,10 @@ async function processAllDueWaivers() {
      LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
        AND "waiver_players"."player_id" = "waiver_claims"."player_id"
      LEFT JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
+     LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+       AND "team_players"."player_id" = "waiver_claims"."player_id"
      WHERE "waiver_claims"."status" = 'pending'
-       AND COALESCE("waiver_players"."available_at", "leagues"."waivers_clear_at", now()) <= now()
+       AND COALESCE(${CLEAR_TIME_SQL}, now()) <= now()
      UNION
      SELECT DISTINCT "league_id" FROM "waiver_players" WHERE "available_at" <= now()
      UNION
@@ -998,7 +1026,6 @@ module.exports = {
   placeOnWaivers,
   placeOnWaiversForPlayers,
   placeOnWaiversUndoable,
-  isOnWaivers,
   submitClaim,
   cancelClaim,
   editClaim,

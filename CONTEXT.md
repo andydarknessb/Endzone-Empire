@@ -11,6 +11,14 @@ apparatus that decides whether that engine is allowed to change.
 MUI `<Button>` is the house button component; plain `.btn` classes are legacy
 (#309).
 
+**Focus hand-off**:
+When the control holding focus is removed from the page, focus moves to the
+control that now stands for the same thing, or to a named fallback when there
+is none. A move that removes the pressed row, a section that is drawn again in
+another place and a list that is read again are all hand-offs.
+_Avoid_: focus restore, focus management, focus rescue (the Draft room hook's
+name)
+
 ## Language
 Bold marks a headword and the Sense markers; a term in running prose is a capitalised plain word, and a capitalised term matching a headword refers to that entry.
 
@@ -1247,10 +1255,12 @@ change)
 
 **Clear time**:
 The moment a player's waiver hold ends and the pending claims on him resolve:
-his own clear time after a drop or a kickoff, or the league's blanket clear
-time while every unrostered player is held after the draft. Claims resolve
-player by player as each clear time passes, not in one league-wide batch, so a
-manager's two claims can resolve in different runs.
+the later of the clear times of the holds on him that have one. Those are his
+waiver row's clear time (set by a drop, or by a kickoff), the league's blanket
+clear time while every unrostered player is held after the draft, and the week
+clear after his team's kickoff. A pending Waiver claim has no clear time of its
+own. Claims resolve player by player as each clear time passes, not in one
+league-wide batch, so a manager's two claims can resolve in different runs.
 _Avoid_: processing time, waiver run, claims deadline
 
 **Winning bid**:
@@ -1283,8 +1293,9 @@ _Avoid_: Waiver wire (the old page title), waiver list, claims page
 
 **Availability**:
 Which of four states a player is in for one team's manager: Free agent, on
-waivers (dropped, or kicked off this week, until the week clears), Rostered by
-another team, or on your team. The action a surface offers follows the state:
+waivers (a waiver hold set by a drop, a kickoff or the draft is open on him,
+or a Waiver claim is waiting on him), Rostered by another team, or on your
+team. The action a surface offers follows the state:
 Add, Claim, Propose trade, or the lineup.
 _Avoid_: status (the column), ownership (a different fact, below)
 
@@ -1346,9 +1357,8 @@ Undefined in a best ball league, where the column and tile are hidden, and for
 a player who is Out, on IR or has No NFL team, or whose first playable week
 falls after the league's last playoff week, whose pill and tile are hidden
 and who sorts last under the Upgrade sort. Undefined too, from week 3 of a
-season, for a candidate at any position but K and DEF with fewer than two
-Appearances this season: his Weekly projection keeps its number and only the
-Upgrade is withheld (ADR 0072). The same number for a free agent, a waiver
+season, for a candidate at any position but K and DEF with fewer than two Appearances in the season's weeks before the current one: his Weekly
+projection keeps its number and only the Upgrade is withheld (ADR 0072). The same number for a free agent, a waiver
 candidate or another team's player, so it doubles as a trade-target score.
 _Avoid_: delta, gain (that is the Start/sit advice's word), improvement
 

@@ -68,9 +68,12 @@ function gateWorld({
     [/^SELECT .* FROM "teams" WHERE "id" = \$1 FOR UPDATE/, () => ({ rows: teamRow ? [teamRow] : [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ n: rosterCount }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: positionCount }] })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: onWaivers ? [{ 1: 1 }] : [] })],
-    [/^SELECT 1 FROM "team_players" WHERE "league_id"/, () => ({ rows: [] })],
-    [/^SELECT "nfl_team" FROM "players" WHERE "id" = \$1/, () => ({ rows: [{ nfl_team: playerTeam }] })],
+    // The Availability module's reads (availability.service.js) for the one player the gate asks.
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, [pid]]) => ({
+      rows: onWaivers ? [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] : [],
+    })],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "id", "nfl_team" FROM "players"/, (text, [[pid]]) => ({ rows: [{ id: pid, nfl_team: playerTeam }] })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: kickedOffTeams.map((nflTeam) => ({ nfl_team: nflTeam })) })],
     // The week's kickoffs, for the week clear (weekLastKickoff): each kicked-off team at kickoffAt.
     [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({
@@ -245,6 +248,14 @@ test('acquire: the gate decides by the row, not by a team the caller hands it', 
 test('the KICKOFF_HOLD token disables the kicked-off check, with no waiver row', async () => {
   const client = await gateWorld({ playerTeam: 'KC', kickedOffTeams: ['KC'] }).connect();
   await assert.doesNotReject(assertRosterWriteAllowed(client, { ...ACQUIRE, bypass: [ROSTER_GATE.KICKOFF_HOLD] }));
+});
+
+test('a KICKOFF_HOLD-only bypass never reads the kickoff (ed396c24): no nfl_games read, no indeterminate refusal', async () => {
+  // waiver_period_hours is unreadable, so any kickoff read would refuse ROSTER_GATE_INDETERMINATE.
+  const fake = gateWorld({ league: { waiver_period_hours: null }, playerTeam: 'KC', kickedOffTeams: ['KC'] });
+  const client = await fake.connect();
+  await assert.doesNotReject(assertRosterWriteAllowed(client, { ...ACQUIRE, bypass: [ROSTER_GATE.KICKOFF_HOLD] }));
+  assert.equal(fake.matching(/FROM "nfl_games"/).length, 0, 'the kickoff schedule is never asked');
 });
 
 test('the KICKOFF_HOLD token does not skip the existing waiver-row check', async () => {

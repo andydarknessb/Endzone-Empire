@@ -50,8 +50,8 @@ function tradeWorldHandlers({
   // an earlier write advances its own state here.
   onRosterWrite = () => {},
   waiversClearAt = null,
-  // The league-wide "is this player rostered?" read the on-waivers check makes
-  // (isOnWaivers): by default always yes, a test overrides it to track deletes.
+  // The league-wide "is this player rostered?" read the Availability module's
+  // blanket check makes: by default always yes, a test overrides it to track deletes.
   rosteredNow = () => true,
 }) {
   return [
@@ -75,7 +75,11 @@ function tradeWorldHandlers({
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, (text, params) => ({
       rows: [{ n: positionCounts(params[0], params[1]) }],
     })],
-    [/^SELECT 1 FROM "waiver_players"/, () => ({ rows: [] })],
+    // The Availability module's reads (availability.service.js): the roster and the holds.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
+      rows: ids.filter((id) => rosteredNow(id)).map((id) => ({ team_id: 999, player_id: id })),
+    })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({ rows: [] })],
     [/^SELECT 1 FROM "team_players"/, () => ({ rows: [{ 1: 1 }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, (text, params) => (
       { rows: [{ n: counts.get(params[0]) }] }
@@ -425,6 +429,22 @@ test('executeTrade: a rostered player trades during the post-draft blanket waive
 
   assert.equal(fake.matching(insert('team_players')).length, 1, 'the player moved');
   assert.equal(fake.matching(update('trades')).length, 1, 'the trade executed');
+  fake.assertClean();
+});
+
+test('executeTrade: a trade leg adds no second id, so a rostered twin does not refuse it (#3203)', async (t) => {
+  const fake = createFakePool([
+    [/^WITH "roster_identity" AS \(/, () => ({ rows: [{ twin_id: 77 }] })],
+    ...tradeWorldHandlers({ counts: new Map([[41, 5], [42, 5]]), stashes: new Map([[41, 0], [42, 0]]) }),
+  ]);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await executeTrade(client, { trade, league, items, teams });
+  client.release();
+
+  assert.equal(fake.matching(insert('team_players')).length, 1, 'the player moved');
+  assert.equal(fake.matching(/^WITH "roster_identity" AS \(/).length, 0, 'the trade leg skips the identity check');
   fake.assertClean();
 });
 

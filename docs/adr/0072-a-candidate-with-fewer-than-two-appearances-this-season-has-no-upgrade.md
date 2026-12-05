@@ -35,3 +35,11 @@ We decide:
 - A trade target or a free agent back from a long injury shows no Upgrade until his second game of the season.
 - A cut row carries no reason text.
 - The rule reads stat rows, not a marker, so it does not retire by itself. Remove or replace it when a successor Model version prices short samples (#3167).
+
+## Amendment (2026-12-04): which Appearances count
+
+The release review of #3173 found three gaps in the count. It summed stat rows, so one game stored under two identity ids counted twice. It had no week bound, so a line written during the current week counted while the next week's stored projection was still priced on the earlier games. And it tested the line's figures alone, where the glossary's Appearance also covers an active player with an empty line.
+
+Decision 1 now counts the distinct weeks before the league's current week in which any row of the candidate's identity set is an Appearance by the glossary's test (`isAppearance`). On 2026-12-04, in one league's pool of 1,799 candidates, no candidate had two identity ids, 39 Appearance rows were dated the current week, and 8 of the 631 cut candidates had a second Appearance by label alone.
+
+The read also stops carrying stat lines. It moved 9,032 rows and 10.2 MB of JSON per `sort=upgrade` request for that pool, and on production the Upgrade read measured about 1.4 times its 2026-12-01 figure after the release (a median of 1,138 ms against 807 ms, league 137, same request).

@@ -3,8 +3,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate, setResource } from '../../../lib/resourceCache';
 import MyTeamSummary from '../index';
+
+// The lineup read the widget makes; the old local copy answered it empty, and so does this one.
+const UNNAMED_GETS = { '/api/team/lineup?leagueId=1&week=3': { data: [] } };
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 /**
  * my-team-summary slice tests (T5). The page-level composition assertions (the
@@ -15,8 +20,8 @@ import MyTeamSummary from '../index';
  *
  * Every read the widget owns goes through the shared apiClient (useLeague and
  * useStandings via useResource, draft-grades and power-rankings via
- * useEndpoint), so the whole client is mocked and answered by the URL-keyed
- * dispatcher below, the same seam the page test uses.
+ * useEndpoint), so the whole client is mocked and answered by the shared
+ * URL-keyed mockGetByUrl, the same seam the page test uses.
  */
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -76,24 +81,6 @@ const powerRankingsResponse = (viewerRow = {}) => ({
 });
 
 /**
- * URL-keyed apiClient.get mock, mirroring LeagueDashboardPage.test.jsx: a URL
- * maps to a resolved value, a `{ reject }` marker, or a `{ pending: true }`
- * marker for a request that never settles. Unmatched URLs answer empty.
- */
-const mockGetByUrl = (overrides = {}) => {
-  apiClient.get.mockImplementation((url) => {
-    for (const [key, value] of Object.entries(overrides)) {
-      if (url === key || url.endsWith(key)) {
-        if (value && value.reject) return Promise.reject(value.reject);
-        if (value && value.pending) return new Promise(() => {});
-        return Promise.resolve(value);
-      }
-    }
-    return Promise.resolve({ data: [] });
-  });
-};
-
-/**
  * Mount the widget the way the route mounts it. The page gates its whole body
  * on the league having landed (LeagueDashboardPage: `!league && loading`), so
  * in production this widget always mounts with `current_week` already known and
@@ -107,7 +94,7 @@ const mockGetByUrl = (overrides = {}) => {
 // mounts the card the way it is while the Action items read is still pending or has failed.
 const mountWith = ({ league, teams, viewerTeamId, lineupProblem = null, lineupUnknown = false, ...reads } = {}) => {
   setResource(['league', 1], leagueDetail({ league, teams, viewerTeamId }));
-  mockGetByUrl({
+  mockNamed({
     '/api/scoring/league/1/standings': standingsResponse(),
     '/api/league/1/draft-grades': draftGradesResponse(),
     '/api/scoring/league/1/power-rankings': powerRankingsResponse(),
@@ -906,7 +893,7 @@ test('the foot links Lineup, Waivers and Trades, each named for the Team', async
 test('an incomplete lineup offers Fix lineup, and the page can take it away when Your move carries the play', async () => {
   const sevenStarters = () => lineupResponse(wireEntries(nineStarters().slice(0, 7)));
   setResource(['league', 42], leagueDetail({}));
-  mockGetByUrl({
+  mockNamed({
     '/api/scoring/league/42/standings': standingsResponse(),
     '/api/league/42/draft-grades': draftGradesResponse(),
     '/api/scoring/league/42/power-rankings': powerRankingsResponse(),
@@ -918,7 +905,7 @@ test('an incomplete lineup offers Fix lineup, and the page can take it away when
   expect(link.getAttribute('href')).toBe('/league/42/lineup');
   unmount();
 
-  mockGetByUrl({
+  mockNamed({
     '/api/scoring/league/42/standings': standingsResponse(),
     '/api/league/42/draft-grades': draftGradesResponse(),
     '/api/scoring/league/42/power-rankings': powerRankingsResponse(),
@@ -950,7 +937,7 @@ test('before the draft no lineup is read and the card says lineups open after it
 
 test('wide seats the numbers and status beside the starters', async () => {
   setResource(['league', 1], leagueDetail({}));
-  mockGetByUrl({
+  mockNamed({
     '/api/scoring/league/1/standings': standingsResponse(),
     '/api/league/1/draft-grades': draftGradesResponse(),
     '/api/scoring/league/1/power-rankings': powerRankingsResponse(),

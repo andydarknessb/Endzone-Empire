@@ -938,3 +938,52 @@ test('#1864: a dry run reports no row that already exists, and a real re-run wri
   const real = await backfillWeek(t, { backfill: {}, newInserts: false, analyticsInsertsNew: false });
   assert.deepEqual(real.rows, []);
 });
+
+// ---- #3199: one function decides the season's champion -------------------
+// The champion Trophy award and rolloverSeason both read the champion through
+// decideChampion, so these cases are the rules both callers inherit.
+const { decideChampion } = require('../services/seasonChampion');
+const finalGame = (over) => ({
+  is_playoff: true, is_consolation: false, final: true, week: 17,
+  home_team_id: 10, away_team_id: 20, home_score: 0, away_score: 0, ...over,
+});
+
+test('#3199: decideChampion names the winner of a decided final', () => {
+  assert.deepEqual(
+    decideChampion([finalGame({ home_score: 27, away_score: 20 })]),
+    { teamId: 10, week: 17 }
+  );
+  assert.deepEqual(
+    decideChampion([finalGame({ home_score: 14, away_score: 21 })]),
+    { teamId: 20, week: 17 }
+  );
+});
+
+test('#3199: decideChampion gives a tied final to the home Team', () => {
+  assert.deepEqual(
+    decideChampion([finalGame({ home_score: 17, away_score: 17 })]),
+    { teamId: 10, week: 17 }
+  );
+});
+
+test('#3199: decideChampion names no champion without a decided playoff final', () => {
+  assert.equal(decideChampion([]), null);
+  assert.equal(decideChampion([
+    finalGame({ is_playoff: false, home_score: 30, away_score: 10 }),
+    finalGame({ final: false }),
+  ]), null);
+});
+
+test('#3199: decideChampion takes the later of two finals', () => {
+  assert.deepEqual(decideChampion([
+    finalGame({ week: 16, home_score: 30, away_score: 10 }),
+    finalGame({ week: 17, home_score: 10, away_score: 30 }),
+  ]), { teamId: 20, week: 17 });
+});
+
+test('#3199: decideChampion ignores a consolation final', () => {
+  assert.deepEqual(decideChampion([
+    finalGame({ is_consolation: true, week: 18, home_score: 30, away_score: 10, home_team_id: 30, away_team_id: 40 }),
+    finalGame({ week: 17, home_score: 14, away_score: 21 }),
+  ]), { teamId: 20, week: 17 });
+});

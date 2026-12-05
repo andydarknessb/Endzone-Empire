@@ -7,7 +7,7 @@ const byeService = require('../services/bye.service');
 const decisionCardContextService = require('../services/decisionCardContext.service');
 const irPolicy = require('../services/irPolicy.service');
 const practiceParticipation = require('../services/practiceParticipation.service');
-const { getPlayerCard } = require('../services/playerCard.service');
+const { getPlayerCard, availabilityForMany } = require('../services/playerCard.service');
 const upgradeService = require('../services/upgrade.service');
 
 // The Upgrade cases below read through the live read over this file's fake
@@ -80,13 +80,26 @@ function buildHandlers({
   schedule = [], // { nfl_team, week, kickoff_at } rows: the first-playable-week read (#2166); none = unsynced schedule
   waiverRows = [], // { player_id, available_at } rows: the clear times the first-playable-week read compares with `now`
   rosteredElsewhere = [], // player ids another team holds (they keep the current week, #2167)
+  weekKickoffRows = [], // { nfl_team, kickoff_at } rows of the League's week: the kickoff hold's last kickoff (#3195)
+  pendingClaim = false, // a pending Waiver claim on the card player and no clear time (#3195)
 } = {}) {
+  // The Availability module's hold read (availability.service.js): a row's clear time, or a claim (no clear time).
+  const holdRows = [
+    ...waiverRows.map((row) => ({ player_id: row.player_id, available_at: row.available_at, claim: false })),
+    ...(waiverRow ? [{ player_id: player.id, available_at: waiverRow.available_at, claim: false }] : []),
+    ...(pendingClaim ? [{ player_id: player.id, available_at: null, claim: true }] : []),
+  ];
   return [
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
-    [/^SELECT "player_id", "available_at" FROM "waiver_players" WHERE "league_id" = \$1 AND "player_id" = ANY\(\$2::int\[\]\)$/, () => ({ rows: waiverRows })],
-    [/^SELECT "player_id" FROM "team_players" WHERE "league_id" = \$1 AND "player_id" = ANY\(\$2::int\[\]\)$/, () => ({
-      rows: rosteredElsewhere.map((player_id) => ({ player_id })),
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, () => ({ rows: holdRows })],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({
+      rows: [
+        ...rosteredElsewhere.map((player_id) => ({ team_id: 99, player_id })),
+        ...(rosteredBy ? [{ team_id: rosteredBy.team_id, player_id: player.id }] : []),
+      ],
     })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: weekKickoffRows })],
+    [/^SELECT "id", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({ rows: [{ id: player.id, nfl_team: player.nfl_team }] })],
     [/^SELECT \* FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [league] })],
     [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [team] })],
     [/^SELECT \* FROM "players" WHERE "id" = \$1$/, () => ({ rows: [player] })],
@@ -98,14 +111,15 @@ function buildHandlers({
     [/^WITH "target" AS \(/, () => ({ rows: identityIds.map((id) => ({ id })) })],
     [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = \$1$/, () => ({ rows: ownRosterRows })],
     [/^SELECT "id", "position", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({ rows: [{ id: player.id, position: player.position }] })],
-    [/^SELECT "team_players"\."team_id", "teams"\."name"/, () => ({ rows: rosteredBy ? [rosteredBy] : [] })],
-    [/^SELECT "available_at" FROM "waiver_players"/, () => ({ rows: waiverRow ? [waiverRow] : [] })],
+    [/^SELECT "team_players"\."team_id", "team_players"\."player_id", "teams"\."name"/, () => ({
+      rows: rosteredBy ? [{ player_id: player.id, ...rosteredBy }] : [],
+    })],
     [/^SELECT COUNT\(\*\)::int AS "roster_count" FROM "team_players"/, () => ({ rows: [{ roster_count: rosterCount }] })],
     [/^SELECT "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     [/^SELECT "season", "week", "stats" FROM "player_stats"/, () => ({ rows: [] })],
     // ADR 0072: the Upgrade's Appearance read; two Appearances each, so no candidate here is withheld as thin.
-    [/^SELECT "player_id", "stats" FROM "player_stats"/, (text, params) => ({
-      rows: params[1].flatMap((id) => [{ player_id: id, stats: { rec: 1 } }, { player_id: id, stats: { rec: 1 } }]),
+    [/^SELECT "player_id", "week", "stats"->>/, (text, params) => ({
+      rows: params[1].flatMap((id) => [params[2] - 2, params[2] - 1].map((week) => ({ player_id: id, week, game_team: null, has_figure: true }))),
     })],
     [/^SELECT "season", "games_played", "stats" FROM "player_season_stats"/, () => ({ rows: [] })],
     // #1356 seasons[]: getRescoredPositionRank's position-group read, for the
@@ -1482,15 +1496,16 @@ test('upgradesFor (#2166 c): a Clear time already past does not hold him; the co
   assert.equal((await readUpgrade(wrSlots(1))).week, 1);
 });
 
-test('upgradesFor (#2166): his own waiver row decides, not the later blanket clear time (processWaivers COALESCE)', async (t) => {
-  // Own row clears at 15:00, before the 17:00 kickoff; the blanket clears at midnight, after it.
+test('upgradesFor (#3195 e): a Player whose own row clears before an open blanket joins at the later blanket clear time', async (t) => {
+  // Own row clears at 15:00, before the 17:00 kickoff; the blanket clears at midnight, after it. The
+  // Availability module's Clear time is the later of the holds (#3195 ruling, the owner's approval).
   const league = { ...wrSlots(1), waivers_clear_at: new Date('2026-09-14T00:00:00Z') };
   firstWeekWorld(t, {
     league,
     schedule: [game('BUF', 1, WK1_AFTER_NOW), game('BUF', 2, WK2)],
     waiverRows: [{ player_id: PLAYER.id, available_at: new Date('2026-09-13T15:00:00Z') }],
   });
-  assert.equal((await readUpgrade(league)).week, 1);
+  assert.equal((await readUpgrade(league)).week, 2);
 });
 
 test('upgradesFor (#2166): with no waiver row the league\'s blanket clear time holds him', async (t) => {
@@ -1710,9 +1725,9 @@ test('getPlayerCard: a player with a pending claim reads as on waivers, with no 
   const waiverQueries = [];
   createFakePool([
     // Only the claim is left: the union row carries a null available_at.
-    [/^SELECT "available_at" FROM "waiver_players"/, (text) => {
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text) => {
       waiverQueries.push(text);
-      return { rows: [{ available_at: null }] };
+      return { rows: [{ player_id: PLAYER.id, available_at: null, claim: true }] };
     }],
     ...buildHandlers(),
   ]).install(t);
@@ -1723,4 +1738,72 @@ test('getPlayerCard: a player with a pending claim reads as on waivers, with no 
   assert.equal(card.availability.state, 'waivers');
   assert.equal(card.availability.availableAt, null);
   assert.match(waiverQueries[0], /FROM "waiver_claims"[\s\S]*"status" = 'pending'/);
+});
+
+// ---------------------------------------------------------------------------
+// #3195: the card's Availability is the Availability module's answer (state and
+// Clear time), so the kickoff hold and the blanket reach the card. The League
+// is in draft_status 'complete' so the kickoff hold reads; the clocks are real,
+// so every instant is relative to now.
+// ---------------------------------------------------------------------------
+
+const HOUR = 60 * 60 * 1000;
+const KICKOFF_LEAGUE = {
+  ...LEAGUE, draft_status: 'complete', current_season: 2026, current_week: 1, waiver_period_hours: 48,
+};
+
+async function availabilityOf(t, {
+  league = KICKOFF_LEAGUE, kickedTeams = [], weekKickoffRows = [], waiverRow = null, pendingClaim = false, rosteredBy = null,
+} = {}) {
+  createFakePool(buildHandlers({
+    league, kickedOffTeams: kickedTeams, weekKickoffRows, waiverRow, pendingClaim, rosteredBy,
+  })).install(t);
+  return (await availabilityForMany({ league, team: TEAM, players: [PLAYER] })).get(PLAYER.id);
+}
+
+test('availabilityForMany (#3195 a): an unrostered Player whose team kicked off is on waivers until the week clear', async (t) => {
+  const kickoff = new Date(Date.now() - HOUR);
+  const answer = await availabilityOf(t, { kickedTeams: ['BUF'], weekKickoffRows: [{ nfl_team: 'BUF', kickoff_at: kickoff }] });
+  assert.equal(answer.state, 'waivers');
+  assert.equal(answer.availableAt.getTime(), kickoff.getTime() + 48 * HOUR);
+});
+
+test('availabilityForMany (#3195 a control): a Player whose team has not kicked off is a free agent', async (t) => {
+  const kickoff = new Date(Date.now() - HOUR);
+  const answer = await availabilityOf(t, { kickedTeams: [], weekKickoffRows: [{ nfl_team: 'BUF', kickoff_at: kickoff }] });
+  assert.equal(answer.state, 'free_agent');
+  assert.equal(answer.availableAt, null);
+});
+
+test('availabilityForMany (#3195 a control): a Player whose week clear has passed is a free agent', async (t) => {
+  const kickoff = new Date(Date.now() - 5 * HOUR);
+  const answer = await availabilityOf(t, {
+    league: { ...KICKOFF_LEAGUE, waiver_period_hours: 1 },
+    kickedTeams: ['BUF'],
+    weekKickoffRows: [{ nfl_team: 'BUF', kickoff_at: kickoff }],
+  });
+  assert.equal(answer.state, 'free_agent');
+  assert.equal(answer.availableAt, null);
+});
+
+test('availabilityForMany (#3195 d): a blanket-only unrostered Player reads the blanket clear time as availableAt', async (t) => {
+  const blanket = new Date(Date.now() + 24 * HOUR);
+  const answer = await availabilityOf(t, { league: { ...KICKOFF_LEAGUE, waivers_clear_at: blanket } });
+  assert.equal(answer.state, 'waivers');
+  assert.equal(answer.availableAt.getTime(), blanket.getTime());
+});
+
+test('availabilityForMany (#3195 d control): a Player whose row clears later than the blanket reports the row', async (t) => {
+  const row = new Date(Date.now() + 48 * HOUR);
+  const answer = await availabilityOf(t, {
+    league: { ...KICKOFF_LEAGUE, waivers_clear_at: new Date(Date.now() + 24 * HOUR) },
+    waiverRow: { available_at: row },
+  });
+  assert.equal(answer.availableAt.getTime(), row.getTime());
+});
+
+test('availabilityForMany (#3195 d control): a claim-only Player under no blanket is on waivers with no clear time', async (t) => {
+  const answer = await availabilityOf(t, { pendingClaim: true });
+  assert.equal(answer.state, 'waivers');
+  assert.equal(answer.availableAt, null);
 });

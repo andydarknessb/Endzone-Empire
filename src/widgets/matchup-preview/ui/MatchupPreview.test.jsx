@@ -2,8 +2,13 @@ import React from 'react';
 import { screen, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import MatchupPreview from '../index';
+
+// The footer's matchup read is not named by these tests; the old local copy rejected it as unexpected, and it still does.
+const UNNAMED_GETS = { '/api/league/1/matchups/55': { reject: new Error('matchup 55 not read by this test') } };
+const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 /**
  * matchup-preview slice tests (T6). The composition assertions the page owns
@@ -14,8 +19,8 @@ import MatchupPreview from '../index';
  *
  * The widget reads the league through the shared apiClient (useLeague ->
  * useResource) and its own two endpoints through useEndpoint, so the whole
- * client is mocked and every GET is answered by the URL-keyed dispatcher below
- * - the same seam the page test uses.
+ * client is mocked and every GET is answered by the shared URL-keyed
+ * mockGetByUrl, the same seam the page test uses.
  */
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -31,14 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   jest.clearAllMocks();
 });
-
-const mockGetByUrl = (map) => {
-  apiClient.get.mockImplementation((url) =>
-    Object.prototype.hasOwnProperty.call(map, url)
-      ? Promise.resolve(map[url])
-      : Promise.reject(new Error(`unexpected GET ${url}`))
-  );
-};
 
 // teamId 3 is the viewer (home), 7 the opponent. `teamName` is the canonical
 // Team identity field (teamIdentity.js), kept distinct from the league name so
@@ -84,7 +81,7 @@ const listOf = (viewerRow) => ({
 const LIST_URL = '/api/league/1/matchups?week=1';
 
 const renderCard = (viewerRow, league = {}) => {
-  mockGetByUrl({ '/api/league/1': leagueResponse(league), [LIST_URL]: listOf(viewerRow) });
+  mockNamed({ '/api/league/1': leagueResponse(league), [LIST_URL]: listOf(viewerRow) });
   return renderWithProviders(<MatchupPreview leagueId={1} />);
 };
 
@@ -149,7 +146,7 @@ test('final week: no detail fetch', async () => {
 });
 
 test('an unknown status keeps firing the detail fallback', async () => {
-  mockGetByUrl({
+  mockNamed({
     '/api/league/1': leagueResponse(),
     [LIST_URL]: listOf(row({ status: null })),
     '/api/league/1/matchups/55': {

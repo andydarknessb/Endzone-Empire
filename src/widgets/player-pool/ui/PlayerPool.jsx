@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useMediaQuery, useTheme } from "@mui/material";
+import { Box, Drawer, Pagination, useMediaQuery, useTheme } from "@mui/material";
 import apiClient from "../../../api/apiClient";
 import { readHttpFailure } from "../../../lib/httpFailure";
 import { useLeague } from "../../../hooks/useLeague";
@@ -21,7 +21,13 @@ import {
   DEFAULT_SORT_KEY,
   sortKeyFromParam,
 } from "../model/sortKeys";
-import PlayerPoolPlayselect from "./PlayerPoolPlayselect";
+import { SegmentedControl } from "../../../shared/ui";
+import {
+  BODY_FONT, Frame, FrameHead, PixelHeading, PsButton, PsCheck, SR_ONLY_SX, Skel,
+} from "../../../shared/ui/playselect";
+import {
+  PsField, PsIconButton, PsPageItem, PsSelect,
+} from "./psControls";
 
 // Order matches the segmented control's own left-to-right order (#1310,
 // Players.dc.html): All, Free agents, On waivers, Rostered, Your team.
@@ -32,6 +38,9 @@ const AVAILABILITY_FILTERS = [
   { value: "rostered", label: "Rostered" },
   { value: "my_team", label: "Your team" },
 ];
+
+const SORT_ICON = "M3 2h2v9h2v2H5v1H3zM9 2h2v2h2v2H9zM9 7h4v2H9zM9 12h4v2H9z";
+const BYE_OPTIONS = [{ value: "", label: "Any" }, ...Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: `Wk ${i + 1}` }))];
 
 /**
  * The player list: search, position chips, Watching toggle, sort, pager and
@@ -63,12 +72,13 @@ const AVAILABILITY_FILTERS = [
  * passes `sm`). `emptyCopy` replaces the default empty message until a filter or search is applied, and a zero total draws no pager (#3094).
  *
  * `hideOwnership` / `bestBall`: the footer's definitions line follows the table head's columns (#3095).
- * `showWatch`: the table head takes its Watch column and the table its wider minimum (#3099); the caller's row draws the checkbox.
+ * `showWatch`: the table head takes its Watch column (#3099); the caller's row draws the checkbox. `tableMinWidth` (px): the table's
+ * minimum width, the caller's columns' sum (#3152).
  *
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
  *
- * ADR 0067 wave 3: the reads, params and callbacks are drawn on `ps-*` tokens by `PlayerPoolPlayselect`.
+ * ADR 0067 wave 3: the reads, params and callbacks are drawn on `ps-*` tokens by this list.
  */
 const PlayerPool = forwardRef(function PlayerPool(
   {
@@ -81,6 +91,7 @@ const PlayerPool = forwardRef(function PlayerPool(
     renderRow,
     renderTableHead,
     columnCount,
+    tableMinWidth,
     onLoaded,
     onError,
     leadingControl,
@@ -334,67 +345,253 @@ const PlayerPool = forwardRef(function PlayerPool(
     ? emptyCopyOverride
     : `No players found${inFilters}`;
 
-  return (
-    <PlayerPoolPlayselect
-      isMobile={isMobile}
-      appliedFilters={appliedFilters}
-      onResetFilters={resetFilters}
-      cardLayout={cardLayout}
-      filtersOpen={filtersOpen}
-      setFiltersOpen={setFiltersOpen}
-      searchInput={searchInput}
-      setSearchInput={setSearchInput}
-      chips={chips}
-      positionKey={selectedChip.key}
-      onPosition={(value) => updateParams({ pos: value === "All" ? "" : value, page: 1 })}
-      byeWeekFilter={byeWeekFilter}
-      byeWeek={byeWeek}
-      onBye={(value) => updateParams({ bye: value, page: 1 })}
-      sort={sort}
-      sortOptions={sortOptions}
-      onSort={(value) => updateParams({ sort: value === contextualDefaultSort ? "" : value, page: 1 })}
-      dir={dir}
-      onDir={flipDir}
-      onHeaderSort={onHeaderSort}
-      isSortable={isSortable}
-      watchingOnly={watchingOnly}
-      onWatching={(checked) => updateParams({ watching: checked || "" })}
-      availabilityLock={availabilityLock}
-      availabilityFilter={availabilityFilter}
-      availabilityOptions={AVAILABILITY_FILTERS}
-      onAvailability={(value) => updateParams({ availability: value, page: 1 })}
-      leadingControl={leadingControl}
-      afterAvailabilityControl={afterAvailabilityControl}
-      visiblePlayers={visiblePlayers}
-      renderRow={renderRow}
-      renderTableHead={renderTableHead}
-      stickyHead={stickyHead}
-      regionClipped={stickyHead && fromLg}
-      columnCount={columnCount}
-      bestBall={bestBall}
-      hideOwnership={hideOwnership}
-      showWatch={showWatch}
-      currentWeek={currentWeek}
-      emptyCopy={emptyCopy}
-      loading={loading}
-      placeholder={placeholder}
-      showEmpty={showEmpty}
-      showPager={showPager}
-      showCount={counted}
-      totalPages={totalPages}
-      pageNumber={pageNumber}
-      onPage={(value) => {
-        updateParams({ page: value });
-        // Pressing the page already shown changes no page, so it moves no focus (#3057).
-        if (value === pageNumber) return;
-        // focus() alone brings a tall list's bottom into view, so the list is scrolled to its top too (#3057).
-        topRef.current?.focus({ preventScroll: true });
-        topRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-      }}
-      topRef={topRef}
-      totalPlayers={totalPlayers}
-      search={settledSearch}
+  // The Play-select view, drawn from this list's own state (ADR 0067 wave 3).
+  const onPosition = (value) => updateParams({ pos: value === "All" ? "" : value, page: 1 });
+  const onBye = (value) => updateParams({ bye: value, page: 1 });
+  const onSort = (value) => updateParams({ sort: value === contextualDefaultSort ? "" : value, page: 1 });
+  const onWatching = (checked) => updateParams({ watching: checked || "" });
+  const onAvailability = (value) => updateParams({ availability: value, page: 1 });
+  const onPage = (value) => {
+    updateParams({ page: value });
+    // Pressing the page already shown changes no page, so it moves no focus (#3057).
+    if (value === pageNumber) return;
+    // focus() alone brings a tall list's bottom into view, so the list is scrolled to its top too (#3057).
+    topRef.current?.focus({ preventScroll: true });
+    topRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  };
+  const searchField = (
+    <PsField
+      label="Search this list"
+      placeholder="Search by name"
+      value={searchInput}
+      onChange={(event) => setSearchInput(event.target.value)}
+      onClear={() => setSearchInput("")}
+      clearLabel="Clear search"
+      width={isMobile ? undefined : 250}
     />
+  );
+
+  const controls = (layout) => {
+    const row = layout === "row";
+    const w = (n) => (row ? n : undefined);
+    return (
+      <>
+        {leadingControl?.(layout)}
+        <PsSelect
+          label="Position"
+          value={selectedChip.key}
+          onChange={(event) => onPosition(event.target.value)}
+          options={chips.map((chip) => ({ value: chip.key, label: chip.key }))}
+          width={w(120)}
+        />
+        {!availabilityLock && (
+          <SegmentedControl
+            aria-label="Availability"
+            options={AVAILABILITY_FILTERS}
+            value={availabilityFilter}
+            onChange={onAvailability}
+            scrollable={!row}
+          />
+        )}
+        {afterAvailabilityControl?.(layout)}
+        {byeWeekFilter && (
+          <PsSelect label="Bye week" value={byeWeek ? String(byeWeek) : ""} onChange={(event) => onBye(event.target.value)} options={BYE_OPTIONS} width={w(120)} />
+        )}
+        <Box sx={{ display: "flex", alignItems: "flex-end", gap: "8px", flex: row ? "none" : 1 }}>
+          <PsSelect label="Sort" value={sort} onChange={(event) => onSort(event.target.value)} options={sortOptions.map((o) => ({ value: o.key, label: o.label }))} width={w(170)} />
+          {/* Upgrade is always descending on the server (#1309), so there is no direction to flip (#3150). */}
+          {sort !== "upgrade" && (
+            <PsIconButton label={`Sort ${dir === "asc" ? "ascending" : "descending"}`} onClick={flipDir}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">
+                <path d={SORT_ICON} fill="currentColor" fillRule="evenodd" />
+              </svg>
+            </PsIconButton>
+          )}
+        </Box>
+        <PsCheck label="Watching" checked={watchingOnly} onChange={(event) => onWatching(event.target.checked)} />
+      </>
+    );
+  };
+
+  const filterRow = (
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "12px 16px", padding: "16px 20px", borderBottom: "2px solid var(--ps-rule)" }}>
+      {searchField}
+      {controls("row")}
+    </Box>
+  );
+
+  // Reset sits under the copy at every width while a filter is applied (#3094).
+  const empty = (
+    <Box sx={{ padding: "20px", display: "flex", flexDirection: "column", alignItems: cardLayout ? "center" : "flex-start", gap: "12px" }}>
+      <Box component="p" sx={{ m: 0, fontSize: "16px", fontWeight: 600, textAlign: cardLayout ? "center" : undefined }}>
+        {emptyCopy}
+      </Box>
+      {appliedFilters.length > 0 && <PsButton variant="ghost" onClick={resetFilters}>Reset filters</PsButton>}
+    </Box>
+  );
+
+  // The skeleton rows a loading list holds (#3056): Skel blocks, hidden from assistive tech.
+  const skeleton = (
+    <Box data-testid="player-pool-loading" sx={{ display: "flex", flexDirection: "column", gap: "12px", padding: "16px 20px" }}>
+      {[100, 88, 94, 80, 90, 84].map((pct) => <Skel key={pct} width={`${pct}%`} height={20} />)}
+    </Box>
+  );
+
+  // The phone pager fits one row: no sibling pages beside the current one (#3058), and a 4px gap so 63 pages fit 360 px (#3088).
+  const pager = (
+    <Pagination
+      count={totalPages}
+      page={pageNumber}
+      siblingCount={cardLayout ? 0 : 1}
+      onChange={(event, value) => onPage(value)}
+      renderItem={(item) => <PsPageItem item={item} />}
+      sx={{ "& ul": { gap: cardLayout ? "4px" : "6px" } }}
+    />
+  );
+  // The count's status is mounted from the first render and reads its text once a read has settled (#3067).
+  // Past one page it names the page, so a page change is announced; the count alone is the same on every page (#3072).
+  // A zero total draws no pager, so the count is visually hidden and its text stays for assistive tech (#3094).
+  // The phone footer has no side padding: the page gutter alone leaves the 63-page pager room at 360 px; 16px more wraps it (#3088).
+  // The definitions line is always drawn under the count (#3095): it omits Upgrade in best ball and Ownership where hidden.
+  const definitions = [
+    "Proj and ROS (rest of season) are Endzone Forecast points.",
+    bestBall ? null : "Upgrade is what a player would add to your best lineup in their first playable week.",
+    hideOwnership ? null : "Ownership is the share of public ESPN leagues that roster them.",
+  ].filter(Boolean).join(" ");
+  const footer = (
+    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", padding: cardLayout ? "16px 0" : "16px" }}>
+      {showPager && pager}
+      <Box component="span" role="status" sx={showPager ? { fontSize: "13px", color: "var(--ps-dim)" } : SR_ONLY_SX}>
+        {counted ? `${totalPages > 1 ? `Page ${pageNumber} of ${totalPages}, ` : ""}${totalPlayers} player${totalPlayers === 1 ? "" : "s"}${settledSearch ? ` matching “${settledSearch}”` : ""}` : ""}
+      </Box>
+      <Box component="p" sx={{ m: 0, fontSize: "13px", color: "var(--ps-dim)", textAlign: "center" }}>{definitions}</Box>
+    </Box>
+  );
+
+  // The applied filters are counted on the button and named under it, with Reset beside them (#3094).
+  const phoneBar = (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: "10px", alignItems: "flex-start", mb: "16px" }}>
+      {searchField}
+      <PsButton variant="ghost" onClick={() => setFiltersOpen(true)}>
+        {appliedFilters.length ? `Filters (${appliedFilters.length})` : "Filters"}
+      </PsButton>
+      {appliedFilters.length > 0 && (
+        <Box data-testid="player-pool-filter-summary" sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 12px" }}>
+          <Box component="span" sx={{ fontSize: "14px", color: "var(--ps-dim)" }}>{appliedFilters.join(", ")}</Box>
+          <PsButton variant="ghost" onClick={resetFilters}>Reset filters</PsButton>
+        </Box>
+      )}
+    </Box>
+  );
+
+  const drawer = (
+    <Drawer
+      anchor="bottom"
+      open={filtersOpen}
+      onClose={() => setFiltersOpen(false)}
+      className="ps-root"
+      PaperProps={{
+        role: "dialog",
+        "aria-modal": true,
+        "aria-labelledby": "player-filters-heading",
+        sx: {
+          border: "6px double var(--ps-frame)", borderRadius: 0, fontFamily: BODY_FONT, backgroundColor: "var(--ps-panel)", color: "var(--ps-ink)", backgroundImage: "none",
+        },
+      }}
+    >
+      <Box sx={{ padding: "12px 14px", borderBottom: "2px solid var(--ps-rule)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+        <PixelHeading id="player-filters-heading" size={16}>Player filters</PixelHeading>
+      </Box>
+      {/* Done sits at the foot, full width under the controls, so it is the drawer's last control (#3094). */}
+      <Box sx={{ padding: "16px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        {controls("column")}
+        <PsButton variant="ghost" onClick={() => setFiltersOpen(false)}>Done</PsButton>
+      </Box>
+    </Drawer>
+  );
+
+  // Rows left on screen by an earlier read dim while a later one is in flight, so a header's new arrow is not read
+  // against rows in the old order. The 200ms delay keeps a fast read from flashing; the skeleton never dims.
+  // It goes on the rows, never on the element a pager press focuses: that element's focus ring would dim with it.
+  const staleSx = loading && !placeholder ? { opacity: 0.6, transition: "opacity 0s linear 200ms" } : null;
+
+  // The list's top (#3057): a pager press focuses the list element itself, since an extra element would take a
+  // flex gap (24px in PlayerManagement). scrollMarginTop keeps the rounded scroll from landing just above the edge.
+  if (cardLayout) {
+    return (
+      <>
+        {phoneBar}
+        {drawer}
+        <Box ref={topRef} role="region" aria-label="Players" data-testid="player-pool-top" tabIndex={-1} aria-busy={loading} sx={{ display: "flex", flexDirection: "column", gap: "10px", scrollMarginTop: "8px", ...(staleSx && { "& > *": staleSx }) }}>
+          {placeholder && skeleton}
+          {showEmpty && empty}
+          {visiblePlayers.map((player) => (
+            <React.Fragment key={player.id}>{renderRow(player, "card")}</React.Fragment>
+          ))}
+        </Box>
+        {footer}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {isMobile && phoneBar}
+      {drawer}
+      <Frame labelledBy="player-pool-heading" head={<FrameHead><PixelHeading id="player-pool-heading">Players</PixelHeading></FrameHead>}>
+        {!isMobile && filterRow}
+        <Box
+          role="region"
+          aria-label="Players, scrollable"
+          // A tab stop only where it scrolls: not where stickyHead clips it from lg (#3058).
+          tabIndex={stickyHead && fromLg ? undefined : 0}
+          // The table's focus ring is drawn here: the region's overflow clips the table's own outline (#3072).
+          sx={{
+            overflowX: stickyHead ? { xs: "auto", lg: "clip" } : "auto", position: "relative", containerType: "inline-size",
+            "&:has(> table:focus-visible)": { outline: "3px solid var(--ps-focus)", outlineOffset: 0, boxShadow: "0 0 0 7px var(--ps-halo)" },
+          }}
+        >
+          <Box
+            component="table"
+            ref={topRef}
+            data-testid="player-pool-top"
+            tabIndex={-1}
+            aria-label="Players"
+            aria-busy={loading}
+            sx={{
+              width: "100%",
+              scrollMarginTop: "8px",
+              // Off here, so the region's ring stands alone; && outranks .ps-root :focus-visible (#3072).
+              "&&:focus-visible": { outline: "none", boxShadow: "none" },
+              borderCollapse: "separate",
+              borderSpacing: 0,
+              minWidth: tableMinWidth ? `${tableMinWidth}px` : undefined,
+              tableLayout: "fixed",
+              // stickyHead: from lg the region stops scrolling (clip, above) and the head sticks to the viewport
+              // top. The player-row head takes no sx, so the rule is here; zIndex 2 stacks the head's first cell (already
+              // sticky left, zIndex 1) above the body's sticky Player column.
+              ...(stickyHead && { "@media (min-width:1200px)": { "& thead th": { position: "sticky", top: 0, zIndex: 2 } } }),
+              // On tbody, not the cells: the sticky Player column would show the scrolled cells through it.
+              ...(staleSx && { "& tbody": staleSx }),
+            }}
+          >
+            <thead>{renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable, showWatch })}</thead>
+            <tbody>
+              {placeholder && (
+                <tr><Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>{skeleton}</Box></tr>
+              )}
+              {showEmpty && (
+                <tr><Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>{empty}</Box></tr>
+              )}
+              {visiblePlayers.map((player) => (
+                <React.Fragment key={player.id}>{renderRow(player, "row")}</React.Fragment>
+              ))}
+            </tbody>
+          </Box>
+        </Box>
+        {footer}
+      </Frame>
+    </>
   );
 });
 

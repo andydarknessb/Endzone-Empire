@@ -18,6 +18,8 @@ const upgradeService = require('./upgrade.service');
 const { loadIdentityIdsFor, loadIdentityIds } = require('./playerIdentity.service');
 const decisionCardContextService = require('./decisionCardContext.service');
 const practiceParticipation = require('./practiceParticipation.service');
+// Kept whole: the Availability module answers a Player's state and Clear time (#3195).
+const availabilityModule = require('./availability.service');
 
 /**
  * `GET /api/players/:id/card?leagueId=` (#1306, ADR 0040 slice 3): the one
@@ -46,10 +48,9 @@ class PlayerCardError extends Error {
 }
 
 /**
- * `availability` (Ruling item 6): `state` is computed the same way
- * `player.router.js`'s list loop (`attachLeagueAvailability`) computes it,
- * duplicated here on purpose rather than shared - the router's loop is left
- * as is in this ticket and adopts this function in #1309. `identityIds`
+ * `availability` (Ruling item 6): `state` is the Availability module's answer
+ * (CONTEXT.md, Availability, #3195), the same one the Players list's label
+ * (`attachAvailability`, availability.service.js) reads, not a copy of it. `identityIds`
  * (via `loadIdentityIds`, formal review f1) matches the same duplicate-source
  * players rows the router's `player_identities` CTE collapses, not just the
  * bare requested id, so a duplicate row for a rostered or waivered athlete is
@@ -59,114 +60,56 @@ class PlayerCardError extends Error {
  * already publishes for the caller's own team.
  */
 /**
- * `Map<playerId, { state, teamId, teamName, availableAt }>` for every player
- * in `players` (Ruling item 3b), the given league and the CALLER's team
- * (`teamId`/`teamName` describe who rosters the player, `team` says who's
- * asking - `state` is 'my_team' only when those are the same team).
- *
- * The single-player case (the Decision card's own call, via `availabilityFor`
- * below) runs the exact two queries `availabilityFor` has always run, with
- * the exact same row shape (`server/test/playerCard.service.test.js`'s
- * fakePool fixtures - `rosteredBy`/`waiverRow` - carry no `player_id` column,
- * which only this single-player shape tolerates). The batch form (players
- * list, #1309) is exactly three reads for any page: the identity set below,
- * the roster-with-team-name query and the waiver query, each `= ANY` over the
- * union of every player's identity ids.
+ * `Map<playerId, { state, teamId, teamName, availableAt }>` for every player in
+ * `players` (Ruling item 3b), the given league and the CALLER's team (`teamId`
+ * and `teamName` say who rosters the player, `team` who is asking: `state` is
+ * 'my_team' only when those are the same team). `state` and `availableAt` are
+ * the Availability module's (CONTEXT.md, Availability, #3195): its holds, the
+ * blanket and the kickoff hold, with the Clear time the later of them. The card
+ * keeps its own roster-and-team-name read, because the module returns no team
+ * id or name. `kickoff` is the League's kickoff hold when the caller already
+ * read it (the Players page); absent, the module reads it.
  */
-async function availabilityForMany({ league, team, players }) {
+async function availabilityForMany({ league, team, players, kickoff }) {
   if (players.length === 0) return new Map();
 
-  const blanketWaiversOpen = Boolean(
-    league.waivers_clear_at && new Date(league.waivers_clear_at) > new Date()
-  );
-
+  const identityIdsById = new Map();
   if (players.length === 1) {
-    const [player] = players;
-    const identityIds = await loadIdentityIds(player.id);
-    const [rosterResult, waiverResult] = await Promise.all([
-      pool.query(
-        `SELECT "team_players"."team_id", "teams"."name" AS "team_name"
-         FROM "team_players" JOIN "teams" ON "teams"."id" = "team_players"."team_id"
-         WHERE "team_players"."league_id" = $1 AND "team_players"."player_id" = ANY($2)`,
-        [league.id, identityIds]
-      ),
-      pool.query(
-        `SELECT "available_at" FROM "waiver_players"
-         WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "available_at" > now()
-         UNION ALL
-         SELECT NULL FROM "waiver_claims"
-         WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "status" = 'pending'`,
-        [league.id, identityIds]
-      ),
-    ]);
-    const rosteredBy = rosterResult.rows[0] || null;
-    if (rosteredBy) {
-      return new Map([[player.id, {
-        state: rosteredBy.team_id === team.id ? 'my_team' : 'rostered',
-        teamId: rosteredBy.team_id,
-        teamName: rosteredBy.team_name,
-        availableAt: null,
-      }]]);
-    }
-    // A claim-only row has no clear time: waivers, with availableAt null.
-    const availableAt = waiverResult.rows.map((row) => row.available_at).find(Boolean) || null;
-    return new Map([[player.id, {
-      state: waiverResult.rows.length > 0 || blanketWaiversOpen ? 'waivers' : 'free_agent',
-      teamId: null,
-      teamName: null,
-      availableAt,
-    }]]);
+    identityIdsById.set(players[0].id, await loadIdentityIds(players[0].id));
+  } else {
+    for (const [id, ids] of await loadIdentityIdsFor(players.map((p) => p.id))) identityIdsById.set(id, ids);
   }
-
-  const ids = players.map((p) => p.id);
-  const identityIdsById = await loadIdentityIdsFor(ids);
   const allIdentityIds = [...new Set([...identityIdsById.values()].flat())];
-  const result = new Map();
-  if (allIdentityIds.length === 0) return result;
+  if (allIdentityIds.length === 0) return new Map();
 
-  const [rosterResult, waiverResult] = await Promise.all([
+  const [rosterResult, answers] = await Promise.all([
     pool.query(
       `SELECT "team_players"."team_id", "team_players"."player_id", "teams"."name" AS "team_name"
        FROM "team_players" JOIN "teams" ON "teams"."id" = "team_players"."team_id"
        WHERE "team_players"."league_id" = $1 AND "team_players"."player_id" = ANY($2)`,
       [league.id, allIdentityIds]
     ),
-    pool.query(
-      `SELECT "player_id", "available_at" FROM "waiver_players"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "available_at" > now()
-       UNION ALL
-       SELECT "player_id", NULL FROM "waiver_claims"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2) AND "status" = 'pending'`,
-      [league.id, allIdentityIds]
-    ),
+    availabilityModule.availabilityFor(pool, {
+      league,
+      teamId: team.id,
+      kickoff,
+      players: players.map((p) => ({ id: p.id, ids: identityIdsById.get(p.id) || [p.id] })),
+    }),
   ]);
   const rosterByIdentityId = new Map(
     rosterResult.rows.map((row) => [row.player_id, { teamId: row.team_id, teamName: row.team_name }])
   );
-  // A pending claim row has a null clear time; a real clear time wins over it.
-  const waiverByIdentityId = new Map();
-  for (const row of waiverResult.rows) {
-    if (!waiverByIdentityId.get(row.player_id)) waiverByIdentityId.set(row.player_id, row.available_at);
-  }
 
+  const result = new Map();
   for (const player of players) {
     const identityIds = identityIdsById.get(player.id) || [player.id];
-    const rostered = identityIds.map((id) => rosterByIdentityId.get(id)).find(Boolean);
-    if (rostered) {
-      result.set(player.id, {
-        state: rostered.teamId === team.id ? 'my_team' : 'rostered',
-        teamId: rostered.teamId,
-        teamName: rostered.teamName,
-        availableAt: null,
-      });
-      continue;
-    }
-    const availableAt = identityIds.map((id) => waiverByIdentityId.get(id)).find(Boolean) || null;
+    const rostered = identityIds.map((id) => rosterByIdentityId.get(id)).find(Boolean) || null;
+    const answer = answers.get(player.id);
     result.set(player.id, {
-      state: identityIds.some((id) => waiverByIdentityId.has(id)) || blanketWaiversOpen ? 'waivers' : 'free_agent',
-      teamId: null,
-      teamName: null,
-      availableAt,
+      state: answer.state,
+      teamId: rostered ? rostered.teamId : null,
+      teamName: rostered ? rostered.teamName : null,
+      availableAt: answer.clearAt ?? null,
     });
   }
   return result;
@@ -175,8 +118,11 @@ async function availabilityForMany({ league, team, players }) {
 /**
  * `availability` for one player (Ruling item 6/3b): `availabilityForMany` of
  * one, plus the four team-level fields the players-list `context` object
- * already publishes for the caller's own team - so this payload is
- * byte-for-byte what it was before the batch split.
+ * already publishes for the caller's own team. The payload is the Availability
+ * module's `state` and its Clear time as `availableAt` (CONTEXT.md, Availability,
+ * #3195), so since #3219 it differs from the pre-batch-split read (#1350) in two
+ * ways: a blanket-only Player's `availableAt` is the blanket's Clear time, and a
+ * kicked-off Player reads `waivers`.
  */
 async function availabilityFor({ league, team, player }) {
   const [stateMap, rosterCountResult, rosterCapacity] = await Promise.all([

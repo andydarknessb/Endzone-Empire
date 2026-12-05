@@ -7,9 +7,11 @@ const lineupService = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
 const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { isValidStash } = require('./irPolicy.service');
-const { madeAppearance } = require('./madeAppearance');
+const { normalizeTeamKey } = require('./projectionFeatures');
 const { normalizeNflTeam } = require('./nflTeam');
 const { round2 } = require('./scoringRules');
+// Kept whole: the Availability module is the one rule for a Player's state and Clear time (#3195).
+const availabilityModule = require('./availability.service');
 
 /**
  * The Upgrade and the Swap net (CONTEXT.md), one module for every caller: the
@@ -17,7 +19,8 @@ const { round2 } = require('./scoringRules');
  * `upgradesFor`, the live read (database in, Maps out), and `upgradeOver`, the
  * pure core it and the script share. The Upgrade reads Start verdicts and
  * produces none (ADR 0061); a Free agent's or waiver player's Upgrade is read
- * in his first playable week (#2166, ADR 0062).
+ * in his first playable week (#2166, ADR 0062), at the Clear time the
+ * Availability module gives (#3195).
  */
 
 const UPGRADE_CANDIDATE = Symbol('upgrade-candidate');
@@ -123,39 +126,38 @@ function upgradeOver({ roster, candidate, run, rosterSlots, dropPlayerId = null 
 
 /**
  * `Map<playerId, week | null>` (#2166, ADR 0062): the first playable week of
- * every candidate. A Free agent joins now, a player on waivers at his Clear
- * time (his own when he has a waiver row, else the league's blanket one), and his
- * first playable week is the first week from `week` through the league's last
- * playoff week whose game for his NFL team kicks off after that. A bye (no
- * game row) is skipped; none left means `null`. Clear times are compared with
- * `now` here rather than in SQL, so a test injects the clock. Another team's
- * player (#2167) joins when a trade could first complete: now, or now plus
- * `trade_review_hours` when the league reviews trades (`trade_veto_votes > 0`
- * and `trade_review_hours > 0`), an immediate accept being the only fair upper
+ * every candidate. A Free agent joins now; a Player on waivers joins at his
+ * Clear time, which is the Availability module's (CONTEXT.md, Availability), so
+ * the kickoff hold and the blanket count here as they do on the card. His first
+ * playable week is the first week from `week` through the league's last playoff
+ * week whose game for his NFL team kicks off after that. A bye (no game row) is
+ * skipped; none left means `null`. Clear times are compared with `now` here
+ * rather than in SQL, so a test injects the clock. Another team's player (#2167)
+ * joins when a trade could first complete: now, or now plus `trade_review_hours`
+ * when the league reviews trades (`trade_veto_votes > 0` and
+ * `trade_review_hours > 0`), an immediate accept being the only fair upper
  * bound. A team with no game row anywhere in the window (an unsynced schedule,
- * which locks nobody either) keeps the current week.
+ * which locks nobody either) keeps the current week. `kickoff` is the League's
+ * kickoff hold when the caller already read it (the Players page), else null.
  */
-async function firstPlayableWeeks({ league, season, week, now, candidateIds, identityIdsById, nflTeamById }) {
+async function firstPlayableWeeks({ league, season, week, now, teamId, candidateIds, identityIdsById, nflTeamById, kickoff }) {
   const weekById = new Map();
   if (candidateIds.length === 0) return weekById;
   const lastWeek = projectionService.lastPlayoffWeek(league);
-  const identityIds = [...new Set(candidateIds.flatMap((id) => identityIdsById.get(id) || [id]))];
 
-  const [scheduleResult, waiverResult, rosteredResult] = await Promise.all([
+  const [scheduleResult, availability] = await Promise.all([
     pool.query(
       `SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"
        WHERE "season" = $1 AND "week" >= $2 AND "week" <= $3`,
       [season, week, lastWeek]
     ),
-    pool.query(
-      `SELECT "player_id", "available_at" FROM "waiver_players"
-       WHERE "league_id" = $1 AND "player_id" = ANY($2::int[])`,
-      [league.id, identityIds]
-    ),
-    pool.query(
-      `SELECT "player_id" FROM "team_players" WHERE "league_id" = $1 AND "player_id" = ANY($2::int[])`,
-      [league.id, identityIds]
-    ),
+    availabilityModule.availabilityFor(pool, {
+      league,
+      teamId,
+      now,
+      kickoff,
+      players: candidateIds.map((id) => ({ id, ids: identityIdsById.get(id) || [id] })),
+    }),
   ]);
   // Kickoffs by normalised team, then by week: a week with no entry is a bye.
   const kickoffsByTeam = new Map();
@@ -165,23 +167,15 @@ async function firstPlayableWeeks({ league, season, week, now, candidateIds, ide
     if (!kickoffsByTeam.has(nflTeam)) kickoffsByTeam.set(nflTeam, new Map());
     kickoffsByTeam.get(nflTeam).set(Number(row.week), new Date(row.kickoff_at));
   }
-  const clearAt = new Map();
-  for (const row of waiverResult.rows) {
-    const at = new Date(row.available_at);
-    if (!clearAt.has(row.player_id) || at > clearAt.get(row.player_id)) clearAt.set(row.player_id, at);
-  }
-  const rosteredElsewhere = new Set(rosteredResult.rows.map((r) => r.player_id));
-  const blanket = league.waivers_clear_at ? new Date(league.waivers_clear_at) : null;
-
   for (const id of candidateIds) {
-    const identities = identityIdsById.get(id) || [id];
     const kickoffs = kickoffsByTeam.get(normalizeNflTeam(nflTeamById.get(id)));
     if (!kickoffs) {
       weekById.set(id, week);
       continue;
     }
+    const answer = availability.get(id);
     let joinAt;
-    if (identities.some((identityId) => rosteredElsewhere.has(identityId))) {
+    if (answer.state === 'rostered' || answer.state === 'my_team') {
       // Another team's player (#2167): he joins when a trade could first
       // complete, assuming an immediate accept: now, or now plus the review
       // window when the league reviews trades (same predicate as
@@ -189,13 +183,10 @@ async function firstPlayableWeeks({ league, season, week, now, candidateIds, ide
       const reviewed = league.trade_veto_votes > 0 && league.trade_review_hours > 0;
       joinAt = reviewed ? new Date(now.getTime() + league.trade_review_hours * 3600 * 1000) : now;
     } else {
-      // His own clear time when he has a waiver row (the latest across his
-      // identities), else the league's blanket one, else now: the same
-      // COALESCE(own, blanket, now) `processWaivers` resolves a claim with. A
-      // clear time already past means he can join now.
-      const own = identities.map((identityId) => clearAt.get(identityId)).filter(Boolean)
-        .reduce((latest, at) => (latest && latest > at ? latest : at), null);
-      const clearsAt = own ?? blanket;
+      // The Availability module's Clear time: the later of his holds (a waiver
+      // row, a claim, the blanket, the kickoff hold). A clear time already past
+      // means he can join now.
+      const clearsAt = answer.clearAt ? new Date(answer.clearAt) : null;
       joinAt = clearsAt && clearsAt > now ? clearsAt : now;
     }
     let first = null;
@@ -214,25 +205,38 @@ const MIN_APPEARANCES = 2;
 /**
  * The candidates ADR 0072 withholds the Upgrade from: from week 3 of the season,
  * any candidate but a kicker or a defense with fewer than two Appearances this
- * season, counted over his full identity set in ONE `player_stats` read. Weeks 1
- * and 2 are exempt: nobody can have two games yet.
+ * season, counted over his full identity set in ONE `player_stats` read. An
+ * Appearance is `isAppearance`'s test, a `gameTeam` label or a non-zero figure,
+ * counted in distinct weeks before the league's current week. Weeks 1 and 2 are
+ * exempt: nobody can have two games yet.
  */
-async function thinHistoryIds({ season, week, candidateIds, identityIdsById, positionById }) {
+async function thinHistoryIds({ season, week, currentWeek, candidateIds, identityIdsById, positionById }) {
   const subjects = week >= THIN_HISTORY_FROM_WEEK
     ? candidateIds.filter((id) => !['K', 'DEF'].includes(positionById.get(id)))
     : [];
   if (subjects.length === 0) return new Set();
   const identitiesOf = (id) => identityIdsById.get(id) || [id];
   const { rows } = await pool.query(
-    `SELECT "player_id", "stats" FROM "player_stats" WHERE "season" = $1 AND "player_id" = ANY($2::int[])`,
-    [season, [...new Set(subjects.flatMap(identitiesOf))]]
+    `SELECT "player_id", "week", "stats"->>'gameTeam' AS "game_team",
+            CASE WHEN jsonb_typeof("stats") = 'object' THEN EXISTS (
+              SELECT 1 FROM jsonb_each("stats") AS kv
+              WHERE jsonb_typeof(kv.value) = 'number' AND kv.value <> '0'::jsonb
+            ) ELSE false END AS "has_figure"
+     FROM "player_stats"
+     WHERE "season" = $1 AND "player_id" = ANY($2::int[]) AND "week" < $3`,
+    [season, [...new Set(subjects.flatMap(identitiesOf))], currentWeek]
   );
-  const appearances = new Map();
+  const appearanceWeeks = new Map();
   for (const row of rows) {
-    if (madeAppearance(row.stats)) appearances.set(row.player_id, (appearances.get(row.player_id) || 0) + 1);
+    if (row.week >= currentWeek) continue;
+    if (normalizeTeamKey(row.game_team) === null && !row.has_figure) continue;
+    if (!appearanceWeeks.has(row.player_id)) appearanceWeeks.set(row.player_id, new Set());
+    appearanceWeeks.get(row.player_id).add(row.week);
   }
-  return new Set(subjects.filter((id) => identitiesOf(id)
-    .reduce((sum, identityId) => sum + (appearances.get(identityId) || 0), 0) < MIN_APPEARANCES));
+  return new Set(subjects.filter((id) => {
+    const weeks = new Set(identitiesOf(id).flatMap((identityId) => [...(appearanceWeeks.get(identityId) || [])]));
+    return weeks.size < MIN_APPEARANCES;
+  }));
 }
 
 /**
@@ -259,10 +263,12 @@ async function thinHistoryIds({ season, week, candidateIds, identityIdsById, pos
  * set: a duplicate-source row for a rostered athlete must still read as "already
  * yours", formal review f1), with No NFL team (the engine still carries his old
  * per-game pace until v3.2, #1438 story 5), with no playable week through the
- * league's last playoff week, from week 3 with fewer than two Appearances this
- * season (ADR 0072), or refused by `upgradeOver`.
+ * league's last playoff week, from week 3 with fewer than two Appearances in the
+ * season's weeks before the current one (ADR 0072), or refused by `upgradeOver`.
+ * `kickoff` is the League's kickoff hold when the caller already read it (the
+ * Players page); absent, the Availability module reads it (#3195).
  */
-async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = null, now = new Date(), season = league.current_season }) {
+async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = null, now = new Date(), season = league.current_season, kickoff }) {
   const ids = [...new Set((candidateIds || []).map(Number).filter(Number.isInteger))];
   const settings = lineupService.parseLineupSettings(league);
 
@@ -317,10 +323,10 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   // Who is read in which week (#2166, ADR 0062): only the rest need one.
   const readable = ids.filter((id) => !hasNoUpgrade(id));
   const weekById = await firstPlayableWeeks({
-    league, season, week, now, candidateIds: readable, identityIdsById, nflTeamById,
+    league, season, week, now, teamId: team.id, candidateIds: readable, identityIdsById, nflTeamById, kickoff,
   });
 
-  const thin = await thinHistoryIds({ season, week, candidateIds: readable, identityIdsById, positionById });
+  const thin = await thinHistoryIds({ season, week, currentWeek: league.current_week, candidateIds: readable, identityIdsById, positionById });
 
   const rosterIds = rosterRows.map((r) => r.player_id);
   // `getWeeklyProjections` handles an empty player set, returning a valid
@@ -368,4 +374,4 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   return { upgrades, swapNets, pointsFor, run };
 }
 
-module.exports = { upgradesFor, upgradeOver };
+module.exports = { upgradesFor, upgradeOver, thinHistoryIds };
