@@ -9,7 +9,7 @@ const { normalizeNflTeam } = require('./nflTeam');
 const lineupService = require('./lineup.service');
 // The Availability module answers "is he on waivers" for the roster gate and both
 // claim checks; it sits below this module, so no circular require (#944).
-const { availabilityFor, STATE, HOLD } = require('./availability.service');
+const { availabilityFor, STATE, HOLD, CLEAR_TIME_SQL } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
 const { rosteredTwinId } = require('./playerIdentity.service');
@@ -531,18 +531,19 @@ async function processWaivers({ leagueId }) {
     async ({ client, league }) => {
     if (!league) throw new WaiverError(404, 'league not found');
 
-    // Due = the player's individual window expired, or he has no individual
-    // window and the post-draft blanket window (if any) has expired.
+    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL, the same one the Waivers
+    // route reads). A rostered Player has no Clear time, so his claim is due at once.
     // The row lock makes a cancelClaim that races this run wait, then see a non-pending claim.
     const dueResult = await client.query(
       `SELECT "waiver_claims".*
        FROM "waiver_claims"
+       JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
        LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
          AND "waiver_players"."player_id" = "waiver_claims"."player_id"
+       LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+         AND "team_players"."player_id" = "waiver_claims"."player_id"
        WHERE "waiver_claims"."league_id" = $1 AND "waiver_claims"."status" = 'pending'
-         AND COALESCE("waiver_players"."available_at",
-                      (SELECT "waivers_clear_at" FROM "leagues" WHERE "id" = $1),
-                      now()) <= now()
+         AND COALESCE(${CLEAR_TIME_SQL}, now()) <= now()
        ORDER BY "waiver_claims"."player_id", "waiver_claims"."id"
        FOR UPDATE OF "waiver_claims"`,
       [leagueId]
@@ -997,8 +998,10 @@ async function processAllDueWaivers() {
      LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
        AND "waiver_players"."player_id" = "waiver_claims"."player_id"
      LEFT JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
+     LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
+       AND "team_players"."player_id" = "waiver_claims"."player_id"
      WHERE "waiver_claims"."status" = 'pending'
-       AND COALESCE("waiver_players"."available_at", "leagues"."waivers_clear_at", now()) <= now()
+       AND COALESCE(${CLEAR_TIME_SQL}, now()) <= now()
      UNION
      SELECT DISTINCT "league_id" FROM "waiver_players" WHERE "available_at" <= now()
      UNION
