@@ -1255,10 +1255,12 @@ change)
 
 **Clear time**:
 The moment a player's waiver hold ends and the pending claims on him resolve:
-his own clear time after a drop or a kickoff, or the league's blanket clear
-time while every unrostered player is held after the draft. Claims resolve
-player by player as each clear time passes, not in one league-wide batch, so a
-manager's two claims can resolve in different runs.
+the later of the clear times of the holds on him that have one. Those are his
+waiver row's clear time (set by a drop, or by a kickoff), the league's blanket
+clear time while every unrostered player is held after the draft, and the week
+clear after his team's kickoff. A pending Waiver claim has no clear time of its
+own. Claims resolve player by player as each clear time passes, not in one
+league-wide batch, so a manager's two claims can resolve in different runs.
 _Avoid_: processing time, waiver run, claims deadline
 
 **Winning bid**:
