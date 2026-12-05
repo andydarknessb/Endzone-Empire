@@ -4,6 +4,7 @@ const homeStatus = require('../services/homeStatus.service');
 const expectedFinalService = require('../services/expectedFinal.service');
 const projectionService = require('../services/projection.service');
 const { createFakePool } = require('./helpers/fakePool');
+const { CLEAR_TIME_SQL } = require('../services/availability.service');
 
 /**
  * homeStatus.service: the statuses the reminders, the Home to-do list and the
@@ -409,7 +410,7 @@ const HOME_LEAGUE = {
 // The Weekly projection reads the league cards and the to-do list make, one
 // per league, with the verdict the stored run gives the lone starter.
 const projectionCalls = [];
-function homeWorld(t, { matchups = [], kickoffs = [], trades = [], verdict = HEALTHY } = {}) {
+function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], verdict = HEALTHY } = {}) {
   t.mock.method(projectionService, 'getWeeklyProjections', async (args) => {
     projectionCalls.push(args);
     return { startVerdictFor: () => verdict };
@@ -434,9 +435,26 @@ function homeWorld(t, { matchups = [], kickoffs = [], trades = [], verdict = HEA
     [/FROM "live_game_states"/, () => ({ rows: [] })],
     [/FROM "trades"/, () => ({ rows: trades })],
     [/FROM "join_requests"/, () => ({ rows: [] })],
-    [/FROM "waiver_claims"/, () => ({ rows: [] })],
+    [/FROM "waiver_claims"/, () => ({ rows: claims })],
   ]).install(t);
 }
+
+test('actionItems: the pending claims read takes the Clear time from the shared expression, MIN over the caller\'s leagues', async (t) => {
+  const fake = homeWorld(t, {
+    kickoffs: [],
+    claims: [{ league_id: 71, pending: 2, next_clear_at: '2026-10-05T12:00:00.000Z', newest_at: '2026-10-04T10:00:00.000Z' }],
+  });
+
+  const { items } = await homeStatus.actionItems(fake, { userId: 7, now: HOME_NOW, tz: 'UTC' });
+  assert.equal(fake.calls.length, 6, 'the same six statements as on integration: the claims read adds none');
+
+  assert.equal(items.find((item) => item.type === 'waiver_claims').deadlineAt, '2026-10-05T12:00:00.000Z');
+  const claimsRead = fake.matching(/FROM "waiver_claims"/).find((call) => /MIN\(/.test(call.text));
+  assert.ok(CLEAR_TIME_SQL, 'the Clear time is exported by the Availability module');
+  // The fake pool collapses whitespace in the text it records, so compare the squashed expression.
+  assert.ok(claimsRead.text.includes(`MIN(${CLEAR_TIME_SQL.replace(/\s+/g, ' ').trim()})`), 'next_clear_at is the MIN of the shared expression');
+  assert.doesNotMatch(claimsRead.text, /COALESCE/, 'no COALESCE of the row and the blanket remains');
+});
 
 test('leagueStatuses reads the matchup from the home side, and a null score stays null', async (t) => {
   const fake = homeWorld(t, {
