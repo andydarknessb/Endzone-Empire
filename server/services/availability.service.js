@@ -179,14 +179,13 @@ async function attachAvailability(client, players, { league, teamId, kickoff = n
  * The Clear time of a pending claim's Player as one SQL expression, for the readers
  * that cannot ask availabilityFor per claim (the Waivers route, the Home status read):
  * latestOf over his own unexpired waiver row and the League's blanket window while
- * he is unrostered. The kickoff hold reaches a claim through its row (submitClaim and
- * the kickoff tick write it). Readers LEFT JOIN waiver_players, team_players and
- * leagues on the claim's league and player (team_players has no FROM in the select list).
+ * he is unrostered, else null (a rostered Player has no Clear time). The kickoff hold
+ * reaches a claim through its row (submitClaim and the kickoff tick write it). Readers
+ * join leagues, and LEFT JOIN waiver_players and team_players on the claim's league and player.
  */
-const CLEAR_TIME_SQL = `GREATEST(
+const CLEAR_TIME_SQL = `CASE WHEN "team_players"."player_id" IS NULL THEN GREATEST(
   CASE WHEN "waiver_players"."available_at" > now() THEN "waiver_players"."available_at" END,
-  CASE WHEN "leagues"."waivers_clear_at" > now() AND "team_players"."player_id" IS NULL
-    THEN "leagues"."waivers_clear_at" END
-)`;
+  CASE WHEN "leagues"."waivers_clear_at" > now() THEN "leagues"."waivers_clear_at" END
+) END`;
 
 module.exports = { STATE, HOLD, kickoffHold, availabilityFor, attachAvailability, CLEAR_TIME_SQL };

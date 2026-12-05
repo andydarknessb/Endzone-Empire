@@ -38,6 +38,8 @@ if (!ENABLED) {
   let teamId = null;
   let playerId = null;
   let claimId = null;
+  let otherUserId = null;
+  let otherTeamId = null;
 
   const one = async (text, params) => (await pool.query(text, params)).rows[0];
 
@@ -65,31 +67,52 @@ if (!ENABLED) {
        VALUES ($1, $2, $3, NULL, 5, 1) RETURNING "id"`,
       [leagueId, teamId, playerId]
     )).id;
+    otherUserId = (await one(
+      `INSERT INTO "users" ("username", "email", "password")
+       VALUES ('avail_clear_pg_2', 'avail-clear-pg-2@example.invalid', 'x') RETURNING "id"`
+    )).id;
+    otherTeamId = (await one(
+      `INSERT INTO "teams" ("league_id", "owner_id", "name", "waiver_priority", "faab_remaining")
+       VALUES ($1, $2, 'PG Clear T2', 2, 100) RETURNING "id"`,
+      [leagueId, otherUserId]
+    )).id;
   });
 
   test.after(async () => {
     if (leagueId) await pool.query('DELETE FROM "leagues" WHERE "id" = $1', [leagueId]);
     if (playerId) await pool.query('DELETE FROM "players" WHERE "id" = $1', [playerId]);
     if (userId) await pool.query('DELETE FROM "users" WHERE "id" = $1', [userId]);
+    if (otherUserId) await pool.query('DELETE FROM "users" WHERE "id" = $1', [otherUserId]);
     await pool.end();
   });
 
-  // Each case seeds the League's blanket window and the Player's own waiver row, then
-  // asserts the expression's value on the pending claim equals the module's clearAt.
+  // Each case seeds the League's blanket window, the Player's own waiver row and whether
+  // another team rosters him, then asserts the expression's value on the pending claim
+  // equals the module's clearAt (null when he has no Clear time).
   const cases = [
-    { name: 'his own waiver row only', row: at(1), blanket: null, expected: at(1) },
-    { name: 'the blanket window only', row: null, blanket: at(2), expected: at(2) },
-    { name: 'a row earlier than the blanket: the later, the blanket', row: at(1), blanket: at(3), expected: at(3) },
-    { name: 'a row later than the blanket: the later, the row', row: at(4), blanket: at(2), expected: at(4) },
+    { name: 'his own waiver row only', row: at(1), blanket: null, rostered: false, expected: at(1), state: 'waivers' },
+    { name: 'the blanket window only', row: null, blanket: at(2), rostered: false, expected: at(2), state: 'waivers' },
+    { name: 'a row earlier than the blanket: the later, the blanket', row: at(1), blanket: at(3), rostered: false, expected: at(3), state: 'waivers' },
+    { name: 'a row later than the blanket: the later, the row', row: at(4), blanket: at(2), rostered: false, expected: at(4), state: 'waivers' },
+    { name: 'an expired row and a live blanket: the blanket', row: at(-1), blanket: at(2), rostered: false, expected: at(2), state: 'waivers' },
+    { name: 'an expired row alone: no Clear time', row: at(-1), blanket: null, rostered: false, expected: null, state: 'waivers' },
+    { name: 'another team rostering him: no Clear time, row or blanket', row: at(1), blanket: at(2), rostered: true, expected: null, state: 'rostered' },
   ];
 
   cases.forEach((scenario) => {
     test(`the Clear time of a pending claim with ${scenario.name} is the module's clearAt`, async () => {
       await pool.query('DELETE FROM "waiver_players" WHERE "league_id" = $1', [leagueId]);
+      await pool.query('DELETE FROM "team_players" WHERE "league_id" = $1', [leagueId]);
       if (scenario.row) {
         await pool.query(
           `INSERT INTO "waiver_players" ("league_id", "player_id", "available_at") VALUES ($1, $2, $3)`,
           [leagueId, playerId, scenario.row]
+        );
+      }
+      if (scenario.rostered) {
+        await pool.query(
+          `INSERT INTO "team_players" ("league_id", "team_id", "player_id") VALUES ($1, $2, $3)`,
+          [leagueId, otherTeamId, playerId]
         );
       }
       await pool.query('UPDATE "leagues" SET "waivers_clear_at" = $2 WHERE "id" = $1', [leagueId, scenario.blanket]);
@@ -113,9 +136,10 @@ if (!ENABLED) {
         [claimId]
       );
 
-      assert.equal(answer.state, 'waivers', 'a pending claim puts the Player on waivers');
-      assert.equal(answer.clearAt.getTime(), scenario.expected.getTime(), 'the module answers the later clear');
-      assert.equal(new Date(sql.clear_at).getTime(), answer.clearAt.getTime(), 'the shared expression equals the module');
+      const expectedTime = scenario.expected ? scenario.expected.getTime() : null;
+      assert.equal(answer.state, scenario.state, 'the module answers the Player\'s state');
+      assert.equal(answer.clearAt ? answer.clearAt.getTime() : null, expectedTime, 'the module answers the Clear time');
+      assert.equal(sql.clear_at ? new Date(sql.clear_at).getTime() : null, expectedTime, 'the shared expression equals the module');
     });
   });
 }
