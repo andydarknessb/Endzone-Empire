@@ -118,8 +118,11 @@ async function availabilityForMany({ league, team, players, kickoff }) {
 /**
  * `availability` for one player (Ruling item 6/3b): `availabilityForMany` of
  * one, plus the four team-level fields the players-list `context` object
- * already publishes for the caller's own team - so this payload is
- * byte-for-byte what it was before the batch split.
+ * already publishes for the caller's own team. The payload is the Availability
+ * module's `state` and its Clear time as `availableAt` (CONTEXT.md, Availability,
+ * #3195), so since #3219 it differs from the pre-batch-split read (#1350) in two
+ * ways: a blanket-only Player's `availableAt` is the blanket's Clear time, and a
+ * kicked-off Player reads `waivers`.
  */
 async function availabilityFor({ league, team, player }) {
   const [stateMap, rosterCountResult, rosterCapacity] = await Promise.all([
