@@ -9,7 +9,7 @@ const { normalizeNflTeam } = require('./nflTeam');
 const lineupService = require('./lineup.service');
 // The Availability module answers "is he on waivers" for the roster gate and both
 // claim checks; it sits below this module, so no circular require (#944).
-const { availabilityFor, STATE } = require('./availability.service');
+const { availabilityFor, STATE, HOLD } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
 const { rosteredTwinId } = require('./playerIdentity.service');
@@ -164,9 +164,9 @@ async function placeOnWaiversUndoable(client, { league, teamId, playerId, stash 
 }
 
 /**
- * Whether a claim may name this Player: the Availability module's `waivers` state,
+ * The Availability answer when a claim may name this Player: the `waivers` state,
  * every hold included, the kickoff hold too, so a Player the list labels waivers
- * can be claimed (a Free agent is added, never claimed).
+ * can be claimed (a Free agent is added, never claimed). Null otherwise.
  */
 async function onWaivers(client, { league, teamId, playerId }) {
   const answer = (await availabilityFor(client, {
@@ -174,7 +174,7 @@ async function onWaivers(client, { league, teamId, playerId }) {
     teamId,
     players: [{ id: playerId, ids: [playerId] }],
   })).get(playerId);
-  return answer.state === STATE.WAIVERS;
+  return answer.state === STATE.WAIVERS ? answer : null;
 }
 
 /**
@@ -255,9 +255,8 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
       [leagueId, playerId]
     );
     if (rostered.rows[0]) throw new WaiverError(409, 'player is already rostered in this league');
-    if (!(await onWaivers(client, { league, teamId: team.id, playerId }))) {
-      throw new WaiverError(409, 'player is not on waivers');
-    }
+    const answer = await onWaivers(client, { league, teamId: team.id, playerId });
+    if (!answer) throw new WaiverError(409, 'player is not on waivers');
 
     if (dropPlayerId) {
       const onMyTeam = await client.query(
@@ -279,6 +278,14 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
       [team.id, playerId]
     );
     if (dupe.rows[0]) throw new WaiverError(409, 'you already have a pending claim on this player');
+
+    // Besides the kickoff tick, only this write places the row, so a claim made after
+    // kickoff would be due now at processing. Write the row the tick would: the week clear.
+    if (answer.holds.includes(HOLD.KICKOFF) && answer.clearAt) {
+      await placeOnWaiversForPlayers(client, {
+        leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
+      });
+    }
 
     // A new claim joins the team's Claim order last, from any surface.
     const nextOrder = await client.query(
