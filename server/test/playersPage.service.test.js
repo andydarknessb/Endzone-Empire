@@ -987,3 +987,112 @@ test('a figure sort in the list view orders the same pool, reads only its own so
   assert.equal(result.players[0].projWeek, undefined);
   assert.equal(result.players[0].ownership, undefined);
 });
+
+// #3221 (the #3195 review): the Players page reads the League's kickoff hold once and
+// hands that one object to every Availability reader on the page, so the card, the list
+// labels and both Upgrade reads cannot disagree. The kickoff times are relative to now:
+// readPlayersPage passes no `now`, and kickoffHold empties its teams Set once the week
+// clear has passed, so a fixed date would turn the teams assertions red.
+const HOUR_MS = 60 * 60 * 1000;
+const KICKED_OFF_TEAMS_SQL = /^SELECT "nfl_team" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2 AND "kickoff_at" <= \$3/;
+
+function kickoffHandoffPool() {
+  const now = Date.now();
+  const league = {
+    id: 1, name: 'Hand-off League', roster_limit: 14, waiver_type: 'faab', current_season: 2026,
+    current_week: 5, waiver_period_hours: 24, draft_status: 'complete', best_ball: false,
+  };
+  const players = [
+    { id: 1, name: 'Kicked Off', position: 'RB', nfl_team: 'KC', total_count: '2', identity_ids: [1] },
+    { id: 2, name: 'Not Yet', position: 'WR', nfl_team: 'DAL', total_count: '2', identity_ids: [2] },
+  ];
+  // KC kicked off an hour ago and DAL kicks off an hour from now, so the week clear
+  // (24 hours after the week's last kickoff) is still ahead.
+  const games = [
+    { season: 2026, week: 5, nfl_team: 'KC', kickoff_at: new Date(now - HOUR_MS) },
+    { season: 2026, week: 5, nfl_team: 'DAL', kickoff_at: new Date(now + HOUR_MS) },
+  ];
+  return createFakePool([
+    [select('teams'), () => ({ rows: [{ id: 17, league_id: 1, owner_id: 7, faab_remaining: 82, waiver_priority: 3 }] })],
+    [select('leagues'), () => ({ rows: [league] })],
+    [/FROM "players" AS "source"/, () => ({ rows: players })],
+    [KICKED_OFF_TEAMS_SQL, (text, [season, week, at]) => ({
+      rows: games.filter((g) => g.season === season && g.week === week && g.kickoff_at <= at)
+        .map((g) => ({ nfl_team: g.nfl_team })),
+    })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, (text, [season, week]) => ({
+      rows: games.filter((g) => g.season === season && g.week === week)
+        .map((g) => ({ nfl_team: g.nfl_team, kickoff_at: g.kickoff_at })),
+    })],
+    [/^SELECT "id", "nfl_team" FROM "players" WHERE "id" = ANY/, () => ({
+      rows: players.map(({ id, nfl_team }) => ({ id, nfl_team })),
+    })],
+    [/FROM "nfl_games"|FROM "player_season_stats"/, () => ({ rows: [] })],
+    [/COUNT\(\*\)::int AS "roster_count"/, () => ({ rows: [{ roster_count: 0 }] })],
+    [/FROM "team_players"/, () => ({ rows: [] })],
+    [/FROM "waiver_players"/, () => ({ rows: [] })],
+    [/FROM "player_watchlist"/, () => ({ rows: [] })],
+    [/FROM "player_ownership"/, () => ({ rows: [] })],
+  ]);
+}
+
+// The card and Upgrade readers stubbed, each recording the arguments it was handed.
+function recordHandoffReaders(t) {
+  const playerCardService = require('../services/playerCard.service');
+  const upgradeService = require('../services/upgrade.service');
+  const cardCalls = [];
+  const upgradeCalls = [];
+  t.mock.method(playerCardService, 'availabilityForMany', async (options) => {
+    cardCalls.push(options);
+    return new Map();
+  });
+  t.mock.method(playerCardService, 'buildWeeksForPage', async () => new Map());
+  t.mock.method(upgradeService, 'upgradesFor', async (options) => {
+    upgradeCalls.push(options);
+    return { upgrades: new Map(), pointsFor: () => null };
+  });
+  t.mock.method(projectionService, 'getWeeklyProjectionsForWeeks', async () => new Map());
+  t.mock.method(projectionService, 'getRestOfSeason', async () => new Map());
+  // The watchlist read goes to the shared pool, not the injected db: stub it so the test stays off the network.
+  t.mock.method(require('../services/playerWatchlist'), 'watchingForMany', async () => new Map());
+  return { cardCalls, upgradeCalls };
+}
+
+test('view=cards: the card read and the Upgrade read take the same kickoff hold, read from nfl_games once (#3221)', async (t) => {
+  const fake = kickoffHandoffPool();
+  const { cardCalls, upgradeCalls } = recordHandoffReaders(t);
+
+  await readPlayersPage(baseQuery({ leagueId: '1', view: 'cards' }), { db: fake });
+
+  assert.equal(cardCalls.length, 1);
+  assert.equal(upgradeCalls.length, 1);
+  assert.equal(cardCalls[0].kickoff, upgradeCalls[0].kickoff, 'one hold object, handed to both readers');
+  assert.ok(upgradeCalls[0].kickoff.teams.has('KC'), 'the kicked-off team is in the hold');
+  assert.equal(fake.matching(KICKED_OFF_TEAMS_SQL).length, 1, 'one kicked-off read for the page');
+});
+
+test('sort=upgrade: the Upgrade read takes the kickoff hold the page read (#3221)', async (t) => {
+  const fake = kickoffHandoffPool();
+  const { upgradeCalls } = recordHandoffReaders(t);
+
+  await readPlayersPage(
+    baseQuery({ leagueId: '1', view: 'cards', sortField: 'upgrade', dir: 'DESC' }),
+    { db: fake },
+  );
+
+  assert.equal(upgradeCalls.length, 1);
+  assert.ok(upgradeCalls[0].kickoff.teams.has('KC'), 'the kicked-off team is in the hold the sort reads');
+  assert.equal(fake.matching(KICKED_OFF_TEAMS_SQL).length, 1, 'one kicked-off read for the page');
+});
+
+test('list view: the labels take the kickoff hold, one kicked-off read for the page (#3221)', async () => {
+  const fake = kickoffHandoffPool();
+
+  const result = await readPlayersPage(baseQuery({ leagueId: '1' }), { db: fake });
+
+  assert.deepEqual(
+    result.players.map((p) => [p.id, p.availability.state]),
+    [[1, 'waivers'], [2, 'free_agent']],
+  );
+  assert.equal(fake.matching(KICKED_OFF_TEAMS_SQL).length, 1, 'attachAvailability is handed the hold, not a second read');
+});
