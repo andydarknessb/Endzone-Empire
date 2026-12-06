@@ -10,6 +10,16 @@ import MatchupPreview from '../index';
 const UNNAMED_GETS = { '/api/league/1/matchups/55': { reject: new Error('matchup 55 not read by this test') } };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
+// The week's list opens the League's score feed (useWeekMatchups) through the app's socket factory.
+beforeEach(() => {
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => ({
+    emit: jest.fn(), on: jest.fn(), io: { on: jest.fn(), off: jest.fn() }, disconnect: jest.fn(),
+  });
+});
+afterEach(() => {
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
+});
+
 /**
  * matchup-preview slice tests (T6). The composition assertions the page owns
  * (the chained read's gating, the skeleton/error/empty branches, the two link

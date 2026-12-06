@@ -6,7 +6,15 @@ import {
   matchupResultLine,
   viewerMatchupOf,
   playerFromDetailRow,
+  listRowWithScoreEntry,
 } from './matchupModel';
+
+test('a score entry written into a list row reads as applyScoreEvent does on the model', () => {
+  const row = { id: 55, status: 'scheduled', home_score: '0.0', away_score: '0.0', home_expected_final: '95.4', away_expected_final: '88.1', home_players_remaining: 9, away_players_remaining: 9, home_yet_to_play: 9, away_yet_to_play: 9 };
+  const entry = { matchupId: 55, status: 'live', homeScore: 14, awayScore: 7, homeExpectedFinal: 101.2, awayPlayersRemaining: 6 };
+  expect(matchupFromListRow(listRowWithScoreEntry(row, entry))).toEqual(applyScoreEvent(matchupFromListRow(row), entry));
+  expect(listRowWithScoreEntry(row, { ...entry, matchupId: 56 })).toBe(row);
+});
 
 // A list row exactly as GET /api/league/:id/matchups delivers it
 // (matchups.* joined to the two teams, then attachExpectedFinals decorated).

@@ -1,5 +1,5 @@
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
@@ -10,13 +10,26 @@ jest.mock('../../../api/apiClient', () => ({
   default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
 }));
 
+// The League's score feed (useWeekMatchups) runs on the app's socket factory: the test drives it.
+let socket;
+
 beforeEach(() => {
   // The week's matchups list is a shared cached resource (ADR 0004, #1872) and is
   // module state that outlives a test, so it is cleared whole.
   invalidate(undefined, { reload: false });
+  const handlers = {};
+  socket = {
+    emit: jest.fn(),
+    on: (event, cb) => { handlers[event] = cb; },
+    io: { on: jest.fn(), off: jest.fn() },
+    disconnect: jest.fn(),
+    fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
+  };
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => socket;
 });
 
 afterEach(() => {
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
   jest.clearAllMocks();
 });
 
@@ -365,29 +378,30 @@ describe('the questionable-starter and starter-on-bye attention chips (#1330)', 
   });
 });
 
-// #1241 AC2: a socket score update moves the strip's own totals, the same
-// scores:updated feed the Ledger's points cell reads (entities/matchup's
-// applyScoreEvent, applied by useTeamSummaryStrip).
-test('a scoreEvent prop patches the score/projected figures on top of the list read', async () => {
+// #1241 AC2: a socket score update moves the strip's own totals. The week's events
+// are written into the list the strip reads (useWeekMatchups), so the score moves.
+test('a scores:updated event patches the score/projected figures on top of the list read', async () => {
   mockGetByUrl({
     [LIST_URL]: {
       data: [row({ home_expected_final: '95.4', away_expected_final: '88.1' })],
     },
   });
-  renderStrip({
-    lineup: lineup([]),
-    scoreEvent: { scored: [{ matchupId: 55, homeScore: 14, awayScore: 7 }] },
-  });
-  expect(await screen.findByTestId('strip-score')).toHaveTextContent('14.0 / 95.4');
+  renderStrip({ lineup: lineup([]) });
+  expect(await screen.findByTestId('strip-score')).toHaveTextContent('0.0 / 95.4');
+
+  socket.fire('scores:updated', { week: 1, scored: [{ matchupId: 55, homeScore: 14, awayScore: 7 }] });
+
+  expect(screen.getByTestId('strip-score')).toHaveTextContent('14.0 / 95.4');
 });
 
 // An event for a different matchup is a no-op (entities/matchup's own
 // applyScoreEvent contract).
-test('a scoreEvent for a different matchup never patches this one', async () => {
+test('a scores:updated event for a different matchup never patches this one', async () => {
   mockGetByUrl({ [LIST_URL]: { data: [row({ home_expected_final: '95.4' })] } });
-  renderStrip({
-    lineup: lineup([]),
-    scoreEvent: { scored: [{ matchupId: 999, homeScore: 14, awayScore: 7 }] },
-  });
+  renderStrip({ lineup: lineup([]) });
   expect(await screen.findByTestId('strip-score')).toHaveTextContent('0.0 / 95.4');
+
+  socket.fire('scores:updated', { week: 1, scored: [{ matchupId: 999, homeScore: 14, awayScore: 7 }] });
+
+  expect(screen.getByTestId('strip-score')).toHaveTextContent('0.0 / 95.4');
 });

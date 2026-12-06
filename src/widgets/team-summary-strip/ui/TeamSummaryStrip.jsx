@@ -57,22 +57,17 @@ import { useTeamSummaryStrip } from '../model/useTeamSummaryStrip';
  * warning threshold (three or more byes), not at two (CONTEXT.md's Bye
  * cluster: two is merely notable).
  *
- * `scoreEvent` (#1241 AC2): the page's own live-scores read (`useLiveScores`),
- * passed straight through to `useTeamSummaryStrip` so the strip's live
- * totals move with the same scores socket the Ledger's points cell does.
- *
  * Play-select (ADR 0067 wave 3): a tertiary frame of figures on `ps-*` tokens. The attention chips are
  * outlined Ink tags (the Bye cluster one carries the warning pictogram), never red or amber.
  */
 export default function TeamSummaryStrip({
-  leagueId, week, viewerTeamId, lineup, advice, gain, worstByeCluster, scoreEvent, bestBall, openSlot = false,
+  leagueId, week, viewerTeamId, lineup, advice, gain, worstByeCluster, bestBall, openSlot = false,
 }) {
   const { status, viewer, opponent, winProbability, lockedStarters, totalStarters } = useTeamSummaryStrip({
     leagueId,
     week,
     viewerTeamId,
     lineup,
-    scoreEvent,
   });
   const loading = status === 'loading';
 

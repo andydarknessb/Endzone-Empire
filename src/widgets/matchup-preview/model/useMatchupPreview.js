@@ -6,7 +6,6 @@ import {
   matchupFromDetailBody,
   matchupBoard,
   matchupFace,
-  applyScoreEvent,
 } from '../../../entities/matchup';
 
 /**
@@ -126,9 +125,7 @@ import {
 // BEFORE reading `detail.status`), so the "idles at 'loading'" notes throughout
 // this hook refer to that shared contract. See src/shared/lib/useEndpoint.js.
 
-// `scoreEvent` (optional) is the League's last `scores:updated` event, read once by the page: it moves the
-// viewer's matchup (scores, Expected finals, players remaining, status) without a re-read.
-export function useMatchupPreview(leagueId, { scoreEvent } = {}) {
+export function useMatchupPreview(leagueId) {
   const { teams, viewerTeamId, league } = useLeague(leagueId);
   const week = league?.current_week ?? null;
 
@@ -150,12 +147,8 @@ export function useMatchupPreview(leagueId, { scoreEvent } = {}) {
 
   // Pick the viewer's matchup by Team id (#112). The rows are already the one
   // Matchup shape (entities/matchup), so this widget never names a database
-  // column again (#864).
-  const listMatchup = viewerMatchupOf(list.matchups, viewerTeamId);
-  const liveEntry = Array.isArray(scoreEvent?.scored)
-    ? scoreEvent.scored.find((entry) => listMatchup && entry.matchupId === listMatchup.id)
-    : null;
-  const myMatchup = liveEntry ? applyScoreEvent(listMatchup, liveEntry) : listMatchup;
+  // column again (#864). Live scores are already in the list (useWeekMatchups).
+  const myMatchup = viewerMatchupOf(list.matchups, viewerTeamId);
   const matchupId = myMatchup ? myMatchup.id : null;
   // The board drives the read gates below; the card's figures come from the face (further down).
   const board = matchupBoard(myMatchup, viewerTeamId);

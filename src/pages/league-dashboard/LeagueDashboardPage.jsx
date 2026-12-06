@@ -11,7 +11,7 @@ import AroundTheLeague from '../../widgets/around-the-league';
 import RecentActivity from '../../widgets/recent-activity';
 import QuickActions from '../../widgets/quick-actions';
 import { useMatchupPreview } from '../../widgets/matchup-preview';
-import { applyScoreEvent, useLiveScores, useWeekMatchups } from '../../entities/matchup';
+import { useLiveScores, useWeekMatchups } from '../../entities/matchup';
 import { useActionItems, itemType, lineupProblemFor, playModel } from '../../entities/action-item';
 import { adviceNote, useAdvice } from '../../entities/roster';
 import { usePickemSettings } from '../../entities/pickem-game';
@@ -268,15 +268,10 @@ function DashboardBody({
   // cache key the scoreboard, the strip and the live count share), since events missed while away never
   // arrive.
   const weekMatchups = useWeekMatchups(fantasy ? leagueId : null, week);
-  const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null, refetch: () => weekMatchups.refetch() });
-  const matchup = useMatchupPreview(fantasy ? leagueId : null, { scoreEvent });
+  const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null });
+  const matchup = useMatchupPreview(fantasy ? leagueId : null);
   const scored = Array.isArray(scoreEvent?.scored) ? scoreEvent.scored : [];
-  const liveCount = weekMatchups.matchups
-    .map((m) => {
-      const entry = scored.find((e) => e.matchupId === m.id);
-      return entry ? applyScoreEvent(m, entry) : m;
-    })
-    .filter((m) => m.status === 'live').length;
+  const liveCount = weekMatchups.matchups.filter((m) => m.status === 'live').length;
   const gameDay = fantasy && matchup.status === 'ready' && matchup.game.isLive === true;
   // "As of": the later of when the week's matchups were last read (the data's own completion time, so a
   // cached remount is not stamped as current) and the last event for this week that touched the viewer's
@@ -410,7 +405,7 @@ function DashboardBody({
 
   const commissionerStrip = (
     <Box component="section" data-testid="slot-commissioner-strip" sx={EMPTY_HIDDEN_SX}>
-      <CommissionerStrip leagueId={leagueId} invite={inviteInStrip ? invite : undefined} scoreEvent={scoreEvent} onAdvanced={actions.reload} />
+      <CommissionerStrip leagueId={leagueId} invite={inviteInStrip ? invite : undefined} onAdvanced={actions.reload} />
     </Box>
   );
 

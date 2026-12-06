@@ -91,16 +91,20 @@ function makeFakeSocket() {
     fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
   };
 }
-let socket;
+// The page opens more than one socket (the Ledger's score feed and the week's Matchups), so an event
+// goes to every one of them, the way a real server sends it to every room member.
+let sockets = [];
+const socket = { fire: (event, payload) => sockets.forEach((s) => s.fire(event, payload)) };
 
 beforeEach(() => {
   invalidate(undefined, { reload: false });
   installSupabase();
   liveGameHandler = null;
-  socket = undefined;
+  sockets = [];
   window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
-    socket = makeFakeSocket();
-    return socket;
+    const made = makeFakeSocket();
+    sockets.push(made);
+    return made;
   };
   window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
   Object.keys(window.localStorage)
@@ -2023,6 +2027,22 @@ test('a name click after Compare opens the card with no compare (#2263)', async 
   const card = await screen.findByTestId('decision-card');
   expect(within(card).getByRole('heading', { name: 'Josh Allen' })).toBeInTheDocument();
   expect(screen.queryByTestId('decision-card-compare')).not.toBeInTheDocument();
+});
+
+test('a score event carrying new Expected finals moves the start/sit lean line', async () => {
+  renderPage({
+    [MATCHUPS_URL]: { data: [matchupRow({ home_expected_final: '95.0', away_expected_final: '96.0' })] },
+    [ADVICE_URL]: { data: adviceBody({ suggestions: [adviceSuggestion()] }) },
+  });
+  await screen.findByText('Bench Guy');
+  expect(screen.queryByTestId('start-sit-lean-line')).not.toBeInTheDocument();
+
+  socket.fire('scores:updated', {
+    week: 4,
+    scored: [{ matchupId: 55, homeExpectedFinal: 88.0, awayExpectedFinal: 100.4 }],
+  });
+
+  expect(await screen.findByTestId('start-sit-lean-line')).toHaveTextContent('Projected to trail by 12: lean toward Ceiling');
 });
 
 test('the lean line appears when the Expected finals are 10 or more apart, from the Matchup data the page loads', async () => {

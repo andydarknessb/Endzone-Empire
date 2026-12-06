@@ -217,11 +217,10 @@ export default function LineupPage() {
   }, [liveGames, refetch]);
 
   // Live points (AC2, #1241, ADR 0037 ticket 9): the same scores socket Game
-  // Center and Matchup Detail already read, subscribed once here and handed
-  // to both the Ledger (a per-player delta patched onto `raw`, below) and
-  // the team-summary-strip's live totals (`scoreEvent`, applied by that
-  // widget's own model).
-  const { scoreEvent } = useLiveScores({ leagueId: selectedLeagueId, setRaw, refetch });
+  // Center and Matchup Detail already read. The Ledger's per-player deltas are
+  // patched onto `raw` here; the week's Matchups (the strip, the Expected finals)
+  // take the same events through useWeekMatchups.
+  useLiveScores({ leagueId: selectedLeagueId, setRaw, refetch });
 
   // The Ledger's rows, built once by the Roster entity off this page's own
   // (optimistic) lineup and shared by the Ledger, the eligibility check and the
@@ -669,7 +668,6 @@ export default function LineupPage() {
                       advice={stripAdvice}
                       gain={adviceGain(stripAdvice)}
                       worstByeCluster={worstCluster}
-                      scoreEvent={scoreEvent}
                       bestBall={bestBall}
                       openSlot={openSlot}
                     />

@@ -10,6 +10,16 @@ import CommissionerStrip from '../index';
 const UNNAMED_GETS = { '/api/league/42/matchups?week=6': { data: [] } };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
+// The week's matchups read opens the League's score feed (useWeekMatchups) through the app's socket factory.
+beforeEach(() => {
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => ({
+    emit: jest.fn(), on: jest.fn(), io: { on: jest.fn(), off: jest.fn() }, disconnect: jest.fn(),
+  });
+});
+afterEach(() => {
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
+});
+
 /**
  * commissioner-strip slice tests (#1108). The strip replaces the retired
  * commissioner-panel rail card, so these mirror that widget's own test file
