@@ -141,6 +141,7 @@ export function setResource(key, data) {
 export function patchResource(key, transform) {
   const serialized = serializeKey(key);
   const entry = entries.get(serialized);
+  // shortcut: an event landing while the key reloads is not applied, the next event carries absolute figures, upgrade by queueing it
   if (!entry || entry.promise || entry.data === undefined) return;
   const data = transform(entry.data);
   entries.set(serialized, { ...entry, data });
