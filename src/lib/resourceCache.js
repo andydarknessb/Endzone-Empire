@@ -133,6 +133,21 @@ export function setResource(key, data) {
 }
 
 /**
+ * Rewrites a settled entry's data for every mount on that key and keeps its
+ * fetchedAt: a live patch moves the figures, not the moment the list was read
+ * (the dashboard's "As of" is that moment). A key with nothing settled (never
+ * read, or a request in flight) has nothing to move and is left alone.
+ */
+export function patchResource(key, transform) {
+  const serialized = serializeKey(key);
+  const entry = entries.get(serialized);
+  if (!entry || entry.promise || entry.data === undefined) return;
+  const data = transform(entry.data);
+  entries.set(serialized, { ...entry, data });
+  notify(serialized, { type: 'set', data });
+}
+
+/**
  * Forgets every entry whose key starts with `keyPrefix`, element by element,
  * and with no prefix forgets everything. Mounted hooks on a matching key are
  * told to reload, keeping their current data on screen until the new response

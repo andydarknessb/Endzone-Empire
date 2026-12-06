@@ -24,7 +24,7 @@ import useCommissionerStrip from '../model/useCommissionerStrip';
  * It is disabled with its reason as text ("Opens when every Week 7 game is final") until every game of
  * the current week is final.
  */
-export default function CommissionerStrip({ leagueId, invite, scoreEvent, onAdvanced }) {
+export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
   const {
     isCommissioner,
     pickemOnly,
@@ -35,7 +35,7 @@ export default function CommissionerStrip({ leagueId, invite, scoreEvent, onAdva
     advanceDisabledReason,
     advanceRetry,
     refetch,
-  } = useCommissionerStrip(leagueId, { scoreEvent });
+  } = useCommissionerStrip(leagueId);
   const headingId = useId();
 
   if (!isCommissioner) return null;

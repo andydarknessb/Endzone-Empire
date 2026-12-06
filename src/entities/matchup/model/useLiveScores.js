@@ -15,13 +15,10 @@ import { deltasFor } from './play';
  * `useLineupData` fetched and the swap/drop features already patch), summed
  * per player the same way `useMatchup.js`'s own `applyStarterDeltas` does,
  * so the Ledger's points cell moves without a refetch. The whole event is
- * also returned as `scoreEvent`, the one extra thing the team-summary-strip
- * widget needs (its own model applies `entities/matchup`'s `applyScoreEvent`
- * to the Matchup it already reads) - handing the raw event down rather than
- * duplicating that application here keeps one entity fact in one place.
+ * also returned as `scoreEvent`, which the League dashboard reads for its "As of"
+ * stamp; the week's Matchups take the same event through `useWeekMatchups`.
  *
- * A reconnect's resync drops the last score event (the strip's own model
- * re-derives purely from its next list read once `scoreEvent` is null again)
+ * A reconnect's resync drops the last score event
  * and refetches the lineup (dropping any optimistic per-player deltas in
  * favour of the authoritative body) - mirroring `useMatchup.js`'s own silent
  * resync: `refetch` is called with `{ silent: true }` (`useLineupData.js`'s

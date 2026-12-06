@@ -2,7 +2,7 @@ import { useLeague } from '../../../hooks/useLeague';
 import {
   useEndpoint, isPickemOnly, isSeasonLive, deriveLeaguePhase, LEAGUE_PHASE,
 } from '../../../shared/lib';
-import { allWeekSettled, applyScoreEvent, useWeekMatchups } from '../../../entities/matchup';
+import { allWeekSettled, useWeekMatchups } from '../../../entities/matchup';
 
 /**
  * Data model for the commissioner-strip widget (League Dashboard, #1108). It
@@ -32,9 +32,9 @@ import { allWeekSettled, applyScoreEvent, useWeekMatchups } from '../../../entit
  * needs no `isOwner` or `teams`/`viewerTeamId` passthrough for that surface.
  */
 
-// `scoreEvent` (optional) is the page's last live score event: a game that finishes while the page is
-// open opens the Advance control without a reload.
-export function useCommissionerStrip(leagueId, { scoreEvent } = {}) {
+// A game that finishes while the page is open opens the Advance control without a reload: the week's
+// live events are written into the list that the readiness check reads (useWeekMatchups).
+export function useCommissionerStrip(leagueId) {
   const { league, refetch } = useLeague(leagueId);
 
   // The pending join queue's count only, gated the same way the retired panel
@@ -64,18 +64,13 @@ export function useCommissionerStrip(leagueId, { scoreEvent } = {}) {
   const advanceApplies =
     !!league?.is_commissioner && !isPickemOnly(league) && isSeasonLive(league) && currentWeek != null;
   const weekMatchups = useWeekMatchups(advanceApplies ? leagueId : null, currentWeek);
-  const entries = Array.isArray(scoreEvent?.scored) ? scoreEvent.scored : [];
-  const settled = weekMatchups.matchups.map((m) => {
-    const entry = entries.find((e) => e.matchupId === m.id);
-    return entry ? applyScoreEvent(m, entry) : m;
-  });
   // A failed read is its own reason with a retry, never a permanent "opens when final".
-  const checkFailed = advanceApplies && !weekMatchups.loading && !!weekMatchups.error && settled.length === 0;
+  const checkFailed = advanceApplies && !weekMatchups.loading && !!weekMatchups.error && weekMatchups.matchups.length === 0;
   const advanceDisabledReason = !advanceApplies
     ? null
     : checkFailed
       ? `Couldn't check Week ${currentWeek} games`
-      : weekMatchups.loading || !allWeekSettled(settled, currentWeek)
+      : weekMatchups.loading || !allWeekSettled(weekMatchups.matchups, currentWeek)
         ? `Opens when every Week ${currentWeek} game is final`
         : null;
 
