@@ -391,7 +391,8 @@ export default function LineupPage() {
     setWeek(Math.min(MAX_WEEK, Math.max(MIN_WEEK, w)));
   };
 
-  const currentWeekValue = lineup ? week ?? lineup.week ?? MIN_WEEK : null;
+  // The picker reads the week the manager picked, so it holds through a week change's skeleton (#3185).
+  const currentWeekValue = week ?? (lineup ? lineup.week ?? MIN_WEEK : null);
   const viewerTeam = viewerTeamId != null && Array.isArray(teams) ? teams.find((t) => t.teamId === viewerTeamId) : null;
   const phase = deriveLeaguePhase(leagueRow);
   const draftInProgress = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { load, patchResource, read, serializeKey, setResource, subscribe } from '../../../lib/resourceCache';
-import { deltasFor } from '../../../shared/lib/scoreDeltas';
+import { deltasFor } from '../../../shared/lib';
 import { applyLiveDeltas, applySlotMoves, fetchLineupBody, lineupKey, toLineupView } from './lineupResource';
 
 /**
@@ -14,8 +14,8 @@ import { applyLiveDeltas, applySlotMoves, fetchLineupBody, lineupKey, toLineupVi
  *
  * `applyMoves(moves, { owned, on })` is the optimistic patch and the rollback (`owned` = the moves the failed
  * run wrote, `on` = the Lineup the move was made on). `applyScoreEvent(event)` applies a `scores:updated`
- * event's points deltas to the viewed week. The page feeds it the score feed it already holds, so the Lineup
- * opens one socket, not two.
+ * event's points deltas to the viewed week. The page feeds it from the score subscription it already holds, so the
+ * Lineup adds no second score subscription.
  *
  * @param {{ leagueId: number|string|null, week: number|string|null }} args
  */
@@ -45,7 +45,8 @@ export function useLineupResource({ leagueId, week }) {
     const seq = seqRef.current + 1;
     seqRef.current = seq;
     const stillCurrent = () => keyRef.current === requestKey && seqRef.current === seq;
-    if (!silent) setView((s) => (s.key === requestKey ? { ...s, loading: true, error: null } : s));
+    // A failed read's error clears on every read, silent or not, as the page's own read always cleared it (#3185).
+    setView((s) => (s.key === requestKey ? { ...s, loading: silent ? s.loading : true, error: null } : s));
     return load(lineupKey(id, wk), () => fetchLineupBody(id, wk)).then(
       (body) => {
         if (stillCurrent()) setView({ key: requestKey, body, error: null, loading: false });

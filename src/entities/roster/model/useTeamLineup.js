@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useResource } from '../../../hooks/useResource';
 import { lineupModel } from './lineupModel';
+import { lineupKey } from './lineupResource';
 import { buildLedgerSections } from './buildLedgerSections';
 
 /**
@@ -55,7 +56,7 @@ export function useLedgerSections(lineup) {
 export function useTeamLineup(leagueId, week) {
   const active = leagueId != null && week != null;
   const { data, loading, error } = useResource(
-    active ? ['team-lineup', leagueId, week] : null,
+    active ? lineupKey(leagueId, week) : null,
     active ? `/api/team/lineup?leagueId=${leagueId}&week=${week}` : null
   );
 

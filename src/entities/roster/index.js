@@ -8,6 +8,15 @@
  * the Matchup and Standings slices use). Everything else in this folder is
  * internal.
  *
+ * The writable Lineup (#3185, `model/useLineupResource.js` and
+ * `model/lineupResource.js`) adds three below-island edges, each with its reason
+ * (ADR 0029's audit surface): `api/apiClient` (the one GET, `fetchLineupBody`),
+ * `lib/resourceCache` (the shared cache the Lineup sits on, ADR 0004) and
+ * `lib/httpFailure` (`readHttpFailure`, the read's error message: plumbing).
+ * This index exports `useLineupResource` (the read, the optimistic move and its
+ * rollback, and the live score delta) and `applySlotMoves` (the slot rule,
+ * exported for a feature test's own Lineup harness).
+ *
  * `pairStartersBySlot`, `lineupEntries`, `locked`, `spent`, `sortBench`,
  * `unavailable`, `unavailableLabel` (#2140: the entry facts a widget renders, one Unavailable
  * read and one fallback word) and `isQuestionable` are

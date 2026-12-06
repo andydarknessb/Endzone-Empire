@@ -200,3 +200,100 @@ test('a background resync keeps the Lineup on screen while the fresh read is in 
   resync.resolve({ data: body({ entries: [{ ...body().entries[0], slot: 'BENCH' }] }) });
   await waitFor(() => expect(slotOf(result.current.lineup, 1)).toBe('BENCH'));
 });
+
+test('a delta for a player not in the lineup leaves the body as it was', async () => {
+  const { result } = await mountLanded();
+  const before = result.current.lineup;
+
+  act(() => {
+    result.current.applyScoreEvent({ week: 4, plays: [{ playerId: 99, pointsDelta: 5 }] });
+  });
+  expect(result.current.lineup).toBe(before);
+});
+
+test('a delta lands rounded to two decimals', async () => {
+  const { result } = await mountLanded();
+
+  act(() => {
+    result.current.applyScoreEvent({ week: 4, plays: [{ playerId: 1, pointsDelta: 0.333 }] });
+  });
+  expect(pointsOf(result.current.lineup, 1)).toBe(10.33);
+});
+
+test('a delta on a player with no actualPoints yet starts from zero', async () => {
+  apiClient.get.mockResolvedValueOnce({ data: body({ entries: [{ ...body().entries[0], actualPoints: null }] }) });
+  const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  await waitFor(() => expect(result.current.lineup).not.toBeNull());
+
+  act(() => {
+    result.current.applyScoreEvent({ week: 4, plays: [{ playerId: 1, pointsDelta: 3.5 }] });
+  });
+  expect(pointsOf(result.current.lineup, 1)).toBe(3.5);
+});
+
+test('a load in flight when the League goes null writes nothing', async () => {
+  const read = deferred();
+  apiClient.get.mockReturnValueOnce(read.promise);
+  const { result, rerender } = renderHook(({ leagueId }) => useLineupResource({ leagueId, week: 4 }), {
+    initialProps: { leagueId: 7 },
+  });
+
+  rerender({ leagueId: null });
+  await act(async () => {
+    read.resolve({ data: body() });
+  });
+
+  expect(result.current.lineup).toBeNull();
+  expect(result.current.loading).toBe(true);
+});
+
+test('an error from a League the page left is never shown for the next', async () => {
+  apiClient.get.mockRejectedValueOnce(new Error('league 7 down'));
+  const { result, rerender } = renderHook(({ leagueId }) => useLineupResource({ leagueId, week: 4 }), {
+    initialProps: { leagueId: 7 },
+  });
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+
+  const next = deferred();
+  apiClient.get.mockReturnValueOnce(next.promise);
+  rerender({ leagueId: 8 });
+  expect(result.current.error).toBeNull();
+
+  await act(async () => {
+    next.resolve({ data: body({ leagueId: 8, teamId: 5 }) });
+  });
+  await waitFor(() => expect(result.current.lineup).not.toBeNull());
+  expect(result.current.error).toBeNull();
+});
+
+test('an error from week 2 is not shown on any render after the week changes to 3', async () => {
+  apiClient.get.mockRejectedValueOnce(new Error('week 2 down'));
+  const errors = [];
+  const { rerender } = renderHook(
+    ({ week }) => {
+      const hook = useLineupResource({ leagueId: 7, week });
+      errors.push(hook.error);
+      return hook;
+    },
+    { initialProps: { week: 2 } }
+  );
+  await waitFor(() => expect(errors.at(-1)).toBeTruthy());
+
+  apiClient.get.mockReturnValueOnce(deferred().promise);
+  errors.length = 0;
+  rerender({ week: 3 });
+  expect(errors.length).toBeGreaterThan(0);
+  expect(errors.every((error) => error === null)).toBe(true);
+});
+
+test('a silent resync clears a failed read\'s error at once', async () => {
+  apiClient.get.mockRejectedValueOnce(new Error('down'));
+  const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+
+  apiClient.get.mockReturnValueOnce(deferred().promise);
+  act(() => {
+    result.current.refetch({ silent: true });
+  });
+  expect(result.current.error).toBeNull();
+});

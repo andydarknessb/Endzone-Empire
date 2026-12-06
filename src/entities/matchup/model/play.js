@@ -23,7 +23,7 @@
  * existing default of "absent or truthy is a touchdown".
  */
 // The live delta rule moved to shared/lib (#3185) so the Roster entity can apply it; re-exported here unchanged.
-export { playsFromScoreEvent, deltasFor } from '../../../shared/lib/scoreDeltas';
+export { playsFromScoreEvent, deltasFor } from '../../../shared/lib';
 
 /**
  * Which side of a Matchup a Scoring play belongs to, from the two starter id
