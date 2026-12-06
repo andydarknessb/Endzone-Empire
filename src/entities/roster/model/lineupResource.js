@@ -6,9 +6,8 @@ import { lineupEntries } from './lineupModel';
 export const lineupKey = (leagueId, week) => ['team-lineup', leagueId, week];
 
 export function fetchLineupBody(leagueId, week) {
-  let url = `/api/team/lineup?leagueId=${leagueId}`;
-  if (week != null) url += `&week=${week}`;
-  return apiClient.get(url).then((res) => res.data);
+  const weekParam = week != null ? `&week=${week}` : '';
+  return apiClient.get(`/api/team/lineup?leagueId=${leagueId}${weekParam}`).then((res) => res.data);
 }
 
 /** The Lineup as the Ledger reads it. Built once per wire body, so its identity holds between changes (#2146). */
