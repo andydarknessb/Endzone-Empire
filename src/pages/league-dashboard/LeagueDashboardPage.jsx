@@ -27,6 +27,7 @@ import {
   LEAGUE_PHASE,
   LEAGUE_PHASE_META,
   isPickemOnly,
+  useFocusHandOff,
 } from '../../shared/lib';
 import ChatLauncher, { ChatLaunchButton, useChatLauncher } from './ui/ChatLauncher';
 import DraftDay from './ui/DraftDay';
@@ -55,59 +56,28 @@ const footLabelOf = (control, labels) => labels.find((label) => (
 const controlsLabelled = (host, labels, label) => [...host.querySelectorAll(MOVE_CONTROL)]
   .filter((el) => footLabelOf(el, labels) === label);
 
-// Try again (item 4 of #2990): the danger panel's button leaves the DOM when the read restarts, and the placeholder
-// when it settles, so focus follows the slot. The press sets `retryFocus`; the child the press draws (keyed by its
-// state, so it mounts fresh) takes focus: the placeholder while the read is out, else the frame or the panel's button.
-// A child unmounted with focus inside the slot leaves `retryFocus` set, so the child that replaces it moves focus on
-// only then. Focus that went elsewhere clears it.
-// The host is this component's own element, so its ref is attached before this effect runs, even when the slot mounts in
-// the same commit (a parent's ref is not, which crashed a game-day retry).
-function FocusFollow({ retryFocus, children }) {
-  const wrapRef = useRef(null);
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (retryFocus.current) {
-      const pending = el.querySelector('[data-testid="your-move-pending"]');
-      if (pending) pending.focus();
-      else {
-        retryFocus.current = false;
-        (el.querySelector('[data-testid="your-move"]') ?? el.querySelector('button'))?.focus();
-      }
-    }
-    return () => {
-      if (retryFocus.current) retryFocus.current = el.contains(document.activeElement);
-    };
-  }, [retryFocus]);
-  return <Box ref={wrapRef} sx={{ display: 'contents' }}>{children}</Box>;
-}
-
-// Your move changes parent when a lock crosses one hour (the hero, then the top of the page), so React
-// remounts its controls and the focused one leaves the DOM with focus on the body. The old copy records
-// which foot held focus in its layout cleanup, while its DOM is still there; the new copy focuses the foot
-// with that label (the nth one, when a label repeats). Focus that was never inside Your move is not carried.
+// Your move changes parent when a lock crosses one hour (the hero, then the top of the page), so React remounts its
+// controls and the focused one leaves the DOM with focus on the body. The copy being left records which foot held focus,
+// by its label and its place among that label's controls (the nth one, when a label repeats), while its DOM is still
+// here; the page's hand-off puts focus on that foot once the copy that replaces it is in place. Focus that was never
+// inside Your move is not carried.
+// `kind` keys the card, so a placeholder, a card and a panel each mount fresh.
 function YourMoveSlot({
-  carry, labels, retryFocus, kind, children,
+  hostRef, labels, onLeave, kind, children,
 }) {
-  const hostRef = useRef(null);
-  const labelsRef = useRef(labels);
-  useLayoutEffect(() => { labelsRef.current = labels; });
+  const latest = useRef({ labels, onLeave });
+  useLayoutEffect(() => { latest.current = { labels, onLeave }; });
   useLayoutEffect(() => () => {
     const host = hostRef.current;
     const active = document.activeElement;
+    const { labels: current, onLeave: leave } = latest.current;
     if (!host || !active || !host.contains(active) || !active.matches(MOVE_CONTROL)) return;
-    const label = footLabelOf(active, labelsRef.current);
-    if (label) carry.current = { label, index: controlsLabelled(host, labelsRef.current, label).indexOf(active) };
-  }, [carry]);
-  useLayoutEffect(() => {
-    const next = carry.current;
-    carry.current = null;
-    if (!next) return;
-    const matches = controlsLabelled(hostRef.current, labelsRef.current, next.label);
-    matches[Math.min(next.index, matches.length - 1)]?.focus();
-  }, [carry]);
+    const label = footLabelOf(active, current);
+    if (label) leave({ label, index: controlsLabelled(host, current, label).indexOf(active) }, active);
+  }, [hostRef]);
   return (
     <Box component="section" ref={hostRef} data-testid="slot-your-move" sx={{ minWidth: 0 }}>
-      <FocusFollow key={kind} retryFocus={retryFocus}>{children}</FocusFollow>
+      <Box key={kind} sx={{ display: 'contents' }}>{children}</Box>
     </Box>
   );
 }
@@ -342,26 +312,40 @@ function DashboardBody({
   // It sits right under the head; on game day with nothing locking inside the hour the live scoreboard
   // leads and it follows the scoreboard instead.
   const yourMoveOnTop = yourMove != null && (!gameDay || yourMove.urgent === true);
-  const focusCarry = useRef(null);
   const footLabels = yourMove?.lead
     ? [yourMove.lead, ...yourMove.rest].flatMap((card) => card.feet.map((foot) => foot.cta?.label)).filter(Boolean)
     : [];
-  // Try again sets this before it reloads, so the slot that the press draws takes focus (see YourMoveSlot).
-  const retryFocus = useRef(false);
+  // Your move's focus hand-offs go through useFocusHandOff (CONTEXT.md, Focus hand-off). A key is a foot the slot left
+  // (its label and its place, see YourMoveSlot) or a Try again press, which holds the placeholder while the read is out,
+  // then the card, else the panel's button.
+  const yourMoveHost = useRef(null);
+  const resolveYourMoveFocus = (key) => {
+    const host = yourMoveHost.current;
+    if (!host) return null;
+    if (key.retry) {
+      return host.querySelector('[data-testid="your-move-pending"]')
+        ?? host.querySelector('[data-testid="your-move"]')
+        ?? host.querySelector('button');
+    }
+    const matches = controlsLabelled(host, footLabels, key.label);
+    return matches[Math.min(key.index, matches.length - 1)] ?? null;
+  };
+  const handOff = useFocusHandOff({ resolve: resolveYourMoveFocus });
+  const leaveYourMove = (key, from) => handOff.request({ key, from });
+  // Try again (item 4 of #2990): its button leaves the DOM when the read restarts, so focus is handed to the slot, but only
+  // when Your move held it at the press.
   const tryAgain = () => {
-    retryFocus.current = true;
+    const from = document.activeElement;
+    if (yourMoveHost.current?.contains(from)) handOff.request({ key: { retry: true }, from });
     actions.reload();
   };
   const yourMoveNode = yourMove && (
-    <YourMoveSlot kind={yourMove.pending ? 'pending' : 'move'} carry={focusCarry} labels={footLabels} retryFocus={retryFocus}>
+    <YourMoveSlot kind={yourMove.pending ? 'pending' : 'move'} hostRef={yourMoveHost} labels={footLabels} onLeave={leaveYourMove}>
       <YourMove {...yourMove} inviteCode={league.invite_code} />
     </YourMoveSlot>
   );
-  // A carry belongs to the commit that unmounted its control. The slot that remounts it in that commit has
-  // already taken it (a child's layout effects run before its parent's), so a commit that remounts nothing drops it.
-  useLayoutEffect(() => { focusCarry.current = null; });
   const yourMoveFailed = !itemsPending && actions.error && !complete && (
-    <YourMoveSlot kind="failed" carry={focusCarry} labels={footLabels} retryFocus={retryFocus}>
+    <YourMoveSlot kind="failed" hostRef={yourMoveHost} labels={footLabels} onLeave={leaveYourMove}>
       <ErrorPanel
         title="Couldn't check what needs you"
         body="Your league is below. Open each page, or try again."
