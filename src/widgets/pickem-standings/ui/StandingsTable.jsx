@@ -18,7 +18,7 @@ const TREND = {
   flat: ['M2 6h12v4H2z', 'Trend: unchanged'],
 };
 
-const rankLabel = (row) => (row.tied ? `T-${row.rank}` : String(row.rank));
+export const rankLabel = (row) => (row.tied ? `T-${row.rank}` : String(row.rank));
 export const listOf = (items) => (items.length < 2
   ? String(items[0])
   : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
@@ -32,10 +32,11 @@ export function bestWeeksOf(heat) {
   return played.filter((cell) => cell.points === best).map((cell) => cell.week);
 }
 
-const cellSx = (align = 'left', extra = null) => ({
+// The page passes its own phone padding; the widget keeps 12px on every width.
+export const cellSx = (align = 'left', extra = null, padding = '0 12px') => ({
   boxSizing: 'border-box',
   height: '44px',
-  padding: '0 12px',
+  padding,
   textAlign: align,
   whiteSpace: 'nowrap',
   fontSize: '15px',
@@ -43,10 +44,10 @@ const cellSx = (align = 'left', extra = null) => ({
   ...extra,
 });
 
-const headSx = (align = 'left', extra = null) => ({
+export const headSx = (align = 'left', extra = null, padding = '0 12px') => ({
   boxSizing: 'border-box',
   height: '40px',
-  padding: '0 12px',
+  padding,
   textAlign: align,
   backgroundColor: 'var(--ps-panel)',
   borderBottom: '2px solid var(--ps-rule)',
@@ -59,7 +60,7 @@ const headSx = (align = 'left', extra = null) => ({
   ...extra,
 });
 
-function Tile({ label, testid, children }) {
+export function Tile({ label, testid, children }) {
   return (
     <Box
       data-testid={testid}
