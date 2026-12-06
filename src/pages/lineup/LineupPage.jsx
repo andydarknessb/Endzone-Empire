@@ -165,9 +165,11 @@ export default function LineupPage() {
   const bestBall = leagueMode === 'bestBall';
   const leagueUnsettled = leagueMode === 'loading' || leagueMode === 'error';
 
+  // The current week is the null-week entry every other reader shares, so a picked week that is the current one reads that entry.
+  const leagueCurrentWeek = selectedLeague?.current_week ?? league?.current_week ?? null;
   const { lineup, loading: lineupLoading, error: lineupError, refetch, applyMoves, applyScoreEvent } = useLineupResource({
     leagueId: readLeagueId,
-    week,
+    week: week != null && week === leagueCurrentWeek ? null : week,
   });
 
   // The Game cell's placeholder live state (AC2, ADR 0037: clock and score

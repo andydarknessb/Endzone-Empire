@@ -8,7 +8,7 @@ import { invalidate, setResource } from '../../../lib/resourceCache';
 import MyTeamSummary from '../index';
 
 // The lineup read the widget makes; the old local copy answered it empty, and so does this one.
-const UNNAMED_GETS = { '/api/team/lineup?leagueId=1&week=3': { data: [] } };
+const UNNAMED_GETS = { '/api/team/lineup?leagueId=1': { data: [] } };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
 /**
@@ -494,7 +494,7 @@ const benchAndIrRows = () => [
   lineupRow({ id: 101, name: 'IR Guy', position: 'WR', slot: 'IR', projected_points: 2, opponent: null }),
 ];
 
-const LINEUP_URL = '/api/team/lineup?leagueId=1&week=3';
+const LINEUP_URL = '/api/team/lineup?leagueId=1';
 
 test('five starter rows render name, opponent line and projection from a nine-starter fixture, plus the "and N more" note', async () => {
   // A spent row rides alongside the nine real starters, exactly as the wire
@@ -897,7 +897,7 @@ test('an incomplete lineup offers Fix lineup, and the page can take it away when
     '/api/scoring/league/42/standings': standingsResponse(),
     '/api/league/42/draft-grades': draftGradesResponse(),
     '/api/scoring/league/42/power-rankings': powerRankingsResponse(),
-    '/api/team/lineup?leagueId=42&week=3': sevenStarters(),
+    '/api/team/lineup?leagueId=42': sevenStarters(),
   });
   const { unmount } = renderWithProviders(<MyTeamSummary leagueId={42} />);
 
@@ -909,7 +909,7 @@ test('an incomplete lineup offers Fix lineup, and the page can take it away when
     '/api/scoring/league/42/standings': standingsResponse(),
     '/api/league/42/draft-grades': draftGradesResponse(),
     '/api/scoring/league/42/power-rankings': powerRankingsResponse(),
-    '/api/team/lineup?leagueId=42&week=3': sevenStarters(),
+    '/api/team/lineup?leagueId=42': sevenStarters(),
   });
   renderWithProviders(<MyTeamSummary leagueId={42} fixLineup={false} />);
   expect(await screen.findByTestId('my-team-lineup-status')).toHaveTextContent('Lineup incomplete · 7 of 9');

@@ -100,7 +100,7 @@ export function useLineupResource({ leagueId, week }) {
 
   const lineup = useMemo(() => (state.body ? toLineupView(state.body) : null), [state.body]);
 
-  return { lineup, loading: state.loading, error: state.error, refetch, applyMoves, applyScoreEvent };
+  return { lineup, body: state.body, loading: state.loading, error: state.error, refetch, applyMoves, applyScoreEvent };
 }
 
 export default useLineupResource;
