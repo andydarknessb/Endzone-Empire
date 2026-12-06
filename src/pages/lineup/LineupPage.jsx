@@ -15,12 +15,12 @@ import ByeClusterGrid from '../../widgets/bye-cluster';
 import { useLineupWrite, useSwapPlayers, isEligibleMove, QuickPickMenu } from '../../features/lineup-write';
 import {
   useLedgerSections, useAdvice, adviceGain, ledgerTabCounts, lineupNote, nextKickoff, nextLineupSlot, parseRosterTemplate,
+  useLineupResource,
 } from '../../entities/roster';
 import { useDropPlayer, DropConfirmationDialog } from '../../features/drop-player';
 import { LineupNote } from '../../features/bench-what-if';
 import PlayerDecisionCard, { myTeam } from '../../widgets/player-decision-card';
 import { useLineupLeagues } from './model/useLineupLeagues';
-import { useLineupData } from './model/useLineupData';
 import { useCalledShot } from './model/useCalledShot';
 import { readRequestedSwap, resolveRequestedSwap } from './model/requestedSwap';
 import {
@@ -44,7 +44,7 @@ const isStartingSlot = (slot) => slot != null && !['BENCH', 'IR', 'TAXI'].includ
  * drop-player features, the existing pick-week feature and the existing
  * matchup-preview widget in the rail; every widget reads only `entities` and
  * `shared` (ADR 0020/0029). The page itself owns the one thing two slices
- * both need: the fetched lineup (`model/useLineupData.js`), handed down to
+ * both need: the fetched lineup (the Roster entity's `useLineupResource`), handed down to
  * both the Ledger and the summary strip rather than each fetching it again.
  *
  * Ticket 6 (#1238) lands the advice tile and the phone Outlook view: the
@@ -165,7 +165,7 @@ export default function LineupPage() {
   const bestBall = leagueMode === 'bestBall';
   const leagueUnsettled = leagueMode === 'loading' || leagueMode === 'error';
 
-  const { lineup, raw, setRaw, loading: lineupLoading, error: lineupError, refetch } = useLineupData({
+  const { lineup, loading: lineupLoading, error: lineupError, refetch, applyMoves, applyScoreEvent } = useLineupResource({
     leagueId: readLeagueId,
     week,
   });
@@ -196,7 +196,7 @@ export default function LineupPage() {
   // each `gameKey`; a kind differing from an already-seen one (never the
   // first observation - the initial fetch that seeds it is already fresh)
   // triggers exactly one silent refetch (`{ silent: true }`,
-  // `useLineupData.js`), the same silent shape the socket reconnect resync
+  // `useLineupResource`), the same silent shape the socket reconnect resync
   // uses (`useLiveScores.js`), so the Ledger never flashes its skeleton for
   // a refresh the manager did not ask for.
   const seenGameKindsRef = useRef(new Map());
@@ -217,10 +217,10 @@ export default function LineupPage() {
   }, [liveGames, refetch]);
 
   // Live points (AC2, #1241, ADR 0037 ticket 9): the same scores socket Game
-  // Center and Matchup Detail already read. The Ledger's per-player deltas are
-  // patched onto `raw` here; the week's Matchups (the strip, the Expected finals)
+  // Center and Matchup Detail already read. The Ledger's per-player deltas
+  // go to the Lineup's resource (#3185); the week's Matchups (the strip, the Expected finals)
   // take the same events through useWeekMatchups.
-  useLiveScores({ leagueId: selectedLeagueId, setRaw, refetch });
+  useLiveScores({ leagueId: selectedLeagueId, onScores: applyScoreEvent, onResync: () => refetch({ silent: true }) });
 
   // The Ledger's rows, built once by the Roster entity off this page's own
   // (optimistic) lineup and shared by the Ledger, the eligibility check and the
@@ -253,7 +253,7 @@ export default function LineupPage() {
   // Start/sit advice (#1238, ADR 0037): one page-level read shared by the
   // start-sit-panel widget, the team-summary-strip widget's advice tile and
   // the Start/sit card's Apply below - the same "value two widgets both need
-  // is passed down by the page" rule `useLineupData` already follows for the
+  // is passed down by the page" rule `useLineupResource` already follows for the
   // lineup itself. Best ball never calls the endpoint at all.
   const advice = useAdvice({ leagueId: selectedLeagueId, week: lineup?.week, bestBall });
   // The Forecast waits on the lineup and the league as well as its own read; with no lineup to read it has failed.
@@ -284,8 +284,8 @@ export default function LineupPage() {
   // the write changed.
   const { submit } = useLineupWrite({
     leagueId: selectedLeagueId,
-    raw,
-    setRaw,
+    lineup,
+    applyMoves,
     onLanded: advice.reload,
     onRejected: () => refetch({ silent: true }),
   });

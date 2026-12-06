@@ -109,6 +109,10 @@ export {
 export { moveLegality, isBestBallManagedSlot } from './model/moveLegality';
 export { ledgerTabCounts } from './model/buildLedgerSections';
 export { useTeamLineup, useLedgerSections } from './model/useTeamLineup';
+// The writable Lineup (#3185): the Lineup page's read, its optimistic patch and rollback, and the live score delta.
+// `applySlotMoves` is the same slot rule, exported for a feature test's own Lineup harness.
+export { useLineupResource } from './model/useLineupResource';
+export { applySlotMoves } from './model/lineupResource';
 export { useAdvice } from './model/useAdvice';
 export { adviceNote, adviceGain } from './model/adviceNote';
 export {

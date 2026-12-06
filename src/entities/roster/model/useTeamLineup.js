@@ -7,8 +7,8 @@ import { buildLedgerSections } from './buildLedgerSections';
  * The Ledger sections for a lineup-shaped object (`entries`, `rosterSlots`,
  * `benchSlots`, `irSlots`), memoised on the lineup's identity; null for no
  * lineup. `useTeamLineup` calls it on the read it owns; the Lineup page calls it
- * on its own optimistic lineup (`pages/lineup/model/useLineupData.js`), which
- * keeps that object referentially stable between changes.
+ * on its own writable lineup (`useLineupResource`), which keeps that object
+ * referentially stable between changes.
  *
  * @param {object|null} lineup
  */

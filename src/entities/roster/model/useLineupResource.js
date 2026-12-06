@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readHttpFailure } from '../../../lib/httpFailure';
+import { load, patchResource, read, serializeKey, setResource, subscribe } from '../../../lib/resourceCache';
+import { deltasFor } from '../../../shared/lib/scoreDeltas';
+import { applyLiveDeltas, applySlotMoves, fetchLineupBody, lineupKey, toLineupView } from './lineupResource';
+
+/**
+ * The Lineup for one League and week, as one writable resource (#3185). It reads through the shared cache
+ * (ADR 0004), so every mount of that League and week sees one copy: a move, a rollback and a live delta all
+ * write that copy, and every mounted reader updates with it.
+ *
+ * What the Lineup page sees: no body until a fresh read of this key lands (a cached copy is never shown
+ * first); a silent `refetch` keeps the body on screen; a key change drops the previous body during render.
+ *
+ * `applyMoves(moves, { owned, on })` is the optimistic patch and the rollback (`owned` = the moves the failed
+ * run wrote, `on` = the Lineup the move was made on). `applyScoreEvent(event)` applies a `scores:updated`
+ * event's points deltas to the viewed week. The page feeds it the score feed it already holds, so the Lineup
+ * opens one socket, not two.
+ *
+ * @param {{ leagueId: number|string|null, week: number|string|null }} args
+ */
+export function useLineupResource({ leagueId, week }) {
+  const serialized = leagueId == null ? null : serializeKey(lineupKey(leagueId, week));
+  // The view names the key its body belongs to, so a body from another League or week never answers this one.
+  const [view, setView] = useState(() => ({ key: serialized, body: null, error: null, loading: true }));
+  let state = view;
+  if (view.key !== serialized) {
+    state = { key: serialized, body: null, error: null, loading: true };
+    setView(state);
+  }
+
+  const keyRef = useRef(serialized);
+  keyRef.current = serialized;
+  const argsRef = useRef({ leagueId, week });
+  argsRef.current = { leagueId, week };
+  const bodyRef = useRef(null);
+  bodyRef.current = state.body;
+  // Each read supersedes the one before it: a slower answer never lands over a newer one.
+  const seqRef = useRef(0);
+
+  const refetch = useCallback(({ silent = false } = {}) => {
+    const requestKey = keyRef.current;
+    if (requestKey == null) return Promise.resolve();
+    const { leagueId: id, week: wk } = argsRef.current;
+    const seq = seqRef.current + 1;
+    seqRef.current = seq;
+    const stillCurrent = () => keyRef.current === requestKey && seqRef.current === seq;
+    if (!silent) setView((s) => (s.key === requestKey ? { ...s, loading: true, error: null } : s));
+    return load(lineupKey(id, wk), () => fetchLineupBody(id, wk)).then(
+      (body) => {
+        if (stillCurrent()) setView({ key: requestKey, body, error: null, loading: false });
+      },
+      (err) => {
+        if (stillCurrent()) {
+          setView((s) => ({
+            key: requestKey,
+            body: s.key === requestKey ? s.body : null,
+            error: readHttpFailure(err).message || err.message,
+            loading: false,
+          }));
+        }
+      }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (serialized == null) return undefined;
+    refetch();
+    return undefined;
+  }, [serialized, refetch]);
+
+  useEffect(() => {
+    if (serialized == null) return undefined;
+    return subscribe(serialized, (event) => {
+      if (event.type === 'set') {
+        seqRef.current += 1;
+        setView({ key: serialized, body: event.data, error: null, loading: false });
+        return;
+      }
+      // An invalidation: the body on screen stays until the reload lands.
+      refetch({ silent: true });
+    });
+  }, [serialized, refetch]);
+
+  const applyMoves = useCallback((slotMoves, { owned, on } = {}) => {
+    if (serialized == null) return;
+    const key = lineupKey(argsRef.current.leagueId, argsRef.current.week);
+    const current = read(key)?.data ?? bodyRef.current;
+    const next = applySlotMoves(current, slotMoves, { owned, on });
+    if (next !== current) setResource(key, next);
+  }, [serialized]);
+
+  const applyScoreEvent = useCallback((event) => {
+    if (serialized == null) return;
+    const deltas = deltasFor(event, read(serialized)?.data?.week);
+    if (deltas.size === 0) return;
+    patchResource(serialized, (body) => applyLiveDeltas(body, deltas));
+  }, [serialized]);
+
+  const lineup = useMemo(() => (state.body ? toLineupView(state.body) : null), [state.body]);
+
+  return { lineup, loading: state.loading, error: state.error, refetch, applyMoves, applyScoreEvent };
+}
+
+export default useLineupResource;

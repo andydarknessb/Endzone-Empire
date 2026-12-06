@@ -16,12 +16,13 @@ const CORRECT_WEEK = /\/correct-week$/;
  *
  * `submit(moves)` takes the write endpoint's `[{ playerId, slot }]`; callers pass
  * `moves` only (the other two arguments belong to Undo). Every patch,
- * rollback included, sets only the moved ids' slots on whatever `prev` is by
- * then, and only while `prev` is still the lineup the move was made on, so a
- * live score tick, a silent refetch or a navigation mid-request is never undone.
+ * rollback included, is the Roster resource's `applyMoves` (#3185): it sets only
+ * the moved ids' slots on the resource's copy of the Lineup, and only while that
+ * copy is still the lineup the move was made on, so a live score tick, a silent
+ * refetch or a navigation mid-request is never undone.
  * A rollback also leaves any id that no longer holds the slot this run set. An
  * Undo re-runs the move with each moved player back at the slot the pre-move
- * `raw` held; it is itself a plain write with no Undo of its own, and a refusal
+ * Lineup held; it is itself a plain write with no Undo of its own, and a refusal
  * rolls back the moved slots and shows the server's message. An Undo restores
  * slots only: a Called shot the forward save voided, or a cleared IR override,
  * is not restored.
@@ -35,7 +36,7 @@ const CORRECT_WEEK = /\/correct-week$/;
  * lineup save says what its answer disclosed, with no Undo. A queued save the
  * server refuses on replay calls `onRejected()` so the page can drop the optimistic lineup.
  */
-export function useLineupWrite({ leagueId, raw, setRaw, onLanded, onRejected }) {
+export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejected }) {
   const notify = useSnackbar();
   const { saveLineup } = useResilientLineupMutation({
     onReplaySuccess: (detail) => {
@@ -61,29 +62,18 @@ export function useLineupWrite({ leagueId, raw, setRaw, onLanded, onRejected }) 
   // `undoOf` is set only by an Undo's own run: the moves it reverses.
   // `shotVoided` (Undo runs only): the save being undone voided a called shot.
   const submit = async (moves, undoOf, shotVoided) => {
-    const snapshot = raw;
-    // `owned` (rollbacks only): the moves this run wrote. An id is reset only
-    // while it still holds the slot this run set, so a newer write survives.
-    // ponytail: two in-flight writes sharing a player, one refused, can still
-    // leave client and server apart until the next refetch.
-    const setSlots = (slots, owned) => {
-      const slotByPlayer = new Map(slots.map((m) => [m.playerId, m.slot]));
-      const ownedSlot = owned && new Map(owned.map((m) => [m.playerId, m.slot]));
-      const resets = (e) => slotByPlayer.has(e.id) && (!ownedSlot || ownedSlot.get(e.id) === e.slot);
-      return (prev) =>
-        prev && prev.week === snapshot?.week && prev.teamId === snapshot?.teamId
-          ? { ...prev, entries: prev.entries.map((e) => (resets(e) ? { ...e, slot: slotByPlayer.get(e.id) } : e)) }
-          : prev;
-    };
+    const snapshot = lineup;
     const inverse = moves
-      .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.id === m.playerId)?.slot }))
+      .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.playerId === m.playerId)?.slot }))
       .filter((m) => m.slot != null);
-    setRaw(setSlots(moves));
+    // A rollback passes `owned`: the moves this run wrote, so only ids still holding that slot reset and a newer write survives.
+    // ponytail: two in-flight writes sharing a player, one refused, can still leave client and server apart until the next refetch.
+    applyMoves(moves, { on: snapshot });
     let result;
     try {
-      result = await saveLineup({ leagueId: Number(leagueId), week: raw?.week, moves });
+      result = await saveLineup({ leagueId: Number(leagueId), week: snapshot?.week, moves });
     } catch (err) {
-      setRaw(setSlots(undoOf ?? inverse, moves));
+      applyMoves(undoOf ?? inverse, { owned: moves, on: snapshot });
       notify(readHttpFailure(err).message || "Couldn't save your lineup. Try again.", { severity: 'error' });
       return;
     }

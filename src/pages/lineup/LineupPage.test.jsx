@@ -352,6 +352,22 @@ test('renders Starters, Bench and IR from the lineup entity, with the team heade
   expect(within(screen.getByTestId('ledger-ir')).getByText('Attested Guy')).toBeInTheDocument();
 });
 
+// #3185: the Lineup's read is one resource now; a first load must issue the same GETs it did before.
+test('a first load issues the same GET URLs as before the Roster resource (#3185)', async () => {
+  renderPage();
+  await screen.findByText('Josh Allen');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  expect(urls).toEqual([
+    '/api/league',
+    '/api/league/1',
+    '/api/team/lineup?leagueId=1',
+    '/api/league/1/matchups?week=4',
+    '/api/league/1/matchups?week=3',
+    '/api/team/lineup/advice?leagueId=1&week=4',
+  ]);
+});
+
 test('both Game cell states render: pre-kickoff and final (from the faked Supabase channel)', async () => {
   liveGameRows = [
     { tank01_game_id: 'g2', game_status: 'final', home_team: 'BAL', away_team: 'CIN', current_score_home: 27, current_score_away: 20 },
