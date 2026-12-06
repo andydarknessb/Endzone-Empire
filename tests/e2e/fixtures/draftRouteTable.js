@@ -442,6 +442,14 @@ const unstubbed = [
     paths: [{ method: 'PUT', pattern: '/api/team/lineup' }],
   },
   {
+    file: 'entities/roster/model/lineupResource.js',
+    reason:
+      'Pulled in transitively through the entities/roster barrel (it re-exports ' +
+      'useLineupResource, #3185); the Draft room mounts no Lineup reader, so ' +
+      'this GET never fires there.',
+    paths: [{ method: 'GET', pattern: '/api/team/lineup' }],
+  },
+  {
     // Spec #2042: features/lineup-write imports clearWeekMatchupsCache from the
     // Matchup entity's barrel, which widens the Decision card's closure to the
     // whole entity.

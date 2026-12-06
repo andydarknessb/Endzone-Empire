@@ -23,7 +23,7 @@ import { buildSuggestionView, calledRecordLine, calledShotLine, forecastRecordLi
  *
  * Reads only `entities` and `shared` (ADR 0020/0029): `advice` and `entries`
  * both arrive as plain props the page already fetched (`useAdvice`,
- * `useLineupData`) - the same "value two widgets both need is passed down
+ * `useLineupResource`) - the same "value two widgets both need is passed down
  * by the page" rule the Ledger and the summary strip already follow. The
  * Apply action itself is the page's one lineup write (`submit`), reached only
  * through the `onApply` callback (ADR 0020: a widget never imports a

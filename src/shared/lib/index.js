@@ -6,6 +6,8 @@
  */
 export { useEndpoint } from './useEndpoint';
 export { subscribeToScoreFeed } from './scoreFeed';
+// The live score delta rule (#3185): the Roster entity and the Matchup entity read it from here.
+export { deltasFor, playsFromScoreEvent } from './scoreDeltas';
 export { lazyWithReload, loadWithReload } from './lazyWithReload';
 // The League Dashboard commissioner strip and the commissioner-console page
 // (ADR 0034) both read this one derivation off the league payload.

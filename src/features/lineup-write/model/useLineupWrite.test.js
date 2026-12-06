@@ -7,6 +7,7 @@ import {
   PENDING_LINEUP_MUTATIONS_KEY,
   readPendingLineupMutations,
 } from '../../../lib/pendingLineupMutations';
+import { applySlotMoves } from '../../../entities/roster';
 import { useLineupWrite } from './useLineupWrite';
 import { useSwapPlayers } from './useSwapPlayers';
 
@@ -34,12 +35,21 @@ const MOVES = [
   { playerId: 2, slot: 'BENCH' },
 ];
 
+// The page's built Lineup for a wire body: the feature reads only `week`, `teamId` and each entry's playerId and slot.
+const wireLineup = (raw) => ({
+  week: raw.week,
+  teamId: raw.teamId,
+  entries: raw.entries.map((e) => ({ playerId: e.id, slot: e.slot })),
+});
+
+// The Roster resource's write, held in a plain variable: `applyMoves` is the resource's own slot rule.
 function setup(raw = RAW) {
   let currentRaw = raw;
   const setRaw = jest.fn((updater) => {
     currentRaw = typeof updater === 'function' ? updater(currentRaw) : updater;
   });
-  const { result } = renderHook(() => useLineupWrite({ leagueId: 7, raw: currentRaw, setRaw }));
+  const applyMoves = (moves, opts) => setRaw((prev) => applySlotMoves(prev, moves, opts));
+  const { result } = renderHook(() => useLineupWrite({ leagueId: 7, lineup: wireLineup(currentRaw), applyMoves }));
   return { result, setRaw, getRaw: () => currentRaw };
 }
 
@@ -134,7 +144,7 @@ describe('Matchups cache invalidation (#1881)', () => {
 describe('onLanded (#2262)', () => {
   const setupLanded = () => {
     const onLanded = jest.fn();
-    const { result } = renderHook(() => useLineupWrite({ leagueId: 7, raw: RAW, setRaw: jest.fn(), onLanded }));
+    const { result } = renderHook(() => useLineupWrite({ leagueId: 7, lineup: wireLineup(RAW), applyMoves: jest.fn(), onLanded }));
     return { result, onLanded };
   };
 
@@ -193,7 +203,7 @@ describe('a replayed offline save', () => {
   const mountPage = (onRejected) => {
     const raw = { ...RAW, rosterSlots: undefined };
     return renderHook(() => {
-      const { submit } = useLineupWrite({ leagueId: 7, raw, setRaw: jest.fn(), onRejected });
+      const { submit } = useLineupWrite({ leagueId: 7, lineup: wireLineup(raw), applyMoves: jest.fn(), onRejected });
       return {
         swap: useSwapPlayers({ submit, raw, entries: [] }),
       };

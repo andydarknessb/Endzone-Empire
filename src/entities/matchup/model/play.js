@@ -22,57 +22,8 @@
  * value reads as a non-touchdown moment play, matching `playLabel`'s
  * existing default of "absent or truthy is a touchdown".
  */
-function normalizeIsTouchdown(value) {
-  return !(value === false || value === 'false');
-}
-
-/**
- * The plays off one `scores:updated` event, as modelled Play objects. A
- * missing event or an event with no `plays` field reads as no plays; a null
- * entry in the wire array (defensive - the server has never sent one) is
- * dropped rather than modelled.
- *
- * @param {object} event  a `scores:updated` event (or any object carrying a
- *   `plays` array in the wire shape above)
- * @returns {object[]} modelled Play objects
- */
-export function playsFromScoreEvent(event) {
-  const raw = (event && event.plays) || [];
-  return raw.filter(Boolean).map((p) => ({
-    playerId: p.playerId ?? null,
-    name: p.name ?? null,
-    position: p.position ?? null,
-    nflTeam: p.nflTeam ?? null,
-    opponent: p.opponent ?? null,
-    type: p.type ?? null,
-    isTouchdown: normalizeIsTouchdown(p.isTouchdown),
-    pointsDelta: Number(p.pointsDelta) || 0,
-  }));
-}
-
-/**
- * The live delta rule: a `scores:updated` event as a map from player id to the
- * summed points delta of that player's plays (a player can carry several plays
- * in one event - the rescore gate's buckets - each an incremental share, so
- * they sum rather than dedupe). The week guard lives here: an event stamped
- * for a week other than the one on screen, or stamped with no week at all (the
- * server always stamps one, but a defensive read never assumes it), yields an
- * empty map, so a settled week never moves while a later week's games are
- * live (#1546). A play with no player id contributes nothing.
- *
- * @param {object} event  a `scores:updated` event
- * @param {number|null|undefined} weekOnScreen
- * @returns {Map<number|string, number>} player id -> summed points delta
- */
-export function deltasFor(event, weekOnScreen) {
-  const deltas = new Map();
-  if (event?.week == null || event.week !== weekOnScreen) return deltas;
-  for (const p of playsFromScoreEvent(event)) {
-    if (p.playerId == null) continue;
-    deltas.set(p.playerId, (deltas.get(p.playerId) || 0) + p.pointsDelta);
-  }
-  return deltas;
-}
+// The live delta rule moved to shared/lib (#3185) so the Roster entity can apply it; re-exported here unchanged.
+export { playsFromScoreEvent, deltasFor } from '../../../shared/lib';
 
 /**
  * Which side of a Matchup a Scoring play belongs to, from the two starter id

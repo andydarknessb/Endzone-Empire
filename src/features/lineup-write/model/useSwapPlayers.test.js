@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { PENDING_LINEUP_MUTATIONS_KEY, readPendingLineupMutations } from '../../../lib/pendingLineupMutations';
-import { DEFAULT_ROSTER_SLOTS } from '../../../entities/roster';
+import { DEFAULT_ROSTER_SLOTS, applySlotMoves } from '../../../entities/roster';
 import { isEligibleMove, useSwapPlayers } from './useSwapPlayers';
 import { useLineupWrite } from './useLineupWrite';
 
@@ -41,9 +41,11 @@ function setup({ entries, raw, bestBall = false, leagueUnsettled = false, hasEli
   const setRaw = jest.fn((updater) => {
     currentRaw = typeof updater === 'function' ? updater(currentRaw) : updater;
   });
-  // The page's wiring: one useLineupWrite, its submit handed to the swap hook.
+  // The page's wiring: one useLineupWrite, its submit handed to the swap hook. The Lineup is the page's built view of the body.
+  const applyMoves = (moves, opts) => setRaw((prev) => applySlotMoves(prev, moves, opts));
   const { result, rerender } = renderHook((props) => {
-    const { submit } = useLineupWrite({ leagueId: 7, raw: currentRaw, setRaw });
+    const lineup = { week: currentRaw.week, teamId: currentRaw.teamId, entries: currentRaw.entries.map((e) => ({ playerId: e.id, slot: e.slot })) };
+    const { submit } = useLineupWrite({ leagueId: 7, lineup, applyMoves });
     return useSwapPlayers({ submit, entries, bestBall, leagueUnsettled, hasEligibleTarget, ...props });
   });
   return { result, rerender, setRaw, getRaw: () => currentRaw };

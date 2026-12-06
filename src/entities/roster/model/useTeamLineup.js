@@ -1,14 +1,15 @@
 import { useMemo } from 'react';
 import { useResource } from '../../../hooks/useResource';
 import { lineupModel } from './lineupModel';
+import { lineupKey } from './lineupResource';
 import { buildLedgerSections } from './buildLedgerSections';
 
 /**
  * The Ledger sections for a lineup-shaped object (`entries`, `rosterSlots`,
  * `benchSlots`, `irSlots`), memoised on the lineup's identity; null for no
  * lineup. `useTeamLineup` calls it on the read it owns; the Lineup page calls it
- * on its own optimistic lineup (`pages/lineup/model/useLineupData.js`), which
- * keeps that object referentially stable between changes.
+ * on its own writable lineup (`useLineupResource`), which keeps that object
+ * referentially stable between changes.
  *
  * @param {object|null} lineup
  */
@@ -55,7 +56,7 @@ export function useLedgerSections(lineup) {
 export function useTeamLineup(leagueId, week) {
   const active = leagueId != null && week != null;
   const { data, loading, error } = useResource(
-    active ? ['team-lineup', leagueId, week] : null,
+    active ? lineupKey(leagueId, week) : null,
     active ? `/api/team/lineup?leagueId=${leagueId}&week=${week}` : null
   );
 

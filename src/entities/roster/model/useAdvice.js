@@ -8,7 +8,7 @@ import { useEndpoint } from '../../../shared/lib';
  * (per-suggestion display and the move plan to write) and the
  * team-summary-strip widget (the advice tile's gain/swap
  * count) - the same "value two widgets both need is passed down by the
- * page" rule `useLineupData.js` already follows for the lineup itself.
+ * page" rule `useLineupResource` already follows for the lineup itself.
  *
  * Best ball never calls this endpoint at all (ADR 0037: "best ball, which
  * never calls the advice endpoint, is why the [lineup] entry carries
