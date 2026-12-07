@@ -234,10 +234,9 @@ function DashboardBody({
 
   // The matchup the page leads with, read once: the pre-kickoff panel, the scoreboard and the game-day
   // order all come from it. A pick'em-only league has no fantasy matchups, so it never reads them.
-  // The League's live score feed (useLiveScores, its own subscription): it moves the scoreboard, the head's live count
-  // and the Advance control's readiness with no polling. A reconnect re-reads the week's matchups (the
-  // cache key the scoreboard, the strip and the live count share), since events missed while away never
-  // arrive.
+  // The week's rows (scoreboard, live count, Advance readiness) are written by the one score feed
+  // useWeekMatchups opens per League (retainFeed). A reconnect clears the cached rows so the read reloads,
+  // since events missed while away never arrive. useLiveScores here supplies only scoreEvent, for the "As of" stamp.
   const weekMatchups = useWeekMatchups(fantasy ? leagueId : null, week);
   const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null });
   const matchup = useMatchupPreview(fantasy ? leagueId : null);
