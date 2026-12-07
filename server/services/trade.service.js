@@ -59,8 +59,8 @@ function validatePlayerIds(playerIds) {
  * The whole propose offer, performed on an ALREADY-OPEN transaction on the
  * given `client` (ADR 0033: work that needs the caller's transaction takes the
  * client). It BEGINs, COMMITs and ROLLBACKs nothing and never touches the
- * ambient pool - the wrapper (proposeTrade) or the counter (counterTrade) owns
- * the transaction and the post-commit push. Returns { trade, otherTeamOwnerId,
+ * ambient pool - the caller's League write owns the transaction, and the offer
+ * push is queued through afterCommit. Returns { trade, otherTeamOwnerId,
  * myTeamName }; the trade row is what proposeTrade/counterTrade resolve to.
  *
  * counterTrade calls this on the SAME client that already marked the original
@@ -146,7 +146,8 @@ async function sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }) {
  * Propose a multi-player trade. playerIds may belong to either team; each
  * item's direction is derived from current ownership. Validated: both teams
  * in the league, every player on one of the two rosters, deadline not passed.
- * A thin wrapper: one transaction around proposeTradeWith, then the push.
+ * A thin wrapper: its League write owns the transaction around proposeTradeWith,
+ * and the push is queued through afterCommit.
  */
 async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, counterOf = null }) {
   validatePlayerIds(playerIds);
