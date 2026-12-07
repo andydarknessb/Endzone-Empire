@@ -97,6 +97,25 @@ test('a move patches every mounted reader of that League and week in the same up
   expect(slotOf(secondResult.current.lineup, 2)).toBe('BENCH');
 });
 
+test('a read that lands while a move is pending keeps the moved slots on every reader', async () => {
+  apiClient.get.mockResolvedValue({ data: body() });
+  const { result: first } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  const { result: second } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  await waitFor(() => expect(first.current.lineup).not.toBeNull());
+  await waitFor(() => expect(second.current.lineup).not.toBeNull());
+
+  act(() => {
+    first.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: first.current.lineup });
+  });
+  // The save is still pending: a read lands with the server's slots, which do not hold the move yet.
+  await act(async () => {
+    await first.current.refetch({ silent: true });
+  });
+
+  expect(slotOf(first.current.lineup, 2)).toBe('BENCH');
+  expect(slotOf(second.current.lineup, 2)).toBe('BENCH');
+});
+
 test('a refused save rolls back only the slots that run wrote and that still hold them', async () => {
   const { result } = await mountLanded();
   const snapshot = result.current.lineup;
