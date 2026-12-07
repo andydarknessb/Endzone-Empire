@@ -1796,6 +1796,26 @@ describe('the Forecast when a read fails or the week changes (#2886)', () => {
     expect(screen.getByTestId('matchup-preview')).toBeVisible();
   });
 
+  // Picking the current week reads the current-week entry the Waivers page, My team and Quick actions share (no week
+  // param), so a move saved here shows there; it never asks for a week-param copy of that entry.
+  test('picking the current week again reads the current-week entry, not a week-param copy of it', async () => {
+    const user = userEvent.setup();
+    renderPage({ [`${LINEUP_URL}&week=3`]: { data: lineupBody({ body: { week: 3 } }) } });
+    await screen.findByText('Josh Allen');
+    const picker = () => within(screen.getByRole('group', { name: 'Week picker' }));
+
+    await user.click(picker().getByRole('radio', { name: 'Wk 3' }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(`${LINEUP_URL}&week=3`));
+    await screen.findByText('Josh Allen');
+
+    const before = apiClient.get.mock.calls.length;
+    await user.click(picker().getByRole('radio', { name: 'Wk 4' }));
+    await screen.findByText('Josh Allen');
+    const requested = apiClient.get.mock.calls.slice(before).map(([url]) => url).filter((url) => url.startsWith(LINEUP_URL));
+    expect(requested).toContain(LINEUP_URL);
+    expect(requested.some((url) => url.includes('&week=4'))).toBe(false);
+  });
+
   // #3185: a week change shows the skeleton while its read is pending, but the picker keeps the week the manager picked,
   // so a second tap steps from that week (week 6), not from the week on screen before the change.
   test('a week change with its read pending keeps the picker on the picked week, and a second tap steps from it', async () => {

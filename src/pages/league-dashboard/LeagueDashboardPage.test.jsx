@@ -175,11 +175,7 @@ const BASELINE = {
   '/api/scoring/league/1/standings': { data: [] },
   '/api/team/lineup/advice?leagueId=1&week=1': { data: [] },
   '/api/team/lineup/advice?leagueId=1&week=3': { data: [] },
-  '/api/team/lineup?leagueId=1&week=1': { data: [] },
-  '/api/team/lineup?leagueId=1&week=18': { data: [] },
-  '/api/team/lineup?leagueId=1&week=3': { data: [] },
-  '/api/team/lineup?leagueId=1&week=4': { data: [] },
-  '/api/team/lineup?leagueId=1&week=7': { data: [] },
+  '/api/team/lineup?leagueId=1': { data: [] },
   // tz is the viewer's zone (UTC on CI, the host's elsewhere), so the key is a prefix.
   '/api/user/action-items?tz=': loose({ data: [] }, 'prefix'),
 };
@@ -877,7 +873,7 @@ const powerRankingsResponse = (viewerRank = 6) => ({
   },
 });
 
-// GET /api/team/lineup?leagueId=1&week=3 (#1101's starters section). Kept
+// GET /api/team/lineup?leagueId=1 (the current week, #1101's starters section). Kept
 // empty here: this block's own tests exercise the tile row only, and the
 // starters section's content is covered in full by the widget's own suite
 // (src/widgets/my-team-summary). An empty fixture still wires the endpoint
@@ -888,7 +884,7 @@ const lineupResponse = () => ({ data: { week: 3, season: 2026, teamId: 1, entrie
 test('my-team card shows the viewer Team name from teams[] with a You tag', async () => {
   mockGets({
     '/api/league/1': myTeamLeague(),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -903,7 +899,7 @@ test('my-team card: draft-grades fixture fills the grade and roster-value tiles'
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse(),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -921,7 +917,7 @@ test('my-team card: a null roster value drops the tile, not a 0 or a dash, while
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse({ rosterValue: null }),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -935,7 +931,7 @@ test('my-team card: a 404 from draft-grades drops the grade and value tiles rath
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': { reject: { response: { status: 404 } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -952,7 +948,7 @@ test('my-team card: no Proj. finish tile until power-rankings has been computed 
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': { reject: { response: { status: 404 } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -968,7 +964,7 @@ test('my-team card: a power-rankings fixture placing the viewer 6th reads "6th"'
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': powerRankingsResponse(6),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -981,7 +977,7 @@ test('my-team card: the record and the standing line show once games have been p
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': standingsResponse({ wins: 3, losses: 1, ties: 0, rank: 2 }),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1010,7 +1006,7 @@ test('my-team card: while standings are pending the card holds its layout with s
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { pending: true },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1027,7 +1023,7 @@ test('my-team card: a standings 500 shows one danger panel in the card while the
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { reject: { response: { status: 500, data: { error: 'boom' } } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1758,7 +1754,7 @@ const quickActionsStandardSlots = [
   { key: 'DEF', count: 1 },
 ];
 
-// GET /api/team/lineup?leagueId=1&week=3 - the lineup envelope. Quick Actions
+// GET /api/team/lineup?leagueId=1 - the lineup envelope. Quick Actions
 // and My Team read this ONE wire (#1981), so the Set Lineup recommendation reads
 // each entry's `slot` and the server's own `onBye` verdict (annotateLineupEntries).
 const quickActionsLineupResponse = (entries) => ({
@@ -1783,7 +1779,7 @@ const quickActionsFullRoster = () => [
   { id: 19, name: 'DEF One', slot: 'DEF', bye_week: 5, onBye: false },
 ];
 
-const QUICK_ACTIONS_LINEUP_URL = '/api/team/lineup?leagueId=1&week=3';
+const QUICK_ACTIONS_LINEUP_URL = '/api/team/lineup?leagueId=1';
 
 // Two trophies of the 2026 season (the weekly awards a league has handed out so far).
 const quickActionsTrophies = () => ({

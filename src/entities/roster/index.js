@@ -45,8 +45,9 @@
  * (#1500), the Draft Simulator's existing hand-mirrored copy, unaffected by
  * that move. #1501 below deletes that copy.
  *
- * `useTeamLineup` returns the built Ledger `sections` (starters, IR, bench rows) with the
- * lineup, memoised once (#2146); `useLedgerSections(lineup)` is the same build for a
+ * `useTeamLineup` is the Lineup resource's read (`useLineupResource`) mapped through `lineupModel`, for a
+ * widget that reads the current or a named week; it returns the built Ledger `sections` (starters, IR, bench rows) with the
+ * lineup, memoised once (#2146). `useLedgerSections(lineup)` is the same build for a
  * caller that holds its own lineup (the Lineup page's optimistic one), and
  * `ledgerTabCounts` is the phone bar's count rule over those sections. The builder
  * itself, `buildLedgerSections`, is not exported: it lives behind the hook.

@@ -1,7 +1,8 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { invalidate } from '../../../lib/resourceCache';
 import { useTeamLineup } from './useTeamLineup';
+import { useLineupResource } from './useLineupResource';
 
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -97,10 +98,38 @@ test('a null leagueId binds no URL: the apiClient mock is never called', async (
   expect(apiClient.get).not.toHaveBeenCalled();
 });
 
-test('a null week binds no URL: the apiClient mock is never called', async () => {
-  renderHook(() => useTeamLineup(7, null));
-  await Promise.resolve();
-  expect(apiClient.get).not.toHaveBeenCalled();
+test('a null week reads the current week: no week param, the entry the Lineup page keeps for it', async () => {
+  apiClient.get.mockResolvedValue({ data: body });
+
+  const { result } = renderHook(() => useTeamLineup(7, null));
+
+  await waitFor(() => expect(result.current.lineup).not.toBeNull());
+  expect(apiClient.get).toHaveBeenCalledWith('/api/team/lineup?leagueId=7');
+});
+
+test('the three call sites read one entry: a move through the resource shows on each with no further GET', async () => {
+  apiClient.get.mockResolvedValue({ data: sectionsBody });
+
+  // The Waivers page, My team and Quick actions each read the current week with no week.
+  const { result: waivers } = renderHook(() => useTeamLineup(7, null));
+  const { result: myTeam } = renderHook(() => useTeamLineup(7, null));
+  const { result: quickActions } = renderHook(() => useTeamLineup(7, null));
+  // The Lineup page's writer applies a move through the same resource.
+  const { result: lineupPage } = renderHook(() => useLineupResource({ leagueId: 7, week: null }));
+
+  await waitFor(() => expect(lineupPage.current.lineup).not.toBeNull());
+  await waitFor(() => expect(waivers.current.lineup).not.toBeNull());
+  await waitFor(() => expect(myTeam.current.lineup).not.toBeNull());
+  await waitFor(() => expect(quickActions.current.lineup).not.toBeNull());
+
+  act(() => {
+    lineupPage.current.applyMoves([{ playerId: 2, slot: 'WR' }], { on: lineupPage.current.lineup });
+  });
+
+  for (const reader of [waivers, myTeam, quickActions]) {
+    expect(reader.current.lineup.entries.find((e) => e.playerId === 2).slot).toBe('WR');
+  }
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
 });
 
 test('two mounts of the same league and week share one GET', async () => {

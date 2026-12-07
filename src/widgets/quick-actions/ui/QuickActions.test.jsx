@@ -5,10 +5,9 @@ import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
 import { invalidate } from '../../../lib/resourceCache';
 import QuickActions from '../index';
 
-// The lineup read the tiles make; the old local copy answered it empty, and so does this one.
+// The lineup read the tiles make (the current week, no week param); the old local copy answered it empty, and so does this one.
 const UNNAMED_GETS = {
-  '/api/team/lineup?leagueId=1&week=11': { data: [] },
-  '/api/team/lineup?leagueId=1&week=12': { data: [] },
+  '/api/team/lineup?leagueId=1': { data: [] },
 };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
 
@@ -374,7 +373,7 @@ const STANDARD_SLOTS = [
   { key: 'RB', count: 2 },
   { key: 'WR', count: 2 },
 ];
-const lineupUrl = (week) => `/api/team/lineup?leagueId=1&week=${week}`;
+const LINEUP_URL = '/api/team/lineup?leagueId=1';
 const emptyLineup = (week) => ({ data: { week, season: 2026, teamId: 1, entries: [] } });
 
 test.each([
@@ -383,7 +382,7 @@ test.each([
 ])('a %s league renders no Set Lineup tile', async (_phase, league) => {
   mockNamed({
     '/api/league/1': leagueResponse({ ...league, current_week: 1, roster_slots: STANDARD_SLOTS }),
-    [lineupUrl(1)]: emptyLineup(1),
+    [LINEUP_URL]: emptyLineup(1),
   });
   renderWithProviders(<QuickActions leagueId={1} />);
   await screen.findByTestId('quick-actions');
@@ -405,7 +404,7 @@ test('in season the Set Lineup tile renders', async () => {
 test('in season an empty starting slot is still recommended with its count', async () => {
   mockNamed({
     '/api/league/1': leagueResponse({ current_week: 3, roster_slots: STANDARD_SLOTS }),
-    [lineupUrl(3)]: emptyLineup(3),
+    [LINEUP_URL]: emptyLineup(3),
   });
   renderWithProviders(<QuickActions leagueId={1} />);
   await screen.findByTestId('quick-actions');
@@ -424,7 +423,7 @@ test('a completed season renders Draft Room and none of the five in-season cards
       current_week: 18,
       roster_slots: STANDARD_SLOTS,
     }),
-    [lineupUrl(18)]: emptyLineup(18),
+    [LINEUP_URL]: emptyLineup(18),
   });
   renderWithProviders(<QuickActions leagueId={1} />);
   await screen.findByTestId('quick-actions');

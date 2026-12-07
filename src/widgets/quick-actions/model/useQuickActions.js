@@ -22,7 +22,7 @@ import { useTeamLineup } from '../../../entities/roster';
  *
  *   - The lineup read is `useTeamLineup` from `entities/roster`, the SAME read
  *     My Team's Starters section makes (#1981): both mounts are on this page
- *     and share one `/api/team/lineup` request through the `useResource` cache
+ *     and share one `/api/team/lineup` request through the Lineup resource's cache
  *     (ADR 0004), so the two can never disagree about an empty slot or a spent
  *     one. It replaced a `/api/team/roster` read, whose query joins from
  *     `team_players` and drops a departed starter's row, so a spent slot read
@@ -235,8 +235,8 @@ export function useQuickActions(leagueId) {
   // loading one both mean "no recommendation yet" (best effort), which is a
   // decision, not an oversight.
   const { lineup } = useTeamLineup(
-    leagueId != null && !pickemOnly ? leagueId : null,
-    week,
+    leagueId != null && !pickemOnly && week != null ? leagueId : null,
+    null,
   );
 
   // Attention signals only once the lineup read has resolved. Fed `entries`, not

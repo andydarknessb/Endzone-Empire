@@ -293,9 +293,11 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   // empty, so no lineup is read and the card says so instead.
   const phase = league ? deriveLeaguePhase(league) : null;
   const lineupsOpen = phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
+  // The current week (a null week): the entry the Lineup page keeps for it, so its saves show here. Withheld until
+  // the league row is known, as the week used to withhold it.
   const { lineup, loading: lineupLoading } = useTeamLineup(
-    !pickemOnly && lineupsOpen && leagueId != null ? leagueId : null,
-    league?.current_week ?? null,
+    league && !pickemOnly && lineupsOpen && leagueId != null ? leagueId : null,
+    null,
   );
 
   let starters = null;
