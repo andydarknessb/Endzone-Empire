@@ -10,6 +10,9 @@
  * exception: one consumer, not on that list, and every roster mutation
  * would be an invalidation site.
  *
+ * Not every entry is a response. The Lineup resource's pending moves sit under ['team-lineup-pending', leagueId]
+ * (#3189): the Lineup resource writes them, nothing fetches them, and a session drop clears them with the rest.
+ *
  * Keys are arrays, e.g. ['league', 7] or ['pickem-standings', 7, 2026]. Each
  * element is stored under String(), so a route-param string and a numeric id
  * for the same resource share one entry, and a null or undefined element is

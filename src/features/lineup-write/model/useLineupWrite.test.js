@@ -7,13 +7,14 @@ import {
   PENDING_LINEUP_MUTATIONS_KEY,
   readPendingLineupMutations,
 } from '../../../lib/pendingLineupMutations';
-import { applySlotMoves } from '../../../entities/roster';
+import { applySlotMoves, useLineupResource } from '../../../entities/roster';
+import { invalidate } from '../../../lib/resourceCache';
 import { useLineupWrite } from './useLineupWrite';
 import { useSwapPlayers } from './useSwapPlayers';
 
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
-  default: { put: jest.fn() },
+  default: { put: jest.fn(), get: jest.fn() },
 }));
 
 jest.mock('../../../entities/matchup', () => ({ clearWeekMatchupsCache: jest.fn() }));
@@ -479,6 +480,180 @@ describe('Undo on the Lineup saved toast (#1964)', () => {
 
     await waitFor(() => expect(readPendingLineupMutations()).toHaveLength(1));
     expect(mockNotify).toHaveBeenCalledWith(expect.stringContaining('saved offline'), { severity: 'info' });
+  });
+});
+
+// #3189: the Lineup resource and this write wired as LineupPage.jsx wires them, with a second reader of the same Lineup.
+describe('a move held pending while the Lineup resource reads (#3189)', () => {
+  const WIRE = {
+    leagueId: 7,
+    teamId: 3,
+    season: 2026,
+    week: 4,
+    currentWeek: 4,
+    rosterSlots: [{ key: 'QB', count: 1 }, { key: 'WR', count: 2 }],
+    benchSlots: 1,
+    irSlots: 1,
+    entries: [
+      { id: 1, name: 'Josh Allen', position: 'QB', nfl_team: 'BUF', slot: 'QB', projected_points: 24.3, actualPoints: 10, injury_status: null },
+      { id: 2, name: 'Stefon Diggs', position: 'WR', nfl_team: 'HOU', slot: 'WR', projected_points: 15, actualPoints: 4, injury_status: null },
+    ],
+  };
+  const slotOf = (lineup, playerId) => lineup.entries.find((e) => e.playerId === playerId)?.slot;
+  // The server's Lineup after a later change moved player 2 to IR.
+  const wireWithSlot = (slot) => ({ ...WIRE, entries: WIRE.entries.map((e) => (e.id === 2 ? { ...e, slot } : e)) });
+  const rejected = (intent) =>
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(LINEUP_MUTATION_REJECTED_EVENT, { detail: { intent, status: 409, data: { error: 'Lineup is locked' } } })
+      );
+    });
+
+  beforeEach(() => invalidate(undefined, { reload: false }));
+  afterEach(() => apiClient.get.mockReset());
+
+  async function mountPage() {
+    apiClient.get.mockResolvedValue({ data: WIRE });
+    const { result: pageResult } = renderHook(() => {
+      const reader = useLineupResource({ leagueId: 7, week: 4 });
+      const writer = useLineupWrite({
+        leagueId: 7,
+        lineup: reader.lineup,
+        applyMoves: reader.applyMoves,
+        onRejected: () => reader.refetch({ silent: true }),
+      });
+      return { reader, writer };
+    });
+    const { result: otherResult } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+    await waitFor(() => expect(pageResult.current.reader.lineup).not.toBeNull());
+    await waitFor(() => expect(otherResult.current.lineup).not.toBeNull());
+    return { page: pageResult, other: otherResult };
+  }
+
+  test('a save queued offline keeps its slots on every reader through a read that lands, and after its replay lands', async () => {
+    goOffline();
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    const [intent] = readPendingLineupMutations();
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('BENCH');
+    expect(slotOf(other.current.lineup, 2)).toBe('BENCH');
+
+    // The replay takes the intent out of the queue before it answers, as the replay does.
+    window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
+    replayed({ ...LINEUP_REPLAY, intent });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('BENCH');
+    expect(slotOf(other.current.lineup, 2)).toBe('BENCH');
+
+    // A read after the replay shows the server's Lineup, not the replayed move put back.
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
+  });
+
+  test('a queued save the server refuses on replay puts the server\'s slots back on every reader', async () => {
+    goOffline();
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    const [intent] = readPendingLineupMutations();
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('BENCH');
+
+    rejected(intent);
+    await waitFor(() => expect(slotOf(page.current.reader.lineup, 2)).toBe('WR'));
+    expect(slotOf(other.current.lineup, 2)).toBe('WR');
+  });
+
+  test('a save that lands is settled: a later read shows the server\'s slots, not the landed move put back', async () => {
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    // The server moved the player again after our save landed.
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
+  });
+
+  test('a refused save is settled: a later read shows the server\'s slots, not the refused move', async () => {
+    apiClient.put.mockRejectedValue(refused());
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('WR');
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('WR');
+    expect(slotOf(other.current.lineup, 2)).toBe('WR');
+  });
+
+  // Another tab replays the queued save: the queue empties there and this tab hears no event, so the move must stop
+  // holding on this tab's reads by itself (#3189).
+  test('a queued save replayed in another tab stops holding its move, so a later server change shows through', async () => {
+    goOffline();
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    expect(readPendingLineupMutations()).toHaveLength(1);
+    window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
+  });
+
+  // The gap the old comment named (two writes share a player, one refused) as the readers show it now: the first write
+  // lands, the second is refused, and its rollback goes to the slot its own snapshot held (WR), not to the server's (BENCH).
+  test('two writes on one player: the first lands, the second is refused, and the readers show the slot the refused write rolled back to', async () => {
+    const { page, other } = await mountPage();
+    const { submit } = page.current.writer;
+    let land;
+    let refuse;
+    apiClient.put.mockReturnValueOnce(new Promise((resolve) => { land = resolve; }));
+    apiClient.put.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+
+    // Both writes are made from the same Lineup, so both snapshots hold WR for player 2.
+    let landing;
+    let refusing;
+    act(() => {
+      landing = submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    act(() => {
+      refusing = submit([{ playerId: 2, slot: 'FLEX' }]);
+    });
+    await act(async () => {
+      land({ data: {} });
+      await landing;
+    });
+    await act(async () => {
+      refuse(refused());
+      await refusing;
+    });
+
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('WR');
+    expect(slotOf(other.current.lineup, 2)).toBe('WR');
   });
 });
 

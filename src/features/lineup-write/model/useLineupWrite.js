@@ -2,9 +2,18 @@ import useResilientLineupMutation from '../../../hooks/useResilientLineupMutatio
 import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { clearWeekMatchupsCache } from '../../../entities/matchup';
+import { markQueuedMoves, settlePendingMoves } from '../../../entities/roster';
 import { describeOutcome } from './describeOutcome';
 
 const CORRECT_WEEK = /\/correct-week$/;
+
+// A queued save's pending move, by the queued intent's id (#3189). The replay's answer settles it. Module state, so it
+// outlives a remount of the page that queued the save.
+const queuedMoves = new Map();
+const settleQueued = (intent) => {
+  settlePendingMoves(queuedMoves.get(intent?.id));
+  queuedMoves.delete(intent?.id);
+};
 
 /**
  * The one Lineup write (spec #2042, #1881, #1964, #1969). The Lineup page calls
@@ -40,6 +49,7 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
   const notify = useSnackbar();
   const { saveLineup } = useResilientLineupMutation({
     onReplaySuccess: (detail) => {
+      settleQueued(detail?.intent);
       clearWeekMatchupsCache(leagueId);
       onLanded?.();
       if (CORRECT_WEEK.test(detail?.intent?.endpoint ?? '')) {
@@ -50,7 +60,8 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
       notify(message, { severity });
     },
     // A queued save the server permanently refused: the "saved offline" toast is no longer true.
-    onReplayRejected: ({ status, data }) => {
+    onReplayRejected: ({ intent, status, data }) => {
+      settleQueued(intent);
       const { message } = readHttpFailure({ response: { status, data } });
       notify(message ? `Offline lineup change not saved: ${message}` : 'A lineup change saved offline was refused', {
         severity: 'error',
@@ -67,18 +78,25 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
       .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.playerId === m.playerId)?.slot }))
       .filter((m) => m.slot != null);
     // A rollback passes `owned`: the moves this run wrote, so only ids still holding that slot reset and a newer write survives.
-    // ponytail: two in-flight writes sharing a player, one refused, can still leave client and server apart until the next refetch.
-    applyMoves(moves, { on: snapshot });
+    // The move stays pending until its save settles, so a read that lands meanwhile keeps it (#3189).
+    const pending = applyMoves(moves, { on: snapshot });
     let result;
     try {
       result = await saveLineup({ leagueId: Number(leagueId), week: snapshot?.week, moves });
     } catch (err) {
+      settlePendingMoves(pending);
+      // shortcut: a refused write rolls back to the slot its own snapshot held, so when another write on the same player landed first the readers keep the pre-landing slot until the next read, upgrade by rolling back to the last server-confirmed slot
       applyMoves(undoOf ?? inverse, { owned: moves, on: snapshot });
       notify(readHttpFailure(err).message || "Couldn't save your lineup. Try again.", { severity: 'error' });
       return;
     }
-    // Outside the try: once the save has landed, a throw here must not roll it back or toast a failure.
-    if (!result.queued) {
+    // A queued save settles when its replay answers (settleQueued). Outside the try: once the save has landed, a throw
+    // here must not roll it back or toast a failure.
+    if (result.queued) {
+      queuedMoves.set(result.intent.id, pending);
+      markQueuedMoves(pending, result.intent.id);
+    } else {
+      settlePendingMoves(pending);
       clearWeekMatchupsCache(leagueId);
       onLanded?.();
     }

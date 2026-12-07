@@ -1,5 +1,7 @@
 import apiClient from '../../../api/apiClient';
 import { parseRosterSlots } from '../../../shared/lib';
+import { readPendingLineupMutations } from '../../../lib/pendingLineupMutations';
+import { read, setResource } from '../../../lib/resourceCache';
 import { lineupEntries } from './lineupModel';
 
 // One copy per League and week (ADR 0004). A null week keys the current one, as the read without `week` does.
@@ -36,6 +38,44 @@ export function applySlotMoves(body, slotMoves, { owned, on } = {}) {
   const ownedSlot = owned && new Map(owned.map((m) => [m.playerId, m.slot]));
   const resets = (e) => slotByPlayer.has(e.id) && (!ownedSlot || ownedSlot.get(e.id) === e.slot);
   return { ...body, entries: body.entries.map((e) => (resets(e) ? { ...e, slot: slotByPlayer.get(e.id) } : e)) };
+}
+
+// The moves a Lineup save has made and not yet settled, per League (#3189). They ride the cache, so a session drop
+// (invalidate) clears them with the Lineup itself.
+const pendingKey = (leagueId) => ['team-lineup-pending', leagueId];
+
+/**
+ * A move whose save is pending: its slots stay on top of any read that lands before the save settles. `on` is the
+ * Lineup it was made on.
+ */
+export function holdPendingMoves(leagueId, slotMoves, on) {
+  if (!on) return null;
+  const token = { leagueId, slotMoves, on, intentId: null };
+  const key = pendingKey(leagueId);
+  setResource(key, [...(read(key)?.data ?? []), token]);
+  return token;
+}
+
+/** The save landed or was refused: the server's answer stands from now on, so the move stops riding on reads. */
+export function settlePendingMoves(token) {
+  if (!token) return;
+  const key = pendingKey(token.leagueId);
+  setResource(key, (read(key)?.data ?? []).filter((p) => p !== token));
+}
+
+/** The save was queued offline under `intentId`: from now on the move holds only while that intent is in the queue. */
+export function markQueuedMoves(token, intentId) {
+  if (token) token.intentId = intentId;
+}
+
+/**
+ * A body a read just landed with, with every pending move made on that Lineup applied on top. A queued move holds only
+ * while its intent is still in the queue, so a replay in another tab ends it without a message (#3189).
+ */
+export function withPendingMoves(leagueId, body) {
+  const queued = new Set(readPendingLineupMutations().map((intent) => intent.id));
+  const live = (read(pendingKey(leagueId))?.data ?? []).filter((p) => p.intentId == null || queued.has(p.intentId));
+  return live.reduce((b, p) => applySlotMoves(b, p.slotMoves, { on: p.on }), body);
 }
 
 /** A live delta on the wire entries' `actualPoints`, summed the way the Ledger always showed it. */
