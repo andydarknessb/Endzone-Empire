@@ -717,3 +717,39 @@ test('1440x900: the first row\'s caption reads "covers bye" and is not cut', asy
   expect(caption.text).toBe('covers bye');
   expect(caption.scrollWidth, `caption ${JSON.stringify(caption)}`).toBeLessThanOrEqual(caption.clientWidth);
 });
+
+// A name that wraps on a phone card touches neither its position tag nor its injury tag. The name button is a 44px
+// target pulled 10px into the lines around it, so the text is measured (a Range), not the button's box.
+function probeCardNames() {
+  return Array.from(document.querySelectorAll('[data-testid="player-row-card"]')).map((card) => {
+    const button = card.querySelector('button') as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const lines = Array.from(range.getClientRects());
+    const tags = Array.from(card.querySelectorAll('[data-position], [data-status]')).map((tag) => tag.getBoundingClientRect());
+    const touches = (line: DOMRect, tag: DOMRect) => line.left < tag.right && tag.left < line.right && line.top < tag.bottom && tag.top < line.bottom;
+    return {
+      name: button.textContent,
+      lines: new Set(lines.map((line) => Math.round(line.top))).size,
+      tags: tags.length,
+      overlapped: tags.filter((tag) => lines.some((line) => touches(line, tag))).length,
+    };
+  });
+}
+
+for (const [name, viewport] of [['390x844', PHONE], ['320x700', { width: 320, height: 700 }]] as const) {
+  test(`${name}: a long name that wraps on a card touches no tag`, async ({ page }) => {
+    await setupPlayersPageLayout(page, { longNames: true });
+    await page.setViewportSize(viewport);
+    await page.goto(PLAYERS_LAYOUT_URL);
+    await expect(page.getByTestId('player-row-card')).toHaveCount(10);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+
+    const cards = await page.evaluate(probeCardNames);
+    // eslint-disable-next-line no-console
+    console.log(`PLAYERS_LAYOUT_CARD_NAMES ${JSON.stringify(cards)}`);
+    expect(cards.filter((card) => card.lines > 1).length, 'a name wrapped, so a list of one-line names cannot pass').toBeGreaterThan(0);
+    expect(cards.reduce((sum, card) => sum + card.tags, 0), 'ten position tags and the Q and O injury tags are measured').toBe(12);
+    expect(cards.filter((card) => card.overlapped > 0), 'names whose text touches a tag').toEqual([]);
+  });
+}
