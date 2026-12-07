@@ -15,6 +15,19 @@ export function useFocusHandOff({ overlays = [], resolve }) {
   const holding = useRef(null); // the control a hand-off put focus on, watched until it leaves
   const latest = useRef({ overlays, resolve });
   useLayoutEffect(() => { latest.current = { overlays, resolve }; });
+  // A blur that leaves the held control in the page is the manager moving on, so the hold ends. A removal blurs it too,
+  // but Chromium fires that blur while the control is still connected, so the check waits a microtask for the removal.
+  useEffect(() => {
+    const onBlur = (event) => {
+      const held = holding.current;
+      if (!held || event.target !== held.el) return;
+      Promise.resolve().then(() => {
+        if (holding.current === held && held.el.isConnected) holding.current = null;
+      });
+    };
+    document.addEventListener('blur', onBlur, true);
+    return () => document.removeEventListener('blur', onBlur, true);
+  }, []);
   const moveFocus = ({ key, preventScroll }) => {
     const target = latest.current.resolve(key);
     if (!target) {

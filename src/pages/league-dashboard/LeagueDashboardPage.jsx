@@ -48,7 +48,7 @@ import { layoutPlan } from './layoutPlan';
 const EMPTY_HIDDEN_SX = { '&:empty': { display: 'none' } };
 
 // Your move's controls and the foot each one renders. A one-foot card is one link whose foot is a span
-// holding the label; a foot of a shared lock is a link that is its label. A focus carry matches on the
+// holding the label; a foot of a shared lock is a link that is its label. A Focus hand-off matches on the
 // label, not the accessible name: the card's name gains a countdown once its lock turns urgent.
 const MOVE_CONTROL = 'a[href], button';
 const footLabelOf = (control, labels) => labels.find((label) => (
