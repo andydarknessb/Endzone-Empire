@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import { useFocusHandOff } from './focusHandOff';
 
 // Stands for an overlay whose own focus return runs in a passive cleanup on close, as MUI's does.
@@ -191,12 +192,26 @@ describe('useFocusHandOff', () => {
     expect(document.body).toHaveFocus();
   });
 
+  test('a window deactivation blurs the held control with focus still on it, so the hold stays and a later swap lands focus', async () => {
+    const { handle, show } = setup();
+    const pressed = screen.getByRole('button', { name: 'pressed' });
+    act(() => pressed.focus());
+    act(() => handle.request({ key: 'holder', from: pressed, preventScroll: false }));
+    show({ showPressed: false, showHolder: true, holderKey: 1 });
+    const holder = screen.getByRole('button', { name: 'holder' });
+    expect(holder).toHaveFocus();
+    await act(async () => holder.dispatchEvent(new FocusEvent('blur')));
+    expect(holder).toHaveFocus();
+    show({ showPressed: false, showHolder: true, holderKey: 2 });
+    expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+  });
+
   // Chromium blurs a focused control while it is still connected as it is removed; jsdom fires nothing on removal.
   // This wraps removeChild so the blur comes first, as it does in the browser.
   describe('a removal that blurs the focused control first, as Chromium does', () => {
     let removeSpy;
+    const remove = Node.prototype.removeChild;
     beforeEach(() => {
-      const remove = Node.prototype.removeChild;
       removeSpy = jest.spyOn(Node.prototype, 'removeChild').mockImplementation(function removeChild(child) {
         // eslint-disable-next-line testing-library/no-node-access
         if (child.contains(document.activeElement)) document.activeElement.blur();
@@ -224,6 +239,43 @@ describe('useFocusHandOff', () => {
       show({ showPressed: true, showHolder: true });
       show({ showPressed: false, showHolder: true });
       expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+    });
+
+    test('a removal whose passive effect runs in a later task still keeps the hold, so the replacement gets focus', async () => {
+      // Outside act, the 6 ms spin makes Scheduler yield before the passive effect, so the blur microtask runs first.
+      const prevActEnv = window.IS_REACT_ACT_ENVIRONMENT;
+      window.IS_REACT_ACT_ENVIRONMENT = false;
+      removeSpy.mockImplementation(function removeChild(child) {
+        // eslint-disable-next-line testing-library/no-node-access
+        if (child.contains(document.activeElement)) document.activeElement.blur();
+        const until = performance.now() + 6;
+        while (performance.now() < until) { /* spin */ }
+        return remove.call(this, child);
+      });
+      const handle = {};
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      const settle = async () => {
+        for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      try {
+        root.render(<Harness handle={handle} showPressed showHolder={false} />);
+        await settle();
+        const pressed = screen.getByRole('button', { name: 'pressed' });
+        pressed.focus();
+        handle.request({ key: 'holder', from: pressed, preventScroll: false });
+        root.render(<Harness handle={handle} showPressed={false} showHolder holderKey={1} />);
+        await settle();
+        expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+        root.render(<Harness handle={handle} showPressed={false} showHolder holderKey={2} />);
+        await settle();
+        expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+      } finally {
+        root.unmount();
+        container.remove();
+        window.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+      }
     });
   });
 });
