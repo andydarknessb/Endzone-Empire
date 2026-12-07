@@ -49,7 +49,9 @@ function NameButton({ player, onOpenPlayer, wrap = false }) {
         display: wrap ? 'inline-flex' : 'block',
         alignItems: 'center',
         lineHeight: wrap ? undefined : '44px',
-        padding: 0,
+        // The margin pulls a one-line 44px target back to a 24px line. A wrapped name pads the same 10px, so its text stays in its own lines.
+        boxSizing: 'border-box',
+        padding: wrap ? '10px 0' : 0,
         margin: '-10px 0',
         border: 0,
         borderRadius: 0,

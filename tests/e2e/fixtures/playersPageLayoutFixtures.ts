@@ -29,11 +29,12 @@ const SEASON_UNAVAILABLE_SEEDS: Seed[] = [
 ];
 
 // `longNames` swaps the last three seeds for long names with injury tags and a player with no NFL team:
-// the Player column's truncation case (#3055).
+// the Player column's truncation case (#3055). The last is rostered by a team with a long name, which leaves the
+// name on a 390px card too little width for one line.
 const LONG_NAME_SEEDS: Seed[] = [
   { name: 'Marquez Valdes-Scantling', position: 'WR', state: 'free_agent', injury: 'Q' },
   { name: 'Clyde Edwards-Helaire', position: 'RB', state: 'waivers', injury: 'O' },
-  { name: 'Kenneth Walker-Richardson', position: 'RB', state: 'free_agent', noNflTeam: true },
+  { name: 'Kenneth Walker-Richardson', position: 'RB', state: 'rostered', teamName: 'Keep my team name out yo mouth', noNflTeam: true },
 ];
 
 const SEEDS: Seed[] = [
