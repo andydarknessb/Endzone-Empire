@@ -1273,3 +1273,13 @@ test('the under-one-hour Danger state flips while the page is open', async () =>
     jest.useRealTimers();
   }
 });
+
+// The answer-everything lineup mock above would keep a call site that pins a week (`useTeamLineup(leagueId, 4)`)
+// green, so this names the one URL the page reads: the current week, no `week` param.
+test('the page reads the lineup for the current week only, one URL', async () => {
+  setup();
+  renderPage();
+  await screen.findByText('Breece Hall');
+  const lineupUrls = apiClient.get.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/team/lineup'));
+  expect([...new Set(lineupUrls)]).toEqual(['/api/team/lineup?leagueId=1']);
+});

@@ -3732,6 +3732,53 @@ describe('Advance week', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
   });
+
+  // The advance moves the League's current week, and My team's starters header with it. Only the League read
+  // refetches on the advance; the lineup body under that header (keyed on no week) must re-read too, or the new
+  // week's header sits over last week's starters.
+  test('after an advance My team shows the new week\'s starters, not the old ones', async () => {
+    const leagueAt = (week) => mpLeague({
+      league: {
+        draft_status: 'complete', season_status: 'regular', current_week: week, is_commissioner: true,
+        roster_slots: quickActionsStandardSlots,
+      },
+    });
+    const lineupAt = (week, name) => ({
+      data: { leagueId: 1, teamId: 1, season: 2026, week, currentWeek: week, entries: [{ id: week, name, slot: 'QB', bye_week: null, onBye: false }] },
+    });
+    const lineupGets = () => apiClient.get.mock.calls.filter(([url]) => url === '/api/team/lineup?leagueId=1');
+    let advanced = false;
+    mockGets({
+      '/api/league/1': leagueAt(1),
+      [MP_LIST_URL]: mpMatchupsList(finalRows()),
+      '/api/team/lineup/advice?leagueId=1&week=2': { data: [] },
+      ...actionItems([]),
+    });
+    const answer = apiClient.get.getMockImplementation();
+    apiClient.get.mockImplementation((url) => {
+      if (url === '/api/league/1') return Promise.resolve(leagueAt(advanced ? 2 : 1));
+      if (url === '/api/team/lineup?leagueId=1') return Promise.resolve(advanced ? lineupAt(2, 'Bravo Starter') : lineupAt(1, 'Alpha Starter'));
+      return answer(url);
+    });
+    apiClient.post.mockImplementationOnce(() => {
+      advanced = true;
+      return Promise.resolve({ data: {} });
+    });
+    renderPage();
+
+    const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(within(screen.getByTestId('my-team-summary')).getByText('Alpha Starter')).toBeInTheDocument());
+    const before = lineupGets().length;
+    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+    const myTeam = screen.getByTestId('my-team-summary');
+    await waitFor(() => expect(within(myTeam).getByText('Bravo Starter')).toBeInTheDocument());
+    expect(within(myTeam).getByText('Starters · Week 2')).toBeInTheDocument();
+    expect(within(myTeam).queryByText('Alpha Starter')).not.toBeInTheDocument();
+    expect(lineupGets().length).toBeGreaterThan(before);
+  });
 });
 
 // AC6: no polling, no Refresh: the scoreboard moves on the scores:updated socket event.

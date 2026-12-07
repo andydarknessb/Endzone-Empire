@@ -13,7 +13,7 @@ import QuickActions from '../../widgets/quick-actions';
 import { useMatchupPreview } from '../../widgets/matchup-preview';
 import { useLiveScores, useWeekMatchups } from '../../entities/matchup';
 import { useActionItems, itemType, lineupProblemFor, playModel } from '../../entities/action-item';
-import { adviceNote, useAdvice } from '../../entities/roster';
+import { adviceNote, invalidateLineups, useAdvice } from '../../entities/roster';
 import { usePickemSettings } from '../../entities/pickem-game';
 import { useTrophies } from '../../components/TrophyCase/TrophyCase';
 import {
@@ -397,7 +397,14 @@ function DashboardBody({
 
   const commissionerStrip = (
     <Box component="section" data-testid="slot-commissioner-strip" sx={EMPTY_HIDDEN_SX}>
-      <CommissionerStrip leagueId={leagueId} invite={inviteInStrip ? invite : undefined} onAdvanced={actions.reload} />
+      <CommissionerStrip
+        leagueId={leagueId}
+        invite={inviteInStrip ? invite : undefined}
+        onAdvanced={() => {
+          invalidateLineups(leagueId);
+          actions.reload();
+        }}
+      />
     </Box>
   );
 

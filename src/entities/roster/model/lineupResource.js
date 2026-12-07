@@ -1,11 +1,15 @@
 import apiClient from '../../../api/apiClient';
 import { parseRosterSlots } from '../../../shared/lib';
 import { readPendingLineupMutations } from '../../../lib/pendingLineupMutations';
-import { read, setResource } from '../../../lib/resourceCache';
+import { invalidate, read, setResource } from '../../../lib/resourceCache';
 import { lineupEntries } from './lineupModel';
 
 // One copy per League and week (ADR 0004). A null week keys the current one, as the read without `week` does.
 export const lineupKey = (leagueId, week) => ['team-lineup', leagueId, week];
+
+// A week advance moves the current week under the null-week entry, which no key change re-reads: every mounted
+// lineup of the League re-reads silently through its subscription.
+export const invalidateLineups = (leagueId) => invalidate(['team-lineup', leagueId]);
 
 export function fetchLineupBody(leagueId, week) {
   const weekParam = week != null ? `&week=${week}` : '';
