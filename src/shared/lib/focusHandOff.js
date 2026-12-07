@@ -9,20 +9,23 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 // timing rules: focus moves only once the control that held it has left the page and focus has fallen to <body> (#2897);
 // a named overlay that is open holds the hand-off, and the hand-off acts in a passive effect after the overlay's own focus
 // return (#2906); `preventScroll` reaches `focus()` (#2946, #2950); and the control that takes focus is remembered, so a
-// refused save whose rollback unmounts it sends focus on again (#2897). A hand-off with no target moves nothing and ends.
+// refused save whose rollback unmounts it sends focus on again (#2897). A blur that moves focus off the remembered control
+// while it stays in the page ends the hold; a window or tab deactivation blurs it with focus still on it, and does not.
+// A hand-off with no target moves nothing and ends.
 export function useFocusHandOff({ overlays = [], resolve }) {
   const pending = useRef(null); // a request, settled by the next passive effect after the render it asked for
   const holding = useRef(null); // the control a hand-off put focus on, watched until it leaves
   const latest = useRef({ overlays, resolve });
   useLayoutEffect(() => { latest.current = { overlays, resolve }; });
-  // A blur that leaves the held control in the page is the manager moving on, so the hold ends. A removal blurs it too,
-  // but Chromium fires that blur while the control is still connected, so the check waits a microtask for the removal.
+  // A blur that moves focus off the held control while it stays in the page is the manager moving on, so the hold ends.
+  // A removal blurs it too, but Chromium fires that blur while the control is still connected,
+  // so the check waits a microtask for the removal.
   useEffect(() => {
     const onBlur = (event) => {
       const held = holding.current;
       if (!held || event.target !== held.el) return;
       Promise.resolve().then(() => {
-        if (holding.current === held && held.el.isConnected) holding.current = null;
+        if (holding.current === held && held.el.isConnected && document.activeElement !== held.el) holding.current = null;
       });
     };
     document.addEventListener('blur', onBlur, true);
