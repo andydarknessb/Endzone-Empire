@@ -527,10 +527,10 @@ const originalTrade = { id: 5, status: 'pending', proposing_team_id: 41, receivi
 /**
  * Handlers for the whole counter path in registration order (tried in order,
  * so the specific WHERE-clause matchers precede any generic verb/table one):
- *   - loadTrade's League read locks the League row via the immutable
- *     league_id subquery; proposeTradeWith re-reads the League unlocked by id.
- *     Both would match a generic `select('leagues')`, so the subquery form is
- *     registered first and the plain `= $1` form second (#1077 trap 3).
+ *   - The League write's lookup reads the Trade's league_id, and the write then
+ *     locks that League before proposeTradeWith takes the held row. The lock
+ *     statement is answered by the FOR NO KEY UPDATE matcher, registered first;
+ *     the plain `= $1` read matcher second (#1077 trap 3).
  *   - loadTrade's `IN ($1, $2)` team read, requireMember's
  *     `league_id/owner_id` read and the propose's `id = $1 AND league_id = $2`
  *     read each get their own matcher (#1077 trap 2 / #1054): requireMember is
@@ -1375,5 +1375,46 @@ test('proposeTrade queues its offer push to run after COMMIT', async (t) => {
   await proposeTrade({ leagueId: 1, userId: 8, receivingTeamId: 41, playerIds: [55, 66] });
 
   assert.deepEqual(pushes, [true], 'one push, and COMMIT had already run when it was sent');
+  world.assertClean();
+});
+
+test('proposeTrade: a push that throws after the proposal commits is reported once and the call still resolves', async (t) => {
+  const roster = [{ player_id: 55, team_id: 42 }, { player_id: 66, team_id: 41 }];
+  const world = createFakePool(counterWorld({ roster })).install(t);
+  const logged = t.mock.method(logger, 'error', () => {});
+  const captured = t.mock.method(sentry, 'captureError', () => {});
+  t.mock.method(pushAlerts, 'sendAlert', async () => { throw new Error('push service is down'); });
+
+  const newTrade = await proposeTrade({ leagueId: 1, userId: 8, receivingTeamId: 41, playerIds: [55, 66] });
+
+  assert.equal(newTrade.id, 99, 'the proposal resolves to the new offer');
+  assert.equal(world.matching(/^COMMIT$/).length, 1, 'the proposal committed before the push ran');
+  assert.equal(logged.mock.callCount(), 1, 'the push failure is reported once through the logger');
+  assert.equal(logged.mock.calls[0].arguments[1], 'League write committed but an after-commit step failed');
+  assert.equal(captured.mock.callCount(), 1, 'and once to Sentry');
+  world.assertClean();
+});
+
+test("respondToTrade: a Trade id that does not exist goes through the League write's lookup and 404s", async (t) => {
+  // The lookup finds no Trade, so the League lock runs with a null id and matches no League.
+  const world = createFakePool([
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, (text, [leagueId]) => ({
+      rows: leagueId == null ? [] : [{ id: 1, draft_status: 'complete', transactions_locked: false }],
+    })],
+    [select('trades'), () => ({ rows: [] })],
+  ]).install(t);
+
+  await assert.rejects(
+    respondToTrade({ tradeId: 404, userId: 8, action: 'accept' }),
+    (error) => error instanceof TradeError && error.statusCode === 404 && error.message === 'trade not found'
+  );
+
+  assert.equal(world.calls[0].text, 'BEGIN', 'the League write opens its transaction first');
+  assert.equal(at(world.calls, /^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/), 1, "the lookup reads the Trade's League");
+  assert.equal(at(world.calls, /^UPDATE "leagues" SET "board_version"/), 2, 'the League lock runs with the null lookup');
+  assert.deepEqual(world.calls[2].params, [null]);
+  assert.equal(at(world.calls, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades read finds nothing');
+  assert.equal(world.calls[4].text, 'ROLLBACK', 'the write rolls back');
+  assert.equal(world.matching(/^COMMIT$/).length, 0, 'nothing committed');
   world.assertClean();
 });

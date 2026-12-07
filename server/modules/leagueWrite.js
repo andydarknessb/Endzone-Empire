@@ -34,11 +34,12 @@ async function runCheck(check, args) {
  *
  * `check({ client, leagueId, league })` is optional and must only read. It runs
  * before the lock with `league` null, and again under the lock with the held row.
- * It refuses by throwing, and the write rejects with that error; or by returning
- * `{ refused: value }`, and the write resolves to `value` in place of the body's
- * result. Any other return passes. A refusal before the lock takes no lock and
- * leaves the board version where it was. A refusal under the lock rolls the
- * write back.
+ * For an unknown League both runs get null, so a check reads what it decides on
+ * and does not branch on `league`. It refuses by throwing, and the write rejects
+ * with that error; or by returning `{ refused: value }`, and the write resolves
+ * to `value` in place of the body's result. Any other return passes. A refusal
+ * before the lock takes no lock and leaves the board version where it was. A
+ * refusal under the lock rolls the write back.
  *
  * Without `within`: after BEGIN come the lookup and the first check, then the
  * statement that locks the League row FOR NO KEY UPDATE and advances its board
