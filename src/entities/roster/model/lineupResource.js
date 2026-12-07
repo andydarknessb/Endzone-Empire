@@ -1,5 +1,6 @@
 import apiClient from '../../../api/apiClient';
 import { parseRosterSlots } from '../../../shared/lib';
+import { readPendingLineupMutations } from '../../../lib/pendingLineupMutations';
 import { read, setResource } from '../../../lib/resourceCache';
 import { lineupEntries } from './lineupModel';
 
@@ -49,7 +50,7 @@ const pendingKey = (leagueId) => ['team-lineup-pending', leagueId];
  */
 export function holdPendingMoves(leagueId, slotMoves, on) {
   if (!on) return null;
-  const token = { leagueId, slotMoves, on };
+  const token = { leagueId, slotMoves, on, intentId: null };
   const key = pendingKey(leagueId);
   setResource(key, [...(read(key)?.data ?? []), token]);
   return token;
@@ -62,9 +63,19 @@ export function settlePendingMoves(token) {
   setResource(key, (read(key)?.data ?? []).filter((p) => p !== token));
 }
 
-/** A body a read just landed with, with every pending move made on that Lineup applied on top. */
+/** The save was queued offline under `intentId`: from now on the move holds only while that intent is in the queue. */
+export function markQueuedMoves(token, intentId) {
+  if (token) token.intentId = intentId;
+}
+
+/**
+ * A body a read just landed with, with every pending move made on that Lineup applied on top. A queued move holds only
+ * while its intent is still in the queue, so a replay in another tab ends it without a message (#3189).
+ */
 export function withPendingMoves(leagueId, body) {
-  return (read(pendingKey(leagueId))?.data ?? []).reduce((b, p) => applySlotMoves(b, p.slotMoves, { on: p.on }), body);
+  const queued = new Set(readPendingLineupMutations().map((intent) => intent.id));
+  const live = (read(pendingKey(leagueId))?.data ?? []).filter((p) => p.intentId == null || queued.has(p.intentId));
+  return live.reduce((b, p) => applySlotMoves(b, p.slotMoves, { on: p.on }), body);
 }
 
 /** A live delta on the wire entries' `actualPoints`, summed the way the Ledger always showed it. */

@@ -2,7 +2,7 @@ import useResilientLineupMutation from '../../../hooks/useResilientLineupMutatio
 import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { clearWeekMatchupsCache } from '../../../entities/matchup';
-import { settlePendingMoves } from '../../../entities/roster';
+import { markQueuedMoves, settlePendingMoves } from '../../../entities/roster';
 import { describeOutcome } from './describeOutcome';
 
 const CORRECT_WEEK = /\/correct-week$/;
@@ -94,6 +94,7 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
     // here must not roll it back or toast a failure.
     if (result.queued) {
       queuedMoves.set(result.intent.id, pending);
+      markQueuedMoves(pending, result.intent.id);
     } else {
       settlePendingMoves(pending);
       clearWeekMatchupsCache(leagueId);

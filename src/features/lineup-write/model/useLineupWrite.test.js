@@ -500,6 +500,8 @@ describe('a move held pending while the Lineup resource reads (#3189)', () => {
     ],
   };
   const slotOf = (lineup, playerId) => lineup.entries.find((e) => e.playerId === playerId)?.slot;
+  // The server's Lineup after a later change moved player 2 to IR.
+  const wireWithSlot = (slot) => ({ ...WIRE, entries: WIRE.entries.map((e) => (e.id === 2 ? { ...e, slot } : e)) });
   const rejected = (intent) =>
     act(() => {
       window.dispatchEvent(
@@ -542,9 +544,19 @@ describe('a move held pending while the Lineup resource reads (#3189)', () => {
     expect(slotOf(page.current.reader.lineup, 2)).toBe('BENCH');
     expect(slotOf(other.current.lineup, 2)).toBe('BENCH');
 
+    // The replay takes the intent out of the queue before it answers, as the replay does.
+    window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
     replayed({ ...LINEUP_REPLAY, intent });
     expect(slotOf(page.current.reader.lineup, 2)).toBe('BENCH');
     expect(slotOf(other.current.lineup, 2)).toBe('BENCH');
+
+    // A read after the replay shows the server's Lineup, not the replayed move put back.
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
   });
 
   test('a queued save the server refuses on replay puts the server\'s slots back on every reader', async () => {
@@ -560,6 +572,56 @@ describe('a move held pending while the Lineup resource reads (#3189)', () => {
     rejected(intent);
     await waitFor(() => expect(slotOf(page.current.reader.lineup, 2)).toBe('WR'));
     expect(slotOf(other.current.lineup, 2)).toBe('WR');
+  });
+
+  test('a save that lands is settled: a later read shows the server\'s slots, not the landed move put back', async () => {
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    // The server moved the player again after our save landed.
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
+  });
+
+  test('a refused save is settled: a later read shows the server\'s slots, not the refused move', async () => {
+    apiClient.put.mockRejectedValue(refused());
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('WR');
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('WR');
+    expect(slotOf(other.current.lineup, 2)).toBe('WR');
+  });
+
+  // Another tab replays the queued save: the queue empties there and this tab hears no event, so the move must stop
+  // holding on this tab's reads by itself (#3189).
+  test('a queued save replayed in another tab stops holding its move, so a later server change shows through', async () => {
+    goOffline();
+    const { page, other } = await mountPage();
+
+    await act(async () => {
+      await page.current.writer.submit([{ playerId: 2, slot: 'BENCH' }]);
+    });
+    expect(readPendingLineupMutations()).toHaveLength(1);
+    window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
+    apiClient.get.mockResolvedValue({ data: wireWithSlot('IR') });
+    await act(async () => {
+      await page.current.reader.refetch({ silent: true });
+    });
+    expect(slotOf(page.current.reader.lineup, 2)).toBe('IR');
+    expect(slotOf(other.current.lineup, 2)).toBe('IR');
   });
 
   // The gap the old comment named (two writes share a player, one refused) as the readers show it now: the first write

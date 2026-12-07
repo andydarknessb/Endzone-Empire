@@ -123,7 +123,7 @@ export { useTeamLineup, useLedgerSections } from './model/useTeamLineup';
 // `applySlotMoves` is the same slot rule, exported for a feature test's own Lineup harness. `settlePendingMoves` ends
 // a move's pending hold once its save lands, is refused or its queued replay answers (#3189).
 export { useLineupResource } from './model/useLineupResource';
-export { applySlotMoves, settlePendingMoves } from './model/lineupResource';
+export { applySlotMoves, markQueuedMoves, settlePendingMoves } from './model/lineupResource';
 export { useAdvice } from './model/useAdvice';
 export { adviceNote, adviceGain } from './model/adviceNote';
 export {

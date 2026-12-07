@@ -23,8 +23,8 @@ import {
  * `applyMoves(moves, { owned, on })` is the optimistic patch and the rollback (`owned` = the moves the failed
  * run wrote, `on` = the Lineup the move was made on). A move stays on top of any read that lands before its save
  * settles: `settlePendingMoves(token)`, with the token `applyMoves` returned, drops it (#3189).
- * `applyScoreEvent(event)` applies a `scores:updated` event's points deltas to the viewed week. The page feeds it from the score subscription it already holds, so the
- * Lineup adds no second score subscription.
+ * `applyScoreEvent(event)` applies a `scores:updated` event's points deltas to the viewed week. The page feeds it
+ * from the score subscription it already holds, so the Lineup adds no second score subscription.
  *
  * @param {{ leagueId: number|string|null, week: number|string|null }} args
  */
@@ -94,7 +94,8 @@ export function useLineupResource({ leagueId, week }) {
     });
   }, [serialized, refetch]);
 
-  // A move returns its pending token for settlePendingMoves once its save lands or is refused; a rollback (`owned`) holds nothing.
+  // A move returns its pending token for settlePendingMoves once its save lands or is refused;
+  // a rollback (`owned`) holds nothing.
   const applyMoves = useCallback((slotMoves, { owned, on } = {}) => {
     if (serialized == null) return null;
     const { leagueId: id, week: wk } = argsRef.current;
