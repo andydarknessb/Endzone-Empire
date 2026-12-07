@@ -21,10 +21,11 @@ async function runCheck(check, args) {
 }
 
 /**
- * leagueWrite({ leagueId, lookup, check, label, within }, body) - the League write
- * (CONTEXT.md, League write; ADR 0070 and its 2026-12-04 amendment). It owns the
- * League-row lock, the transaction close (withTransaction, ADR 0033) and the
- * after-commit queue. A caller supplies a body and never takes the lock itself.
+ * leagueWrite({ leagueId, lookup, check, create, db, label, within }, body) - the
+ * League write (CONTEXT.md, League write; ADR 0070 and its 2026-12-04 amendment).
+ * It owns the League-row lock, the transaction close (withTransaction, ADR 0033)
+ * and the after-commit queue. A caller supplies a body and never takes the lock
+ * itself.
  *
  * The League is `leagueId`, or `lookup(client)`: a read on the transaction's own
  * client, before the lock, that resolves to the League id (null when there is
@@ -74,7 +75,8 @@ async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, 
   }
   if (within) {
     if (lookup || check) throw new Error('leagueWrite: a nested write takes neither a lookup nor a check');
-    if (!within.league || String(within.league.id) !== String(leagueId)) {
+    if (!within.league) throw new Error('leagueWrite: a nested write needs the League its outer write holds');
+    if (String(within.league.id) !== String(leagueId)) {
       throw new Error(`leagueWrite: a nested write for League ${leagueId} cannot run within another League`);
     }
     return body({ client: within.client, league: within.league, afterCommit: within.afterCommit });

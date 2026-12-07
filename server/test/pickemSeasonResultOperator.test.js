@@ -82,6 +82,39 @@ test('a recovery dry-run takes no League lock and opens no transaction', async (
   assert.equal(db.matching(/FOR (NO KEY )?UPDATE|"board_version"/).length, 0);
 });
 
+test('an applied recovery takes the League lock on its transaction before its first write', async () => {
+  const db = createFakePool([
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('pickem_season_results'), () => ({ rows: [] })],
+    [select('pickem_season_result_audits'), () => ({ rows: [] })],
+    // The first write the change makes; throwing here stops the apply after it is reached.
+    [insert('pickem_season_results'), () => { throw new Error('first write reached'); }],
+  ]);
+
+  await assert.rejects(
+    recover({
+      db,
+      apply: true,
+      leagueId: 7,
+      season: 2026,
+      operatorId: 9001,
+      reason: 'Archived commissioner record verified',
+      source: 'support-case-1842',
+      proposed: { outcome: 'champions', mode: 'straight', champions: [champion] },
+    }),
+    /first write reached/
+  );
+
+  const lock = db.calls.findIndex(({ text }) => /^UPDATE "leagues" SET "board_version" = "board_version" \+ 1/.test(text));
+  const write = db.calls.findIndex(({ text }) => /^INSERT INTO "pickem_season_results"/.test(text));
+  assert.equal(db.calls[0].text, 'BEGIN');
+  assert.notEqual(lock, -1, 'the League lock statement ran');
+  assert.equal(db.calls[lock].via, 'client');
+  assert.deepEqual(db.calls[lock].params, [7]);
+  assert.ok(lock < write, 'the lock precedes the first write');
+  db.assertClean();
+});
+
 test('recovery apply commits the result, reconciled trophy, and audit together', async () => {
   let stored = null;
   let archivedResult = null;

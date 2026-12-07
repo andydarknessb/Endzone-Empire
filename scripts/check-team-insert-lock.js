@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Guard: every statement that inserts a Team row runs behind a League-row lock
- * taken in the same function, or by the leagueWrite call it sits in (#1043,
+ * taken in the same function, or by the leagueWrite call whose body holds it (#1043,
  * follow-up from #938 / #967 / PR #1032).
  *
  * WHY THIS EXISTS. A Draft act (server/services/draftAct.service.js) locks the
@@ -13,23 +13,33 @@
  * server/services/leagueMembership.service.js) writes its Team in a League write
  * nested in its caller's (`leagueWrite` with `within`, ADR 0070), so a join
  * serializes behind the act's League lock and the snapshot is complete for the
- * act's whole transaction. The guard counts a `leagueWrite` call whose
- * parentheses contain the insert. #1043 makes
- * that invariant observable, so a future join path, a commissioner "add team"
- * path, or a refactor that demotes the membership lock turns something red
- * instead of silently reopening the gap.
+ * act's whole transaction. The guard counts a `leagueWrite` call whose body (its
+ * last argument) contains the insert. #1043 makes that invariant observable, so a
+ * future join path, a commissioner "add team" path, or a refactor that demotes the
+ * membership lock turns something red instead of silently reopening the gap.
  *
  * WHAT IS ASSERTED, and its operationalization. The domain invariant is "in the
  * same transaction". The static proxy is PURELY LEXICAL and does not reason
  * about runtime: a League lock counts when its SQL appears, textually before the
  * insert, in the insert's enclosing function OR any function lexically enclosing
  * it (its ancestor chain) - either as inline SQL or as a `.query(NAME)` call on
- * a const whose value is the lock, or an insert inside the parentheses of a
- * `leagueWrite(` call (the League write holds the lock for its callback). An
- * insert nested in a callback, a loop or a for-await inside the locking function
- * is covered, because the lock sits on its ancestor chain. A lock inside a nested
- * function that is NOT an ancestor of the insert (a sibling helper) does NOT count
- * - reported as unlocked, deliberately, as a "make the lock visible" prompt.
+ * a const whose value is the lock, or an insert in the body of a `leagueWrite(`
+ * call (see THE leagueWrite RULE below). An insert nested in a callback, a loop or
+ * a for-await inside the locking function is covered, because the lock sits on
+ * its ancestor chain. A lock inside a nested function that is NOT an ancestor of
+ * the insert (a sibling helper) does NOT count - reported as unlocked,
+ * deliberately, as a "make the lock visible" prompt.
+ *
+ * THE leagueWrite RULE, as built. An insert counts as locked when it sits in the
+ * body of a `leagueWrite(` call: its LAST argument, after the call's last top-level
+ * comma. An insert in a `lookup`, `check` or `create` option does not count, and a
+ * one-argument call counts nothing. An insert inside an `afterCommit(` call's
+ * parentheses does not count, because that closure runs after COMMIT. A
+ * `cache.leagueWrite(` (a method of another object) is not a League write. A call
+ * whose range holds an escaped parenthesis does not count: only a regex literal
+ * (which the masking does not blank) can hold one, and its unbalanced paren can
+ * stretch the range past the real close, so the guard fails closed. A regex holding
+ * `\(` or `\)` inside a League write's range turns the guard red until it moves.
  *
  * THE LIMIT OF A LEXICAL RULE, stated because this header is the guard's audit
  * surface. "An ancestor holds the lock" is not the same as "the lock ran, in
@@ -44,6 +54,10 @@
  * reds. teamInsertLockGuard.test.js pins both deferred shapes as GREEN so the
  * next person changes the trade on purpose rather than by accident. If a future
  * add-team path takes this deferred form, this guard will not catch it.
+ * The leagueWrite rule reads the NAME, not what it binds to: a local function or a
+ * parameter named `leagueWrite` is still credited. So is a closure built in the body
+ * and handed to `afterCommit` by name, since only an insert written inside an
+ * `afterCommit(` call's parentheses is excluded.
  *
  * WHY SOURCE-DERIVED, NOT HAND-LISTED. The precedents are the identity-comparison
  * guard (scripts/check-identity-comparisons.js) and the envelope-conformance
@@ -132,8 +146,11 @@ const hasTeamInsert = (source) => new RegExp(TEAM_INSERT_SOURCE, 'i').test(sourc
 // commissionerPredicate form, and the `... AND "draft_status" = 'active' FOR
 // UPDATE` reset form, single- or multi-line.
 const LEAGUE_LOCK = /FROM\s+"leagues"[\s\S]*?FOR\s+(?:NO\s+KEY\s+)?UPDATE/i;
-// Global, for matchAll: a `leagueWrite(` call (ADR 0070) holds the League lock for its callback.
-const LEAGUE_WRITE_CALL = /\bleagueWrite\s*\(/g;
+// Global, for matchAll. A `leagueWrite(` call (ADR 0070) holds the League lock for its body; the
+// lookbehind keeps a method of another object, `cache.leagueWrite(`, out.
+const LEAGUE_WRITE_CALL = /(?<![.\w$])leagueWrite\s*\(/g;
+// An afterCommit( closure runs after COMMIT, outside the lock, so an insert in it is never locked.
+const AFTER_COMMIT_CALL = /\bafterCommit\s*\(/g;
 
 /**
  * A copy of comment-stripped source with the BODY of every string, single- and
@@ -360,26 +377,44 @@ function enclosingFunctions(ranges, index) {
 }
 
 /**
- * True when `index` sits between the parentheses of a `leagueWrite(` call. Runs on
- * the literal-masked copy, so a `leagueWrite(` inside a string is no call, and
- * indices line up with the unmasked source.
+ * The call whose `(` is at `open`, as `{ open, close, lastComma }`: `close` is its
+ * matching `)`, `lastComma` the index of its last comma at the call's own top level
+ * (-1 for one argument). Null when it never closes. Runs on the literal-masked copy.
  */
-function insideLeagueWrite(masked, index) {
-  for (const call of masked.matchAll(LEAGUE_WRITE_CALL)) {
-    const open = call.index + call[0].length - 1;
-    let depth = 0;
-    for (let i = open; i < masked.length; i += 1) {
-      if (masked[i] === '(') depth += 1;
-      else if (masked[i] === ')') {
-        depth -= 1;
-        if (depth === 0) {
-          if (open < index && index < i) return true;
-          break;
-        }
-      }
-    }
+function callArguments(masked, open) {
+  let depth = 0;
+  let lastComma = -1;
+  for (let i = open; i < masked.length; i += 1) {
+    const c = masked[i];
+    if (c === '(' || c === '[' || c === '{') depth += 1;
+    else if (c === ')' || c === ']' || c === '}') {
+      depth -= 1;
+      if (depth === 0) return { open, close: i, lastComma };
+    } else if (c === ',' && depth === 1) lastComma = i;
   }
-  return false;
+  return null;
+}
+
+/** The arguments of every call `pattern(` matches in the masked copy. */
+function callsOf(masked, pattern) {
+  const calls = [];
+  for (const match of masked.matchAll(pattern)) {
+    const found = callArguments(masked, match.index + match[0].length - 1);
+    if (found) calls.push(found);
+  }
+  return calls;
+}
+
+/**
+ * The leagueWrite calls whose BODY (last argument) is the League write. A call whose
+ * range holds an escaped parenthesis is dropped: only a regex literal (which
+ * maskLiterals does not blank) can hold one, and its unbalanced paren can stretch
+ * the range past the real close, so the guard fails closed.
+ */
+function leagueWriteBodies(masked) {
+  return callsOf(masked, LEAGUE_WRITE_CALL).filter(
+    (call) => call.lastComma >= 0 && !/\\[()]/.test(masked.slice(call.open, call.close))
+  );
 }
 
 /** The outermost function body containing `index`, or null if none does. */
@@ -456,11 +491,14 @@ function unlockedTeamInserts(rawSource) {
   const masked = maskLiterals(source);
   const ranges = functionBodyRanges(masked);
   const lockNames = lockConstNames(source);
+  const bodies = leagueWriteBodies(masked);
+  const afterCommits = callsOf(masked, AFTER_COMMIT_CALL);
   const violations = [];
   for (const match of source.matchAll(TEAM_INSERT)) {
     const index = match.index;
-    // shortcut: any argument of the call counts, not only the body; upgrade if a lookup, check or create ever holds a Team insert
-    if (insideLeagueWrite(masked, index)) continue;
+    const inBody = bodies.some((call) => call.lastComma < index && index < call.close);
+    const afterCommitted = afterCommits.some((call) => call.open < index && index < call.close);
+    if (inBody && !afterCommitted) continue;
     const ancestors = enclosingFunctions(ranges, index);
     const outermost = outermostFunction(ancestors);
     const scope = outermost ? lockScope(source, ranges, ancestors, outermost, index) : '';
@@ -526,14 +564,15 @@ function main() {
     return;
   }
   console.error(
-    `\n❌ ${violationSites.length} Team-insert(s) with no League row lock. Either the insert sits inside\n`
-    + 'the parentheses of a leagueWrite(...) call, or (for a raw-SQL site) a League row lock\n'
+    `\n❌ ${violationSites.length} Team-insert(s) with no League row lock. Either the insert sits in the\n`
+    + 'body (last argument) of a leagueWrite(...) call, or (for a raw-SQL site) a League row lock\n'
     + '(SELECT ... FROM "leagues" ... FOR UPDATE or FOR NO KEY UPDATE) comes earlier in the same function:\n\n'
     + '  A Draft act reads the Teams into an unlocked snapshot and gates/deletes per Team\n'
     + '  from it (draftAct.service.js). A Team created without serializing behind the\n'
-    + '  League lock could be neither gated nor wiped (#1043). Either put the insert inside\n'
-    + '  a leagueWrite call, or lock the League row before the insert. If this insert genuinely\n'
-    + '  needs no such serialization, bring the change to the reviewer with the argument for why.\n'
+    + '  League lock could be neither gated nor wiped (#1043). Either put the insert in a\n'
+    + '  leagueWrite body (not an option, and not an afterCommit closure), or lock the League row\n'
+    + '  before the insert. If this insert genuinely needs no such serialization, bring the change\n'
+    + '  to the reviewer with the argument for why.\n'
   );
   violationSites.forEach((v) => console.error(`  ${v}`));
   process.exit(1);

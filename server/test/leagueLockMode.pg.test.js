@@ -34,7 +34,8 @@
  * Upgrade when a service can be driven to a mid-transaction pause point.
  *
  * Red-tell: taking the League row FOR UPDATE in the League write's lock statement
- * (server/modules/leagueWrite.js) turns both cases red with 40P01.
+ * (server/modules/leagueWrite.js) turns the setLineup case red with 40P01;
+ * correctWeek is itself a League write, so it queues behind the holder in either mode.
  *
  * Runs ONLY where a disposable Postgres is available, gated twice: PG_TESTS=1
  * (or LEAGUE_LOCK_MODE_PG_TESTS=1) must be exactly '1', and every DATABASE_URL*

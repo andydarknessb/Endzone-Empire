@@ -251,7 +251,7 @@ test('joinLeague: a write that holds no League throws before any statement', asy
   const { fake, client } = await world({ league: null });
   await assert.rejects(
     joinLeague(writeHolding(client, null), { leagueId: 404, userId: 5, teamName: 'Eve Picks' }),
-    /a nested write for League 404 cannot run within another League/
+    /leagueWrite: a nested write needs the League its outer write holds/
   );
   assert.equal(fake.calls.length, 0);
 });

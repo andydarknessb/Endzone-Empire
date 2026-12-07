@@ -515,3 +515,33 @@ test('joinPublicLeague: the commissioner alert names the proposed Team with no a
   }
   fake.assertClean();
 });
+
+// The Commissioner check runs again under the League lock (ADR 0070, 2026-12-04): a
+// Commissioner stripped between the two checks is refused there, before any request is read.
+test('decideJoinRequest: a Commissioner stripped between the check and the lock is refused under the lock', async (t) => {
+  const answers = [[{ '?column?': 1 }], []];
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: answers.shift() })],
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE|UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1/, () => ({
+      rows: [{ id: 7, name: 'Curated League', owner_id: 100, pickem_only: false, draft_status: 'pending', season_status: 'regular', max_teams: 10 }],
+    })],
+  ]);
+  fake.install(t);
+
+  const { decideJoinRequest, DiscoveryError } = require('../services/discovery.service');
+  await assert.rejects(
+    decideJoinRequest({ leagueId: 7, ownerId: 100, requestId: 3, approve: true }),
+    (error) => error instanceof DiscoveryError && error.statusCode === 403
+      && error.message === 'league not found or you are not the commissioner'
+  );
+
+  const texts = fake.calls.map((call) => call.text);
+  const checks = texts.flatMap((text, i) => (/^SELECT 1 FROM "leagues"/.test(text) ? [i] : []));
+  const lock = texts.findIndex((text) => /^UPDATE "leagues" SET "board_version"/.test(text));
+  assert.equal(checks.length, 2, 'checked before the lock and again under it');
+  assert.ok(checks[0] < lock && lock < checks[1], 'the League lock sits between the two checks');
+  assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
+  assert.equal(fake.matching(/^COMMIT$/).length, 0);
+  assert.equal(fake.matching(/"join_requests"|"teams"/).length, 0, 'no request was read or decided, and no Team written');
+  fake.assertClean();
+});

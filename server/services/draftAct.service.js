@@ -57,8 +57,8 @@ async function runDraftAct({ leagueId, userId }, actBody) {
   return leagueWrite({ leagueId, label: 'draftAct' }, async ({ client, league, afterCommit }) => {
     // INVARIANT: this Teams snapshot takes NO per-row lock, so a body that gates
     // or deletes per Team (reset) is complete for the whole act only because every
-    // Team-insert serializes behind this same League lock (joinLeague locks the
-    // League row FOR NO KEY UPDATE before its INSERT). server/test/
+    // Team-insert serializes behind this same League lock, because joinLeague writes
+    // its Team inside its caller's League write. server/test/
     // teamInsertLockGuard.test.js guards that (#1043).
     const teamsResult = await client.query(
       `SELECT "id", "owner_id", "autodraft", "draft_position"

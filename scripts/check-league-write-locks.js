@@ -5,7 +5,7 @@
  * THE RULE: under `server/services`, `server/routes` and `server/modules`, the
  * only SQL that locks a `leagues` row, or advances its board version, lives in
  * `server/modules/leagueWrite.js`. Every other League write goes through
- * `leagueWrite` (with its `lookup`, `check` and `within` options), so the lock
+ * `leagueWrite` (with its `lookup`, `check`, `create` and `within` options), so the lock
  * mode, the lock order and the board-version advance cannot drift per caller.
  *
  * WHAT COUNTS AS A HIT: a SQL string, scanned as a whole (not line by line, since
@@ -15,8 +15,9 @@
  *   - carries `FOR [NO KEY] UPDATE OF "leagues"`, or
  *   - writes `UPDATE "leagues"` with a `"board_version" = "board_version" + ...`.
  * A `FOR UPDATE OF "teams"` on a statement that also reads leagues is not a hit:
- * it locks only the Team row. A call `lockLeague(` (comments blanked first) is a
- * hit too, anywhere but the owner module, and no allowlist entry covers it.
+ * it locks only the Team row. A mention of `lockLeague` (comments blanked first,
+ * so a call, an optional call, a `.call()` or a renamed destructure all count) is
+ * a hit too, anywhere but the owner module, and no allowlist entry covers it.
  *
  * ITS BLIND SPOT: a lock built by concatenating the SQL from unrelated pieces is
  * seen only if each literal carries the table name it needs. The codebase writes
@@ -57,7 +58,7 @@ const LITERAL = /`(?:\\[\s\S]|[^`\\])*`|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/
 const ROW_LOCK = /\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b(?:\s+OF\s+("?[\w]+"?))?/gi;
 const LEAGUES_NAMED = /"leagues"/i;
 const BOARD_ADVANCE = /\bUPDATE\s+"leagues"[\s\S]*?"board_version"\s*=\s*"board_version"\s*\+/i;
-const LOCK_CALL = /\blockLeague\s*\(/g;
+const LOCK_NAME = /\blockLeague\b/g;
 
 // Comments are blanked, newlines kept, so a backtick inside a comment cannot open a
 // literal that swallows the real statement after it. Line numbers stay true.
@@ -119,8 +120,8 @@ function labelOf(text) {
 }
 
 /**
- * Every League lock, board advance or `lockLeague(` call in one file's source, as
- * `{ line, code }` (a call also carries `call: true`). Pure: a test hands it a
+ * Every League lock, board advance or `lockLeague` mention in one file's source, as
+ * `{ line, code }` (a mention also carries `call: true`). Pure: a test hands it a
  * fixture string with no disk.
  */
 function findLeagueLocks(rawSource) {
@@ -143,8 +144,8 @@ function findLeagueLocks(rawSource) {
       hits.push({ line: lineOf(source, base + advance.index), code: labelOf(text) });
     }
   }
-  for (const call of source.matchAll(LOCK_CALL)) {
-    hits.push({ line: lineOf(source, call.index), code: 'calls lockLeague', call: true });
+  for (const mention of source.matchAll(LOCK_NAME)) {
+    hits.push({ line: lineOf(source, mention.index), code: 'names lockLeague', call: true });
   }
   return hits;
 }
@@ -224,9 +225,10 @@ function main() {
   if (unlisted.length) {
     console.error(
       `\n❌ ${unlisted.length} League lock(s) outside the League write module.\n`
-      + 'Call leagueWrite (server/modules/leagueWrite.js, with its lookup, check and within options).\n'
-      + 'If the site must stay hand-written until a ticket converts it,\n'
-      + 'add it to ALLOWLIST in scripts/check-league-write-locks.js with its rule and ticket.\n'
+      + 'Call leagueWrite (server/modules/leagueWrite.js, with its lookup, check, create and within options).\n'
+      + 'A lockLeague mention cannot be allowlisted: remove it.\n'
+      + 'A hand-written lock SQL site that must stay until a ticket converts it can be added to\n'
+      + 'ALLOWLIST in scripts/check-league-write-locks.js with its rule and ticket.\n'
     );
     unlisted.forEach((v) => console.error(`  ${v}`));
   }

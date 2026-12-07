@@ -248,7 +248,7 @@ if (!ENABLED) {
     )).rows[0].n;
     const before = await countCorrections();
 
-    // Another League write holds the row: the same lock every League write takes.
+    // A League write's row lock, held as a raw FOR NO KEY UPDATE: the board version does not advance.
     const holder = await pool.connect();
     await holder.query('BEGIN');
     await holder.query('SELECT * FROM "leagues" WHERE "id" = $1 FOR NO KEY UPDATE', [leagueId]);

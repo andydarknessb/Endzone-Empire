@@ -263,7 +263,7 @@ test('a name-only patch on a commissioner league resolves with the row and never
 const LOCK_SQL = 'UPDATE "leagues" SET "board_version" = "board_version" + 1 WHERE "id" = $1 RETURNING *';
 const isSettingsUpdate = (text) => text.startsWith('UPDATE "leagues" SET "name"');
 
-test('every commissioner save: BEGIN, the commissioner SELECT 1, the lock UPDATE, the settings UPDATE, COMMIT; the settings UPDATE carries no board_version (#2717)', async (t) => {
+test('every commissioner save: BEGIN, the commissioner SELECT 1, the lock UPDATE, ..., COMMIT; the settings UPDATE carries no board_version (#2717)', async (t) => {
   t.mock.method(activityService, 'notifyLeague', async () => {});
   const future = new Date(Date.now() + 86_400_000).toISOString();
   const patches = [

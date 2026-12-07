@@ -130,6 +130,17 @@ test('a nested write for another League throws', async (t) => {
   fake.assertClean();
 });
 
+test('a nested write whose outer write holds no League throws the missing League, not a mismatch', async (t) => {
+  const fake = world(t, [], { league: null });
+  await leagueWrite({ leagueId: LEAGUE_ID, label: 'outer' }, async (outer) => {
+    await assert.rejects(
+      leagueWrite({ leagueId: LEAGUE_ID, label: 'inner', within: outer }, async () => {}),
+      /needs the League its outer write holds/
+    );
+  });
+  fake.assertClean();
+});
+
 test('a lookup and a check run on the write client before the lock, and the second check and the body after it', async (t) => {
   const fake = world(t, [
     tradeOf(LEAGUE_ID),

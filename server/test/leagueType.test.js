@@ -409,7 +409,7 @@ test("league: PUT with only name succeeds for a pick'em-only league", async (t) 
   const calls = putPool(t, { pickemOnly: true });
   const res = await request(routes).put('/api/league/3').set('Authorization', authed()).send({ name: 'Renamed' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"')), 'the UPDATE ran');
+  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'the UPDATE ran');
 });
 
 test("league: PUT with name + maxTeams succeeds for a pick'em-only league (size limits stay editable)", async (t) => {
@@ -417,7 +417,7 @@ test("league: PUT with name + maxTeams succeeds for a pick'em-only league (size 
   const res = await request(routes).put('/api/league/3').set('Authorization', authed())
     .send({ name: 'Renamed', maxTeams: 12 });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"')), 'the UPDATE ran');
+  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'the UPDATE ran');
 });
 
 test('league: PUT with draftDate passes through for a fantasy league', async (t) => {

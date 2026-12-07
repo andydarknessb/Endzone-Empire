@@ -32,7 +32,7 @@ const {
 const LEAGUE_LOCK = 'SELECT * FROM "leagues" WHERE "id" = $1 FOR UPDATE';
 const TEAM_INSERT = 'INSERT INTO "teams" ("league_id", "owner_id", "name") VALUES ($1, $2, $3)';
 const q = (sql) => `await client.query(\`${sql}\`);`;
-const OLD_LOCK = 'lock' + 'League'; // in two pieces: git grep for the old name under server/test must stay empty (#3198)
+const OLD_LOCK = ['lock', 'League'].join(''); // in two pieces: git grep for the old name under server/test must stay empty (#3198)
 
 test('every Team-insert in the online server dirs takes a League row lock first', () => {
   const { violationSites } = check(SERVER_ROOTS);
@@ -177,6 +177,86 @@ test('a leagueWrite( mention in a comment or a string is not a lock (#3198)', ()
     '  // leagueWrite({ leagueId }, async () => {',
     "  logger.info('leagueWrite(');",
     `  ${q(TEAM_INSERT)}`,
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 4 }]);
+});
+
+// Only the body (the LAST argument) of a leagueWrite call is the League write (#3198 review).
+test('an insert in a lookup, check or create option of leagueWrite is NOT a lock', () => {
+  for (const option of ['lookup', 'check', 'create']) {
+    const src = [
+      'async function join(client, { leagueId }) {',
+      `  await leagueWrite({ leagueId, ${option}: async (client) => {`,
+      `    ${q(TEAM_INSERT)}`,
+      '  } }, async () => {});',
+      '}',
+      '',
+    ].join('\n');
+    assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }], option);
+  }
+});
+
+test('a leagueWrite call with one argument never counts its insert', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    `  await leagueWrite(async () => { ${q(TEAM_INSERT)} });`,
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 2 }]);
+});
+
+// afterCommit closures run after COMMIT, outside the lock the body holds (#3198 review).
+test('an insert inside an afterCommit( call in the body is NOT a lock', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async ({ client, afterCommit }) => {",
+    `    afterCommit(() => pool.query(\`${TEAM_INSERT}\`));`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+// Only the League write's own leagueWrite, not a method of another object (#3198 review).
+test('a leagueWrite method on another object is NOT a League write', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await cache.leagueWrite({ leagueId, label: 'join' }, async () => {",
+    `    ${q(TEAM_INSERT)}`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+// A regex literal is not blanked, so its escaped parenthesis can stretch the call's range
+// past the real close. The guard fails closed: the call does not count (#3198 review).
+test('a regex with an escaped paren in the call, and one after it, fails closed', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+    '    const open = /\\(/;',
+    '  });',
+    `  ${q(TEAM_INSERT)}`,
+    '  const close = /\\)/;',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 5 }]);
+});
+
+test('a callback holding only an escaped-paren regex plus the insert fails closed', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+    '    /\\(/.test(x);',
+    `    ${q(TEAM_INSERT)}`,
+    '  });',
     '}',
     '',
   ].join('\n');

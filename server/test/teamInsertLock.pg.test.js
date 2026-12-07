@@ -228,4 +228,48 @@ if (!ENABLED) {
     );
     assert.equal(roster.rows[0].n, 0, 'sanity: a freshly joined Team carries no roster rows');
   });
+
+  // The League creation path: no lock statement runs for a creating write, and the creator's
+  // Team goes in through the nested join.
+  const insertLeague = (name, owner, code) => async (client) => (await client.query(
+    `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "max_teams")
+     VALUES ($1, $2, $3, 12) RETURNING *`,
+    [name, owner, code]
+  )).rows[0];
+
+  test('a creating League write with joinLeague nested in it leaves board version 0 and the creator\'s Team', async () => {
+    const owner = await seedUser(`til_creator_${Date.now()}`);
+    const code = `TILC${Date.now().toString(36)}`.slice(0, 12);
+    const { league, team } = await leagueWrite(
+      { create: insertLeague(`Created League ${code}`, owner, code), label: 'test-create' },
+      (write) => joinLeague(write, { leagueId: write.league.id, userId: owner, teamName: 'Creator Team' })
+    );
+    seeded.leagues.push(league.id);
+    seeded.teams.push(team.id);
+
+    const row = await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [league.id]);
+    assert.equal(Number(row.rows[0].board_version), 0, 'a creating write takes no League lock, so the board version stays at its default');
+    const teams = await pool.query(`SELECT "owner_id", "draft_position" FROM "teams" WHERE "league_id" = $1`, [league.id]);
+    assert.equal(teams.rows.length, 1, 'one Team, the creator\'s');
+    assert.equal(Number(teams.rows[0].owner_id), owner);
+    assert.equal(Number(teams.rows[0].draft_position), 1);
+  });
+
+  test('a Team insert that fails leaves no League row behind', async () => {
+    const owner = await seedUser(`til_refused_${Date.now()}`);
+    const name = `Refused League ${Date.now()}`;
+    const code = `TILR${Date.now().toString(36)}`.slice(0, 12);
+    await assert.rejects(
+      leagueWrite(
+        { create: insertLeague(name, owner, code), label: 'test-create' },
+        (write) => joinLeague(write, { leagueId: write.league.id, userId: owner, teamName: '   ' })
+      ),
+      (error) => error.statusCode === 400
+    );
+    const left = await pool.query(
+      `SELECT count(*)::int AS n FROM "leagues" WHERE "name" = $1 OR "invite_code" = $2`,
+      [name, code]
+    );
+    assert.equal(left.rows[0].n, 0, 'the refused write rolled its League insert back');
+  });
 }

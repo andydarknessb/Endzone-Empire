@@ -361,9 +361,9 @@ async function syncPickemOnlyWeeks({ now = new Date(), db = pool } = {}) {
  * were ever made this season).
  */
 async function completeOnePickemSeason({ league, season, seasonGames }) {
-  // Answered from plain reads: a League already complete, in another season, or
-  // with no picks this season (the zombie guard) takes no lock before the lock,
-  // and rolls back under it.
+  // Answered from plain reads. A League already complete, in another season, or
+  // with no picks this season (the zombie guard) is refused: before the lock the
+  // write takes none, and under it the write rolls back.
   const completable = async ({ client }) => {
     const peeked = (await client.query(
       `SELECT "season_status", "current_season" FROM "leagues" WHERE "id" = $1`,
