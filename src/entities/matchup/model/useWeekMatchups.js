@@ -36,11 +36,12 @@ function retainFeed(leagueId) {
   const unsubscribe = subscribeToScoreFeed(leagueId, {
     onScores: (event) => {
       const scored = Array.isArray(event?.scored) ? event.scored : [];
+      // Absolute figures: an event queued during a load is harmless over the response that already has it.
       patchResource(['league-matchups', leagueId, event?.week], (rows) => (
         Array.isArray(rows)
           ? rows.map((row) => scored.reduce((next, entry) => listRowWithScoreEntry(next, entry), row))
           : rows
-      ));
+      ), { queue: true });
     },
     resync: () => clearWeekMatchupsCache(leagueId),
   });

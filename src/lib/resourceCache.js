@@ -109,9 +109,16 @@ export function load(key, fetcher) {
   promise.then(
     (response) => {
       if (generationOf(serialized) !== generation) return;
-      // Live patches that arrived while the request was in flight apply to this response, in arrival order.
+      // Patches queued while the request was in flight apply to this response, in arrival order. A transform
+      // that throws skips its one event, so the entry still settles.
       const queued = entries.get(serialized)?.queue ?? [];
-      const data = queued.reduce((rows, transform) => transform(rows), response);
+      const data = queued.reduce((rows, transform) => {
+        try {
+          return transform(rows);
+        } catch {
+          return rows;
+        }
+      }, response);
       entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
       // A mount holding the raw response would set it over the patched copy when its own load settles; the set event keeps its patched data.
       if (queued.length) notify(serialized, { type: 'set', data });
@@ -140,16 +147,17 @@ export function setResource(key, data) {
  * Rewrites a settled entry's data for every mount on that key and keeps its
  * fetchedAt: a live patch moves the figures, not the moment the list was read
  * (the dashboard's "As of" is that moment). A key with a request in flight
- * queues the transform on the entry, and load applies the queue to the response
- * when it lands, so an event is not lost to a reload. A key never read has
- * nothing to move and is left alone.
+ * takes the transform only when the caller passes `{ queue: true }`: load then
+ * applies it to the response when that lands. A key never read has nothing to
+ * move and is left alone.
  */
-export function patchResource(key, transform) {
+export function patchResource(key, transform, { queue = false } = {}) {
   const serialized = serializeKey(key);
   const entry = entries.get(serialized);
   if (!entry) return;
   if (entry.promise) {
-    entries.set(serialized, { ...entry, queue: [...(entry.queue ?? []), transform] });
+    // shortcut: a patch to a key with a request in flight is dropped unless the caller passes { queue: true }; an incremental transform must not opt in (a re-applied delta counts twice), an absolute one may
+    if (queue) entries.set(serialized, { ...entry, queue: [...(entry.queue ?? []), transform] });
     return;
   }
   if (entry.data === undefined) return;
