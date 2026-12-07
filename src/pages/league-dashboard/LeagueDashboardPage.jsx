@@ -39,6 +39,7 @@ import RecapPanel from './ui/RecapPanel';
 import { TrophyRoom, TrophyLink } from '../../widgets/trophy-room';
 import VersusPanel from './ui/VersusPanel';
 import YourMove from './ui/YourMove';
+import { layoutPlan } from './layoutPlan';
 
 // Several widgets on this page render null (a member's commissioner strip, a league with no recap, a
 // pick'em panel with no row yet), and a wrapper that outlives its content still takes a turn in the
@@ -310,8 +311,11 @@ function DashboardBody({
     ? undefined
     : lineupProblemFor(actions.items, { leagueId, season: league.current_season, week }) ?? null;
   // It sits right under the head; on game day with nothing locking inside the hour the live scoreboard
-  // leads and it follows the scoreboard instead.
-  const yourMoveOnTop = yourMove != null && (!gameDay || yourMove.urgent === true);
+  // leads and it follows the scoreboard instead. A failed read's panel leads too, so the League pages row
+  // sits under the hero only when Your move is in the hero.
+  const yourMoveFailedHere = !itemsPending && Boolean(actions.error) && !complete;
+  const yourMoveOnTop = (yourMove != null && (!gameDay || yourMove.urgent === true)) || yourMoveFailedHere;
+  const pagesUnderHero = gameDay && !yourMoveOnTop;
   const footLabels = yourMove?.lead
     ? [yourMove.lead, ...yourMove.rest].flatMap((card) => card.feet.map((foot) => foot.cta?.label)).filter(Boolean)
     : [];
@@ -344,7 +348,7 @@ function DashboardBody({
       <YourMove {...yourMove} inviteCode={league.invite_code} />
     </YourMoveSlot>
   );
-  const yourMoveFailed = !itemsPending && actions.error && !complete && (
+  const yourMoveFailed = yourMoveFailedHere && (
     <YourMoveSlot kind="failed" hostRef={yourMoveHost} labels={footLabels} onLeave={leaveYourMove}>
       <ErrorPanel
         title="Couldn't check what needs you"
@@ -357,6 +361,10 @@ function DashboardBody({
 
   const showHero = fantasy && !complete;
   const showDraftDay = fantasy && preDraft && Boolean(league.draft_date);
+  // Which sections show, their order, and where Your move sits (layoutPlan.js).
+  const plan = layoutPlan({
+    pickemOnly, gameDay, complete, seasonLive, draftDay: showDraftDay, yourMoveOnTop, pagesUnderHero,
+  });
   // On a phone the head has no room for the Invite control on game day: it moves into the strip.
   const inviteInStrip = gameDay && phone;
   const invite = league.invite_code ? <CopyInvite code={league.invite_code} /> : null;
@@ -434,7 +442,7 @@ function DashboardBody({
         }}
     >
       {matchupSlot}
-      {gameDay && !yourMoveOnTop && yourMoveNode}
+      {plan.yourMove === 'hero' && yourMoveNode}
       {myTeamSlot}
       {pickemSlot}
     </Box>
@@ -501,8 +509,6 @@ function DashboardBody({
       testId="quick-actions-pages"
     />
   );
-  // On game day with nothing urgent Your move sits inside the hero, so the row follows the hero instead.
-  const pagesUnderHero = gameDay && !yourMoveOnTop && !yourMoveFailed;
 
   // The trophy case: the completed season's trophy room, or one link row (merged into the Playbook line
   // in season). It self-hides on an empty list, so a league with no trophies renders nothing.
@@ -521,54 +527,28 @@ function DashboardBody({
     </Box>
   );
 
-  // The page's sections in order. They are keyed, so the layout can reorder them (game day puts the
-  // scoreboard first) without remounting a widget and re-reading what it reads.
-  let sections;
-  if (pickemOnly) {
-    // PICK'EM-ONLY BODY. A pick'em league has no fantasy team, matchups or draft, so the hero and
-    // main-grid slices never mount: each of them (my-team, matchup, standings table, activity) fires a
-    // fantasy read that would come back an empty or zeroed table. The pool standings stand in their place.
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      ['pickem-standings', (
-        <Box data-testid="dashboard-pickem-standings" sx={{ minWidth: 0, contain: 'paint' }}>
-          <PickemStandings leagueId={leagueId} />
-        </Box>
-      )],
-      ['strip', commissionerStrip],
-      ['playbook', playbook],
-      ['trophies', trophies],
-    ];
-  } else if (gameDay) {
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      // Fixed slots, so the hero keeps its index when the row moves between the two positions (a shifted
-      // index makes React move the hero's DOM and drop focus inside it). Each position has its own key.
-      ['league-pages', pagesUnderHero ? null : leaguePages],
-      ['hero', hero],
-      ['league-pages-hero', pagesUnderHero ? leaguePages : null],
-      ['strip', commissionerStrip],
-      ['recap', recap],
-      ['around', around],
-      ['main', main],
-      ['playbook', playbook],
-      ['trophies', trophies],
-    ];
-  } else {
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      ['league-pages', leaguePages],
-      ['draft-day', showDraftDay && <DraftDay league={league} leagueId={leagueId} />],
-      ...(complete ? [['trophies', trophies]] : []),
-      ['hero', hero],
-      ['strip', commissionerStrip],
-      ['recap', recap],
-      ['around', around],
-      ['main', main],
-      ['playbook', playbook],
-      ...(complete ? [] : [['trophies', trophies]]),
-    ];
-  }
+  // The page's sections by key. layoutPlan orders them and decides which show; the keys let a reorder
+  // move nothing a widget reads, so it does not remount or re-read.
+  const nodes = {
+    'your-move': yourMoveNode || yourMoveFailed,
+    'league-pages': leaguePages,
+    'league-pages-hero': leaguePages,
+    'draft-day': showDraftDay && <DraftDay league={league} leagueId={leagueId} />,
+    // PICK'EM-ONLY BODY. A pick'em league has no fantasy team, matchups or draft, so the hero and main-grid
+    // slices never mount (each fires a fantasy read that comes back empty or zeroed); the pool standings stand in.
+    'pickem-standings': (
+      <Box data-testid="dashboard-pickem-standings" sx={{ minWidth: 0, contain: 'paint' }}>
+        <PickemStandings leagueId={leagueId} />
+      </Box>
+    ),
+    hero,
+    strip: commissionerStrip,
+    recap,
+    around,
+    main,
+    playbook,
+    trophies,
+  };
 
   return (
     <>
@@ -579,7 +559,7 @@ function DashboardBody({
         right={headRight}
       />
 
-      {sections.map(([key, node]) => (node ? <React.Fragment key={key}>{node}</React.Fragment> : null))}
+      {plan.slots.map(({ key, show }) => (show && nodes[key] ? <React.Fragment key={key}>{nodes[key]}</React.Fragment> : null))}
 
       {!phone && <ChatLaunchButton chat={chat} />}
       <ChatLauncher leagueId={leagueId} chat={chat} />
