@@ -21,10 +21,11 @@ async function runCheck(check, args) {
 }
 
 /**
- * leagueWrite({ leagueId, lookup, check, label, within }, body) - the League write
- * (CONTEXT.md, League write; ADR 0070 and its 2026-12-04 amendment). It owns the
- * League-row lock, the transaction close (withTransaction, ADR 0033) and the
- * after-commit queue. A caller supplies a body and never takes the lock itself.
+ * leagueWrite({ leagueId, lookup, check, create, db, label, within }, body) - the
+ * League write (CONTEXT.md, League write; ADR 0070 and its 2026-12-04 amendment).
+ * It owns the League-row lock, the transaction close (withTransaction, ADR 0033)
+ * and the after-commit queue. A caller supplies a body and never takes the lock
+ * itself.
  *
  * The League is `leagueId`, or `lookup(client)`: a read on the transaction's own
  * client, before the lock, that resolves to the League id (null when there is
@@ -57,12 +58,25 @@ async function runCheck(check, args) {
  * outer commit. A `within` for another League throws. So does a nested write given
  * a lookup or a check: the outer write chose the League and holds its lock.
  *
+ * `create(client)` opens a League write that creates its League: it inserts the
+ * League and resolves to the inserted row, which the body gets as `league`. No
+ * lock is taken, because no other transaction can see the row before the commit,
+ * and the board version stays at the column default, 0, until the League's next
+ * write. It takes no leagueId, lookup, check or within.
+ *
+ * `db` is the pool the transaction opens on. It defaults to the module pool; a
+ * service that takes an injected pool passes it through.
+ *
  * `label` is the withTransaction label; each call site passes its own (ADR 0033).
  */
-async function leagueWrite({ leagueId, lookup, check, label, within }, body) {
+async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, within }, body) {
+  if (create && (leagueId != null || lookup || check || within)) {
+    throw new Error('leagueWrite: a write that creates its League takes no leagueId, lookup, check or within');
+  }
   if (within) {
     if (lookup || check) throw new Error('leagueWrite: a nested write takes neither a lookup nor a check');
-    if (!within.league || String(within.league.id) !== String(leagueId)) {
+    if (!within.league) throw new Error('leagueWrite: a nested write needs the League its outer write holds');
+    if (String(within.league.id) !== String(leagueId)) {
       throw new Error(`leagueWrite: a nested write for League ${leagueId} cannot run within another League`);
     }
     return body({ client: within.client, league: within.league, afterCommit: within.afterCommit });
@@ -73,16 +87,23 @@ async function leagueWrite({ leagueId, lookup, check, label, within }, body) {
   let result;
   try {
     result = await withTransaction(
-      pool,
+      db,
       async (client) => {
-        if (lookup) id = await lookup(client);
-        await runCheck(check, { client, leagueId: id, league: null });
-        // The lock precedes the body: its first write is always behind it. The
-        // UPDATE takes the same FOR NO KEY UPDATE lock a SELECT would, and moves
-        // the board version with every League write.
-        const leagueResult = await client.query(LOCK_AND_ADVANCE, [id]);
-        const league = leagueResult.rows[0] || null;
-        await runCheck(check, { client, leagueId: id, league });
+        let league;
+        if (create) {
+          // No lock: no other transaction can see the inserted row before the commit.
+          league = await create(client);
+          id = league.id;
+        } else {
+          if (lookup) id = await lookup(client);
+          await runCheck(check, { client, leagueId: id, league: null });
+          // The lock precedes the body: its first write is always behind it. The
+          // UPDATE takes the same FOR NO KEY UPDATE lock a SELECT would, and moves
+          // the board version with every League write.
+          const leagueResult = await client.query(LOCK_AND_ADVANCE, [id]);
+          league = leagueResult.rows[0] || null;
+          await runCheck(check, { client, leagueId: id, league });
+        }
         return body({ client, league, afterCommit: (fn) => queue.push(fn) });
       },
       { label }
@@ -103,15 +124,4 @@ async function leagueWrite({ leagueId, lookup, check, label, within }, body) {
   return result;
 }
 
-/**
- * The League row lock that advances the board version (ADR 0025, 2026-11-06), for
- * a Draft-state writer outside leagueWrite. Call it first in its transaction, as
- * leagueWrite does. Returns the locked row, board_version already advanced, or
- * null for an unknown League.
- */
-async function lockLeague(client, leagueId) {
-  const result = await client.query(LOCK_AND_ADVANCE, [leagueId]);
-  return result.rows[0] || null;
-}
-
-module.exports = { leagueWrite, lockLeague };
+module.exports = { leagueWrite };

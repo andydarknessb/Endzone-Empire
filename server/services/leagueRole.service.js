@@ -1,6 +1,4 @@
-const pool = require('../modules/pool');
-const { withTransaction } = require('../modules/withTransaction');
-const { lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 const { logTransaction, notify } = require('./activity.service');
 const { MembershipError, requireMember } = require('./leagueMembership.service');
 const { teamIdentityColumns, teamIdentityJoin } = require('./teamIdentity');
@@ -202,12 +200,8 @@ function coCommissionerTeamIds(rows) {
   return new Set((rows || []).map((row) => row.teamId).filter((teamId) => teamId != null));
 }
 
-/** Owner-only: load the league for a mutation, or throw 403/404. */
-async function requireOwner(client, { leagueId, userId, forUpdate = false }) {
-  // forUpdate takes the League row lock through lockLeague (ADR 0070).
-  const league = forUpdate
-    ? await lockLeague(client, leagueId)
-    : (await client.query(`SELECT * FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0];
+/** Owner-only: checks the League its caller's write holds, or throws 403/404. */
+function requireOwner(league, userId) {
   if (!league) throw new MembershipError(404, 'league not found');
   if (league.owner_id !== userId) {
     throw new MembershipError(403, 'only the league owner can manage co-commissioners');
@@ -223,102 +217,94 @@ async function requireOwner(client, { leagueId, userId, forUpdate = false }) {
  * private: requireOwner and the creator check below both compare account ids.
  */
 async function grantCoCommissioner({ leagueId, userId, targetTeamId }) {
-  return withTransaction(
-    pool,
-    async (client) => {
-      const league = await requireOwner(client, { leagueId, userId, forUpdate: true });
-      // Resolve the Team to the account behind it, privately. The JOIN refuses a
-      // Team with no manager (a CPU team) rather than granting to a null account.
-      // The activity log names the Team only (#2752).
-      const member = await client.query(
-        `SELECT "teams"."owner_id"
-           FROM "teams" JOIN "users" ON "users"."id" = "teams"."owner_id"
-          WHERE "teams"."league_id" = $1 AND "teams"."id" = $2`,
-        [leagueId, targetTeamId]
-      );
-      if (!member.rows[0]) throw new MembershipError(400, 'that team is not a member of this league');
-      const targetUserId = member.rows[0].owner_id;
-      // Sanctioned direct owner_id comparison, the second of the three in the
-      // header: granting the role. The creator already holds it, so they can
-      // never be a grantee, and the comparison genuinely is about the owner
-      // rather than about the caller.
-      if (targetUserId === league.owner_id) {
-        throw new MembershipError(400, 'the league owner is already the commissioner');
-      }
+  return leagueWrite({ leagueId, label: 'grant-commissioner' }, async ({ client, league: held }) => {
+    const league = requireOwner(held, userId);
+    // Resolve the Team to the account behind it, privately. The JOIN refuses a
+    // Team with no manager (a CPU team) rather than granting to a null account.
+    // The activity log names the Team only (#2752).
+    const member = await client.query(
+      `SELECT "teams"."owner_id"
+         FROM "teams" JOIN "users" ON "users"."id" = "teams"."owner_id"
+        WHERE "teams"."league_id" = $1 AND "teams"."id" = $2`,
+      [leagueId, targetTeamId]
+    );
+    if (!member.rows[0]) throw new MembershipError(400, 'that team is not a member of this league');
+    const targetUserId = member.rows[0].owner_id;
+    // Sanctioned direct owner_id comparison, the second of the three in the
+    // header: granting the role. The creator already holds it, so they can
+    // never be a grantee, and the comparison genuinely is about the owner
+    // rather than about the caller.
+    if (targetUserId === league.owner_id) {
+      throw new MembershipError(400, 'the league owner is already the commissioner');
+    }
 
-      const inserted = await client.query(
-        `INSERT INTO "league_commissioners" ("league_id", "user_id", "granted_by")
-         VALUES ($1, $2, $3) ON CONFLICT ("league_id", "user_id") DO NOTHING
-         RETURNING "user_id"`,
-        [leagueId, targetUserId, userId]
-      );
-      if (!inserted.rows[0]) throw new MembershipError(409, 'that user is already a co-commissioner');
+    const inserted = await client.query(
+      `INSERT INTO "league_commissioners" ("league_id", "user_id", "granted_by")
+       VALUES ($1, $2, $3) ON CONFLICT ("league_id", "user_id") DO NOTHING
+       RETURNING "user_id"`,
+      [leagueId, targetUserId, userId]
+    );
+    if (!inserted.rows[0]) throw new MembershipError(409, 'that user is already a co-commissioner');
 
-      await logTransaction(client, {
-        leagueId,
-        teamId: targetTeamId,
-        type: 'commissioner',
-        detail: { action: 'grant_co_commissioner' },
-      });
-      await notify(client, {
-        userId: targetUserId,
-        leagueId,
-        type: 'league',
-        message: `You were made a co-commissioner of ${league.name}`,
-      });
-      // Serialized, not raw: this is a PAYLOAD, and the roster leaves the server
-      // in one shape wherever it leaves from. `isCommissioner: true` because
-      // requireOwner already gated this and the owner is one; that is what makes
-      // the same call correct here and viewer-dependent on league detail.
-      const coCommissioners = serializeCoCommissioners(
-        await listCoCommissioners(client, leagueId),
-        { isCommissioner: true }
-      );
-      return { leagueId, userId: targetUserId, coCommissioners };
-    },
-    { label: 'grant-commissioner' }
-  );
+    await logTransaction(client, {
+      leagueId,
+      teamId: targetTeamId,
+      type: 'commissioner',
+      detail: { action: 'grant_co_commissioner' },
+    });
+    await notify(client, {
+      userId: targetUserId,
+      leagueId,
+      type: 'league',
+      message: `You were made a co-commissioner of ${league.name}`,
+    });
+    // Serialized, not raw: this is a PAYLOAD, and the roster leaves the server
+    // in one shape wherever it leaves from. `isCommissioner: true` because
+    // requireOwner already gated this and the owner is one; that is what makes
+    // the same call correct here and viewer-dependent on league detail.
+    const coCommissioners = serializeCoCommissioners(
+      await listCoCommissioners(client, leagueId),
+      { isCommissioner: true }
+    );
+    return { leagueId, userId: targetUserId, coCommissioners };
+  });
 }
 
 /** Owner removes a co-commissioner's powers. */
 async function revokeCoCommissioner({ leagueId, userId, targetUserId }) {
-  return withTransaction(
-    pool,
-    async (client) => {
-      const league = await requireOwner(client, { leagueId, userId, forUpdate: true });
-      const removed = await client.query(
-        `DELETE FROM "league_commissioners"
-          WHERE "league_id" = $1 AND "user_id" = $2 RETURNING "user_id"`,
-        [leagueId, targetUserId]
-      );
-      if (!removed.rows[0]) throw new MembershipError(404, 'that user is not a co-commissioner');
+  return leagueWrite({ leagueId, label: 'revoke-commissioner' }, async ({ client, league: held }) => {
+    const league = requireOwner(held, userId);
+    const removed = await client.query(
+      `DELETE FROM "league_commissioners"
+        WHERE "league_id" = $1 AND "user_id" = $2 RETURNING "user_id"`,
+      [leagueId, targetUserId]
+    );
+    if (!removed.rows[0]) throw new MembershipError(404, 'that user is not a co-commissioner');
 
-      // A co-commissioner is always a member (header invariant; removing a Team
-      // deletes the grant in the same transaction, see commissioner.service),
-      // so the revoked user's Team is there to name in the log.
-      const team = await requireMember(client, { leagueId, userId: targetUserId });
-      await logTransaction(client, {
-        leagueId,
-        teamId: team.id,
-        type: 'commissioner',
-        detail: { action: 'revoke_co_commissioner' },
-      });
-      await notify(client, {
-        userId: targetUserId,
-        leagueId,
-        type: 'league',
-        message: `You are no longer a co-commissioner of ${league.name}`,
-      });
-      // Serialized for the same reason as the grant above, and owner-gated the
-      // same way.
-      const coCommissioners = serializeCoCommissioners(
-        await listCoCommissioners(client, leagueId),
-        { isCommissioner: true }
-      );
-      return { leagueId, userId: targetUserId, coCommissioners };
-    },
-    { label: 'revoke-commissioner' }
-  );
+    // A co-commissioner is always a member (header invariant; removing a Team
+    // deletes the grant in the same transaction, see commissioner.service),
+    // so the revoked user's Team is there to name in the log.
+    const team = await requireMember(client, { leagueId, userId: targetUserId });
+    await logTransaction(client, {
+      leagueId,
+      teamId: team.id,
+      type: 'commissioner',
+      detail: { action: 'revoke_co_commissioner' },
+    });
+    await notify(client, {
+      userId: targetUserId,
+      leagueId,
+      type: 'league',
+      message: `You are no longer a co-commissioner of ${league.name}`,
+    });
+    // Serialized for the same reason as the grant above, and owner-gated the
+    // same way.
+    const coCommissioners = serializeCoCommissioners(
+      await listCoCommissioners(client, leagueId),
+      { isCommissioner: true }
+    );
+    return { leagueId, userId: targetUserId, coCommissioners };
+  });
 }
 
 module.exports = {

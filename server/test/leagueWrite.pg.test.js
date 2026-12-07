@@ -250,4 +250,37 @@ if (!ENABLED) {
     assert.equal(ran, false, 'the refused write never runs its body');
     assert.equal(await boardVersion(), before + 1, 'the refused write rolled back its board advance');
   });
+
+  const insertLeague = (name, inviteCode) => (client) =>
+    client
+      .query(
+        `INSERT INTO "leagues"
+           ("name", "owner_id", "invite_code", "current_season", "current_week",
+            "roster_limit", "ir_slots", "waiver_period_hours", "draft_status")
+         VALUES ($1, $2, $3, $4, 1, 10, 0, 24, 'complete')
+         RETURNING *`,
+        [name, ownerId, inviteCode, SEASON]
+      )
+      .then((r) => r.rows[0]);
+
+  test('a League write that creates its League takes no lock and leaves board version 0', async () => {
+    const created = await leagueWrite({ label: 'lw-pg-create', create: insertLeague('PG Created League', 'lwpgcr') }, async ({ league }) => league);
+    try {
+      const row = await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [created.id]);
+      assert.equal(Number(row.rows[0].board_version), 0, 'the board version stays at the column default');
+    } finally {
+      await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [created.id]);
+    }
+  });
+
+  test('a creating write whose body throws leaves no League row', async () => {
+    await assert.rejects(
+      leagueWrite({ label: 'lw-pg-create-refused', create: insertLeague('PG Refused League', 'lwpgrf') }, async () => {
+        throw new Error('refused after the insert');
+      }),
+      /refused after the insert/
+    );
+    const rows = await pool.query(`SELECT "id" FROM "leagues" WHERE "name" = 'PG Refused League' OR "invite_code" = 'lwpgrf'`);
+    assert.equal(rows.rows.length, 0, 'the rollback removed the inserted League');
+  });
 }

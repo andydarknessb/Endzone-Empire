@@ -9,7 +9,9 @@ const {
   pickemChampions,
   seasonOverMessage,
   seasonHasClosed,
+  completeOnePickemSeason,
 } = require('../services/pickemSeason.service');
+const { createFakePool, select } = require('./helpers/fakePool');
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -286,4 +288,30 @@ test('seasonHasClosed is true only once every week has closed under the grace', 
   assert.equal(seasonHasClosed(seasonBounds(), new Date(mnf(18).getTime() + 5 * HOUR)), false, 'inside the grace');
   assert.equal(seasonHasClosed(seasonBounds(), new Date(mnf(18).getTime() + 7 * HOUR)), true, 'past the grace');
   assert.equal(seasonHasClosed(seasonBounds(17), new Date('2027-03-01T00:00:00Z')), true, 'a missing week-18 row still closes');
+});
+
+test('a completion that loses a race under the lock rolls back its board-version advance', async (t) => {
+  const PEEK = 'SELECT "season_status", "current_season" FROM "leagues" WHERE "id" = $1';
+  let peeks = 0;
+  const db = createFakePool([
+    [select('leagues'), (text) => {
+      if (text.startsWith('UPDATE')) return { rows: [{ id: 7, pickem_only: true, season_status: 'regular', current_season: 2026 }] };
+      // The first run, before the lock, sees the season open; the run under the lock sees a rival's completion.
+      peeks += 1;
+      return { rows: [{ season_status: peeks === 1 ? 'regular' : 'complete', current_season: 2026 }] };
+    }],
+    [select('pickem_picks'), () => ({ rows: [{ '?column?': 1 }] })],
+  ]).install(t);
+
+  const outcome = await completeOnePickemSeason({ league: { id: 7 }, season: 2026, seasonGames: [] });
+
+  assert.equal(outcome, null);
+  const lock = db.calls.findIndex(({ text }) => /^UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1/.test(text));
+  assert.notEqual(lock, -1, 'the League lock statement ran');
+  assert.equal(db.calls[lock].via, 'client');
+  const texts = db.calls.map(({ text }) => text);
+  assert.deepEqual(texts.slice(lock + 1), [PEEK, 'ROLLBACK'], 'after the lock: the second check reads, then the write rolls back');
+  assert.ok(texts.includes('ROLLBACK') && !texts.includes('COMMIT'), 'ROLLBACK ran and COMMIT did not');
+  assert.equal(db.matching(/^UPDATE "leagues" SET "season_status"/).length, 0);
+  db.assertClean();
 });

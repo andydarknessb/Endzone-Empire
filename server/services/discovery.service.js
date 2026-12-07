@@ -4,8 +4,7 @@
  * functions so they can be unit tested without a database.
  */
 const pool = require('../modules/pool');
-const { leagueWrite, lockLeague } = require('../modules/leagueWrite');
-const { withTransaction } = require('../modules/withTransaction');
+const { leagueWrite } = require('../modules/leagueWrite');
 const { notify } = require('./activity.service');
 const { SCORING_PRESETS } = require('./scoringRules');
 const { MODES: PICKEM_MODES } = require('./pickem.service');
@@ -389,7 +388,8 @@ async function previewLeagueByInviteCode({ code, userId }) {
 async function joinPublicLeague({ leagueId, userId, teamName }) {
   return leagueWrite(
     { leagueId, label: 'public-join' },
-    async ({ client, league }) => {
+    async (write) => {
+      const { client, league } = write;
       if (!league) throw new DiscoveryError(404, 'league not found');
       if (!league.is_public) throw new DiscoveryError(403, 'this league is not open for public join');
 
@@ -452,7 +452,7 @@ async function joinPublicLeague({ leagueId, userId, teamName }) {
         return { pending: true, joinRequest };
       }
 
-      const { team } = await joinLeague(client, { league, userId, teamName });
+      const { team } = await joinLeague(write, { leagueId, userId, teamName });
       return { pending: false, league, team };
     }
   );
@@ -490,24 +490,19 @@ async function listJoinRequests({ leagueId, ownerId }) {
 
 /** Commissioner approves or denies a pending join request, transactionally. */
 async function decideJoinRequest({ leagueId, ownerId, requestId, approve }) {
-  return withTransaction(
-    pool,
-    async (client) => {
-      // Authorize before the lock (ADR 0070): a caller who runs no such League takes no
-      // lock and moves no board version. The League row is locked once the check passes.
-      const commissioner = (await client.query(
-        `SELECT 1 FROM "leagues" WHERE "id" = $1 AND ${commissionerPredicate(2)}`,
-        [leagueId, ownerId]
-      )).rows[0];
-      if (!commissioner) throw new DiscoveryError(403, 'league not found or you are not the commissioner');
-      const league = await lockLeague(client, leagueId);
-      // Re-checked under the lock: a change of commissioner between the check and the lock still refuses.
-      const stillCommissioner = league && (await client.query(
-        `SELECT 1 FROM "leagues" WHERE "id" = $1 AND ${commissionerPredicate(2)}`,
-        [leagueId, ownerId]
-      )).rows[0];
-      if (!stillCommissioner) throw new DiscoveryError(403, 'league not found or you are not the commissioner');
-
+  // Authorized before the lock and again under it (ADR 0070, 2026-12-04): a caller who
+  // runs no such League takes no lock and moves no board version.
+  const commissioner = async ({ client }) => {
+    const row = (await client.query(
+      `SELECT 1 FROM "leagues" WHERE "id" = $1 AND ${commissionerPredicate(2)}`,
+      [leagueId, ownerId]
+    )).rows[0];
+    if (!row) throw new DiscoveryError(403, 'league not found or you are not the commissioner');
+  };
+  return leagueWrite(
+    { leagueId, check: commissioner, label: 'join-request' },
+    async (write) => {
+      const { client, league } = write;
       const requestResult = await client.query(
         `SELECT "join_requests".*, "users"."username" FROM "join_requests"
          JOIN "users" ON "users"."id" = "join_requests"."user_id"
@@ -538,7 +533,7 @@ async function decideJoinRequest({ leagueId, ownerId, requestId, approve }) {
       // request was filed: a pending request cannot slip a team into a league
       // that has since stopped being joinable or filled up, nor a second Team
       // to a requester who joined another way meanwhile.
-      await joinLeague(client, { league, userId: joinRequest.user_id, teamName: joinRequest.team_name });
+      await joinLeague(write, { leagueId, userId: joinRequest.user_id, teamName: joinRequest.team_name });
       await client.query(
         `UPDATE "join_requests" SET "status" = 'approved', "updated_at" = now() WHERE "id" = $1`,
         [joinRequest.id]
@@ -551,8 +546,7 @@ async function decideJoinRequest({ leagueId, ownerId, requestId, approve }) {
         data: { requestId: joinRequest.id },
       });
       return { status: 'approved' };
-    },
-    { label: 'join-request' }
+    }
   );
 }
 
