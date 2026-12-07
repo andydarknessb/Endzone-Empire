@@ -3470,6 +3470,21 @@ describe('Try again keeps focus on Your move', () => {
     await settle(actionItems([picksItem(IN_MINUTES(6 * 60))])[ACTION_URL]);
     expect(within(screen.getByTestId('dashboard-hero')).getByTestId('your-move')).toHaveFocus();
   });
+
+  test('a blur to the body while the placeholder holds focus ends the hold, so the card does not take focus when the read settles', async () => {
+    mockGets({ '/api/league/1': inSeasonLeague() });
+    const settle = actionReads([failed, { hold: true }]);
+    renderPage();
+
+    await userEvent.click(await tryAgain());
+    act(() => screen.getByTestId('your-move-pending').blur());
+    expect(document.body).toHaveFocus();
+
+    await settle(actionItems([lineupItem(IN_MINUTES(6 * 60))])[ACTION_URL]);
+    expect(await screen.findByTestId('your-move')).toBeInTheDocument();
+    expect(screen.getByTestId('your-move')).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
 });
 
 // AC4: on game day a lock inside the hour puts Your move first; otherwise the live scoreboard leads.
@@ -3589,6 +3604,26 @@ describe('game day: focus holds across the one-hour flip', () => {
     expect(within(screen.getByTestId('dashboard-hero')).queryByTestId('slot-your-move')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Make picks/ })).toHaveFocus();
     expect(screen.getByRole('link', { name: /^Fix lineup/ })).not.toHaveFocus();
+  });
+
+  // Three Plays carry a "Make picks" foot: focus on the second must stay on the second, not the first or the last.
+  test('focus on the second of three Make picks links stays on the second across the flip', async () => {
+    mockGets(gameDayMocks(actionItems([
+      item('picks_open', '2026-3', { deadlineAt: IN_MINUTES(61), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+      item('picks_open', '2026-4', { deadlineAt: IN_MINUTES(6 * 60), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+      item('picks_open', '2026-5', { deadlineAt: IN_MINUTES(7 * 60), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+    ])));
+    renderPage();
+
+    const hero = await screen.findByTestId('dashboard-hero');
+    act(() => within(hero).getAllByRole('link', { name: /Make picks/ })[1].focus());
+    tickClock(4);
+
+    const links = screen.getAllByRole('link', { name: /Make picks/ });
+    expect(links).toHaveLength(3);
+    expect(links[1]).toHaveFocus();
+    expect(links[0]).not.toHaveFocus();
+    expect(links[2]).not.toHaveFocus();
   });
 
   // The flip moves the League pages row across the hero. React moves a DOM node that it keeps, so the hero is
