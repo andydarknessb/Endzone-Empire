@@ -169,4 +169,118 @@ if (!ENABLED) {
     });
     assert.equal(seenByInner, 'PG Uncommitted', 'the nested write reads the outer write\'s change on the same transaction');
   });
+
+  // board_version is a bigint, which pg reads back as a string.
+  const boardVersion = async () =>
+    Number((await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0].board_version);
+
+  /** Runs a second write with `check` while a holder keeps the League row; resolves to its outcome, or 'waited' after 3 s. */
+  async function secondWriteWhileHeld(check) {
+    const held = gate();
+    const release = gate();
+    const holder = leagueWrite({ leagueId, label: 'lw-pg-holder' }, async () => {
+      held.open();
+      await release.promise;
+    });
+    await held.promise;
+    const outcome = await Promise.race([
+      leagueWrite({ leagueId, label: 'lw-pg-checked', check }, async () => {}).then(
+        (value) => ({ value }),
+        (error) => ({ error })
+      ),
+      new Promise((resolve) => setTimeout(() => resolve('waited'), 3000).unref()),
+    ]);
+    release.open();
+    await holder;
+    return outcome;
+  }
+
+  test('a write whose check refuses, by result or by throwing, returns without waiting for a held League write', async () => {
+    let before = await boardVersion();
+    const refused = await secondWriteWhileHeld(() => ({ refused: 'no' }));
+    assert.deepEqual(refused, { value: 'no' }, 'the refusal resolves while the holder still holds the League row');
+    assert.equal(await boardVersion(), before + 1, 'only the holder advanced the board version');
+
+    before = await boardVersion();
+    const threw = await secondWriteWhileHeld(() => {
+      throw new Error('no entry');
+    });
+    assert.equal(String(threw.error), 'Error: no entry', 'the throw resolves while the holder still holds the League row');
+    assert.equal(await boardVersion(), before + 1, 'only the holder advanced the board version');
+  });
+
+  test('a check that passes before the lock runs again under it, and a refusal there rolls the write back', async () => {
+    const before = await boardVersion();
+    const held = gate();
+    const release = gate();
+    const holder = leagueWrite({ leagueId, label: 'lw-pg-renamer' }, async ({ client }) => {
+      await client.query(`UPDATE "leagues" SET "name" = 'PG Changed Under Lock' WHERE "id" = $1`, [leagueId]);
+      held.open();
+      await release.promise;
+    });
+    await held.promise;
+
+    const seen = [];
+    let ran = false;
+    const second = leagueWrite(
+      {
+        leagueId,
+        label: 'lw-pg-rechecked',
+        check: async ({ client }) => {
+          const row = await client.query(`SELECT "name" FROM "leagues" WHERE "id" = $1`, [leagueId]);
+          seen.push(row.rows[0].name);
+          if (row.rows[0].name === 'PG Changed Under Lock') return { refused: 'changed' };
+        },
+      },
+      async () => {
+        ran = true;
+      }
+    );
+    // Release in finally: a write that never parks must still let the holder commit.
+    try {
+      await waitForBlocked(1, 'the second write parked on the League row behind the holder');
+      assert.equal(seen.length, 1, 'the check passed before the lock, on the committed name');
+    } finally {
+      release.open();
+    }
+    await holder;
+    assert.equal(await second, 'changed', 'the check under the lock sees the holder\'s commit and refuses');
+    assert.equal(seen.length, 2, 'the check ran before the lock and again under it');
+    assert.equal(seen[1], 'PG Changed Under Lock', 'the second run reads the committed change');
+    assert.equal(ran, false, 'the refused write never runs its body');
+    assert.equal(await boardVersion(), before + 1, 'the refused write rolled back its board advance');
+  });
+
+  const insertLeague = (name, inviteCode) => (client) =>
+    client
+      .query(
+        `INSERT INTO "leagues"
+           ("name", "owner_id", "invite_code", "current_season", "current_week",
+            "roster_limit", "ir_slots", "waiver_period_hours", "draft_status")
+         VALUES ($1, $2, $3, $4, 1, 10, 0, 24, 'complete')
+         RETURNING *`,
+        [name, ownerId, inviteCode, SEASON]
+      )
+      .then((r) => r.rows[0]);
+
+  test('a League write that creates its League takes no lock and leaves board version 0', async () => {
+    const created = await leagueWrite({ label: 'lw-pg-create', create: insertLeague('PG Created League', 'lwpgcr') }, async ({ league }) => league);
+    try {
+      const row = await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [created.id]);
+      assert.equal(Number(row.rows[0].board_version), 0, 'the board version stays at the column default');
+    } finally {
+      await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [created.id]);
+    }
+  });
+
+  test('a creating write whose body throws leaves no League row', async () => {
+    await assert.rejects(
+      leagueWrite({ label: 'lw-pg-create-refused', create: insertLeague('PG Refused League', 'lwpgrf') }, async () => {
+        throw new Error('refused after the insert');
+      }),
+      /refused after the insert/
+    );
+    const rows = await pool.query(`SELECT "id" FROM "leagues" WHERE "name" = 'PG Refused League' OR "invite_code" = 'lwpgrf'`);
+    assert.equal(rows.rows.length, 0, 'the rollback removed the inserted League');
+  });
 }

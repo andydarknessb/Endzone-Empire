@@ -1,12 +1,12 @@
 /**
  * Disposable-Postgres test for the concurrent-trade roster-capacity race (#946).
  *
- * The defect: executeTrade runs its roster-capacity check while loadTrade holds
- * FOR UPDATE on the TRADES row only. loadTrade read the league and both teams
- * with plain SELECTs, no lock. Two trades on DIFFERENT trade rows that both send
- * a player to the SAME team lock two different trade rows (no contention), both
- * read the same roster count, both pass capacity, and both commit. The team ends
- * over its limit with no error anywhere.
+ * The defect this guards (#946): executeTrade's roster-capacity check must run
+ * under the League row lock. The League write takes that lock before loadTrade
+ * reads the trades row FOR UPDATE. Without it, two trades on DIFFERENT trade rows
+ * that both send a player to the SAME team lock two different trade rows (no
+ * contention), both read the same roster count, both pass capacity, and both
+ * commit. The team ends over its limit with no error anywhere.
  *
  * A hand-rolled fake pool cannot demonstrate this: the fakes are single-client
  * and serialize by construction, so a "race" against them proves nothing. Only
@@ -22,10 +22,9 @@
  *   the now-incremented count and is REFUSED (409). Exactly one trade executes;
  *   Team A lands exactly AT capacity, never over.
  *
- *   Reverting the lock change (dropping FOR UPDATE from loadTrade's league read)
- *   turns this red: both accepts read the stale sub-capacity count, both commit,
- *   and Team A ends one OVER capacity. The test asserts the fixed behaviour, so
- *   that revert flips exactly this assertion.
+ *   Taking the lock out of the League write turns this red: both accepts read the
+ *   stale sub-capacity count, both commit, and Team A ends one OVER capacity. The
+ *   test asserts the fixed behaviour, so that change flips exactly this assertion.
  *
  * Runs ONLY in the CI migration-smoke job (postgres:17 service), gated twice:
  * PG_TESTS=1 (or its own TRADE_CAPACITY_RACE_PG_TESTS=1) must be set, and every

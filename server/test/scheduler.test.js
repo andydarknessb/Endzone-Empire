@@ -1769,9 +1769,8 @@ test('zombie guard: a league with no picks this season, or created after week 18
   assert.deepEqual(await runRow(t, 'pickem-season-completion', '2027-01-11T06:00:00Z'), []);
   assert.equal(noPicks.league.season_status, 'regular');
   assert.equal(noPicks.trophies.length, 0);
-  // The zombie guard is answered before the League lock (ADR 0070): it opens the
-  // transaction, reads that the league has no picks, and returns null, which COMMITs
-  // the empty transaction. No board version moves, because no lock was taken.
+  // The check refuses before the League lock (ADR 0070): the League write rolls back
+  // the transaction that only read. No lock is taken, so no board version advances.
   assert.ok(noPicks.calls.some((c) => c.text === 'BEGIN'), 'the guard runs inside a transaction');
   assert.ok(
     !noPicks.calls.some((c) => /"board_version" = "board_version" \+ 1/.test(c.text)),
@@ -1781,7 +1780,11 @@ test('zombie guard: a league with no picks this season, or created after week 18
     !noPicks.calls.some((c) => /UPDATE "leagues" SET "season_status"/.test(c.text)),
     'the guard bails before any write'
   );
-  assert.ok(noPicks.calls.some((c) => c.text === 'COMMIT'), 'the read-only bail closes with COMMIT');
+  assert.deepEqual(
+    noPicks.calls.filter((c) => /^(COMMIT|ROLLBACK)$/.test(c.text)).map((c) => c.text),
+    ['ROLLBACK'],
+    'the read-only bail closes with ROLLBACK, never COMMIT'
+  );
 
   const lateCreate = pickemSeasonWorld(t, {
     // Created in the dead window between week 18 and the next schedule sync:

@@ -19,6 +19,9 @@ if (!ENABLED) {
 } else {
   const pg = require('pg');
   const { declare, resultOf } = require('../services/pickemSeasonResult.service');
+  const { completeOnePickemSeason } = require('../services/pickemSeason.service');
+  const { leagueWrite } = require('../modules/leagueWrite');
+  const modulePool = require('../modules/pool');
   const connection = {
     host: process.env.PGHOST || '127.0.0.1',
     port: Number(process.env.PGPORT) || 5432,
@@ -31,6 +34,15 @@ if (!ENABLED) {
   let userId;
   let leagueId;
   let teamId;
+  let completeLeagueId;
+
+  const gate = () => {
+    let open;
+    const promise = new Promise((resolve) => {
+      open = resolve;
+    });
+    return { promise, open };
+  };
 
   const standings = () => [{
     rank: 1,
@@ -80,9 +92,11 @@ if (!ENABLED) {
   });
 
   test.after(async () => {
+    if (completeLeagueId) await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [completeLeagueId]);
     if (leagueId) await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [leagueId]);
     if (userId) await pool.query(`DELETE FROM "users" WHERE "id" = $1`, [userId]);
     await pool.end();
+    await modulePool.end();
   });
 
   test('declaration is durable, idempotent, conflict-safe, and independent of trophies and membership', async () => {
@@ -140,5 +154,41 @@ if (!ENABLED) {
       ),
       /pickem_season_results_champions_array/
     );
+  });
+
+  test('a completion for a season already complete returns without waiting on a held League write, and moves no board version', async () => {
+    const inserted = await pool.query(
+      `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "pickem_only", "season_status", "current_season")
+       VALUES ('Pickem Complete PG', $1, 'pkcmppg', true, 'complete', $2)
+       RETURNING "id", "board_version"`,
+      [userId, SEASON]
+    );
+    completeLeagueId = inserted.rows[0].id;
+    const startVersion = Number(inserted.rows[0].board_version);
+    const started = gate();
+    const release = gate();
+    const holder = leagueWrite({ leagueId: completeLeagueId, label: 'test-holder' }, async () => {
+      started.open();
+      await release.promise;
+    });
+    let timer;
+    let outcome;
+    try {
+      await Promise.race([started.promise, holder]);
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the completion waited on the held League write')), 3000);
+      });
+      outcome = await Promise.race([
+        completeOnePickemSeason({ league: { id: completeLeagueId }, season: SEASON, seasonGames: [] }),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+      release.open();
+      await holder;
+    }
+    assert.equal(outcome, null);
+    const version = await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [completeLeagueId]);
+    assert.equal(Number(version.rows[0].board_version), startVersion + 1, 'only the holder advanced the board version');
   });
 }
