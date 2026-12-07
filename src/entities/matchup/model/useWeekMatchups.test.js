@@ -216,4 +216,50 @@ describe('the League score feed', () => {
     await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
     expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/1/matchups?week=4');
   });
+
+  test('an event that lands while the week loads is applied to the rows the load brings back', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+
+    sockets[0].fire('scores:updated', { week: 4, scored: [{ matchupId: 11, homeScore: 21.5, status: 'final' }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe(21.5);
+    expect(result.current.matchups[0].status).toBe('final');
+    expect(result.current.matchups[1].home.score).toBeNull();
+    expect(result.current.readAt).not.toBeNull();
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('an event that lands during a reload with rows on screen is applied to the reloaded rows', async () => {
+    apiClient.get.mockResolvedValueOnce({ data: twoRows() });
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    act(() => clearWeekMatchupsCache(1));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+
+    sockets[0].fire('scores:updated', { week: 4, scored: [{ matchupId: 11, homeScore: 21.5, status: 'final' }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe(21.5);
+    expect(result.current.matchups[0].status).toBe('final');
+  });
+
+  test('an event for another week that lands during a load of this week changes nothing in it', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+
+    sockets[0].fire('scores:updated', { week: 5, scored: [{ matchupId: 11, homeScore: 21.5 }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe('1.0');
+  });
 });

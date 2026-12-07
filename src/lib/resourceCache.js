@@ -78,7 +78,7 @@ function notify(serialized, event) {
   Array.from(subscribers).forEach((listener) => listener(event));
 }
 
-/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }. */
+/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight. */
 export function read(key) {
   return entries.get(serializeKey(key));
 }
@@ -110,10 +110,21 @@ export function load(key, fetcher) {
   // were already on screen hold their own copy either way.
   entries.set(serialized, { data: existing?.data, promise, fetchedAt: null });
   promise.then(
-    (data) => {
-      if (generationOf(serialized) === generation) {
-        entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
-      }
+    (response) => {
+      if (generationOf(serialized) !== generation) return;
+      // Patches queued while the request was in flight apply to this response, in arrival order. A transform
+      // that throws skips its one event, so the entry still settles.
+      const queued = entries.get(serialized)?.queue ?? [];
+      const data = queued.reduce((rows, transform) => {
+        try {
+          return transform(rows);
+        } catch {
+          return rows;
+        }
+      }, response);
+      entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
+      // A mount holding the raw response would set it over the patched copy when its own load settles; the set event keeps its patched data.
+      if (queued.length) notify(serialized, { type: 'set', data });
     },
     () => {
       // Failures are never cached: the next mount must be free to try again.
@@ -138,14 +149,21 @@ export function setResource(key, data) {
 /**
  * Rewrites a settled entry's data for every mount on that key and keeps its
  * fetchedAt: a live patch moves the figures, not the moment the list was read
- * (the dashboard's "As of" is that moment). A key with nothing settled (never
- * read, or a request in flight) has nothing to move and is left alone.
+ * (the dashboard's "As of" is that moment). A key with a request in flight
+ * takes the transform only when the caller passes `{ queue: true }`: load then
+ * applies it to the response when that lands. A key never read has nothing to
+ * move and is left alone.
  */
-export function patchResource(key, transform) {
+export function patchResource(key, transform, { queue = false } = {}) {
   const serialized = serializeKey(key);
   const entry = entries.get(serialized);
-  // shortcut: an event landing while the key reloads is not applied, the next event carries absolute figures, upgrade by queueing it
-  if (!entry || entry.promise || entry.data === undefined) return;
+  if (!entry) return;
+  if (entry.promise) {
+    // shortcut: a patch to a key with a request in flight is dropped unless the caller passes { queue: true }; an incremental transform must not opt in (a re-applied delta counts twice), an absolute one may
+    if (queue) entries.set(serialized, { ...entry, queue: [...(entry.queue ?? []), transform] });
+    return;
+  }
+  if (entry.data === undefined) return;
   const data = transform(entry.data);
   entries.set(serialized, { ...entry, data });
   notify(serialized, { type: 'set', data });

@@ -2,6 +2,7 @@ import {
   invalidate,
   isFresh,
   load,
+  patchResource,
   read,
   serializeKey,
   setResource,
@@ -218,4 +219,135 @@ test('reload: false forgets everything and notifies nobody (a session drop)', as
   expect(read(['league', 7])).toBeUndefined();
   expect(listener).not.toHaveBeenCalled();
   unsubscribe();
+});
+
+// --- live patches (a score event moves the rows a reader holds) ---
+
+const setV = (v) => (rows) => rows.map((row) => ({ ...row, v }));
+
+test('patchResource rewrites a settled entry for every mount on that key and keeps its fetchedAt', () => {
+  setResource(['k', 1], [{ id: 1, v: 'a' }]);
+  const onExact = jest.fn();
+  const unsubscribe = subscribe(['k', 1], onExact);
+  const fetchedAt = read(['k', 1]).fetchedAt;
+
+  jest.advanceTimersByTime(5000);
+  patchResource(['k', 1], setV('b'));
+
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'b' }]);
+  expect(read(['k', 1]).fetchedAt).toBe(fetchedAt);
+  expect(onExact).toHaveBeenCalledTimes(1);
+  expect(onExact).toHaveBeenCalledWith({ type: 'set', data: [{ id: 1, v: 'b' }] });
+  unsubscribe();
+});
+
+test('a patch on a request in flight lands on its response in arrival order, and the queue stays on its key', async () => {
+  const pending = deferred();
+  const promise = load(['k', 1], () => pending.promise);
+  const other = deferred();
+  const otherPromise = load(['k', 2], () => other.promise);
+  const onExact = jest.fn();
+  const unsubscribe = subscribe(['k', 1], onExact);
+
+  patchResource(['k', 1], setV('x'), { queue: true });
+  patchResource(['k', 1], setV('y'), { queue: true });
+  jest.advanceTimersByTime(1000);
+  // The other key lands first: it must not take key 1's queue.
+  other.resolve([{ id: 1, v: 'a' }]);
+  await otherPromise;
+  expect(read(['k', 2]).data).toEqual([{ id: 1, v: 'a' }]);
+
+  pending.resolve([{ id: 1, v: 'a' }]);
+  await promise;
+
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'y' }]);
+  expect(read(['k', 1]).fetchedAt).toBe(Date.now());
+  expect(read(['k', 1]).promise).toBeNull();
+  expect(onExact).toHaveBeenCalledTimes(1);
+  expect(onExact).toHaveBeenCalledWith({ type: 'set', data: [{ id: 1, v: 'y' }] });
+
+  unsubscribe();
+});
+
+test('patchResource on a key nothing has read is a no-op: no entry, and the transform never runs', () => {
+  const transform = jest.fn();
+
+  expect(() => patchResource(['k', 9], transform)).not.toThrow();
+  expect(read(['k', 9])).toBeUndefined();
+  expect(transform).not.toHaveBeenCalled();
+});
+
+test('a queued patch dies with its entry when the key is invalidated before the response lands', async () => {
+  const pending = deferred();
+  const stale = load(['k', 1], () => pending.promise);
+  patchResource(['k', 1], setV('x'), { queue: true });
+
+  invalidate(['k', 1]);
+  pending.resolve([{ id: 1, v: 'a' }]);
+  await stale;
+  expect(read(['k', 1])).toBeUndefined();
+
+  await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]));
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'a' }]);
+});
+
+test('a patch without the option on a key with a request in flight is dropped', async () => {
+  const pending = deferred();
+  const promise = load(['k', 1], () => pending.promise);
+  const onExact = jest.fn();
+  const unsubscribe = subscribe(['k', 1], onExact);
+  const transform = jest.fn(setV('x'));
+
+  patchResource(['k', 1], transform);
+  pending.resolve([{ id: 1, v: 'a' }]);
+  await promise;
+
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'a' }]);
+  expect(transform).not.toHaveBeenCalled();
+  expect(onExact).not.toHaveBeenCalled();
+  unsubscribe();
+});
+
+test('a queued transform that throws skips its one event, and the entry still settles', async () => {
+  const pending = deferred();
+  const promise = load(['k', 1], () => pending.promise);
+  const onExact = jest.fn();
+  const unsubscribe = subscribe(['k', 1], onExact);
+
+  patchResource(['k', 1], () => { throw new Error('malformed event'); }, { queue: true });
+  patchResource(['k', 1], setV('y'), { queue: true });
+  pending.resolve([{ id: 1, v: 'a' }]);
+  await promise;
+
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'y' }]);
+  expect(read(['k', 1]).promise).toBeNull();
+  expect(onExact).toHaveBeenCalledWith({ type: 'set', data: [{ id: 1, v: 'y' }] });
+  unsubscribe();
+});
+
+test('setResource drops a queued patch: the write is what the key holds once the request lands', async () => {
+  const pending = deferred();
+  const promise = load(['k', 1], () => pending.promise);
+  const transform = jest.fn(setV('x'));
+  patchResource(['k', 1], transform, { queue: true });
+
+  setResource(['k', 1], [{ id: 1, v: 'written' }]);
+  pending.resolve([{ id: 1, v: 'a' }]);
+  await promise;
+
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'written' }]);
+  expect(transform).not.toHaveBeenCalled();
+});
+
+test('a queued patch dies with a rejected request, and the next load stores the plain response', async () => {
+  const pending = deferred();
+  const failing = load(['k', 1], () => pending.promise);
+  patchResource(['k', 1], setV('x'), { queue: true });
+
+  pending.reject(new Error('database is down'));
+  await expect(failing).rejects.toThrow('database is down');
+  expect(read(['k', 1])).toBeUndefined();
+
+  await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]));
+  expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'a' }]);
 });

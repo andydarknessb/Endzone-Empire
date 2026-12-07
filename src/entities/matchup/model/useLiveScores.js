@@ -4,7 +4,8 @@ import { subscribeToScoreFeed } from '../../../shared/lib';
 /**
  * Live points via the existing scores socket (#1241, ADR 0037 ticket 9): the
  * same `scores:updated` feed Game Center and Matchup Detail already read
- * (`shared/lib`'s `subscribeToScoreFeed`), subscribed to ONCE at the page level.
+ * (`shared/lib`'s `subscribeToScoreFeed`, which opens its own socket per caller).
+ * The week's rows are written by the one feed `useWeekMatchups` opens per League (`retainFeed`).
  *
  * Each whole event goes to `onScores`, and a reconnect's resync goes to
  * `onResync` (after the last event is dropped), so the caller owns what the
