@@ -4,6 +4,9 @@ const { createFakePool, select, insert, update, remove } = require('./helpers/fa
 const { TradeError, executeTrade, cancelTrade, proposeTrade, respondToTrade, counterTrade, vetoTrade, commissionerDecide, processDueTrades, readTradeItems } = require('../services/trade.service');
 const lineupService = require('../services/lineup.service');
 const { setDraftRoomBroadcast, peekDraftRoomBroadcast } = require('../modules/draftRoomBroadcast');
+const { logger } = require('../modules/logger');
+const sentry = require('../modules/sentry');
+const pushAlerts = require('../services/pushAlerts.service');
 
 // --- roster capacity at the trade site (#97) --------------------------------
 // Thin: proves executeTrade consults the IR policy module's roster capacity
@@ -524,10 +527,9 @@ const originalTrade = { id: 5, status: 'pending', proposing_team_id: 41, receivi
 /**
  * Handlers for the whole counter path in registration order (tried in order,
  * so the specific WHERE-clause matchers precede any generic verb/table one):
- *   - loadTrade's League read locks the League row via the immutable
- *     league_id subquery; proposeTradeWith re-reads the League unlocked by id.
- *     Both would match a generic `select('leagues')`, so the subquery form is
- *     registered first and the plain `= $1` form second (#1077 trap 3).
+ *   - The League write's lookup reads the Trade's league_id, and the write then
+ *     locks that League before proposeTradeWith takes the held row. The lock
+ *     statement is answered by the FOR NO KEY UPDATE matcher.
  *   - loadTrade's `IN ($1, $2)` team read, requireMember's
  *     `league_id/owner_id` read and the propose's `id = $1 AND league_id = $2`
  *     read each get their own matcher (#1077 trap 2 / #1054): requireMember is
@@ -540,12 +542,6 @@ function counterWorld({ roster, draftStatus = 'complete' }) {
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, league_id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
-        trade_deadline_week: null, current_week: 6,
-      }],
-    })],
-    [/^SELECT \* FROM "leagues" WHERE "id" = \$1( FOR NO KEY UPDATE)?$/, () => ({
-      rows: [{
-        id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
         trade_deadline_week: null, current_week: 6,
       }],
     })],
@@ -1262,4 +1258,156 @@ test('processDueTrades: a due trade found before the draft completes is cancelle
   assert.deepEqual(outcomes, [{ tradeId: 9, status: 'cancelled', reason: DRAFT_NOT_COMPLETE }]);
   assert.equal(world.matching(/^UPDATE "trades" SET "status" = 'cancelled'/).length, 1);
   assert.equal(world.matching(remove('team_players')).length, 0, 'nothing was written');
+});
+
+// --- Trade entry points are League writes (ADR 0070, 2026-12-04) ------------
+// Each path opens its transaction with BEGIN, the Trade's League read, the League
+// lock on that league_id, then the trades row FOR UPDATE. The lock precedes the read.
+
+function assertLeagueWrite(world, transactions) {
+  assert.equal(world.matching(/^BEGIN$/).length, transactions, 'one transaction per run');
+  assert.equal(world.releaseArgs().length, transactions, 'one client per transaction');
+  const begin = world.calls.map((c) => c.text).lastIndexOf('BEGIN');
+  const tx = world.calls.slice(begin);
+  assert.equal(tx[0].text, 'BEGIN', 'the transaction opens first');
+  assert.equal(at(tx, /^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/), 1, "the Trade's League is read right after BEGIN");
+  assert.equal(at(tx, /^UPDATE "leagues" SET "board_version"/), 2, 'the League is locked next');
+  assert.deepEqual(tx[2].params, [1], "the lock takes the Trade's league_id");
+  assert.equal(at(tx, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades row is read FOR UPDATE after the lock');
+}
+
+const respondAcceptHandlers = () => [
+  [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
+    rows: [{
+      id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false,
+      trade_veto_votes: 2, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
+    }],
+  })],
+  [select('trades'), () => ({ rows: [{ id: 5, status: 'pending', proposing_team_id: 41, receiving_team_id: 42, league_id: 1 }] })],
+  [select('trade_items'), () => ({ rows: [] })],
+  [/FROM "teams" WHERE "id" IN \(\$1, \$2\)/, () => ({
+    rows: [{ id: 41, name: 'Sunday Ballers', owner_id: 7 }, { id: 42, name: 'Bob Squad', owner_id: 8 }],
+  })],
+  [select('teams'), () => ({ rows: [{ owner_id: 7 }, { owner_id: 8 }] })],
+  [update('trades'), () => ({ rows: [], rowCount: 1 })],
+  [insert('notifications'), () => ({ rows: [] })],
+];
+
+const cancelPendingHandlers = () => [
+  [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
+    rows: [{ id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false, trade_deadline_week: null, current_week: 6 }],
+  })],
+  [select('trades'), () => ({ rows: [{ id: 5, status: 'pending', proposing_team_id: 41, receiving_team_id: 42, league_id: 1 }] })],
+  [select('trade_items'), () => ({ rows: [] })],
+  [select('teams'), () => ({ rows: [{ id: 41, name: 'Sunday Ballers', owner_id: 7 }, { id: 42, name: 'Bob Squad', owner_id: 8 }] })],
+  [update('trades'), () => ({ rows: [], rowCount: 1 })],
+];
+
+// A due trade that executes with no items: the same handlers as the execute test above.
+const dueEmptyHandlers = () => [
+  [/FROM "trades" WHERE "status" = 'accepted' AND "review_ends_at"/, () => ({ rows: [{ id: 9 }] })],
+  [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
+    rows: [{ id: 1, draft_status: 'complete', roster_limit: 16, ir_slots: 0, current_season: 2026, current_week: 6, transactions_locked: false }],
+  })],
+  [select('trades'), () => ({ rows: [{ id: 9, status: 'accepted', review_closed: true, proposing_team_id: 41, receiving_team_id: 42, league_id: 1 }] })],
+  [select('trade_items'), () => ({ rows: [] })],
+  [/FROM "teams" WHERE "id" IN \(\$1, \$2\)/, () => ({
+    rows: [{ id: 41, name: 'Sunday Ballers', owner_id: 7 }, { id: 42, name: 'Bob Squad', owner_id: 8 }],
+  })],
+  [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" WHERE "team_id" = \$1/, () => ({ rows: [{ n: 0 }] })],
+  [select('players'), () => ({ rows: [] })],
+  [update('trades'), () => ({ rows: [], rowCount: 1 })],
+  [insert('transactions'), () => ({ rows: [] })],
+  [insert('notifications'), () => ({ rows: [] })],
+];
+
+const LEAGUE_WRITE_PATHS = [
+  ['respondToTrade accept', () => createFakePool(respondAcceptHandlers()), () => respondToTrade({ tradeId: 5, userId: 8, action: 'accept' }), 1],
+  ['cancelTrade', () => createFakePool(cancelPendingHandlers()), () => cancelTrade({ tradeId: 5, userId: 7 }), 1],
+  ['counterTrade', () => createFakePool(counterWorld({ roster: [{ player_id: 55, team_id: 42 }, { player_id: 66, team_id: 41 }] })),
+    () => counterTrade({ tradeId: 5, userId: 8, playerIds: [55, 66] }), 1],
+  ['vetoTrade', () => vetoWorld(new Date(Date.now() + 60_000)), () => vetoTrade({ tradeId: 9, userId: 99 }), 1],
+  ['commissionerDecide', () => createFakePool(commissionerDecideWorld()), () => commissionerDecide({ tradeId: 9, userId: 99, approve: false }), 1],
+  ['processDueTrades execute pass', () => createFakePool(dueEmptyHandlers()), () => processDueTrades(), 1],
+  // The execute refuses with a 404 and the cancel pass takes its own transaction.
+  ['processDueTrades cancel pass', () => createFakePool(dueTradeWorldHandlers()), () => processDueTrades(), 2],
+];
+
+for (const [name, makeWorld, run, transactions] of LEAGUE_WRITE_PATHS) {
+  test(`${name} runs as a League write: BEGIN, the League read and lock, then the trades row`, async (t) => {
+    const world = makeWorld().install(t);
+    await run();
+    assertLeagueWrite(world, transactions);
+    world.assertClean();
+  });
+}
+
+test('counterTrade: a push that throws after the counter commits is reported once and the call still resolves', async (t) => {
+  const roster = [{ player_id: 55, team_id: 42 }, { player_id: 66, team_id: 41 }];
+  const world = createFakePool(counterWorld({ roster })).install(t);
+  const logged = t.mock.method(logger, 'error', () => {});
+  const captured = t.mock.method(sentry, 'captureError', () => {});
+  t.mock.method(pushAlerts, 'sendAlert', async () => { throw new Error('push service is down'); });
+
+  const newTrade = await counterTrade({ tradeId: 5, userId: 8, playerIds: [55, 66] });
+
+  assert.equal(newTrade.id, 99, 'the counter resolves to the new offer');
+  assert.equal(world.matching(/^COMMIT$/).length, 1, 'the counter committed before the push ran');
+  assert.equal(logged.mock.callCount(), 1, 'the push failure is reported once through the logger');
+  assert.equal(logged.mock.calls[0].arguments[1], 'League write committed but an after-commit step failed');
+  assert.equal(captured.mock.callCount(), 1, 'and once to Sentry');
+  world.assertClean();
+});
+
+test('proposeTrade queues its offer push to run after COMMIT', async (t) => {
+  const roster = [{ player_id: 55, team_id: 42 }, { player_id: 66, team_id: 41 }];
+  const world = createFakePool(counterWorld({ roster })).install(t);
+  const pushes = [];
+  t.mock.method(pushAlerts, 'sendAlert', async () => { pushes.push(world.calls.some((c) => c.text === 'COMMIT')); });
+
+  await proposeTrade({ leagueId: 1, userId: 8, receivingTeamId: 41, playerIds: [55, 66] });
+
+  assert.deepEqual(pushes, [true], 'one push, and COMMIT had already run when it was sent');
+  world.assertClean();
+});
+
+test('proposeTrade: a push that throws after the proposal commits is reported once and the call still resolves', async (t) => {
+  const roster = [{ player_id: 55, team_id: 42 }, { player_id: 66, team_id: 41 }];
+  const world = createFakePool(counterWorld({ roster })).install(t);
+  const logged = t.mock.method(logger, 'error', () => {});
+  const captured = t.mock.method(sentry, 'captureError', () => {});
+  t.mock.method(pushAlerts, 'sendAlert', async () => { throw new Error('push service is down'); });
+
+  const newTrade = await proposeTrade({ leagueId: 1, userId: 8, receivingTeamId: 41, playerIds: [55, 66] });
+
+  assert.equal(newTrade.id, 99, 'the proposal resolves to the new offer');
+  assert.equal(world.matching(/^COMMIT$/).length, 1, 'the proposal committed before the push ran');
+  assert.equal(logged.mock.callCount(), 1, 'the push failure is reported once through the logger');
+  assert.equal(logged.mock.calls[0].arguments[1], 'League write committed but an after-commit step failed');
+  assert.equal(captured.mock.callCount(), 1, 'and once to Sentry');
+  world.assertClean();
+});
+
+test("respondToTrade: a Trade id that does not exist goes through the League write's lookup and 404s", async (t) => {
+  // The lookup finds no Trade, so the League lock runs with a null id and matches no League.
+  const world = createFakePool([
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, (text, [leagueId]) => ({
+      rows: leagueId == null ? [] : [{ id: 1, draft_status: 'complete', transactions_locked: false }],
+    })],
+    [select('trades'), () => ({ rows: [] })],
+  ]).install(t);
+
+  await assert.rejects(
+    respondToTrade({ tradeId: 404, userId: 8, action: 'accept' }),
+    (error) => error instanceof TradeError && error.statusCode === 404 && error.message === 'trade not found'
+  );
+
+  assert.equal(world.calls[0].text, 'BEGIN', 'the League write opens its transaction first');
+  assert.equal(at(world.calls, /^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/), 1, "the lookup reads the Trade's League");
+  assert.equal(at(world.calls, /^UPDATE "leagues" SET "board_version"/), 2, 'the League lock runs with the null lookup');
+  assert.deepEqual(world.calls[2].params, [null]);
+  assert.equal(at(world.calls, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades read finds nothing');
+  assert.equal(world.calls[4].text, 'ROLLBACK', 'the write rolls back');
+  assert.equal(world.matching(/^COMMIT$/).length, 0, 'nothing committed');
+  world.assertClean();
 });

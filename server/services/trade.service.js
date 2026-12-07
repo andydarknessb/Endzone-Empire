@@ -1,6 +1,5 @@
 const pool = require('../modules/pool');
-const { withTransaction } = require('../modules/withTransaction');
-const { leagueWrite, lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 const { logTransaction, notify, notifyLeague } = require('./activity.service');
 const { TradeError, TRANSITIONS, assertTransition, transitionRefusal, assertDraftComplete } = require('./tradeTransitions');
 // The write-time roster gate (#940). Its error type is DraftError, which does
@@ -16,31 +15,19 @@ const rosterMove = require('./rosterMove.service');
 const { getWeekOpponents } = require('./nflWeekOpponents');
 const { normalizeNflTeam } = require('./nflTeam');
 
+// A Trade's League for a League write's lookup: a trades row's league_id never changes (ADR 0070, 2026-12-04).
+const tradeLeague = (tradeId) => async (client) => {
+  const result = await client.query(`SELECT "league_id" FROM "trades" WHERE "id" = $1`, [tradeId]);
+  return result.rows[0] ? result.rows[0].league_id : null;
+};
+
 /** Load a trade with its league, both teams, and items; lock the trade row. */
-async function loadTrade(client, tradeId, { forUpdate = true } = {}) {
-  // Lock the League row BEFORE the trades row (#946). executeTrade's roster
-  // capacity check reads team_players counts and must serialize on the League
-  // row, the same row every capacity-increasing roster write locks first
-  // (forceTransaction via requireCommissioner, the #944 write gate, and the
-  // free-agent/waiver/pick adds). Two trades on DIFFERENT trades rows that each
-  // send a player to the SAME team otherwise lock two uncontended trades rows,
-  // both read the same sub-capacity count, and both commit the team over its
-  // limit -- the race this ticket fixes.
-  //
-  // League-BEFORE-trades is the lock ORDER, not just the addition of a lock:
-  // rolloverSeason locks the League row (the League write's lock) and
-  // then row-locks this league's trades (`UPDATE "trades" ... WHERE
-  // "league_id" = $1 ...`), i.e. League -> trades. Locking the trades row first
-  // here would invert that into an AB/BA deadlock pair, so the League row is
-  // locked first -- via the trade's immutable league_id, read through an
-  // unlocked MVCC subquery that never blocks on a held trades-row lock -- and
-  // the trades row second. forceTransaction and the gate are League-first too,
-  // so this introduces no lock-order inversion on any path.
-  // The trade's League is read unlocked (its league_id never changes), then locked
-  // through the League write module (ADR 0070) before the trades row is touched.
-  const leagueIdResult = await client.query(`SELECT "league_id" FROM "trades" WHERE "id" = $1`, [tradeId]);
-  const leagueId = leagueIdResult.rows[0] ? leagueIdResult.rows[0].league_id : null;
-  const league = leagueId == null ? null : await lockLeague(client, leagueId);
+async function loadTrade(client, tradeId, league, { forUpdate = true } = {}) {
+  // The caller's League write holds the League row before this reads the trades
+  // row FOR UPDATE: League, then trades, is the lock order (#946). executeTrade's
+  // capacity check serializes on the League row, and rolloverSeason locks the
+  // League and then this League's trades, so trades-first here would be an AB/BA
+  // deadlock pair.
   // review_closed is read on the database's clock after the League lock is granted,
   // not at transaction start: a veto that queued behind the lock must see the window
   // as it is when it writes. processDueTrades' predicate is review_ends_at <= now().
@@ -72,8 +59,8 @@ function validatePlayerIds(playerIds) {
  * The whole propose offer, performed on an ALREADY-OPEN transaction on the
  * given `client` (ADR 0033: work that needs the caller's transaction takes the
  * client). It BEGINs, COMMITs and ROLLBACKs nothing and never touches the
- * ambient pool - the wrapper (proposeTrade) or the counter (counterTrade) owns
- * the transaction and the post-commit push. Returns { trade, otherTeamOwnerId,
+ * ambient pool - the caller's League write owns the transaction, and the offer
+ * push is queued through afterCommit. Returns { trade, otherTeamOwnerId,
  * myTeamName }; the trade row is what proposeTrade/counterTrade resolve to.
  *
  * counterTrade calls this on the SAME client that already marked the original
@@ -148,33 +135,27 @@ async function proposeTradeWith(client, { league, userId, receivingTeamId, playe
 }
 
 /**
- * The pref-gated "new trade offer" web push, sent AFTER the transaction commits
- * so the connection is already back in the pool (Ruling 3). Shared by
- * proposeTrade and counterTrade so the copy is not duplicated. Best-effort: a
- * failure here never fails the trade that already committed.
+ * The pref-gated "new trade offer" web push. Queued through afterCommit, so it runs
+ * after the commit, and the League write contains and reports a failure.
  */
 async function sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }) {
-  try {
-    await require('./pushAlerts.service').sendAlert({ kind: 'trade-offer', otherTeamOwnerId, myTeamName, leagueId });
-  } catch (err) {
-    console.error('trade offer push failed:', err.message);
-  }
+  await require('./pushAlerts.service').sendAlert({ kind: 'trade-offer', otherTeamOwnerId, myTeamName, leagueId });
 }
 
 /**
  * Propose a multi-player trade. playerIds may belong to either team; each
  * item's direction is derived from current ownership. Validated: both teams
  * in the league, every player on one of the two rosters, deadline not passed.
- * A thin wrapper: one transaction around proposeTradeWith, then the push.
+ * A thin wrapper: its League write owns the transaction around proposeTradeWith,
+ * and the push is queued through afterCommit.
  */
 async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, counterOf = null }) {
   validatePlayerIds(playerIds);
-  const { trade, otherTeamOwnerId, myTeamName } = await leagueWrite(
-    { leagueId, label: 'proposeTrade' },
-    ({ client, league }) => proposeTradeWith(client, { league, userId, receivingTeamId, playerIds, counterOf })
-  );
-  await sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId });
-  return trade;
+  return leagueWrite({ leagueId, label: 'proposeTrade' }, async ({ client, league, afterCommit }) => {
+    const { trade, otherTeamOwnerId, myTeamName } = await proposeTradeWith(client, { league, userId, receivingTeamId, playerIds, counterOf });
+    afterCommit(() => sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }));
+    return trade;
+  });
 }
 
 /**
@@ -183,10 +164,10 @@ async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, coun
  */
 async function respondToTrade({ tradeId, userId, action }) {
   if (!['accept', 'reject'].includes(action)) throw new TradeError(400, 'action must be accept or reject');
-  const result = await withTransaction(
-    pool,
-    async (client) => {
-      const { trade, league, items, teams } = await loadTrade(client, tradeId);
+  const result = await leagueWrite(
+    { lookup: tradeLeague(tradeId), label: 'respondToTrade' },
+    async ({ client, league }) => {
+      const { trade, items, teams } = await loadTrade(client, tradeId, league);
       const to = await assertTransition(action, { client, trade, league, items, teams, userId });
       const receiving = teams.get(trade.receiving_team_id);
       const proposing = teams.get(trade.proposing_team_id);
@@ -232,26 +213,24 @@ async function respondToTrade({ tradeId, userId, action }) {
 
       await executeTrade(client, { trade, league, items, teams });
       return { tradeId, status: 'executed', leagueId: league.id };
-    },
-    { label: 'respondToTrade' }
+    }
   );
   return { tradeId: result.tradeId, status: result.status };
 }
 
 /** Proposer cancels their own pending offer. */
 async function cancelTrade({ tradeId, userId }) {
-  return withTransaction(
-    pool,
-    async (client) => {
-      const { trade, league, teams } = await loadTrade(client, tradeId);
+  return leagueWrite(
+    { lookup: tradeLeague(tradeId), label: 'cancelTrade' },
+    async ({ client, league }) => {
+      const { trade, teams } = await loadTrade(client, tradeId, league);
       await assertTransition('cancel', { client, trade, league, teams, userId });
       await client.query(
         `UPDATE "trades" SET "status" = 'cancelled', "updated_at" = now() WHERE "id" = $1`,
         [tradeId]
       );
       return { tradeId, status: 'cancelled' };
-    },
-    { label: 'cancelTrade' }
+    }
   );
 }
 
@@ -266,39 +245,37 @@ async function counterTrade({ tradeId, userId, playerIds }) {
   // original 'pending' with no new rows. Marking it 'countered' in its own
   // committed transaction and then proposing in a second one - the shape this
   // fixes - stranded the original whenever the replacement failed.
-  const { trade, otherTeamOwnerId, myTeamName } = await withTransaction(
-    pool,
-    async (client) => {
-      const { trade, teams, league } = await loadTrade(client, tradeId);
+  return leagueWrite(
+    { lookup: tradeLeague(tradeId), label: 'counterTrade' },
+    async ({ client, league, afterCommit }) => {
+      const { trade, teams } = await loadTrade(client, tradeId, league);
       await assertTransition('counter', { client, trade, league, teams, userId });
       await client.query(
         `UPDATE "trades" SET "status" = 'countered', "updated_at" = now() WHERE "id" = $1`,
         [tradeId]
       );
-      // proposeTradeWith takes the League row loadTrade already locked, so the
+      // proposeTradeWith takes the League row the League write holds, so the
       // counter's gates read the held row. Lock order is unchanged: League before trades.
-      return proposeTradeWith(client, {
+      const offer = await proposeTradeWith(client, {
         league,
         userId,
         receivingTeamId: trade.proposing_team_id,
         playerIds,
         counterOf: tradeId,
       });
-    },
-    { label: 'counterTrade' }
+      // The new offer's push runs after the commit (Ruling 3), through the same helper proposeTrade uses.
+      afterCommit(() => sendTradeOfferPush({ otherTeamOwnerId: offer.otherTeamOwnerId, myTeamName: offer.myTeamName, leagueId: offer.trade.league_id }));
+      return offer.trade;
+    }
   );
-  // The new offer's push, after the single transaction commits (Ruling 3),
-  // through the same helper proposeTrade uses so the copy is not duplicated.
-  await sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId: trade.league_id });
-  return trade;
 }
 
 /** A non-involved team owner votes to veto a trade in review. */
 async function vetoTrade({ tradeId, userId }) {
-  return withTransaction(
-    pool,
-    async (client) => {
-      const { trade, league, teams } = await loadTrade(client, tradeId);
+  return leagueWrite(
+    { lookup: tradeLeague(tradeId), label: 'vetoTrade' },
+    async ({ client, league }) => {
+      const { trade, teams } = await loadTrade(client, tradeId, league);
       // The window, not the trade's status, ends the review (#2544): the trade
       // stays 'accepted' until processDueTrades executes it, which a frozen
       // League can delay for days. review_closed is the database's clock.
@@ -330,17 +307,16 @@ async function vetoTrade({ tradeId, userId }) {
         }
       }
       return { tradeId, votes: votes.rows[0].n, votesNeeded: league.trade_veto_votes, status };
-    },
-    { label: 'vetoTrade' }
+    }
   );
 }
 
 /** Commissioner (owner or co-commissioner) force-approves or vetoes a pending/accepted trade. */
 async function commissionerDecide({ tradeId, userId, approve }) {
-  const result = await withTransaction(
-    pool,
-    async (client) => {
-      const { trade, league, items, teams } = await loadTrade(client, tradeId);
+  const result = await leagueWrite(
+    { lookup: tradeLeague(tradeId), label: 'commissionerDecide' },
+    async ({ client, league }) => {
+      const { trade, items, teams } = await loadTrade(client, tradeId, league);
       const to = await assertTransition(approve ? 'approve' : 'deny', { client, trade, league, items, teams, userId });
       if (to === 'executed') {
         await executeTrade(client, { trade, league, items, teams, byCommissioner: true });
@@ -360,8 +336,7 @@ async function commissionerDecide({ tradeId, userId, approve }) {
         });
       }
       return { tradeId, status: 'vetoed' };
-    },
-    { label: 'commissionerDecide' }
+    }
   );
   return { tradeId: result.tradeId, status: result.status };
 }
@@ -519,20 +494,19 @@ async function processDueTrades() {
   );
   const outcomes = [];
   for (const row of due.rows) {
-    // withTransaction owns connect/BEGIN/COMMIT-or-guarded-ROLLBACK and the release
-    // rule (ADR 0033); the outcome list is built from what it returns. A held trade returns null: no outcome, no log.
+    // The League write owns connect/BEGIN/COMMIT-or-guarded-ROLLBACK (ADR 0033, ADR 0070); the
+    // outcome list is built from what it returns. A held trade returns null: no outcome, no log.
     let result;
     try {
-      result = await withTransaction(
-        pool,
-        async (client) => {
-          const { trade, league, items, teams } = await loadTrade(client, row.id);
+      result = await leagueWrite(
+        { lookup: tradeLeague(row.id), label: 'processDueTrades' },
+        async ({ client, league }) => {
+          const { trade, items, teams } = await loadTrade(client, row.id, league);
           // Not a refusal to cancel: a trade that is not due, or is held by a freeze or a Team lock, is left for its own run.
           if (await transitionRefusal('execute', { trade, league, teams })) return null;
           await executeTrade(client, { trade, league, items, teams });
           return { status: 'executed', leagueId: league.id };
-        },
-        { label: 'processDueTrades' }
+        }
       );
     } catch (err) {
       // A dead trade (roster changed under it) shouldn't be retried forever. The
@@ -545,12 +519,12 @@ async function processDueTrades() {
       // is still recognisable here. A kickoff-hold refusal stays transient and keeps waiting, by design; a freeze or Team lock is held at the transition above.
       if (err instanceof TradeError) {
         try {
-          await withTransaction(
-            pool,
-            async (client) => {
-              // League lock first via loadTrade, the house order (#946): locking
-              // trades first would invert it against a vote or commissioner decide.
-              const { trade, league, teams } = await loadTrade(client, row.id);
+          await leagueWrite(
+            { lookup: tradeLeague(row.id), label: 'processDueTrades cancel' },
+            async ({ client, league }) => {
+              // The League write locks the League first (#946): locking trades first
+              // would invert it against a vote or commissioner decide.
+              const { trade, teams } = await loadTrade(client, row.id, league);
               // A trade settled elsewhere since the failed attempt is not ours to cancel or announce.
               if (trade.status !== 'accepted') return;
               await client.query(
@@ -566,8 +540,7 @@ async function processDueTrades() {
                   data: { tradeId: row.id },
                 });
               }
-            },
-            { label: 'processDueTrades cancel' }
+            }
           );
           outcomes.push({ tradeId: row.id, status: 'cancelled', reason: err.message });
         } catch (cancelErr) {
