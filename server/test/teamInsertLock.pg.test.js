@@ -255,7 +255,7 @@ if (!ENABLED) {
     assert.equal(Number(teams.rows[0].draft_position), 1);
   });
 
-  test('a Team insert that fails leaves no League row behind', async () => {
+  test('a join refused inside a creating League write leaves no League row behind', async () => {
     const owner = await seedUser(`til_refused_${Date.now()}`);
     const name = `Refused League ${Date.now()}`;
     const code = `TILR${Date.now().toString(36)}`.slice(0, 12);

@@ -263,6 +263,76 @@ test('a callback holding only an escaped-paren regex plus the insert fails close
   assert.deepEqual(unlockedTeamInserts(src), [{ line: 4 }]);
 });
 
+// The bracket matcher pairs each closer with its own opener. An unpaired bracket in a regex
+// literal (not masked) would stretch a League write's range to the enclosing function's close,
+// so an insert after the call would read green (#3198 review).
+test('a regex with an unpaired bracket in a League write body does not make a later insert green', () => {
+  for (const regex of ['/[(]/', '/\\[/', '/\\{/', '/[{]/']) {
+    const src = [
+      'async function join(client, { leagueId }) {',
+      "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+      `    ${regex}.test(x);`,
+      '  });',
+      `  ${q(TEAM_INSERT)}`,
+      '}',
+      '',
+    ].join('\n');
+    assert.deepEqual(unlockedTeamInserts(src), [{ line: 5 }], regex);
+  }
+});
+
+test('a balanced regex in a League write body keeps its insert green', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+    '    /\\{team\\}/.test(x);',
+    `    ${q(TEAM_INSERT)}`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), []);
+});
+
+test('an insert inside an optional afterCommit?.( call in the body is NOT a lock', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async ({ client, afterCommit }) => {",
+    `    afterCommit?.(() => pool.query(\`${TEAM_INSERT}\`));`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+test('a regex with an unpaired bracket in an afterCommit closure does not make its insert green', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async ({ afterCommit }) => {",
+    `    afterCommit(() => { /[(]/.test(x); pool.query(\`${TEAM_INSERT}\`); });`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+// A comma followed only by whitespace before the call's close is a trailing comma (a formatter's
+// output), not an argument separator, so the body still counts (#3198 review).
+test('a trailing comma after a League write body is not an argument separator', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+    `    ${q(TEAM_INSERT)}`,
+    '  },',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), []);
+});
+
 test('a teams lock (not a leagues lock) does not satisfy the rule', () => {
   const teamsLock = 'SELECT * FROM "teams" WHERE "id" = $1 FOR UPDATE';
   const src = `async function bad(client, id) {\n  ${q(teamsLock)}\n  ${q(TEAM_INSERT)}\n}\n`;

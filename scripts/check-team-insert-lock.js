@@ -32,14 +32,20 @@
  *
  * THE leagueWrite RULE, as built. An insert counts as locked when it sits in the
  * body of a `leagueWrite(` call: its LAST argument, after the call's last top-level
- * comma. An insert in a `lookup`, `check` or `create` option does not count, and a
- * one-argument call counts nothing. An insert inside an `afterCommit(` call's
- * parentheses does not count, because that closure runs after COMMIT. A
- * `cache.leagueWrite(` (a method of another object) is not a League write. A call
- * whose range holds an escaped parenthesis does not count: only a regex literal
- * (which the masking does not blank) can hold one, and its unbalanced paren can
- * stretch the range past the real close, so the guard fails closed. A regex holding
- * `\(` or `\)` inside a League write's range turns the guard red until it moves.
+ * comma. A comma followed only by whitespace before the call's close is a trailing
+ * comma, not a separator. An insert in a `lookup`, `check` or `create` option does
+ * not count, and a one-argument call counts nothing. An insert inside an `afterCommit(`
+ * or `afterCommit?.(` call's parentheses does not count, because that closure runs
+ * after COMMIT; an afterCommit whose brackets never pair runs to the end of the file.
+ * A `cache.leagueWrite(` (a method of another object) is not a League write.
+ * FAIL CLOSED: a call counts only if its brackets pair (each closer matches the
+ * opener on top of the stack, and the call's own `(` closes at its `)`), and its range
+ * holds no escaped parenthesis. Regex literals are not masked, so a `[`, `{` or `(`
+ * inside one can unpair a call's brackets and stretch its range; such a call is not
+ * counted, and its insert reads red. A regex holding an unpaired bracket or `\(`/`\)`
+ * inside a League write's range turns the guard red until it moves out of the call.
+ * A League write opened inside an `afterCommit(` closure also reads red, because its
+ * insert sits in the excluded range: that is a false red, failing closed.
  *
  * THE LIMIT OF A LEXICAL RULE, stated because this header is the guard's audit
  * surface. "An ancestor holds the lock" is not the same as "the lock ran, in
@@ -55,9 +61,12 @@
  * next person changes the trade on purpose rather than by accident. If a future
  * add-team path takes this deferred form, this guard will not catch it.
  * The leagueWrite rule reads the NAME, not what it binds to: a local function or a
- * parameter named `leagueWrite` is still credited. So is a closure built in the body
- * and handed to `afterCommit` by name, since only an insert written inside an
- * `afterCommit(` call's parentheses is excluded.
+ * parameter named `leagueWrite` is still credited. So are two afterCommit shapes that
+ * run after COMMIT and read green here: a closure built in the body and handed to
+ * `afterCommit` by name, and a renamed destructure (`async ({ afterCommit: later })`
+ * then `later(() => INSERT)`). Excluding them would need data flow, which this scan
+ * does not do; only an insert written inside an `afterCommit(` or `afterCommit?.(`
+ * call's parentheses is excluded.
  *
  * WHY SOURCE-DERIVED, NOT HAND-LISTED. The precedents are the identity-comparison
  * guard (scripts/check-identity-comparisons.js) and the envelope-conformance
@@ -149,8 +158,10 @@ const LEAGUE_LOCK = /FROM\s+"leagues"[\s\S]*?FOR\s+(?:NO\s+KEY\s+)?UPDATE/i;
 // Global, for matchAll. A `leagueWrite(` call (ADR 0070) holds the League lock for its body; the
 // lookbehind keeps a method of another object, `cache.leagueWrite(`, out.
 const LEAGUE_WRITE_CALL = /(?<![.\w$])leagueWrite\s*\(/g;
-// An afterCommit( closure runs after COMMIT, outside the lock, so an insert in it is never locked.
-const AFTER_COMMIT_CALL = /\bafterCommit\s*\(/g;
+// An afterCommit( or afterCommit?.( closure runs after COMMIT, outside the lock, so an insert in it is never locked.
+const AFTER_COMMIT_CALL = /\bafterCommit\s*(?:\?\.\s*)?\(/g;
+// The opener each closer must pair with.
+const OPENER_OF = Object.freeze({ ')': '(', ']': '[', '}': '{' });
 
 /**
  * A copy of comment-stripped source with the BODY of every string, single- and
@@ -377,20 +388,28 @@ function enclosingFunctions(ranges, index) {
 }
 
 /**
- * The call whose `(` is at `open`, as `{ open, close, lastComma }`: `close` is its
- * matching `)`, `lastComma` the index of its last comma at the call's own top level
- * (-1 for one argument). Null when it never closes. Runs on the literal-masked copy.
+ * The call whose `(` is at `open`, as `{ open, close, lastComma }`: `close` is the `)`
+ * that pairs with it, `lastComma` the index of its last separating comma at the call's
+ * own top level (-1 for one argument). A comma followed only by whitespace before the
+ * close is a trailing comma, not a separator. Null when the brackets do not pair: a
+ * closer that pairs with the wrong opener, or a call that never closes. Runs on the
+ * literal-masked copy.
  */
 function callArguments(masked, open) {
-  let depth = 0;
-  let lastComma = -1;
+  const stack = [];
+  const commas = [];
   for (let i = open; i < masked.length; i += 1) {
     const c = masked[i];
-    if (c === '(' || c === '[' || c === '{') depth += 1;
+    if (c === '(' || c === '[' || c === '{') stack.push(c);
     else if (c === ')' || c === ']' || c === '}') {
-      depth -= 1;
-      if (depth === 0) return { open, close: i, lastComma };
-    } else if (c === ',' && depth === 1) lastComma = i;
+      if (stack.pop() !== OPENER_OF[c]) return null;
+      if (stack.length === 0) {
+        const last = commas[commas.length - 1];
+        const trailing = last !== undefined && !/\S/.test(masked.slice(last + 1, i));
+        const separators = trailing ? commas.slice(0, -1) : commas;
+        return { open, close: i, lastComma: separators.length ? separators[separators.length - 1] : -1 };
+      }
+    } else if (c === ',' && stack.length === 1) commas.push(i);
   }
   return null;
 }
@@ -407,14 +426,28 @@ function callsOf(masked, pattern) {
 
 /**
  * The leagueWrite calls whose BODY (last argument) is the League write. A call whose
- * range holds an escaped parenthesis is dropped: only a regex literal (which
- * maskLiterals does not blank) can hold one, and its unbalanced paren can stretch
- * the range past the real close, so the guard fails closed.
+ * brackets do not pair (callArguments returns null) is not counted. A call whose range
+ * holds an escaped parenthesis is not counted either: only a regex literal (which
+ * maskLiterals does not blank) can hold one. Both fail closed.
  */
 function leagueWriteBodies(masked) {
   return callsOf(masked, LEAGUE_WRITE_CALL).filter(
     (call) => call.lastComma >= 0 && !/\\[()]/.test(masked.slice(call.open, call.close))
   );
+}
+
+/**
+ * The afterCommit( closures as `{ open, close }`. One whose brackets never pair runs to
+ * the end of the file, so an insert after it reads red (fail closed).
+ */
+function afterCommitRanges(masked) {
+  const ranges = [];
+  for (const match of masked.matchAll(AFTER_COMMIT_CALL)) {
+    const open = match.index + match[0].length - 1;
+    const found = callArguments(masked, open);
+    ranges.push({ open, close: found ? found.close : masked.length });
+  }
+  return ranges;
 }
 
 /** The outermost function body containing `index`, or null if none does. */
@@ -492,7 +525,7 @@ function unlockedTeamInserts(rawSource) {
   const ranges = functionBodyRanges(masked);
   const lockNames = lockConstNames(source);
   const bodies = leagueWriteBodies(masked);
-  const afterCommits = callsOf(masked, AFTER_COMMIT_CALL);
+  const afterCommits = afterCommitRanges(masked);
   const violations = [];
   for (const match of source.matchAll(TEAM_INSERT)) {
     const index = match.index;
