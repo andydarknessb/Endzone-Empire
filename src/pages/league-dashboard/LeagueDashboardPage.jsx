@@ -234,7 +234,7 @@ function DashboardBody({
 
   // The matchup the page leads with, read once: the pre-kickoff panel, the scoreboard and the game-day
   // order all come from it. A pick'em-only league has no fantasy matchups, so it never reads them.
-  // The League's live score feed, subscribed to once here: it moves the scoreboard, the head's live count
+  // The League's live score feed: it moves the scoreboard, the head's live count
   // and the Advance control's readiness with no polling. A reconnect re-reads the week's matchups (the
   // cache key the scoreboard, the strip and the live count share), since events missed while away never
   // arrive.
