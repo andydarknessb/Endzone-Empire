@@ -121,9 +121,10 @@ export { ledgerTabCounts } from './model/buildLedgerSections';
 export { useTeamLineup, useLedgerSections } from './model/useTeamLineup';
 // The writable Lineup (#3185): the Lineup page's read, its optimistic patch and rollback, and the live score delta.
 // `applySlotMoves` is the same slot rule, exported for a feature test's own Lineup harness. `settlePendingMoves` ends
-// a move's pending hold once its save lands, is refused or its queued replay answers (#3189).
+// a move's pending hold once its save lands, is refused or its queued replay answers (#3189). `invalidateLineups`
+// re-reads every mounted lineup of a League after a week advance.
 export { useLineupResource } from './model/useLineupResource';
-export { applySlotMoves, markQueuedMoves, settlePendingMoves } from './model/lineupResource';
+export { applySlotMoves, invalidateLineups, markQueuedMoves, settlePendingMoves } from './model/lineupResource';
 export { useAdvice } from './model/useAdvice';
 export { adviceNote, adviceGain } from './model/adviceNote';
 export {
