@@ -1,6 +1,5 @@
 const pool = require('../modules/pool');
-const { withTransaction } = require('../modules/withTransaction');
-const { lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 const {
   REG_SEASON_WEEKS,
   winnerOf,
@@ -353,33 +352,27 @@ async function syncPickemOnlyWeeks({ now = new Date(), db = pool } = {}) {
 }
 
 /**
- * Complete ONE league's pick'em season in a single transaction: re-check the
- * row under lock, compute the final standings, flip season_status, award the
- * champion trophy/trophies and tell the league. Returns null when the league
- * turns out not to be completable after all (already complete, or the zombie
- * guard: no picks were ever made this season).
+ * Complete ONE league's pick'em season as a League write (ADR 0070): the check
+ * re-reads the row before the lock and under it, then compute the final standings,
+ * flip season_status, award the champion trophy/trophies and tell the league. A
+ * refusal moves no board version, before the lock or under it, because a refusal
+ * under the lock rolls the write back. Returns null when the league turns out not
+ * to be completable after all (already complete, or the zombie guard: no picks
+ * were ever made this season).
  */
 async function completeOnePickemSeason({ league, season, seasonGames }) {
-  // withTransaction owns connect/BEGIN/COMMIT-or-guarded-ROLLBACK and the
-  // release rule (ADR 0033). The early bails come before the League lock, so they
-  // move no board version: the peek and the has-picks check are plain reads. A bail
-  // after the lock (a race with a completion or a rollover) commits the bump the
-  // lock made, as any League write does (ADR 0070).
-  const outcome = await withTransaction(pool, async (client) => {
-    // A league already complete, or in another season, and a league nobody has
-    // picked in (the zombie guard: created into a finished season, or abandoned)
-    // are both answered here, from plain reads, so their board version never moves.
-    const peek = await client.query(
+  // Answered from plain reads: a League already complete, in another season, or
+  // with no picks this season (the zombie guard) takes no lock before the lock,
+  // and rolls back under it.
+  const completable = async ({ client }) => {
+    const peeked = (await client.query(
       `SELECT "season_status", "current_season" FROM "leagues" WHERE "id" = $1`,
       [league.id]
-    );
-    const peeked = peek.rows[0];
-    if (!peeked || peeked.season_status === 'complete' || Number(peeked.current_season) !== season) return null;
-    if (!(await hasPicksThisSeason(client, league.id, season))) return null;
-    const row = await lockLeague(client, league.id);
-    if (!row || row.season_status === 'complete' || Number(row.current_season) !== season) return null;
-    // Re-checked under the lock: the zombie guard decides on the row the write holds.
-    if (!(await hasPicksThisSeason(client, league.id, season))) return null;
+    )).rows[0];
+    if (!peeked || peeked.season_status === 'complete' || Number(peeked.current_season) !== season) return { refused: null };
+    if (!(await hasPicksThisSeason(client, league.id, season))) return { refused: null };
+  };
+  return leagueWrite({ leagueId: league.id, check: completable, label: 'pickem-season-completion' }, async ({ client, afterCommit }) => {
     const { standings, mode } = await getCompletionStandings({
       leagueId: league.id, season, db: client, games: seasonGames,
     });
@@ -400,25 +393,15 @@ async function completeOnePickemSeason({ league, season, seasonGames }) {
         champions: champions.map((row) => ({ teamId: row.teamId, points: row.points, correct: row.correct })),
       },
     });
+    // Post-commit: the League write reports a failed notify and never rolls back the season.
+    afterCommit(() => notifyAwardedOwners({ leagueId: league.id, awarded: declaration.awarded }));
     return {
       leagueId: league.id,
       season,
       champions,
       awarded: declaration.awarded,
     };
-  }, { label: 'pickem-season-completion' });
-  // A null outcome is an early bail (already complete, or the zombie guard): the
-  // old early `return null` exited before the post-commit block, so mirror that
-  // and skip the best-effort notify entirely.
-  if (!outcome) return null;
-  // Post-commit, best-effort: a notify failure must never roll back the
-  // completed season or its trophies, nor report the completion as failed.
-  try {
-    await notifyAwardedOwners({ leagueId: league.id, awarded: outcome.awarded });
-  } catch (error) {
-    console.error("pick'em champion notification failed for league %s:", league.id, error.message);
-  }
-  return outcome;
+  });
 }
 
 /**
@@ -509,4 +492,5 @@ module.exports = {
   resolveNflSeasonPointer,
   syncPickemOnlyWeeks,
   completePickemSeasons,
+  completeOnePickemSeason,
 };

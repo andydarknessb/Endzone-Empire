@@ -14,10 +14,10 @@
  *      then asks for the Matchup row. correctWeek locks the week's
  *      Matchups, then writes its transactions row with league_id.
  *
- * The holder stands in for the first transaction. It takes the League row with
- * requireOwner({ forUpdate: true }), the same forUpdate League read the waiver
- * run and adjustMatchupScore use, then asks for the second lock with the SQL
- * the service runs. The second side is the real service function.
+ * The holder stands in for the first transaction. It is a League write
+ * (leagueWrite) whose body holds the League row until the test opens its gate,
+ * then asks for the second lock with the SQL the service runs. The second side
+ * is the real service function.
  *
  * The interleaving is forced, not hoped for:
  *
@@ -33,8 +33,8 @@
  * because neither can pause between its League lock and its second lock.
  * Upgrade when a service can be driven to a mid-transaction pause point.
  *
- * Red-tell: restoring FOR UPDATE on the League read in requireOwner
- * (server/services/leagueRole.service.js) turns both cases red with 40P01.
+ * Red-tell: taking the League row FOR UPDATE in the League write's lock statement
+ * (server/modules/leagueWrite.js) turns both cases red with 40P01.
  *
  * Runs ONLY where a disposable Postgres is available, gated twice: PG_TESTS=1
  * (or LEAGUE_LOCK_MODE_PG_TESTS=1) must be exactly '1', and every DATABASE_URL*
@@ -69,7 +69,7 @@ if (!ENABLED) {
 
   // The real code under test connects through server/modules/pool, which reads
   // the same PG* variables when no DATABASE_URL is set.
-  const { requireOwner } = require('../services/leagueRole.service');
+  const { leagueWrite } = require('../modules/leagueWrite');
   const lineupService = require('../services/lineup.service');
   const settleService = require('../services/settle.service');
   const modulePool = require('../modules/pool');
@@ -204,39 +204,37 @@ if (!ENABLED) {
 
   async function assertNoDeadlock(name) {
     const pair = PAIRS[name];
-    const holder = await pool.connect();
-    let holderOpen = false;
-    let holderError = null;
+    // The holder is a League write: its body holds the League row until the gate opens.
+    let markHeld;
+    const heldLeague = new Promise((resolve) => { markHeld = resolve; });
+    let openGate;
+    const gateOpen = new Promise((resolve) => { openGate = resolve; });
+    let holder;
+    let holderError;
     let writeDone = false;
     let settled;
     let writeError;
     try {
       // 1. The holder takes the League row, as the first transaction does.
-      await holder.query('BEGIN');
-      holderOpen = true;
-      await requireOwner(holder, { leagueId, userId: ownerId, forUpdate: true });
+      holder = leagueWrite({ leagueId, label: 'lock-mode-holder', db: pool }, async ({ client }) => {
+        markHeld();
+        await gateOpen;
+        // 3. The holder asks for the second lock. Today the write holds it, so
+        //    this closes the cycle. Fixed: the write is done or free.
+        await client.query(pair.secondLock.sql, pair.secondLock.params());
+      }).then(() => null, (error) => error);
+      await Promise.race([heldLeague, holder]);
 
       // 2. The real second-side write starts, and runs until it blocks or finishes.
       settled = pair.run()
         .then(() => null, (error) => error)
         .then((error) => { writeDone = true; return error; });
       await waitForBlockedOrDone(() => writeDone, `${name} behind the league row`);
-
-      // 3. The holder asks for the second lock. Today the write holds it, so
-      //    this closes the cycle. Fixed: the write is done or free.
-      try {
-        await holder.query(pair.secondLock.sql, pair.secondLock.params());
-        await holder.query('COMMIT');
-      } catch (error) {
-        holderError = error;
-        await holder.query('ROLLBACK').catch(() => {});
-      }
-      holderOpen = false;
     } finally {
-      if (holderOpen) await holder.query('ROLLBACK').catch(() => {});
-      holder.release();
+      openGate();
       // Awaited here so it also runs when the setup above threw: the write must
       // not outlive the test and run against rows test.after deletes.
+      holderError = await holder;
       writeError = await settled;
     }
 

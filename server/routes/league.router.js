@@ -1,7 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
 const pool = require('../modules/pool');
-const { withTransaction } = require('../modules/withTransaction');
 const { leagueWrite } = require('../modules/leagueWrite');
 const { validateTeamName } = require('../services/teamName');
 const clock = require('../modules/clock');
@@ -88,28 +87,34 @@ router.post('/', leagueCreateLimiter, async (req, res) => {
   // 16 hex chars (#2554); 8-character codes from older Leagues still match by exact lookup.
   const inviteCode = crypto.randomBytes(8).toString('hex');
   try {
-    const league = await withTransaction(
-      pool,
-      async (client) => {
-        const leagueResult = await client.query(
-          `INSERT INTO "leagues" (
-             "name", "owner_id", "invite_code", "max_teams", "min_teams",
-             "is_public", "join_approval", "best_ball", "scoring_preset", "scoring_rules", "draft_date",
-             "draft_timezone", "pickem_only"
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
-          [
-            leagueName, req.user.id, inviteCode, teams, minimum,
-            options.isPublic, options.joinApproval, options.bestBall,
-            options.scoringPreset, options.scoringRules ? JSON.stringify(options.scoringRules) : null,
-            options.draftDate, options.draftTimezone, options.pickemOnly,
-          ]
-        );
-        let league = leagueResult.rows[0];
+    const league = await leagueWrite(
+      {
+        create: async (client) => {
+          const leagueResult = await client.query(
+            `INSERT INTO "leagues" (
+               "name", "owner_id", "invite_code", "max_teams", "min_teams",
+               "is_public", "join_approval", "best_ball", "scoring_preset", "scoring_rules", "draft_date",
+               "draft_timezone", "pickem_only"
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+            [
+              leagueName, req.user.id, inviteCode, teams, minimum,
+              options.isPublic, options.joinApproval, options.bestBall,
+              options.scoringPreset, options.scoringRules ? JSON.stringify(options.scoringRules) : null,
+              options.draftDate, options.draftTimezone, options.pickemOnly,
+            ]
+          );
+          return leagueResult.rows[0];
+        },
+        label: 'league-create',
+      },
+      async (write) => {
+        const { client } = write;
+        let league = write.league;
         // The creator's Team is written by the one membership write, like every
         // other join path: the league is fresh, so the count is 0 and the creator
         // takes draft_position 1.
-        await joinLeague(client, { leagueId: league.id, userId: req.user.id, teamName });
+        await joinLeague(write, { leagueId: league.id, userId: req.user.id, teamName });
         if (options.pickemEnabled) {
           // Direct insert on the SAME client, not pickem.putSettings: that helper
           // opens its own pool connection and transaction, which would escape
@@ -142,12 +147,11 @@ router.post('/', leagueCreateLimiter, async (req, res) => {
             league = seededResult.rows[0];
           }
         }
-        // Returning COMMITs the league INSERT, the membership write and any
+        // The League write commits the league INSERT, the membership write and any
         // pick'em rows together (ADR 0033); a service refusal throws and rolls
         // them all back.
         return league;
-      },
-      { label: 'league-create' }
+      }
     );
     res.status(201).json(league);
   } catch (error) {
@@ -189,14 +193,15 @@ router.post('/join', refundJoinSlots, joinFailuresByUser.guard, joinFailuresByIp
     }
     const { league, team } = await leagueWrite(
       { leagueId: found.rows[0].id, label: 'league-join' },
-      async ({ client, league: held }) => {
+      async (write) => {
+        const held = write.league;
         if (!held || held.invite_code !== inviteCode) {
           res.locals.unknownCode = true;
           throw new MembershipError(404, 'no league with that invite code');
         }
         // The code is this path's only gate; admission (joinable, not already a
         // member, not full) and the Team write belong to the membership module.
-        const { team } = await joinLeague(client, { league: held, userId: req.user.id, teamName });
+        const { team } = await joinLeague(write, { leagueId: held.id, userId: req.user.id, teamName });
         return { league: held, team };
       }
     );

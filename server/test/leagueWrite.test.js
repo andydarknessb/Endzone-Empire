@@ -316,3 +316,94 @@ test('a nested write takes neither a lookup nor a check', async (t) => {
   });
   fake.assertClean();
 });
+
+test('the module exports leagueWrite alone', () => {
+  assert.deepEqual(Object.keys(require('../modules/leagueWrite')), ['leagueWrite']);
+});
+
+const CREATED = { id: 9, name: 'New League' };
+const INSERT_LEAGUE = /^INSERT INTO "leagues"/;
+const createLeague = (client) =>
+  client.query('INSERT INTO "leagues" ("name") VALUES ($1) RETURNING *', ['New League']).then((r) => r.rows[0]);
+
+test('a write that creates its League runs BEGIN, the insert and the body, takes no lock, and gives the body the inserted row', async (t) => {
+  const fake = world(t, [
+    [INSERT_LEAGUE, () => ({ rows: [CREATED] }), 'client'],
+    [/^UPDATE "leagues" SET "name"/, () => ({ rows: [] }), 'client'],
+  ]);
+  let seen;
+  const queued = [];
+  await leagueWrite({ create: createLeague, label: 'test' }, async (write) => {
+    seen = write;
+    write.afterCommit(() => queued.push(committed(fake)));
+    await write.client.query('UPDATE "leagues" SET "name" = $1 WHERE "id" = $2', ['x', CREATED.id]);
+  });
+  assert.deepEqual(
+    fake.calls.map((c) => c.text),
+    [
+      'BEGIN',
+      'INSERT INTO "leagues" ("name") VALUES ($1) RETURNING *',
+      'UPDATE "leagues" SET "name" = $1 WHERE "id" = $2',
+      'COMMIT',
+    ],
+    'the insert opens the write in place of the lock'
+  );
+  assert.deepEqual(seen.league, CREATED, 'the body gets the row create resolved to');
+  assert.deepEqual(queued, [true], 'the queued piece runs after COMMIT');
+  fake.assertClean();
+});
+
+test('a creating write whose body throws rolls back, sends no COMMIT and rethrows the error', async (t) => {
+  const fake = world(t, [[INSERT_LEAGUE, () => ({ rows: [CREATED] }), 'client']]);
+  const boom = new Error('refused after the insert');
+  await assert.rejects(
+    leagueWrite({ create: createLeague, label: 'test' }, async () => {
+      throw boom;
+    }),
+    (error) => error === boom
+  );
+  assert.ok(fake.calls.some((c) => c.text === 'ROLLBACK'), 'the transaction rolled back');
+  assert.ok(!committed(fake), 'no COMMIT was sent');
+  fake.assertClean();
+});
+
+test('a write that creates its League takes no leagueId, lookup, check or within', async (t) => {
+  const fake = world(t);
+  const message = /takes no leagueId, lookup, check or within/;
+  const body = async () => {};
+  await assert.rejects(leagueWrite({ create: createLeague, leagueId: LEAGUE_ID, label: 'test' }, body), message);
+  await assert.rejects(leagueWrite({ create: createLeague, lookup: leagueOfTrade, label: 'test' }, body), message);
+  await assert.rejects(leagueWrite({ create: createLeague, check: () => {}, label: 'test' }, body), message);
+  await leagueWrite({ leagueId: LEAGUE_ID, label: 'outer' }, async (outer) => {
+    await assert.rejects(leagueWrite({ create: createLeague, within: outer, label: 'test' }, body), message);
+  });
+  fake.assertClean();
+});
+
+test('a nested write inside a creating write runs on its client and League, with no lock of its own', async (t) => {
+  const fake = world(t, [
+    [INSERT_LEAGUE, () => ({ rows: [CREATED] }), 'client'],
+    [/^UPDATE "lineup_entries"/, () => ({ rows: [] }), 'client'],
+  ]);
+  await leagueWrite({ create: createLeague, label: 'outer' }, async (outer) => {
+    await leagueWrite({ leagueId: outer.league.id, label: 'inner', within: outer }, async (inner) => {
+      assert.equal(inner.client, outer.client, 'the nested write runs on the creating write\'s client');
+      assert.equal(inner.league, outer.league, 'the nested write sees the created League');
+      await inner.client.query('UPDATE "lineup_entries" SET "x" = 1 WHERE "league_id" = $1', [outer.league.id]);
+    });
+  });
+  assert.equal(fake.calls.filter((c) => c.text === 'BEGIN').length, 1, 'one BEGIN, from the creating write');
+  assert.ok(!fake.calls.some((c) => LOCK.test(c.text)), 'no lock statement ran');
+  fake.assertClean();
+});
+
+test('a write given an injected db opens its transaction on that pool, not the module pool', async () => {
+  const fake = createFakePool([[LOCK, () => ({ rows: [{ id: LEAGUE_ID, name: 'Lakers' }] }), 'client']]);
+  await leagueWrite({ leagueId: LEAGUE_ID, db: fake, label: 'test' }, async () => {});
+  assert.deepEqual(
+    fake.calls.map((c) => c.text),
+    ['BEGIN', 'UPDATE "leagues" SET "board_version" = "board_version" + 1 WHERE "id" = $1 RETURNING *', 'COMMIT'],
+    'the injected pool receives the transaction and the lock'
+  );
+  fake.assertClean();
+});

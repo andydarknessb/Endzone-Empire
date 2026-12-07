@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Guard: every statement that inserts a Team row runs behind a League-row lock
- * taken in the same function (#1043, follow-up from #938 / #967 / PR #1032).
+ * taken in the same function, or by the leagueWrite call it sits in (#1043,
+ * follow-up from #938 / #967 / PR #1032).
  *
  * WHY THIS EXISTS. A Draft act (server/services/draftAct.service.js) locks the
  * League row `FOR UPDATE`, then reads the Teams into a snapshot WITHOUT a
@@ -9,9 +10,11 @@
  * snapshot. A Team created between the snapshot read and the wipe would be
  * neither gated nor wiped. Today that cannot happen, but only by an invariant
  * nobody had written down: the one production Team-insert (joinLeague in
- * server/services/leagueMembership.service.js) takes the League row `FOR
- * UPDATE` before its INSERT, so a join serializes behind the act's League lock
- * and the snapshot is complete for the act's whole transaction. #1043 makes
+ * server/services/leagueMembership.service.js) writes its Team in a League write
+ * nested in its caller's (`leagueWrite` with `within`, ADR 0070), so a join
+ * serializes behind the act's League lock and the snapshot is complete for the
+ * act's whole transaction. The guard counts a `leagueWrite` call whose
+ * parentheses contain the insert. #1043 makes
  * that invariant observable, so a future join path, a commissioner "add team"
  * path, or a refactor that demotes the membership lock turns something red
  * instead of silently reopening the gap.
@@ -21,12 +24,12 @@
  * about runtime: a League lock counts when its SQL appears, textually before the
  * insert, in the insert's enclosing function OR any function lexically enclosing
  * it (its ancestor chain) - either as inline SQL or as a `.query(NAME)` call on
- * a const whose value is the lock. joinLeague is the shape it is built around:
- * its own body takes the lock before its INSERT. An insert nested in a callback,
- * a loop or a for-await inside the locking function is covered, because the lock
- * sits on its ancestor chain. A lock inside a nested function that is NOT an
- * ancestor of the insert (a sibling helper) does NOT count - reported as
- * unlocked, deliberately, as a "make the lock visible" prompt.
+ * a const whose value is the lock, or an insert inside the parentheses of a
+ * `leagueWrite(` call (the League write holds the lock for its callback). An
+ * insert nested in a callback, a loop or a for-await inside the locking function
+ * is covered, because the lock sits on its ancestor chain. A lock inside a nested
+ * function that is NOT an ancestor of the insert (a sibling helper) does NOT count
+ * - reported as unlocked, deliberately, as a "make the lock visible" prompt.
  *
  * THE LIMIT OF A LEXICAL RULE, stated because this header is the guard's audit
  * surface. "An ancestor holds the lock" is not the same as "the lock ran, in
@@ -129,8 +132,8 @@ const hasTeamInsert = (source) => new RegExp(TEAM_INSERT_SOURCE, 'i').test(sourc
 // commissionerPredicate form, and the `... AND "draft_status" = 'active' FOR
 // UPDATE` reset form, single- or multi-line.
 const LEAGUE_LOCK = /FROM\s+"leagues"[\s\S]*?FOR\s+(?:NO\s+KEY\s+)?UPDATE/i;
-// The League write module's lock (ADR 0070): a call, not SQL, so it is named here.
-const LOCK_CALL = /\blockLeague\s*\(/;
+// Global, for matchAll: a `leagueWrite(` call (ADR 0070) holds the League lock for its callback.
+const LEAGUE_WRITE_CALL = /\bleagueWrite\s*\(/g;
 
 /**
  * A copy of comment-stripped source with the BODY of every string, single- and
@@ -238,7 +241,6 @@ const QUERY_CALL_ARG = /\.query\s*\(\s*([A-Za-z_$][\w$]*)/g;
  * then inserts has taken no lock.
  */
 function containsLeagueLock(scopeSource, lockNames) {
-  if (LOCK_CALL.test(scopeSource)) return true;
   if (sqlStatements(scopeSource).some((statement) => LEAGUE_LOCK.test(statement))) return true;
   if (lockNames && lockNames.size) {
     for (const match of scopeSource.matchAll(QUERY_CALL_ARG)) {
@@ -357,6 +359,29 @@ function enclosingFunctions(ranges, index) {
   return ranges.filter((range) => range.open < index && index < range.close);
 }
 
+/**
+ * True when `index` sits between the parentheses of a `leagueWrite(` call. Runs on
+ * the literal-masked copy, so a `leagueWrite(` inside a string is no call, and
+ * indices line up with the unmasked source.
+ */
+function insideLeagueWrite(masked, index) {
+  for (const call of masked.matchAll(LEAGUE_WRITE_CALL)) {
+    const open = call.index + call[0].length - 1;
+    let depth = 0;
+    for (let i = open; i < masked.length; i += 1) {
+      if (masked[i] === '(') depth += 1;
+      else if (masked[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          if (open < index && index < i) return true;
+          break;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /** The outermost function body containing `index`, or null if none does. */
 function outermostFunction(ancestors) {
   let best = null;
@@ -434,6 +459,8 @@ function unlockedTeamInserts(rawSource) {
   const violations = [];
   for (const match of source.matchAll(TEAM_INSERT)) {
     const index = match.index;
+    // shortcut: any argument of the call counts, not only the body; upgrade if a lookup, check or create ever holds a Team insert
+    if (insideLeagueWrite(masked, index)) continue;
     const ancestors = enclosingFunctions(ranges, index);
     const outermost = outermostFunction(ancestors);
     const scope = outermost ? lockScope(source, ranges, ancestors, outermost, index) : '';
@@ -499,13 +526,14 @@ function main() {
     return;
   }
   console.error(
-    `\n❌ ${violationSites.length} Team-insert(s) with no League row lock (SELECT ... FROM "leagues" `
-    + '... FOR UPDATE or FOR NO KEY UPDATE) earlier in the same function:\n\n'
+    `\n❌ ${violationSites.length} Team-insert(s) with no League row lock. Either the insert sits inside\n`
+    + 'the parentheses of a leagueWrite(...) call, or (for a raw-SQL site) a League row lock\n'
+    + '(SELECT ... FROM "leagues" ... FOR UPDATE or FOR NO KEY UPDATE) comes earlier in the same function:\n\n'
     + '  A Draft act reads the Teams into an unlocked snapshot and gates/deletes per Team\n'
     + '  from it (draftAct.service.js). A Team created without serializing behind the\n'
-    + '  League lock could be neither gated nor wiped (#1043). Either lock the League row\n'
-    + '  before the insert, or - if this insert genuinely needs no such serialization -\n'
-    + '  bring the change to the reviewer with the argument for why.\n'
+    + '  League lock could be neither gated nor wiped (#1043). Either put the insert inside\n'
+    + '  a leagueWrite call, or lock the League row before the insert. If this insert genuinely\n'
+    + '  needs no such serialization, bring the change to the reviewer with the argument for why.\n'
   );
   violationSites.forEach((v) => console.error(`  ${v}`));
   process.exit(1);

@@ -62,6 +62,26 @@ test('recovery dry-run reports the exact missing-to-declared change without writ
   assert.equal(db.calls.some(({ text }) => /^(INSERT|UPDATE|DELETE|BEGIN|COMMIT)/.test(text)), false);
 });
 
+test('a recovery dry-run takes no League lock and opens no transaction', async () => {
+  const db = createFakePool([
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('pickem_season_results'), () => ({ rows: [] })],
+  ]);
+
+  await recover({
+    db,
+    leagueId: 7,
+    season: 2026,
+    operatorId: 9001,
+    reason: 'Archived commissioner record verified',
+    source: 'support-case-1842',
+    proposed: { outcome: 'champions', mode: 'straight', champions: [champion] },
+  });
+
+  assert.equal(db.calls.some(({ via }) => via === 'client'), false, 'no checked-out client');
+  assert.equal(db.matching(/FOR (NO KEY )?UPDATE|"board_version"/).length, 0);
+});
+
 test('recovery apply commits the result, reconciled trophy, and audit together', async () => {
   let stored = null;
   let archivedResult = null;

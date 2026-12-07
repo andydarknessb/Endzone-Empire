@@ -17,8 +17,8 @@
  *     Team with one roster row.
  *  2. Connection A models the Draft act: BEGIN, take the League row FOR UPDATE
  *     (exactly draftAct.service.runDraftAct's first statement), and hold it.
- *  3. Connection B issues a real joinLeague (its own BEGIN, its own League FOR
- *     UPDATE, then the Team insert). It must BLOCK on B's FOR UPDATE.
+ *  3. Connection B issues a real joinLeague as a League write (its own BEGIN, its
+ *     own League lock, then the nested Team insert). It must BLOCK on B's lock.
  *  4. Observe B waiting on a lock in pg_stat_activity, and assert B's promise is
  *     still pending - the block is real, not a race we happened to win.
  *  5. A wipes the rosters (the act's per-league delete) and COMMITs.
@@ -37,6 +37,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { joinLeague } = require('../services/leagueMembership.service');
+const { leagueWrite } = require('../modules/leagueWrite');
+const appPool = require('../modules/pool');
 
 const ENABLED = process.env.PG_TESTS === '1' || process.env.TEAM_INSERT_LOCK_PG_TESTS === '1';
 const URL_VARS = ['DATABASE_URL', 'DATABASE_URL_RUNTIME', 'DATABASE_URL_MIGRATIONS'];
@@ -147,6 +149,7 @@ if (!ENABLED) {
       }
     } finally {
       await pool.end();
+      await appPool.end();
     }
   });
 
@@ -178,20 +181,9 @@ if (!ENABLED) {
 
       // B: a real join, on its own connection and transaction. Launched, not
       // awaited, so we can observe it block.
-      joinPromise = (async () => {
-        const joinClient = await pool.connect();
-        try {
-          await joinClient.query('BEGIN');
-          const out = await joinLeague(joinClient, { leagueId: league.id, userId: joiner, teamName: 'Joiner Team' });
-          await joinClient.query('COMMIT');
-          return out;
-        } catch (error) {
-          await joinClient.query('ROLLBACK').catch(() => {});
-          throw error;
-        } finally {
-          joinClient.release();
-        }
-      })();
+      joinPromise = leagueWrite({ leagueId: league.id, label: 'test-join' }, (write) =>
+        joinLeague(write, { leagueId: league.id, userId: joiner, teamName: 'Joiner Team' })
+      );
       // `settled` never rejects (both handlers return), so awaiting it later
       // cannot throw a raw error past our assertions.
       settled = joinPromise.then(

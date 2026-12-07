@@ -139,3 +139,36 @@ test('a backtick inside a comment does not hide a lock on the next line', () => 
   assert.equal(hits.length, 1);
   assert.equal(hits[0].line, 2);
 });
+
+// The League write module's lock is a call now (#3198): any call outside the owner is a hit.
+test('a lockLeague call outside the module is a hit', () => {
+  const { unlisted } = analyze([{
+    file: 'server/services/synthetic.service.js',
+    source: 'await lockLeague(client, 1);',
+  }], { allowlist: [] });
+  assert.equal(unlisted.length, 1);
+  assert.match(unlisted[0], /server\/services\/synthetic\.service\.js:1: calls lockLeague outside the League write module/);
+});
+
+test('a lockLeague call is never allowlisted: an entry counts only SQL locks', () => {
+  const file = 'server/services/synthetic.service.js';
+  const source = 'await c.query(`SELECT * FROM "leagues" WHERE "id" = $1 FOR UPDATE`);\nawait lockLeague(c, 1);';
+  const { unlisted, overCount, stale } = analyze([{ file, source }], {
+    allowlist: [{ file, count: 1, rule: 'x', ticket: '#3198' }],
+  });
+  assert.equal(unlisted.length, 1);
+  assert.match(unlisted[0], /:2: calls lockLeague/);
+  assert.deepEqual([overCount, stale], [[], []]);
+});
+
+test('the owner module may call lockLeague and take its own lock SQL', () => {
+  const { unlisted } = analyze([{
+    file: OWNER_FILE,
+    source: 'await lockLeague(client, 1);\nawait client.query(`SELECT * FROM "leagues" WHERE "id" = $1 FOR NO KEY UPDATE`);',
+  }], { allowlist: [] });
+  assert.deepEqual(unlisted, []);
+});
+
+test('a comment that only names lockLeague is not a hit', () => {
+  assert.deepEqual(findLeagueLocks('// lockLeague(client, 1) was the old way\nawait c.query(`SELECT 1`);'), []);
+});

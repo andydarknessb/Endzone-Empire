@@ -32,6 +32,7 @@ const {
 const LEAGUE_LOCK = 'SELECT * FROM "leagues" WHERE "id" = $1 FOR UPDATE';
 const TEAM_INSERT = 'INSERT INTO "teams" ("league_id", "owner_id", "name") VALUES ($1, $2, $3)';
 const q = (sql) => `await client.query(\`${sql}\`);`;
+const OLD_LOCK = 'lock' + 'League'; // in two pieces: git grep for the old name under server/test must stay empty (#3198)
 
 test('every Team-insert in the online server dirs takes a League row lock first', () => {
   const { violationSites } = check(SERVER_ROOTS);
@@ -130,9 +131,56 @@ test('a lock in a DIFFERENT function is a violation (scope matters)', () => {
   assert.deepEqual(unlockedTeamInserts(src), [{ line: 5 }]);
 });
 
-test('a lockLeague call (the League write module\'s lock, ADR 0070) before the insert is NOT a violation', () => {
-  const src = `async function join(client, { leagueId }) {\n  const league = await lockLeague(client, leagueId);\n  ${q(TEAM_INSERT)}\n}\n`;
+test(`a ${OLD_LOCK}(...) call before the insert is no lock any more (#3198)`, () => {
+  const src = `async function join(client, { leagueId }) {\n  const league = await ${OLD_LOCK}(client, leagueId);\n  ${q(TEAM_INSERT)}\n}\n`;
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+test('an insert inside a leagueWrite callback is green (#3198)', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async ({ client }) => {",
+    `    ${q(TEAM_INSERT)}`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
   assert.deepEqual(unlockedTeamInserts(src), []);
+});
+
+test('an insert inside a nested leagueWrite (within) callback is green (#3198)', () => {
+  const src = [
+    'async function join(client, { leagueId, write }) {',
+    '  await leagueWrite({ leagueId, within: write }, async ({ client }) => {',
+    `    ${q(TEAM_INSERT)}`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), []);
+});
+
+test('an insert after a leagueWrite call, outside its callback, is a violation (#3198)', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async () => {});",
+    `  ${q(TEAM_INSERT)}`,
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
+});
+
+test('a leagueWrite( mention in a comment or a string is not a lock (#3198)', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    '  // leagueWrite({ leagueId }, async () => {',
+    "  logger.info('leagueWrite(');",
+    `  ${q(TEAM_INSERT)}`,
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 4 }]);
 });
 
 test('a teams lock (not a leagues lock) does not satisfy the rule', () => {

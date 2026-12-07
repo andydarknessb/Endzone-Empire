@@ -70,7 +70,6 @@ if (!ENABLED) {
   const { commitPick } = require('../services/pick.service');
   const { appendCorrectionActivity } = require('../services/draftActivity');
   const { correctLatestPick } = require('../services/draftAct.service');
-  const { lockLeague } = require('../modules/leagueWrite');
   const connection = {
     host: process.env.PGHOST || '127.0.0.1',
     port: Number(process.env.PGPORT) || 5432,
@@ -252,7 +251,7 @@ if (!ENABLED) {
     // Another League write holds the row: the same lock every League write takes.
     const holder = await pool.connect();
     await holder.query('BEGIN');
-    await lockLeague(holder, leagueId);
+    await holder.query('SELECT * FROM "leagues" WHERE "id" = $1 FOR NO KEY UPDATE', [leagueId]);
 
     const correction = correctLatestPick({ leagueId, userId: ownerA, expectedPickNumber: 1, reason: REASON }).then(
       (value) => ({ status: 'fulfilled', value }),

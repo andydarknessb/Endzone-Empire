@@ -43,6 +43,7 @@ if (!ENABLED) {
   const { proposeTrade } = require('../services/trade.service');
   const { generateMatchups } = require('../services/matchupScoring.service');
   const { putSettings } = require('../services/pickem.service');
+  const { updateLeagueSettings, parseSettingsPatch } = require('../services/leagueSettings.service');
 
   // Arbitrary: nothing here reads season-scoped rows beyond the matchups this file writes.
   const SEASON = 2091;
@@ -189,5 +190,32 @@ if (!ENABLED) {
       [leagueId]
     );
     assert.equal(settings.rows[0].enabled, true, 'the settings write landed after the lock released');
+  });
+
+  test('a settings save by someone who is not the Commissioner returns its refusal without waiting, and moves no board version', async () => {
+    const versionOf = async () => Number((await pool.query(`SELECT "board_version" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0].board_version);
+    const before = await versionOf();
+    const held = gate();
+    const release = gate();
+    const holder = leagueWrite({ leagueId, label: 'lw-joiner-settings-holder' }, async () => {
+      held.open();
+      await release.promise;
+    });
+    await held.promise;
+
+    const refused = updateLeagueSettings(pool, { leagueId, userId: otherOwnerId, patch: parseSettingsPatch({ name: 'Renamed' }).value })
+      .then(() => null, (error) => error);
+    let timer;
+    const stillWaiting = new Promise((resolve) => { timer = setTimeout(() => resolve('still waiting'), 5000); });
+    let outcome;
+    try {
+      outcome = await Promise.race([refused, stillWaiting]);
+    } finally {
+      clearTimeout(timer);
+      release.open();
+    }
+    await holder;
+    assert.equal(outcome?.statusCode, 403, 'the refusal returns while the holder still has the League row');
+    assert.equal(await versionOf(), before + 1, 'only the holder advanced the board version');
   });
 }
