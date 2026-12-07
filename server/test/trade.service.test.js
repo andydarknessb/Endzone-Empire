@@ -529,8 +529,7 @@ const originalTrade = { id: 5, status: 'pending', proposing_team_id: 41, receivi
  * so the specific WHERE-clause matchers precede any generic verb/table one):
  *   - The League write's lookup reads the Trade's league_id, and the write then
  *     locks that League before proposeTradeWith takes the held row. The lock
- *     statement is answered by the FOR NO KEY UPDATE matcher, registered first;
- *     the plain `= $1` read matcher second (#1077 trap 3).
+ *     statement is answered by the FOR NO KEY UPDATE matcher.
  *   - loadTrade's `IN ($1, $2)` team read, requireMember's
  *     `league_id/owner_id` read and the propose's `id = $1 AND league_id = $2`
  *     read each get their own matcher (#1077 trap 2 / #1054): requireMember is
@@ -543,12 +542,6 @@ function counterWorld({ roster, draftStatus = 'complete' }) {
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, league_id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
-        trade_deadline_week: null, current_week: 6,
-      }],
-    })],
-    [/^SELECT \* FROM "leagues" WHERE "id" = \$1( FOR NO KEY UPDATE)?$/, () => ({
-      rows: [{
-        id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
         trade_deadline_week: null, current_week: 6,
       }],
     })],

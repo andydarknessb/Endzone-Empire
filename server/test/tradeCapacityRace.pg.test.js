@@ -22,10 +22,9 @@
  *   the now-incremented count and is REFUSED (409). Exactly one trade executes;
  *   Team A lands exactly AT capacity, never over.
  *
- *   Taking the lock out of the League write, or reading the trades row before it,
- *   turns this red: both accepts read the stale sub-capacity count, both commit,
- *   and Team A ends one OVER capacity. The test asserts the fixed behaviour, so
- *   that change flips exactly this assertion.
+ *   Taking the lock out of the League write turns this red: both accepts read the
+ *   stale sub-capacity count, both commit, and Team A ends one OVER capacity. The
+ *   test asserts the fixed behaviour, so that change flips exactly this assertion.
  *
  * Runs ONLY in the CI migration-smoke job (postgres:17 service), gated twice:
  * PG_TESTS=1 (or its own TRADE_CAPACITY_RACE_PG_TESTS=1) must be set, and every
