@@ -220,6 +220,41 @@ test('a failure inside the transaction rolls the whole create back', async (t) =
   assert.equal(statementsMatching(calls, /^COMMIT$/).length, 0);
 });
 
+test('create: the League is written without a League lock, so no statement moves its board version', async (t) => {
+  const calls = mockClient(t);
+  const res = await request(app)
+    .post('/api/league')
+    .set('Authorization', authed())
+    .send({ name: 'Gridiron', teamName: "Commish's Crew", maxTeams: 10 });
+  assert.equal(res.status, 201);
+  assert.equal(statementsMatching(calls, /board_version/).length, 0);
+});
+
+test('create: the creator\'s Team goes into the new League, and the response is that League', async (t) => {
+  const calls = mockClient(t);
+  const res = await request(app)
+    .post('/api/league')
+    .set('Authorization', authed())
+    .send({ name: 'Gridiron', teamName: 'Commish Crew', maxTeams: 10 });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.id, 77);
+  assert.equal(res.body.name, 'Gridiron');
+  assert.deepEqual(statementsMatching(calls, /INSERT INTO "teams"/)[0].params, [77, CREATOR, 'Commish Crew', 1]);
+});
+
+test('create: a Team insert that throws rolls the new League back and answers an error', async (t) => {
+  const calls = mockClient(t, [
+    [/INSERT INTO "teams"/, () => { throw new Error('boom'); }],
+  ]);
+  const res = await request(app)
+    .post('/api/league')
+    .set('Authorization', authed())
+    .send({ name: 'Gridiron', teamName: 'Commish Crew', maxTeams: 10 });
+  assert.equal(res.status, 500);
+  assert.equal(statementsMatching(calls, /^ROLLBACK$/).length, 1);
+  assert.equal(statementsMatching(calls, /^COMMIT$/).length, 0);
+});
+
 test('rejected fantasy-only fields never reach the database', async (t) => {
   const calls = mockClient(t);
   const res = await request(app)

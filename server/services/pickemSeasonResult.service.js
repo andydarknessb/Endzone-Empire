@@ -1,7 +1,6 @@
 const crypto = require('node:crypto');
 const pool = require('../modules/pool');
-const { withTransaction } = require('../modules/withTransaction');
-const { lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 const { awardPickemChampions, reconcilePickemChampionTrophies } = require('./trophy.service');
 
 const OUTCOME = Object.freeze({
@@ -280,15 +279,11 @@ function operatorResult({ leagueId, season, proposed, provenance, declaredAt = n
   return { leagueId, season, outcome, mode, champions, provenance, declaredAt };
 }
 
-async function requirePickemLeague({ db, leagueId, lock = false }) {
-  // lock takes the League row through lockLeague (ADR 0070), on the caller's transaction.
-  const league = lock
-    ? { rows: [await lockLeague(db, leagueId)] }
-    : await db.query(`SELECT "id", "pickem_only" FROM "leagues" WHERE "id" = $1`, [leagueId]);
-  if (!league.rows[0]) {
+function requirePickemLeague(league) {
+  if (!league) {
     throw new PickemSeasonResultError(404, 'PICKEM_SEASON_RESULT_LEAGUE_NOT_FOUND', 'League not found');
   }
-  if (!league.rows[0].pickem_only) {
+  if (!league.pickem_only) {
     throw new PickemSeasonResultError(
       409,
       'PICKEM_SEASON_RESULT_INVALID_STATE',
@@ -366,7 +361,8 @@ async function repeatedRequest({ db, fingerprint, current, operation, metadata }
 }
 
 async function dryRunOperatorChange({ db, operation, metadata, planned, validateCurrent }) {
-  await requirePickemLeague({ db, leagueId: metadata.leagueId });
+  const league = (await db.query(`SELECT "id", "pickem_only" FROM "leagues" WHERE "id" = $1`, [metadata.leagueId])).rows[0];
+  requirePickemLeague(league);
   const before = await resultOf({ db, leagueId: metadata.leagueId, season: metadata.season });
   validateCurrent(before);
   return operatorOutcome({ operation, dryRun: true, before, after: planned });
@@ -390,16 +386,12 @@ async function applyOperatorChange({
   validateCurrent,
   persist,
 }) {
-  // withTransaction owns connect/BEGIN/COMMIT-or-guarded-ROLLBACK and the
-  // release rule (ADR 0033), replacing this file's private inTransaction, which
-  // did the same job but swallowed rollback failures and always released bare.
-  // `db` is an injected pool-shaped object; the wrapper only calls connect() on
-  // it. The `retry` early return COMMITs (it follows a syncArchivedResult
-  // write), exactly as inTransaction's return did - a committing early return,
-  // not a ROLLBACK-before-write, so Ruling 2 does not touch it. validateCurrent
-  // throws on a stale read and the wrapper rolls back; no catch-side mapping.
-  return withTransaction(db, async (client) => {
-    await requirePickemLeague({ db: client, leagueId: metadata.leagueId, lock: true });
+  // The League write owns the transaction and the League lock (ADR 0070, ADR 0033)
+  // on the injected `db`. The `retry` early return COMMITs (it follows a
+  // syncArchivedResult write); validateCurrent throws on a stale read and the write
+  // rolls back.
+  return leagueWrite({ leagueId: metadata.leagueId, db, label: 'pickem-result' }, async ({ client, league }) => {
+    requirePickemLeague(league);
     const before = await resultOf({ db: client, leagueId: metadata.leagueId, season: metadata.season });
     const retry = await repeatedRequest({
       db: client,
@@ -439,7 +431,7 @@ async function applyOperatorChange({
       audit,
       awarded,
     });
-  }, { label: 'pickem-result' });
+  });
 }
 
 async function insertAudit({ db, metadata, operation, before, after, fingerprint }) {

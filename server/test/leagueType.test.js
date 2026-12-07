@@ -347,6 +347,8 @@ function putPool(t, { pickemOnly, status = {} }) {
     pickemOnly,
     overrides: [
       [/SELECT "draft_status", "draft_type"/, () => ({ rows: [statusRow({ pickem_only: pickemOnly, ...status })] })],
+      // The caller is this League's Commissioner, so the write's check reads a row (ADR 0070).
+      [/^SELECT 1 FROM "leagues"/, () => ({ rows: [{ '?column?': 1 }] })],
       [/^UPDATE "leagues"/, () => ({ rows: [{ id: 3, name: 'Ballers', pickem_only: pickemOnly }], rowCount: 1 })],
       // Best-effort post-commit fan-out for a (re)scheduled draft; answered so it stays quiet.
       [/INSERT INTO "notifications"/, () => ({ rows: [] })],
@@ -397,7 +399,7 @@ test("league: PUT with a scoring preset names scoringPreset (what was sent), not
   // below the write applied the fantasy-only setting to a pick'em league,
   // then threw the same 409. Its three siblings already assert this.
   assert.equal(
-    calls.filter((c) => c.text.startsWith('UPDATE "leagues"')).length,
+    calls.filter((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')).length,
     0,
     'no UPDATE ran'
   );
@@ -407,7 +409,7 @@ test("league: PUT with only name succeeds for a pick'em-only league", async (t) 
   const calls = putPool(t, { pickemOnly: true });
   const res = await request(routes).put('/api/league/3').set('Authorization', authed()).send({ name: 'Renamed' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"')), 'the UPDATE ran');
+  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'the UPDATE ran');
 });
 
 test("league: PUT with name + maxTeams succeeds for a pick'em-only league (size limits stay editable)", async (t) => {
@@ -415,7 +417,7 @@ test("league: PUT with name + maxTeams succeeds for a pick'em-only league (size 
   const res = await request(routes).put('/api/league/3').set('Authorization', authed())
     .send({ name: 'Renamed', maxTeams: 12 });
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"')), 'the UPDATE ran');
+  assert.ok(calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'the UPDATE ran');
 });
 
 test('league: PUT with draftDate passes through for a fantasy league', async (t) => {
@@ -453,7 +455,7 @@ function txClient(handlers) {
       for (const [pattern, handler] of handlers) {
         if (pattern.test(text)) return handler(text, params);
       }
-      // loadTrade reads its trade's League before locking it (ADR 0070).
+      // The Trade path's League write reads the trade's League before locking it (ADR 0070).
       if (/^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/.test(text)) return { rows: [{ league_id: 3 }] };
       throw new Error(`unexpected query: ${text}`);
     },
@@ -558,14 +560,7 @@ test("commissioner: rollover, remove member and avatar moderation stay open for 
 
 // The League write's lock is UPDATE ... RETURNING * (ADR 0070); the plain read is the same row.
 const LEAGUE_ROW_SQL = /(?:SELECT \* FROM "leagues" WHERE "id" = \$1|UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*)/;
-// loadTrade takes the League lock FIRST, by the trade's immutable league_id via
-// an MVCC subquery, then locks the trades row (#946). Its league read is not the
-// `"id" = $1` shape LEAGUE_ROW_SQL matches, so respondToTrade needs its own
-// matcher. This one is FOR UPDATE-bearing and shape-specific on purpose: drop
-// the lock and it stops matching, so this test fails on an unlocked read rather
-// than passing blind. LEAGUE_ROW_SQL stays as-is for the five paths whose league
-// read really is `"id" = $1` (proposeTrade, submitClaim, setLineup, addFreeAgent,
-// and the waiver path).
+// The Trade path's League write (lookup, then lock) takes the lock as this UPDATE, so respondToTrade pins that statement.
 const LOAD_TRADE_LEAGUE_SQL = /UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*/;
 const TEAM_ROW = { id: 41, league_id: 3, owner_id: CALLER, locked: false, faab_remaining: 100 };
 

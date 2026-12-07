@@ -43,7 +43,7 @@
 const { joinability, joinRefusalMessage } = require('./leaguePhase');
 const { isFull } = require('./leagueSize');
 const { validateTeamName } = require('./teamName');
-const { lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 
 class MembershipError extends Error {
   constructor(statusCode, message, { reason } = {}) {
@@ -161,33 +161,35 @@ async function assertAdmissible(client, league, userId) {
 
 /**
  * The membership write: `userId` joins the League with a Team named `teamName`, a
- * required trimmed 1-120 character name (validateTeamName). A caller that holds the
- * League write passes its row as `league`; otherwise this takes the League lock
- * itself (lockLeague, ADR 0070). It checks admission, validates the name, and
- * inserts the Team at the next arrival position. A unique violation from the insert is the
- * already-a-member refusal: a racing join got there first. Returns
- * `{ league, team }`. The caller owns the League write and its COMMIT.
+ * required trimmed 1-120 character name (validateTeamName). It is a League write
+ * nested in its caller's (ADR 0070 rule 3 and the 2026-12-04 amendment): the caller
+ * hands it the write it holds, and handed none, or one for another League, it throws.
+ * It checks admission, validates the name, and inserts the Team at the next arrival
+ * position. A unique violation from the insert is the already-a-member refusal: a
+ * racing join got there first. Returns `{ league, team }`. The caller owns the League
+ * write and its COMMIT.
  */
-async function joinLeague(client, { leagueId, league = null, userId, teamName }) {
-  const held = league || (await lockLeague(client, leagueId));
-  if (!held) throw new MembershipError(404, 'league not found');
-  const { teamCount } = await assertAdmissible(client, held, userId);
+async function joinLeague(write, { leagueId, userId, teamName }) {
+  if (!write) throw new Error("joinLeague: runs inside its caller's League write");
+  return leagueWrite({ leagueId, within: write }, async ({ client, league }) => {
+    const { teamCount } = await assertAdmissible(client, league, userId);
 
-  const { value: name, error: nameError } = validateTeamName(teamName);
-  if (nameError) throw new MembershipError(400, nameError);
+    const { value: name, error: nameError } = validateTeamName(teamName);
+    if (nameError) throw new MembershipError(400, nameError);
 
-  let teamResult;
-  try {
-    teamResult = await client.query(
-      `INSERT INTO "teams" ("league_id", "owner_id", "name", "draft_position")
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [held.id, userId, name, teamCount + 1]
-    );
-  } catch (error) {
-    if (error.code === '23505') throw new MembershipError(409, ALREADY_A_MEMBER);
-    throw error;
-  }
-  return { league: held, team: teamResult.rows[0] };
+    let teamResult;
+    try {
+      teamResult = await client.query(
+        `INSERT INTO "teams" ("league_id", "owner_id", "name", "draft_position")
+         VALUES ($1, $2, $3, $4) RETURNING *`,
+        [league.id, userId, name, teamCount + 1]
+      );
+    } catch (error) {
+      if (error.code === '23505') throw new MembershipError(409, ALREADY_A_MEMBER);
+      throw error;
+    }
+    return { league, team: teamResult.rows[0] };
+  });
 }
 
 module.exports = {

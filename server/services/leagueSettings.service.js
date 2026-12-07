@@ -38,8 +38,7 @@
  */
 
 const { DRAFT_FROZEN_SETTING_KEYS, frozenSettingKeys, settingsUnfrozenWhereSql } = require('./leaguePhase');
-const { withTransaction } = require('../modules/withTransaction');
-const { lockLeague } = require('../modules/leagueWrite');
+const { leagueWrite } = require('../modules/leagueWrite');
 const {
   POSITION_KEYS, validateAuctionSettings, keeperSettingsPlan, positionCapsFeasible,
 } = require('./draftValidation.service');
@@ -482,14 +481,14 @@ class LeagueSettingsError extends Error {
  * UPDATE when the patch carries keeper or auction settings), run the
  * post-read guards (the keeper plan included), clear keepers when the plan
  * says so, and write the UPDATE with its two spliced WHERE guards; a zero-row
- * result is disambiguated into a refusal. Once the write has returned, notify
+ * result is disambiguated into a refusal. Once the write has committed, notify
  * the league of a (re)scheduled draft.
  *
- * `db` is the pool (duck-typed `query` + `connect`). Every save runs through
- * withTransaction (ADR 0033), which owns BEGIN, COMMIT, the ROLLBACK and the
- * release. Inside it the commissioner's SELECT 1 runs first, and on a row
- * lockLeague takes the League row lock and advances board_version (ADR 0070);
- * a non-commissioner takes no lock.
+ * `db` is the pool (duck-typed `query` + `connect`). The save is a League write
+ * (ADR 0070) whose check is the Commissioner test: anyone else is refused before
+ * the lock, takes no lock and moves no board version. The Commissioner's save
+ * then takes the League row lock and advances board_version inside the write,
+ * and withTransaction (ADR 0033) owns BEGIN, COMMIT, the ROLLBACK and the release.
  *
  * Thrown-error contract: refuses by throwing LeagueSettingsError from inside
  * the write; the wrapper rolls back and rethrows it unchanged, and any other
@@ -524,15 +523,17 @@ async function updateLeagueSettings(db, { leagueId, userId, patch }) {
   const rejectUpdate = async (status, error, extra = {}) => {
     throw new LeagueSettingsError(status, error, extra);
   };
-  const apply = async (client) => {
-    let derivedRosterLimit = null;
-    let pendingStatusVerified = false;
-    // Every save takes the League row lock (ADR 0070) before anything else, but only as the
-    // commissioner: anyone else takes no lock, and the guarded statements below refuse them.
-    if ((await client.query(
+  // The Commissioner test is the write's check: it runs before the lock and again under it.
+  const commissioner = async ({ client }) => {
+    const row = (await client.query(
       `SELECT 1 FROM "leagues" WHERE "id" = $1 AND ${commissionerPredicate(2)}`,
       [leagueId, userId]
-    )).rows[0]) await lockLeague(client, leagueId);
+    )).rows[0];
+    if (!row) throw new LeagueSettingsError(403, 'league not found or you are not the commissioner');
+  };
+  const updated = await leagueWrite({ leagueId, check: commissioner, db, label: 'league-settings-update' }, async ({ client, afterCommit }) => {
+    let derivedRosterLimit = null;
+    let pendingStatusVerified = false;
     // The status read is also the league-type read: any fantasy-only field
     // forces it so a pick'em-only league can be refused, even for keys (like
     // waiverType) that are never draft-frozen.
@@ -881,30 +882,24 @@ async function updateLeagueSettings(db, { leagueId, userId, patch }) {
     if (faabTeamReset) {
       await client.query(`UPDATE "teams" SET "faab_remaining" = $2 WHERE "league_id" = $1`, [leagueId, faabBudget]);
     }
-    return result.rows[0];
-  };
-  const updated = await withTransaction(db, apply, { label: 'league-settings-update' });
-  const changed = draftDateProvided &&
-    String(previousDraftDate ? new Date(previousDraftDate).toISOString() : null) !== String(draftDateValue);
-  // The settings update is the source of truth. Activity delivery happens
-  // after commit, on the pool (never the released client), and is
-  // best-effort so a notification outage cannot turn a persisted schedule
-  // into an HTTP 500 response.
-  if (changed && draftDateValue) {
-    const verb = previousDraftDate ? 'rescheduled' : 'scheduled';
-    try {
-      void activityService.notifyLeague(db, {
-        leagueId,
-        type: 'draft_scheduled',
-        message: `${updated.name}'s draft has been ${verb}.`,
-        data: { url: `/#/league/${leagueId}`, draftDate: draftDateValue },
-      }).catch((notificationError) => {
-        console.error('Failed to send draft schedule notification', notificationError);
+    // Queued after COMMIT and best-effort: a notification outage cannot turn a persisted schedule into an HTTP 500.
+    const changed = draftDateProvided &&
+      String(previousDraftDate ? new Date(previousDraftDate).toISOString() : null) !== String(draftDateValue);
+    if (changed && draftDateValue) {
+      const verb = previousDraftDate ? 'rescheduled' : 'scheduled';
+      afterCommit(() => {
+        void activityService.notifyLeague(db, {
+          leagueId,
+          type: 'draft_scheduled',
+          message: `${result.rows[0].name}'s draft has been ${verb}.`,
+          data: { url: `/#/league/${leagueId}`, draftDate: draftDateValue },
+        }).catch((notificationError) => {
+          console.error('Failed to send draft schedule notification', notificationError);
+        });
       });
-    } catch (notificationError) {
-      console.error('Failed to send draft schedule notification', notificationError);
     }
-  }
+    return result.rows[0];
+  });
   return updated;
 }
 
