@@ -176,4 +176,54 @@ describe('useFocusHandOff', () => {
     show({ showPressed: true, showHolder: true, open: false, dialog: true });
     expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
   });
+
+  test('a blur that leaves the held control in the page ends the hold, so its later removal does not send focus back', async () => {
+    const { handle, show } = setup();
+    const pressed = screen.getByRole('button', { name: 'pressed' });
+    act(() => pressed.focus());
+    act(() => handle.request({ key: 'holder', from: pressed, preventScroll: false }));
+    show({ showPressed: false, showHolder: true, holderKey: 1 });
+    const holder = screen.getByRole('button', { name: 'holder' });
+    expect(holder).toHaveFocus();
+    await act(async () => holder.blur());
+    show({ showPressed: false, showHolder: true, holderKey: 2 });
+    expect(screen.getByRole('button', { name: 'holder' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  // Chromium blurs a focused control while it is still connected as it is removed; jsdom fires nothing on removal.
+  // This wraps removeChild so the blur comes first, as it does in the browser.
+  describe('a removal that blurs the focused control first, as Chromium does', () => {
+    let removeSpy;
+    beforeEach(() => {
+      const remove = Node.prototype.removeChild;
+      removeSpy = jest.spyOn(Node.prototype, 'removeChild').mockImplementation(function removeChild(child) {
+        // eslint-disable-next-line testing-library/no-node-access
+        if (child.contains(document.activeElement)) document.activeElement.blur();
+        return remove.call(this, child);
+      });
+    });
+    afterEach(() => removeSpy.mockRestore());
+
+    test('a rollback that unmounts the control it focused still sends focus on again', () => {
+      const { handle, show } = setup();
+      const pressed = screen.getByRole('button', { name: 'pressed' });
+      act(() => pressed.focus());
+      act(() => handle.request({ key: 'holder', from: pressed, preventScroll: false }));
+      show({ showPressed: false, showHolder: true, holderKey: 1 });
+      expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+      show({ showPressed: false, showHolder: true, holderKey: 2 });
+      expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+    });
+
+    test('a control that keeps focus through the press is remembered, so its removal sends focus on again', () => {
+      const { handle, show } = setup({ showHolder: true });
+      const pressed = screen.getByRole('button', { name: 'pressed' });
+      act(() => pressed.focus());
+      act(() => handle.request({ key: 'holder', from: pressed, preventScroll: false }));
+      show({ showPressed: true, showHolder: true });
+      show({ showPressed: false, showHolder: true });
+      expect(screen.getByRole('button', { name: 'holder' })).toHaveFocus();
+    });
+  });
 });
