@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { load, patchResource, read, serializeKey, setResource, subscribe } from '../../../lib/resourceCache';
 import { deltasFor } from '../../../shared/lib';
-import { applyLiveDeltas, applySlotMoves, fetchLineupBody, lineupKey, toLineupView } from './lineupResource';
+import {
+  applyLiveDeltas,
+  applySlotMoves,
+  fetchLineupBody,
+  holdPendingMoves,
+  lineupKey,
+  toLineupView,
+  withPendingMoves,
+} from './lineupResource';
 
 /**
  * The Lineup for one League and week, as one writable resource (#3185). It reads through the shared cache
@@ -13,8 +21,9 @@ import { applyLiveDeltas, applySlotMoves, fetchLineupBody, lineupKey, toLineupVi
  * first); a silent `refetch` keeps the body on screen; a key change drops the previous body during render.
  *
  * `applyMoves(moves, { owned, on })` is the optimistic patch and the rollback (`owned` = the moves the failed
- * run wrote, `on` = the Lineup the move was made on). `applyScoreEvent(event)` applies a `scores:updated`
- * event's points deltas to the viewed week. The page feeds it from the score subscription it already holds, so the
+ * run wrote, `on` = the Lineup the move was made on). A move stays on top of any read that lands before its save
+ * settles: `settlePendingMoves(token)`, with the token `applyMoves` returned, drops it (#3189).
+ * `applyScoreEvent(event)` applies a `scores:updated` event's points deltas to the viewed week. The page feeds it from the score subscription it already holds, so the
  * Lineup adds no second score subscription.
  *
  * @param {{ leagueId: number|string|null, week: number|string|null }} args
@@ -49,7 +58,9 @@ export function useLineupResource({ leagueId, week }) {
     setView((s) => (s.key === requestKey ? { ...s, loading: silent ? s.loading : true, error: null } : s));
     return load(lineupKey(id, wk), () => fetchLineupBody(id, wk)).then(
       (body) => {
-        if (stillCurrent()) setView({ key: requestKey, body, error: null, loading: false });
+        // One copy per League and week: a landed read is written through, so every mounted reader takes it, and a read
+        // that lands over a pending move keeps the move (#3189).
+        if (stillCurrent()) setResource(lineupKey(id, wk), withPendingMoves(id, body));
       },
       (err) => {
         if (stillCurrent()) {
@@ -83,12 +94,15 @@ export function useLineupResource({ leagueId, week }) {
     });
   }, [serialized, refetch]);
 
+  // A move returns its pending token for settlePendingMoves once its save lands or is refused; a rollback (`owned`) holds nothing.
   const applyMoves = useCallback((slotMoves, { owned, on } = {}) => {
-    if (serialized == null) return;
-    const key = lineupKey(argsRef.current.leagueId, argsRef.current.week);
+    if (serialized == null) return null;
+    const { leagueId: id, week: wk } = argsRef.current;
+    const key = lineupKey(id, wk);
     const current = read(key)?.data ?? bodyRef.current;
     const next = applySlotMoves(current, slotMoves, { owned, on });
     if (next !== current) setResource(key, next);
+    return owned ? null : holdPendingMoves(id, slotMoves, on);
   }, [serialized]);
 
   const applyScoreEvent = useCallback((event) => {

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { invalidate, setResource } from '../../../lib/resourceCache';
+import { settlePendingMoves } from './lineupResource';
 import { useLineupResource } from './useLineupResource';
 
 jest.mock('../../../api/apiClient', () => ({
@@ -104,8 +105,9 @@ test('a read that lands while a move is pending keeps the moved slots on every r
   await waitFor(() => expect(first.current.lineup).not.toBeNull());
   await waitFor(() => expect(second.current.lineup).not.toBeNull());
 
+  let pending;
   act(() => {
-    first.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: first.current.lineup });
+    pending = first.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: first.current.lineup });
   });
   // The save is still pending: a read lands with the server's slots, which do not hold the move yet.
   await act(async () => {
@@ -114,6 +116,45 @@ test('a read that lands while a move is pending keeps the moved slots on every r
 
   expect(slotOf(first.current.lineup, 2)).toBe('BENCH');
   expect(slotOf(second.current.lineup, 2)).toBe('BENCH');
+
+  // The save lands: the server holds the move now, and the readers keep it.
+  act(() => {
+    settlePendingMoves(pending);
+  });
+  expect(slotOf(first.current.lineup, 2)).toBe('BENCH');
+  expect(slotOf(second.current.lineup, 2)).toBe('BENCH');
+});
+
+test('a refused save, after a read landed over it, puts the server\'s slots back and keeps the refused move off later reads', async () => {
+  apiClient.get.mockResolvedValue({ data: body() });
+  const { result: first } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  const { result: second } = renderHook(() => useLineupResource({ leagueId: 7, week: 4 }));
+  await waitFor(() => expect(first.current.lineup).not.toBeNull());
+  await waitFor(() => expect(second.current.lineup).not.toBeNull());
+
+  const snapshot = first.current.lineup;
+  let pending;
+  act(() => {
+    pending = first.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: snapshot });
+  });
+  await act(async () => {
+    await first.current.refetch({ silent: true });
+  });
+
+  // The save is refused: the move settles and rolls back to the slot the snapshot held.
+  act(() => {
+    settlePendingMoves(pending);
+    first.current.applyMoves([{ playerId: 2, slot: 'WR' }], { owned: [{ playerId: 2, slot: 'BENCH' }], on: snapshot });
+  });
+  expect(slotOf(first.current.lineup, 2)).toBe('WR');
+  expect(slotOf(second.current.lineup, 2)).toBe('WR');
+
+  // A later read lands with the server's slots, and the refused move is not put back on top of them.
+  await act(async () => {
+    await first.current.refetch({ silent: true });
+  });
+  expect(slotOf(first.current.lineup, 2)).toBe('WR');
+  expect(slotOf(second.current.lineup, 2)).toBe('WR');
 });
 
 test('a refused save rolls back only the slots that run wrote and that still hold them', async () => {
