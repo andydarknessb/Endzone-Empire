@@ -330,6 +330,7 @@ test('computeLeagueOdds falls back to live standings when no playoff_seeds rows 
   // No Matchups: the standings tie breaks by team id, so Teams 1-4 seed.
   for (const id of [1, 2, 3, 4]) assert.equal(odds.get(id).playoffOdds, 1, `Team ${id} seeds from standings`);
   assert.equal(odds.get(5).playoffOdds, 0, 'Team 5 is out');
+  assert.equal(data.runs, 200, 'a playoffs season still runs its bracket simulation');
 });
 
 test('#3271 computeLeagueOdds on a complete season names the final winner champion, without simulating', async (t) => {
@@ -356,6 +357,7 @@ test('#3271 computeLeagueOdds on a complete season names the final winner champi
   assert.equal(odds.get(1).playoffOdds, 1, 'a finalist played a playoff Matchup');
   assert.equal(odds.get(2).playoffOdds, 1, 'the champion played a playoff Matchup');
   assert.equal(odds.get(3).playoffOdds, 0, 'a Team with no playoff Matchup is out');
+  assert.equal(data.runs, 0, 'a complete season simulated nothing');
 });
 
 test('#3271 a tied complete-season final gives the title to the home Team', async (t) => {
@@ -394,4 +396,31 @@ test('#3271 a complete season with no decided playoff final gives every Team zer
   fake.install(t);
   const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
   assert.deepEqual(data.rankings.map((r) => r.titleOdds), [0, 0, 0]);
+});
+
+test('#3271 a consolation final never makes a Team a playoff qualifier or the champion', async (t) => {
+  const league = {
+    id: 1, season_status: 'complete', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 2,
+  };
+  const teams = [1, 2, 3, 4].map((id) => ({ id, name: `Team ${id}` }));
+  // Same week: Team 2 wins the final 95-80; Team 3 wins the consolation game 100-90.
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [
+      { week: 3, home_team_id: 1, away_team_id: 2, home_score: 80, away_score: 95, is_playoff: true, is_consolation: false, final: true },
+      { week: 3, home_team_id: 3, away_team_id: 4, home_score: 100, away_score: 90, is_playoff: true, is_consolation: true, final: true },
+    ] })],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+  const odds = new Map(data.rankings.map((r) => [r.teamId, r]));
+  assert.equal(odds.get(1).playoffOdds, 1, 'a finalist played a playoff Matchup');
+  assert.equal(odds.get(2).playoffOdds, 1, 'the champion played a playoff Matchup');
+  assert.equal(odds.get(3).playoffOdds, 0, 'a consolation winner did not make the playoffs');
+  assert.equal(odds.get(4).playoffOdds, 0, 'a consolation loser did not make the playoffs');
+  assert.equal(odds.get(2).titleOdds, 1, 'the final winner is the champion');
+  assert.equal(odds.get(3).titleOdds, 0, 'the consolation winner is not the champion');
 });
