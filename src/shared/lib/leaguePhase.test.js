@@ -62,6 +62,22 @@ test('rosterActionForPhase keeps draft and completed-season adds unambiguous', (
   expect(rosterActionForPhase({ draft_status: 'complete', season_status: 'complete' })).toMatchObject({ label: 'Season complete', disabled: true });
 });
 
+// #3295: a commissioner Roster lock answers the roster action only after the phase answers, so a phase's own reason still wins.
+test('rosterActionForPhase answers a commissioner Roster lock after the phase answers, and only when set', () => {
+  const inSeason = { draft_status: 'complete', season_status: 'regular' };
+  expect(rosterActionForPhase({ ...inSeason, transactions_locked: true })).toEqual({
+    label: 'Transactions locked',
+    disabled: true,
+    helper: 'Transactions locked by your commissioner',
+  });
+  expect(rosterActionForPhase({ ...inSeason, transactions_locked: false })).toMatchObject({ label: 'Add free agent', disabled: false });
+  expect(rosterActionForPhase(inSeason)).toMatchObject({ label: 'Add free agent', disabled: false });
+  expect(rosterActionForPhase({ draft_status: 'pending', transactions_locked: true })).toMatchObject({ label: 'Draft not started' });
+  expect(rosterActionForPhase({ draft_status: 'active', transactions_locked: true })).toMatchObject({ label: 'Draft in progress' });
+  expect(rosterActionForPhase({ draft_status: 'complete', season_status: 'complete', transactions_locked: true })).toMatchObject({ label: 'Season complete' });
+  expect(rosterActionForPhase({ pickem_only: true, draft_status: 'pending', transactions_locked: true })).toMatchObject({ label: 'No rosters' });
+});
+
 // A pick'em-only league has no draft, so its phase ignores draft_status:
 // it is in season from creation until the season completes.
 test.each([

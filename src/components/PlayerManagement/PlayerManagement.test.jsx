@@ -1860,6 +1860,63 @@ describe("phase note in the page head (#3061)", () => {
   });
 });
 
+// #3295: a commissioner Roster lock disables the roster moves on the rows with the lock's copy, and a banner says why.
+describe("commissioner Roster lock on the Players rows (#3295)", () => {
+  const lockCopy = "Transactions locked by your commissioner";
+  const rowPlayers = [
+    player({ id: 8, name: "Free Agent" }),
+    player({ id: 3, name: "My Starter", availability: { state: "my_team", teamId: 1, teamName: null, availableAt: null } }),
+    player({ id: 2, name: "On Waivers", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } }),
+  ];
+
+  test("on a locked League the free agent's Add, a rostered player's Drop and a waiver player's Claim are disabled with the lock copy, and Add posts nothing", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    const add = await screen.findByRole("button", { name: "Transactions locked" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(lockCopy);
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toHaveAccessibleDescription(lockCopy);
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toHaveAccessibleDescription(lockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test("on an unlocked League the same rows stay enabled, and no lock copy shows", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    expect(await screen.findByRole("button", { name: "Add Free Agent" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeEnabled();
+    expect(screen.queryByTestId("transactions-locked-banner")).not.toBeInTheDocument();
+  });
+
+  test("a locked League shows the lock as a status banner with its copy, and the head carries no second copy of it", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    const banner = await screen.findByTestId("transactions-locked-banner");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(banner).toHaveTextContent(/^Transactions locked by your commissioner$/);
+    expect(screen.queryByTestId("players-phase-note")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["a locked League whose draft has not started", { transactions_locked: true, draft_status: "pending", season_status: "preseason" }, "Draft not started"],
+    ["an unlocked League", { transactions_locked: false }, "Add Free Agent"],
+  ])("%s shows no lock banner, and its phase reason stays on the row", async (_case, overrides, name) => {
+    mockBrowser({ leagues: [{ ...league, ...overrides }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByTestId("transactions-locked-banner")).not.toBeInTheDocument();
+  });
+});
+
 // ADR 0067 / spec #2453: the Players page is on Play-select. No cursor, no filled action outside a modal.
 /* eslint-disable testing-library/no-container, testing-library/no-node-access -- the Play-select look is asserted by its class and data-variant markup, which have no role */
 describe("Play-select look (spec #2453)", () => {
