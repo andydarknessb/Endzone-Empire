@@ -362,15 +362,15 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     console.error('recap: waiver steal lookup failed:', err.message);
   }
 
-  // Updated playoff odds from the latest Monte Carlo run
+  // Playoff odds from the newest Monte Carlo run of the Recap's own season: another season's odds are not this race (#3322).
   let playoffOdds = null;
   let oddsRankings = [];
   try {
     const oddsResult = await pool.query(
       `SELECT "data" FROM "league_analytics"
-       WHERE "league_id" = $1 AND "type" = 'power_rankings'
-       ORDER BY "season" DESC, "week" DESC LIMIT 1`,
-      [leagueId]
+       WHERE "league_id" = $1 AND "type" = 'power_rankings' AND "season" = $2
+       ORDER BY "week" DESC LIMIT 1`,
+      [leagueId, season]
     );
     const rankings = oddsResult.rows[0] && oddsResult.rows[0].data.rankings;
     if (Array.isArray(rankings)) {
