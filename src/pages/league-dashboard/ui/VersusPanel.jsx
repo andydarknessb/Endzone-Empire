@@ -175,9 +175,15 @@ function Scoreboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewer.name, viewer.score, opponent.name, opponent.score]
   );
+  // A level playoff is decided for its home side (the face's tiebreakWinner): that side advances.
+  const tiebreak = tied ? game.tiebreakWinner ?? null : null;
+  const homeName = tiebreak === 'second' ? opponent.name : viewer.name;
+  const awayName = tiebreak === 'second' ? viewer.name : opponent.name;
   const verb = tied ? 'tied with' : youLead ? 'lead' : 'trail';
   const label = [
-    `Matchup: ${viewer.name} ${verb} ${opponent.name} ${viewer.score ?? '-'} to ${opponent.score ?? '-'}`,
+    tiebreak
+      ? `Matchup: ${homeName} advanced over ${awayName} on the home Team tiebreak ${viewer.score ?? '-'} to ${opponent.score ?? '-'}`
+      : `Matchup: ${viewer.name} ${verb} ${opponent.name} ${viewer.score ?? '-'} to ${opponent.score ?? '-'}`,
     viewer.expectedFinal && opponent.expectedFinal ? `expected final ${viewer.expectedFinal} to ${opponent.expectedFinal}` : null,
     pct != null ? `${pct}% ${viewer.name} win probability` : null,
   ].filter(Boolean).join(', ')
@@ -186,7 +192,8 @@ function Scoreboard({
       : '');
   // The viewer's margin line: a tie reads Tied once live or final, and Unofficial: Tied while it awaits its final.
   let viewerUnder = '';
-  if (tied) viewerUnder = live || game.isFinal ? 'Tied' : 'Unofficial: Tied';
+  if (tiebreak) viewerUnder = `${game.isFinal ? '' : 'Unofficial: '}${tiebreak === 'first' ? 'You advanced as the home Team' : 'You lost on the home Team tiebreak'}`;
+  else if (tied) viewerUnder = live || game.isFinal ? 'Tied' : 'Unofficial: Tied';
   else if (margin) viewerUnder = `${live ? (youLead ? 'Up' : 'Down') : (youLead ? 'Won by' : 'Lost by')} ${margin}`;
   const flashed = useScoredFlash(label);
   const descriptionId = useId();
@@ -231,7 +238,7 @@ function Scoreboard({
           <Side
             side={viewer}
             you
-            lead={youLead || tied}
+            lead={tiebreak ? tiebreak === 'first' : youLead || tied}
             colors={colors}
             label={live ? 'Live score' : 'Final score'}
             figure={viewer.score ?? '-'}
@@ -242,7 +249,7 @@ function Scoreboard({
           <Side
             side={opponent}
             right
-            lead={!youLead || tied}
+            lead={tiebreak ? tiebreak === 'second' : !youLead || tied}
             colors={colors}
             label={live ? 'Live score' : 'Final score'}
             figure={opponent.score ?? '-'}

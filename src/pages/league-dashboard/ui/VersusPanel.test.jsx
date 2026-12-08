@@ -381,6 +381,50 @@ describe('VersusPanel a tied score', () => {
   });
 });
 
+describe('VersusPanel a level playoff Matchup decided for its home Team (#3315)', () => {
+  const settledTie = (tiebreakWinner, { isFinal = true } = {}) => live({
+    viewer: side({ score: '118.4' }),
+    opponent: side({ name: 'Sunday Scaries', score: '118.4' }),
+    game: game({
+      hasStarted: true, chipLabel: isFinal ? 'Final' : 'Awaiting final', isLive: false, isFinal, projectedWinProbability: null, winProbability: null, projectedMargin: null, tiebreakWinner,
+    }),
+  });
+
+  test('the viewer at home advances: their line and the label name the tiebreak, only their figure leads', () => {
+    renderPanel({ model: settledTie('first') });
+
+    const card = screen.getByTestId('matchup-preview');
+    expect(within(card).getByText('You advanced as the home Team')).toBeInTheDocument();
+    expect(within(card).queryByText(/Tied/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('matchup-versus')).toHaveAccessibleDescription('Matchup: Darkness Falls advanced over Sunday Scaries on the home Team tiebreak 118.4 to 118.4');
+    expect(screen.getByTestId('matchup-figure-viewer')).toHaveStyle({ color: 'var(--ps-board-ink)' });
+    expect(screen.getByTestId('matchup-figure-opponent')).toHaveStyle({ color: 'var(--ps-board-dim)' });
+  });
+
+  test('the viewer away loses it: their line says so and the home opponent leads', () => {
+    renderPanel({ model: settledTie('second') });
+
+    const card = screen.getByTestId('matchup-preview');
+    expect(within(card).getByText('You lost on the home Team tiebreak')).toBeInTheDocument();
+    expect(screen.getByTestId('matchup-versus')).toHaveAccessibleDescription('Matchup: Sunday Scaries advanced over Darkness Falls on the home Team tiebreak 118.4 to 118.4');
+    expect(screen.getByTestId('matchup-figure-viewer')).toHaveStyle({ color: 'var(--ps-board-dim)' });
+    expect(screen.getByTestId('matchup-figure-opponent')).toHaveStyle({ color: 'var(--ps-board-ink)' });
+  });
+
+  test('played and awaiting final: the line carries the Unofficial prefix', () => {
+    renderPanel({ model: settledTie('first', { isFinal: false }) });
+
+    expect(within(screen.getByTestId('matchup-preview')).getByText('Unofficial: You advanced as the home Team')).toBeInTheDocument();
+  });
+
+  test('no tiebreak winner: the equal score still reads Tied and tied with', () => {
+    renderPanel({ model: settledTie(null) });
+
+    expect(within(screen.getByTestId('matchup-preview')).getByText('Tied')).toBeInTheDocument();
+    expect(screen.getByTestId('matchup-versus')).toHaveAccessibleDescription('Matchup: Darkness Falls tied with Sunday Scaries 118.4 to 118.4');
+  });
+});
+
 describe('VersusPanel states', () => {
   test('no matchup this week keeps its frame and says so', () => {
     renderPanel({ model: model({ status: 'empty', week: 7, viewer: null, opponent: null }) });
