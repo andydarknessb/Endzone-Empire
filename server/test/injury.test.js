@@ -104,12 +104,12 @@ test('syncInjuries commits designation updates and IR flags before delivering ga
   // statement, or moving it after the FOR NO KEY UPDATE, turns this red.
   const beginIdx = fake.calls.findIndex((c) => c.text === 'BEGIN');
   const lockIdx = fake.calls.findIndex((c) => /^SELECT pg_advisory_xact_lock/.test(c.text));
-  const forUpdateIdx = fake.calls.findIndex((c) => /FOR NO KEY UPDATE$/.test(c.text));
+  const scanIdx = fake.calls.findIndex((c) => /FOR NO KEY UPDATE$/.test(c.text));
   assert.ok(lockIdx >= 0, 'the advisory lock is acquired');
   assert.equal(fake.calls[lockIdx].via, 'client', 'the lock sits inside the transaction client');
   assert.deepEqual(fake.calls[lockIdx].params, [23004], 'the lock id is 23004 (players-bulk-write)');
   assert.ok(beginIdx >= 0 && beginIdx < lockIdx, 'BEGIN precedes the lock');
-  assert.ok(lockIdx < forUpdateIdx, 'the lock is taken before the FOR NO KEY UPDATE scan takes any row locks');
+  assert.ok(lockIdx < scanIdx, 'the lock is taken before the FOR NO KEY UPDATE scan takes any row locks');
   assert.deepEqual(notifications, [{
     type: 'ir_flag',
     message: 'Test Runner is no longer IR-eligible (questionable). Move him out of IR before saving your lineup.',
@@ -242,10 +242,9 @@ test('an injury refresh cannot pass an IR placement before scanning the committe
 });
 
 test('#929: the bulk write skips a no-op row via its own IS DISTINCT FROM predicate', async (t) => {
-  // The FOR UPDATE scan does not select injury_detail (not widened, #929 out of
-  // scope), so the two-column no-op filter cannot live in JS: it lives in the
-  // write statement, against the target row p. The parameter arrays therefore
-  // carry EVERY feed match; the statement itself drops the rows that match. The
+  // The two-column no-op filter lives in the write statement, against the target
+  // row p (#929), not in JS. The parameter arrays therefore carry EVERY feed
+  // match; the statement itself drops the rows that match. The
   // fake is an observation harness, not a database, so that predicate is applied
   // here against the same stored rows, gated on it actually being present in the
   // SQL. stored[61] equals its feed values (a no-op); stored[62] differs.
