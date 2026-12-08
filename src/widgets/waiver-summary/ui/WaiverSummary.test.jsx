@@ -104,3 +104,16 @@ test('under capacity there is no drop flag, and an unknown count hides the tile'
   renderStrip({ roster: null });
   expect(screen.queryByTestId('waiver-summary-roster')).not.toBeInTheDocument();
 });
+
+test('a due claim with no Clear time reads clearing now and names the player', () => {
+  renderStrip({ nextClear: { at: null, kind: 'due', playerName: 'Tyjae Spears' }, pendingCount: 1 });
+  const tile = screen.getByTestId('waiver-summary-next-clear');
+  expect(within(tile).getByText('Clearing now')).toBeInTheDocument();
+  expect(within(tile).getByText('Tyjae Spears resolves at the next run')).toBeInTheDocument();
+  expect(tile.textContent).not.toContain('No pending claims');
+});
+
+test('a due claim with no player name says your next claim', () => {
+  renderStrip({ nextClear: { at: null, kind: 'due', playerName: null }, pendingCount: 1 });
+  expect(within(screen.getByTestId('waiver-summary-next-clear')).getByText('Your next claim resolves at the next run')).toBeInTheDocument();
+});

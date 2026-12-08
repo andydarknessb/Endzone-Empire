@@ -90,29 +90,34 @@ function Tile({
  *
  * Reads only what the page hands it, built from the `waiver-claim` entity and
  * the cards read's context (no import above `shared`, ADR 0020):
- *   nextClear   `{ at, kind: 'player'|'blanket', playerName }` or null
+ *   nextClear   `{ at, kind: 'player'|'blanket', playerName }`, `{ at: null, kind: 'due', playerName }` or null
  *   pendingCount, faab `{ committed, left }` or null, waiverPriority
  *   roster      `{ count, capacity, atCapacity }` or null (tile hidden)
  *
  * Claims resolve player by player (ADR 0049), so no copy names one time claims
  * "process at": the tile says when the NEXT one clears, or that waivers clear
- * while the league's blanket clear time runs.
+ * while the league's blanket clear time runs, or that a claim with no Clear time resolves at the next run.
  */
 export default function WaiverSummary({
   nextClear, pendingCount = 0, faab, waiverPriority, roster, now: pinnedNow,
 }) {
   // The countdown walks down while the page is open, repainting exactly when
   // its text changes; a `now` prop pins the clock for a test.
-  const liveNow = useNow((at) => (pinnedNow || !nextClear ? null : timeUntil(nextClear.at, at)?.changesAt ?? null), nextClear?.at);
-  const until = nextClear ? timeUntil(nextClear.at, pinnedNow || liveNow) : null;
+  // A due claim has no Clear time to count down to (its `at` is null): it resolves at the next run.
+  const due = nextClear?.kind === 'due';
+  const liveNow = useNow((at) => (pinnedNow || !nextClear || due ? null : timeUntil(nextClear.at, at)?.changesAt ?? null), nextClear?.at);
+  const until = nextClear && !due ? timeUntil(nextClear.at, pinnedNow || liveNow) : null;
   let countdown = { value: 'None', spoken: null };
-  if (until) countdown = until.passed ? { value: 'Clearing now', spoken: null } : spellTime(until.text);
+  if (due) countdown = { value: 'Clearing now', spoken: null };
+  else if (until) countdown = until.passed ? { value: 'Clearing now', spoken: null } : spellTime(until.text);
 
   const nextNote = !nextClear
     ? 'No pending claims'
-    : nextClear.kind === 'blanket'
-      ? `Waivers clear ${formatInstant(nextClear.at, 'weekdayTime')}`
-      : `${nextClear.playerName || 'Your next claim'} clears ${formatInstant(nextClear.at, 'weekdayTime')}`;
+    : due
+      ? `${nextClear.playerName || 'Your next claim'} resolves at the next run`
+      : nextClear.kind === 'blanket'
+        ? `Waivers clear ${formatInstant(nextClear.at, 'weekdayTime')}`
+        : `${nextClear.playerName || 'Your next claim'} clears ${formatInstant(nextClear.at, 'weekdayTime')}`;
 
   const tiles = [
     {
