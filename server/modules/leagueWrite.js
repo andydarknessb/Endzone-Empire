@@ -6,6 +6,43 @@ const { logger } = require('./logger');
 const sentry = require('./sentry');
 
 const LOCK_AND_ADVANCE = `UPDATE "leagues" SET "board_version" = "board_version" + 1 WHERE "id" = $1 RETURNING *`;
+// SQLSTATE 55P03: a lock_timeout expired before the lock was granted.
+const LOCK_NOT_AVAILABLE = '55P03';
+
+// A League-row wait that outlived LEAGUE_LOCK_TIMEOUT_MS; errorHandler answers its statusCode.
+class LeagueBusyError extends Error {
+  constructor() {
+    super('This League is busy. Try again in a moment.');
+    this.name = 'LeagueBusyError';
+    this.statusCode = 503;
+    this.code = 'LEAGUE_BUSY';
+  }
+}
+
+// Read per call. Unset, not a positive integer, or past Postgres's lock_timeout
+// ceiling (INT_MAX ms) means no bound, as the worker runs; past it SET LOCAL would fail every write.
+const LOCK_TIMEOUT_MAX_MS = 2147483647;
+function leagueLockTimeoutMs() {
+  const ms = Number(process.env.LEAGUE_LOCK_TIMEOUT_MS);
+  return Number.isInteger(ms) && ms > 0 && ms <= LOCK_TIMEOUT_MAX_MS ? ms : 0;
+}
+
+// The bound covers the lock statement only: it is lifted straight after, so the
+// body's own waits (the Trophy award's, ADR 0070) stay unbounded.
+async function lockLeague(client, id) {
+  const ms = leagueLockTimeoutMs();
+  if (!ms) return (await client.query(LOCK_AND_ADVANCE, [id])).rows[0] || null;
+  await client.query(`SET LOCAL lock_timeout = ${ms}`);
+  let result;
+  try {
+    result = await client.query(LOCK_AND_ADVANCE, [id]);
+  } catch (error) {
+    if (error && error.code === LOCK_NOT_AVAILABLE) throw new LeagueBusyError();
+    throw error;
+  }
+  await client.query('SET LOCAL lock_timeout = 0');
+  return result.rows[0] || null;
+}
 
 // A check's refusal by result leaves withTransaction as a throw, so the write rolls back.
 class Refusal {
@@ -68,6 +105,11 @@ async function runCheck(check, args) {
  * service that takes an injected pool passes it through.
  *
  * `label` is the withTransaction label; each call site passes its own (ADR 0033).
+ *
+ * LEAGUE_LOCK_TIMEOUT_MS (a positive integer, read per call) bounds the wait for the
+ * League row. A wait past it rolls the write back and rejects LeagueBusyError (503,
+ * code LEAGUE_BUSY), so the client is freed. Unset, the wait is unbounded. A 55P03
+ * from the body is not converted.
  */
 async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, within }, body) {
   if (create && (leagueId != null || lookup || check || within)) {
@@ -86,6 +128,7 @@ async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, 
   let id = leagueId;
   let result;
   try {
+    // withTransaction closes the transaction (ADR 0033); a Refusal resolves the write to its value.
     result = await withTransaction(
       db,
       async (client) => {
@@ -100,8 +143,7 @@ async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, 
           // The lock precedes the body: its first write is always behind it. The
           // UPDATE takes the same FOR NO KEY UPDATE lock a SELECT would, and moves
           // the board version with every League write.
-          const leagueResult = await client.query(LOCK_AND_ADVANCE, [id]);
-          league = leagueResult.rows[0] || null;
+          league = await lockLeague(client, id);
           await runCheck(check, { client, leagueId: id, league });
         }
         return body({ client, league, afterCommit: (fn) => queue.push(fn) });
