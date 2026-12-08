@@ -976,6 +976,8 @@ test('processDueTrades: a due trade that no longer fits in a frozen League stays
 // a locked receiving Team refuses it, before any write.
 function respondWorld({ frozen = false, receivingLocked = false } = {}) {
   return createFakePool([
+    // The member check before the lock (#3262): the receiving owner holds Team 42.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [{ id: 42, owner_id: 8 }] })],
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: frozen,
@@ -1177,6 +1179,8 @@ const DRAFT_NOT_COMPLETE = 'trades open once the draft is complete';
 
 function acceptWorld({ draftStatus }) {
   return [
+    // The member check before the lock (#3262): the receiving owner holds Team 42.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [{ id: 42, owner_id: 8 }] })],
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
@@ -1264,6 +1268,9 @@ test('processDueTrades: a due trade found before the draft completes is cancelle
 // Each path opens its transaction with BEGIN, the Trade's League read, the League
 // lock on that league_id, then the trades row FOR UPDATE. The lock precedes the read.
 
+// The pre-lock check's reads (#3262): a Team read by manager, or the commissioner predicate.
+const PRE_LOCK_CHECK = /^SELECT (?:\* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2|1 FROM "leagues" WHERE "id" = \$1 AND)/;
+
 function assertLeagueWrite(world, transactions) {
   assert.equal(world.matching(/^BEGIN$/).length, transactions, 'one transaction per run');
   assert.equal(world.releaseArgs().length, transactions, 'one client per transaction');
@@ -1271,9 +1278,11 @@ function assertLeagueWrite(world, transactions) {
   const tx = world.calls.slice(begin);
   assert.equal(tx[0].text, 'BEGIN', 'the transaction opens first');
   assert.equal(at(tx, /^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/), 1, "the Trade's League is read right after BEGIN");
-  assert.equal(at(tx, /^UPDATE "leagues" SET "board_version"/), 2, 'the League is locked next');
-  assert.deepEqual(tx[2].params, [1], "the lock takes the Trade's league_id");
-  assert.equal(at(tx, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades row is read FOR UPDATE after the lock');
+  const lock = at(tx, /^UPDATE "leagues" SET "board_version"/);
+  assert.ok(lock > 1, 'the League is locked after the Trade\'s League is read');
+  assert.ok(tx.slice(2, lock).every((call) => PRE_LOCK_CHECK.test(call.text)), 'only the pre-lock check reads sit before the lock');
+  assert.deepEqual(tx[lock].params, [1], "the lock takes the Trade's league_id");
+  assert.ok(at(tx, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/) > lock, 'the trades row is read FOR UPDATE after the lock');
 }
 
 const respondAcceptHandlers = () => [
@@ -1409,5 +1418,68 @@ test("respondToTrade: a Trade id that does not exist goes through the League wri
   assert.equal(at(world.calls, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades read finds nothing');
   assert.equal(world.calls[4].text, 'ROLLBACK', 'the write rolls back');
   assert.equal(world.matching(/^COMMIT$/).length, 0, 'nothing committed');
+  world.assertClean();
+});
+
+// --- who may act is decided before the League lock (#3262) -----------------
+// User 7 holds Team 41 (the proposer), user 8 holds Team 42 (the receiver), user
+// 55 holds Team 43 (a member outside this trade), user 99 owns no Team in League 1
+// and is not its commissioner. Nobody here is a commissioner.
+
+const AUTH_PENDING = { id: 5, status: 'pending', proposing_team_id: 41, receiving_team_id: 42, league_id: 1 };
+const AUTH_ACCEPTED = { ...AUTH_PENDING, status: 'accepted' };
+const AUTH_TEAMS = [
+  { id: 41, name: 'Sunday Ballers', owner_id: 7, locked: false },
+  { id: 42, name: 'Bob Squad', owner_id: 8, locked: false },
+  { id: 43, name: 'Third Team', owner_id: 55, locked: false },
+];
+
+function authWorld(trade = AUTH_PENDING) {
+  return createFakePool([
+    [/^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/, () => ({ rows: [{ league_id: 1 }] })],
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
+      rows: [{
+        id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false,
+        trade_veto_votes: 2, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
+      }],
+    })],
+    // requireMember's Team read, by manager: a caller with no Team gets no row.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, (text, [, userId]) => ({
+      rows: AUTH_TEAMS.filter((team) => team.owner_id === userId),
+    })],
+    // The commissioner predicate answers no one: the League has no commissioners here.
+    [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: [] })],
+    [/^SELECT \*, \("review_ends_at" <= clock_timestamp\(\)\) AS "review_closed" FROM "trades" WHERE "id" = \$1/, () => ({
+      rows: [{ ...trade, review_closed: false }],
+    })],
+    [select('trade_items'), () => ({ rows: [] })],
+    [/FROM "teams" WHERE "id" IN \(\$1, \$2\)/, () => ({ rows: AUTH_TEAMS.slice(0, 2) })],
+    [update('trades'), () => ({ rows: [], rowCount: 1 })],
+    [insert('notifications'), () => ({ rows: [] })],
+  ]);
+}
+
+const AUTH_STRANGER = 99;
+for (const [name, trade, run] of [
+  ['respondToTrade', AUTH_PENDING, () => respondToTrade({ tradeId: 5, userId: AUTH_STRANGER, action: 'accept' })],
+  ['cancelTrade', AUTH_PENDING, () => cancelTrade({ tradeId: 5, userId: AUTH_STRANGER })],
+  ['counterTrade', AUTH_PENDING, () => counterTrade({ tradeId: 5, userId: AUTH_STRANGER, playerIds: [21] })],
+  ['vetoTrade', AUTH_ACCEPTED, () => vetoTrade({ tradeId: 5, userId: AUTH_STRANGER })],
+  ['commissionerDecide', AUTH_PENDING, () => commissionerDecide({ tradeId: 5, userId: AUTH_STRANGER, approve: true })],
+]) {
+  test(`${name}: a signed-in user who is not a member of the League is refused 403 before the League lock (#3262)`, async (t) => {
+    const world = authWorld(trade).install(t);
+
+    await assert.rejects(run(), { statusCode: 403 });
+    assert.equal(world.matching(/^UPDATE "leagues" SET "board_version"/).length, 0, 'the League lock was never taken');
+    world.assertClean();
+  });
+}
+
+test('cancelTrade: a Team owner in the League who may not cancel is still refused by the transition, after the lock (#3262 control)', async (t) => {
+  const world = authWorld(AUTH_PENDING).install(t);
+
+  await assert.rejects(cancelTrade({ tradeId: 5, userId: 8 }), { statusCode: 403, message: 'only the proposer can cancel' });
+  assert.equal(world.matching(/^UPDATE "leagues" SET "board_version"/).length, 1, 'a member passes the pre-lock check, so the lock is taken');
   world.assertClean();
 });

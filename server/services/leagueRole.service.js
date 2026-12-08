@@ -209,6 +209,13 @@ function requireOwner(league, userId) {
   return league;
 }
 
+// The owner test grant and revoke answer before the League lock and again under it
+// (#3262): the same refusals requireOwner raises, read off the League's owner_id.
+const ownerCheck = (userId) => async ({ client, leagueId }) => {
+  const row = (await client.query(`SELECT "owner_id" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0];
+  requireOwner(row || null, userId);
+};
+
 /**
  * Owner grants commissioner powers to another member of the league, named by
  * Team. The client identifies the grantee by `targetTeamId` (teams[] is Team
@@ -217,7 +224,7 @@ function requireOwner(league, userId) {
  * private: requireOwner and the creator check below both compare account ids.
  */
 async function grantCoCommissioner({ leagueId, userId, targetTeamId }) {
-  return leagueWrite({ leagueId, label: 'grant-commissioner' }, async ({ client, league: held }) => {
+  return leagueWrite({ leagueId, check: ownerCheck(userId), label: 'grant-commissioner' }, async ({ client, league: held }) => {
     const league = requireOwner(held, userId);
     // Resolve the Team to the account behind it, privately. The JOIN refuses a
     // Team with no manager (a CPU team) rather than granting to a null account.
@@ -272,7 +279,7 @@ async function grantCoCommissioner({ leagueId, userId, targetTeamId }) {
 
 /** Owner removes a co-commissioner's powers. */
 async function revokeCoCommissioner({ leagueId, userId, targetUserId }) {
-  return leagueWrite({ leagueId, label: 'revoke-commissioner' }, async ({ client, league: held }) => {
+  return leagueWrite({ leagueId, check: ownerCheck(userId), label: 'revoke-commissioner' }, async ({ client, league: held }) => {
     const league = requireOwner(held, userId);
     const removed = await client.query(
       `DELETE FROM "league_commissioners"
