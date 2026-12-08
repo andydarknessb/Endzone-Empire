@@ -13,7 +13,7 @@ import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-playe
 import { useClaimPlayer } from "../../features/claim-player";
 import { useWatchPlayer } from "../../features/watch-player";
 import { proposeTradeHref } from "../../features/propose-trade";
-import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
+import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase, TRANSACTIONS_LOCKED_COPY } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
 import { isPickemOnly } from "../../shared/lib/leagueType";
 import { useFocusHandOff } from "../../shared/lib/focusHandOff";
@@ -54,6 +54,8 @@ function PlayerManagement() {
     (league) => String(league.id) === selectedLeague,
   );
   const rosterAction = rosterActionForPhase(activeLeague);
+  // #3295: the lock is the answer only when no phase answers first, so a phase's own reason keeps its controls and its note.
+  const transactionsLocked = rosterAction.helper === TRANSACTIONS_LOCKED_COPY;
   const phase = deriveLeaguePhase(activeLeague);
   const draftingNow = phase === LEAGUE_PHASE.DRAFTING;
   const bestBall = !!activeLeague?.best_ball;
@@ -269,12 +271,14 @@ function PlayerManagement() {
           label: rowPending ? "Claiming…" : "Claim",
           ariaLabel: rowPending ? `Claiming ${player.name}` : `Claim ${player.name}`,
           onClick: opensClaimCard ? () => setQuickViewId(player.id) : () => claimFromRow(player),
-          disabled: rowPending,
-          helper: rosterAtCapacity
-            ? "Your roster is full. Choose a player to drop in the claim card."
-            : faabLeague
-              ? "Place a FAAB bid for this player in the claim card."
-              : "Submit a waiver claim for this player.",
+          disabled: rowPending || transactionsLocked,
+          helper: transactionsLocked
+            ? TRANSACTIONS_LOCKED_COPY
+            : rosterAtCapacity
+              ? "Your roster is full. Choose a player to drop in the claim card."
+              : faabLeague
+                ? "Place a FAAB bid for this player in the claim card."
+                : "Submit a waiver claim for this player.",
         };
       if (state === "my_team")
         return {
@@ -317,7 +321,7 @@ function PlayerManagement() {
             : rosterAction.helper,
       };
     },
-    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestDrop, rosterAction, rosterAtCapacity, selectedLeague],
+    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestDrop, rosterAction, rosterAtCapacity, selectedLeague, transactionsLocked],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
   const marketContext =
@@ -415,7 +419,7 @@ function PlayerManagement() {
               {contextLine}
             </Box>
           )}
-          {rosterAction.disabled && (
+          {rosterAction.disabled && !transactionsLocked && (
             <Box component="p" data-testid="players-phase-note" sx={{ m: 0, fontSize: { xs: "16px", sm: "17px" }, color: "var(--ps-dim)" }}>
               {rosterAction.helper}
               {draftingNow && (
@@ -429,6 +433,11 @@ function PlayerManagement() {
         </Box>
         {lineupPath && <PsButton to={lineupPath}>Set lineup</PsButton>}
       </Box>
+      {transactionsLocked && (
+        <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: "8px 12px", border: "2px solid currentColor", fontSize: { xs: "16px", sm: "17px" } }}>
+          {TRANSACTIONS_LOCKED_COPY}
+        </Box>
+      )}
       {error && (
         <ErrorPanel title="Something went wrong" body={error} />
       )}
