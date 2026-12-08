@@ -621,11 +621,16 @@ router.get('/:id/matchups', async (req, res) => {
     if (!(await isMember(pool, leagueId, req.user.id))) {
       return res.status(403).json({ error: 'not a member of this league' });
     }
-    const params = [leagueId];
+    // The League's current_season scopes the list: after a rollover the old
+    // season's Matchups stay in the table (#3269). The League row is also what
+    // attachExpectedFinals scores under, so it is read once, here.
+    const leagueResult = await pool.query(`SELECT * FROM "leagues" WHERE "id" = $1`, [leagueId]);
+    const league = leagueResult.rows[0] || null;
+    const params = [leagueId, league?.current_season ?? null];
     let weekSql = '';
     if (week) {
       params.push(week);
-      weekSql = `AND "matchups"."week" = $2`;
+      weekSql = `AND "matchups"."week" = $3`;
     }
     const result = await pool.query(
       `SELECT "matchups".*,
@@ -644,21 +649,16 @@ router.get('/:id/matchups', async (req, res) => {
        FROM "matchups"
        JOIN "teams" home ON home."id" = "matchups"."home_team_id"
        JOIN "teams" away ON away."id" = "matchups"."away_team_id"
-       WHERE "matchups"."league_id" = $1 ${weekSql}
+       WHERE "matchups"."league_id" = $1 AND "matchups"."season" = $2 ${weekSql}
        ORDER BY "matchups"."season" DESC, "matchups"."week" DESC, "matchups"."id"`,
       params
     );
     // Each side's expected final and players remaining ride on the list row
     // so Game Center's cards can show them (null on final matchups and on
     // teams with no lineup for the week; see
-    // expectedFinal.service). The league row is fetched only when an open
-    // matchup exists, since it is what the weekly projection scores under.
+    // expectedFinal.service). The league row above is what the weekly
+    // projection scores under, and only an open matchup is scored.
     const { attachExpectedFinals } = require('../services/expectedFinal.service');
-    let league = null;
-    if (result.rows.some((m) => !m.final)) {
-      const leagueResult = await pool.query(`SELECT * FROM "leagues" WHERE "id" = $1`, [leagueId]);
-      league = leagueResult.rows[0] || null;
-    }
     const rows = await attachExpectedFinals(result.rows, { league, now: clock.now() });
     // The stored preview Narrative (ADR 0063), null until one is written.
     // Display data: a failed read costs the line, never the list.
