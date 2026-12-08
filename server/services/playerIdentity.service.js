@@ -22,15 +22,17 @@ const teamKey = (t = '') => `COALESCE(fn_normalize_nfl_team(${t}"nfl_team"), '')
  * unchanged (`server/test/playerCard.service.test.js`'s fakePool mocks match
  * on that literal SQL prefix, and its fixtures return `{ id }` rows with no
  * `requested_id` column, which only the single-id shape produces).
+ * `client` runs the reads on the caller's connection, so a claim check or the
+ * roster gate reads inside its own transaction (#3255).
  */
-async function loadIdentityIdsFor(playerIds) {
+async function loadIdentityIdsFor(playerIds, client = pool) {
   const ids = [...new Set((playerIds || []).map(Number).filter(Number.isInteger))];
   const map = new Map();
   if (ids.length === 0) return map;
 
   if (ids.length === 1) {
     const [id] = ids;
-    const result = await pool.query(
+    const result = await client.query(
       `WITH "target" AS (
          SELECT ${nameKey()} AS "name_key",
                 "position",
@@ -48,7 +50,7 @@ async function loadIdentityIdsFor(playerIds) {
     return map;
   }
 
-  const result = await pool.query(
+  const result = await client.query(
     `WITH "target" AS (
        SELECT "id" AS "requested_id",
               ${nameKey()} AS "name_key",

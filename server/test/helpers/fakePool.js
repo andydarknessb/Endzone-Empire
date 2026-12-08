@@ -20,7 +20,8 @@
  * Entries are tried in order (put overrides before defaults, a catch-all
  * last); an unmatched query throws — with exceptions: an unmatched
  * BEGIN/COMMIT/ROLLBACK (or SET TRANSACTION ...) on a checked-out client
- * auto-answers `{ rows: [] }`, and so does the rostered-twin read (#3203,
+ * auto-answers `{ rows: [] }`, and so do the identity read (#3255,
+ * `loadIdentityIdsFor`: no twin) and the rostered-twin read (#3203,
  * `rosteredTwinId`: no twin) once no suite handler has taken it.
  * Transactions are enforced either way (COMMIT/ROLLBACK without BEGIN and a
  * double release throw; `assertClean()` proves every client was released and
@@ -47,6 +48,8 @@ const LEAGUE_ROW_READ = /^(?:UPDATE "leagues" SET "board_version" = "board_versi
 const LEAGUE_LOCK_SQL = 'SELECT * FROM "leagues" WHERE "id" = $1 FOR NO KEY UPDATE';
 // rosteredTwinId's read (playerIdentity.service.js). Its default is no twin.
 const ROSTERED_TWIN_READ = /^WITH "roster_identity" AS \(/;
+// loadIdentityIdsFor's single-id read (playerIdentity.service.js). Its default is no twin.
+const IDENTITY_READ = /^WITH "target" AS \(/;
 
 function createFakePool(handlers = []) {
   const calls = [];
@@ -72,7 +75,7 @@ function createFakePool(handlers = []) {
       const league = handlers.find(([pattern, , side]) => (!side || side === via) && pattern.test(LEAGUE_LOCK_SQL));
       // The handler sees the statement the code actually sent, so its text assertions hold.
       result = league ? await league[1](text, params) : { rows: [] };
-    } else if (ROSTERED_TWIN_READ.test(text)) {
+    } else if (ROSTERED_TWIN_READ.test(text) || IDENTITY_READ.test(text)) {
       result = { rows: [] };
     } else {
       throw new Error(`unexpected query: ${text}`);

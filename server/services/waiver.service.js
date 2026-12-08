@@ -12,7 +12,7 @@ const lineupService = require('./lineup.service');
 const { availabilityFor, STATE, HOLD, CLEAR_TIME_SQL } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
-const { rosteredTwinId } = require('./playerIdentity.service');
+const { loadIdentityIdsFor, rosteredTwinId } = require('./playerIdentity.service');
 // The one writer of a single-player Roster move (#2535).
 const rosterMove = require('./rosterMove.service');
 
@@ -169,10 +169,12 @@ async function placeOnWaiversUndoable(client, { league, teamId, playerId, stash 
  * can be claimed (a Free agent is added, never claimed). Null otherwise.
  */
 async function onWaivers(client, { league, teamId, playerId }) {
+  // The identity set, on the same client: a hold on a twin's id is this Player's hold (#3255).
+  const ids = (await loadIdentityIdsFor([playerId], client)).get(playerId);
   const answer = (await availabilityFor(client, {
     league,
     teamId,
-    players: [{ id: playerId, ids: [playerId] }],
+    players: [{ id: playerId, ids }],
   })).get(playerId);
   return answer.state === STATE.WAIVERS ? answer : null;
 }

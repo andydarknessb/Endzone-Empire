@@ -1,6 +1,7 @@
 const { availabilityFor, HOLD } = require('./availability.service');
 const { DraftError } = require('./draftError');
 const { rosterFit, positionCapGroup, parsePositionCaps, countAtPositionGroup } = require('./rosterFit.service');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 
 /**
  * A roster write's direction. The freeze and the Team lock apply to both;
@@ -136,10 +137,12 @@ async function assertRosterAcquisitionAllowed(client, { league, teamId, playerId
   // (a waiver-claim award, the commissioner override) is unaffected with no edits.
   if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && league.draft_status === 'complete') {
     // A bypassed KICKOFF_HOLD is never read here (a trade's receiving gate), so the kickoff read is skipped.
+    // The Player's identity set, read on the gate's client: a hold on a twin's id is his hold (#3255).
+    const ids = (await loadIdentityIdsFor([playerId], client)).get(playerId);
     const { holds } = (await availabilityFor(client, {
       league,
       teamId,
-      players: [{ id: playerId, ids: [playerId] }],
+      players: [{ id: playerId, ids }],
       kickoff: skip.has(ROSTER_GATE.KICKOFF_HOLD) ? { teams: new Set(), clearAt: null } : undefined,
     })).get(playerId);
     const waiverHeld = holds.some((hold) => hold !== HOLD.KICKOFF);
