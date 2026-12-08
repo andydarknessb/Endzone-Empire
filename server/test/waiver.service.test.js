@@ -132,7 +132,7 @@ test('claimTarget admits an unrostered player during the blanket waiver window',
 // --- two ids for one Player (#3255): the claim check asks about the identity set ---
 // Players 1 and 2 are one identity set. The reads answer only for the ids they are
 // sent (params[1]), as the database does; `rostered` is [{ team_id, player_id }].
-const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1: [1, 2], 2: [1, 2] } }) => createFakePool([
+const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1: [1, 2], 2: [1, 2] }, clearAt = new Date(Date.now() + 3600e3) }) => createFakePool([
   [/^SELECT \* FROM "leagues"/, () => ({
     rows: [{
       id: 1, pickem_only: false, waiver_type: 'priority', transactions_locked: false,
@@ -149,7 +149,7 @@ const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1:
   [select('waiver_players'), (text, [, ids]) => ({
     rows: waiverIds
       .filter((pid) => ids.includes(pid))
-      .map((pid) => ({ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false })),
+      .map((pid) => ({ player_id: pid, available_at: clearAt, claim: false })),
   })],
   [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: 0 }] })],
   [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 0 }] })],
@@ -158,6 +158,7 @@ const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1:
   [/^SELECT COALESCE/, () => ({ rows: [{ next: 1 }] })],
   [select('waiver_claims'), () => ({ rows: [] })],
   [insert('waiver_claims'), () => ({ rows: [{ id: 1, status: 'pending' }] })],
+  [insert('waiver_players'), () => ({ rows: [] })],
 ]).install(t);
 
 test('claimTarget admits a Player whose twin holds the waiver row, and reads both ids (#3255)', async (t) => {
@@ -175,6 +176,17 @@ test('submitClaim takes a claim on a twin of the waiver row, with the twin id on
   assert.equal(claim.status, 'pending');
   const [insertCall] = fake.matching(insert('waiver_claims'));
   assert.equal(insertCall.params[2], 2);
+  fake.assertClean();
+});
+
+test('submitClaim on a twin of a waiver row writes the claimed id its own row at the twin clear time (#3255)', async (t) => {
+  const clearAt = new Date(Date.now() + 3600e3);
+  const fake = twinWorld(t, { playerId: 2, waiverIds: [1], clearAt });
+  await submitClaim({ leagueId: 1, userId: 8, playerId: 2, dropPlayerId: null, bid: 0 });
+  const rows = fake.matching(insert('waiver_players'));
+  assert.equal(rows.length, 1, 'the claimed id has its own waiver row, so the claim is not due at once');
+  assert.deepEqual(rows[0].params[1], [2]);
+  assert.equal(new Date(rows[0].params[2]).getTime(), clearAt.getTime());
   fake.assertClean();
 });
 
@@ -1504,6 +1516,7 @@ const submitCapWorld = (t, { atPosition, positions }) => createFakePool([
   [/^SELECT COALESCE/, () => ({ rows: [{ next: 1 }] })],
   [select('waiver_claims'), () => ({ rows: [] })],
   [insert('waiver_claims'), () => ({ rows: [{ id: 1, status: 'pending' }] })],
+  [insert('waiver_players'), () => ({ rows: [] })],
 ]).install(t);
 
 test('submitClaim refuses a claim that would break a position cap, naming the cap and the drop', async (t) => {

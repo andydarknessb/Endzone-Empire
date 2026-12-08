@@ -283,7 +283,9 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
 
     // Besides the kickoff tick, only this write places the row, so a claim made after
     // kickoff would be due now at processing. Write the row the tick would: the week clear.
-    if (answer.holds.includes(HOLD.KICKOFF) && answer.clearAt) {
+    // A waiver row held by a twin (#3255) is the same case: the claimed id has no row of
+    // its own, so the claim would be due now too. Its clear time is the one the label shows.
+    if ((answer.holds.includes(HOLD.KICKOFF) || answer.holds.includes(HOLD.WAIVER_ROW)) && answer.clearAt) {
       await placeOnWaiversForPlayers(client, {
         leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
       });
