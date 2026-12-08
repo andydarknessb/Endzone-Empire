@@ -361,9 +361,12 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     const rankings = oddsResult.rows[0] && oddsResult.rows[0].data.rankings;
     if (Array.isArray(rankings)) {
       oddsRankings = rankings;
-      playoffOdds = rankings
-        .slice(0, 3)
-        .map(({ name, playoffOdds: po, titleOdds }) => ({ name, playoffOdds: po, titleOdds }));
+      // A complete season has no playoff race to lead (#3271): its top Team by score is not its champion.
+      if (!league || league.season_status !== 'complete') {
+        playoffOdds = rankings
+          .slice(0, 3)
+          .map(({ name, playoffOdds: po, titleOdds }) => ({ name, playoffOdds: po, titleOdds }));
+      }
     }
   } catch (err) {
     console.error('recap: playoff odds lookup failed:', err.message);

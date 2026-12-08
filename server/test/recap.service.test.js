@@ -334,6 +334,41 @@ test('#3267 the higher-scoring claim is not the steal once its Team has cut him'
   assert.deepEqual(await waiverStealOf(t, fake), { player: 'Kept Guy', team: 'Team 5', points: 10 });
 });
 
+// ---- #3271: a complete season has no playoff race for a Team to lead ------
+
+/** A week-5 world whose League has `seasonStatus`, and the Power Rankings a Monte Carlo run left behind. */
+function raceWorld(seasonStatus) {
+  return recapWorld({
+    handlers: [
+      [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [{ id: 7, scoring_rules: null, season_status: seasonStatus }] })],
+      [/"type" = 'power_rankings'/, () => ({ rows: [{ data: { rankings: [
+        { teamId: 1, name: 'Team A', playoffOdds: 1, titleOdds: 0 },
+        { teamId: 2, name: 'Team B', playoffOdds: 1, titleOdds: 1 },
+      ] } }] })],
+    ],
+  });
+}
+
+test('#3271 a complete season does not say a Team leads the playoff race', async (t) => {
+  const fake = raceWorld('complete');
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+
+  assert.equal(data.narrative.includes('leads the playoff race'), false);
+});
+
+test('#3271 the same odds in a regular season still name the playoff leader', async (t) => {
+  const fake = raceWorld('regular');
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+
+  assert.match(data.narrative, /Team A now leads the playoff race at 100% odds\./);
+});
+
 // ---- #1409: compute/announce split -----------------------------------------
 //
 // generateWeeklyRecap used to compute, store AND announce a recap in one

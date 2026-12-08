@@ -6,6 +6,7 @@ const { getWeekProjections } = require('./projection.service');
 const { poolPointsMap } = require('./poolProjection');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { isPickemOnly } = require('./leagueType');
+const { decideChampion } = require('./seasonChampion');
 
 /**
  * Monte Carlo playoff odds + power rankings.
@@ -245,6 +246,25 @@ function powerRankings(standings, models, odds) {
 }
 
 /**
+ * Pure: a COMPLETE season's odds, read from its own playoff Matchups and never
+ * simulated (#3271). The champion (decideChampion) has titleOdds 1 and every
+ * other Team 0; a Team that played a non-consolation playoff Matchup has
+ * playoffOdds 1. With no decided final every titleOdds is 0.
+ */
+function completedSeasonOdds(teams, matchups) {
+  const champion = decideChampion(matchups);
+  const inPlayoffs = new Set(
+    matchups
+      .filter((m) => m.is_playoff && !m.is_consolation)
+      .flatMap((m) => [m.home_team_id, m.away_team_id])
+  );
+  return new Map(teams.map((t) => [t.id, {
+    playoffOdds: inPlayoffs.has(t.id) ? 1 : 0,
+    titleOdds: champion && champion.teamId === t.id ? 1 : 0,
+  }]));
+}
+
+/**
  * Orchestrator: build models from the league's real data, run the simulation,
  * and store the result in league_analytics (type 'power_rankings') for the
  * current week. Runs automatically after weekly scoring; safe to re-run.
@@ -346,6 +366,9 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
         },
       ])
     );
+  } else if (phase === LEAGUE_PHASE.COMPLETE) {
+    // The season is decided: its odds are its own results, never a simulation (#3271).
+    odds = completedSeasonOdds(teams, matchupsResult.rows);
   } else {
     odds = runSimulation({
       teams,
