@@ -693,7 +693,8 @@ const LONG_STATEMENT_TIMEOUT_MS = 120000;
 /**
  * Runs `work(tx)` under a transaction-scoped statement_timeout: the transaction-mode
  * pooler drops the startup one (#3266), and SET LOCAL is the bound it honours. On the
- * pool it opens its own transaction; on a transaction client the caller owns it.
+ * pool it opens its own transaction; on a transaction client the caller owns it, and
+ * the allowance then lasts until that transaction ends, not just this call.
  */
 async function withLongStatementAllowance(client, work) {
   if (client !== pool) {
