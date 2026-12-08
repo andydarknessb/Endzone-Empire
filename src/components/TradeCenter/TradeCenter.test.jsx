@@ -606,7 +606,8 @@ test('the last card leaving Pending puts focus on the Pending tab', async () => 
 });
 
 test('vote to veto button appears for an uninvolved team on an accepted trade', async () => {
-  mockGetSequence({ trades: [pendingTrade({ status: 'accepted' })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3 }) });
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
   apiClient.post.mockResolvedValue({});
 
   renderScreen();
@@ -617,6 +618,45 @@ test('vote to veto button appears for an uninvolved team on an accepted trade', 
   await waitFor(() =>
     expect(apiClient.post).toHaveBeenCalledWith('/api/trades/5/veto', {})
   );
+});
+
+test('no vote to veto for an uninvolved team once the review window has closed', async () => {
+  const reviewEnded = new Date(Date.now() - 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnded })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.queryByRole('button', { name: 'Vote to Veto' })).not.toBeInTheDocument();
+});
+
+test('no vote to veto for an uninvolved team when the League has peer vetoes off', async () => {
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 0 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.queryByRole('button', { name: 'Vote to Veto' })).not.toBeInTheDocument();
+});
+
+test('a commissioner keeps Commissioner Veto on an accepted trade when the League has peer vetoes off', async () => {
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ is_commissioner: true, trade_veto_votes: 0 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.getByRole('button', { name: 'Commissioner Veto' })).toBeInTheDocument();
+});
+
+test('a null review_ends_at reads as an open window: vote to veto shows', async () => {
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: null })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.getByRole('button', { name: 'Vote to Veto' })).toBeInTheDocument();
 });
 
 test('commissioner sees force approve and can force-approve a pending trade, on a labelled row of its own', async () => {

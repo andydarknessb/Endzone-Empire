@@ -478,7 +478,10 @@ function TradeCenter() {
     if (isProposingTeam && trade.status === 'pending') {
       actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade) });
     }
-    if (notInTrade && trade.status === 'accepted') {
+    // Peer veto needs the League's veto votes on and the window still open; a null review_ends_at reads as open.
+    const peerVetoOpen = league?.trade_veto_votes > 0
+      && (!trade.review_ends_at || new Date(trade.review_ends_at).getTime() > Date.now());
+    if (notInTrade && trade.status === 'accepted' && peerVetoOpen) {
       actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade) });
     }
     // Integrity: a commissioner never overrides a trade their own team is in.
