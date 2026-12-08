@@ -1483,3 +1483,19 @@ test('cancelTrade: a Team owner in the League who may not cancel is still refuse
   assert.equal(world.matching(/^UPDATE "leagues" SET "board_version"/).length, 1, 'a member passes the pre-lock check, so the lock is taken');
   world.assertClean();
 });
+
+test('commissionerDecide: a Trade id that does not exist 404s through the lookup, not a commissioner 403 (#3262 control)', async (t) => {
+  // The pre-lock commissioner check passes for a null League, so the body's 404 stands.
+  const world = createFakePool([
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, (text, [leagueId]) => ({
+      rows: leagueId == null ? [] : [{ id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false }],
+    })],
+    [select('trades'), () => ({ rows: [] })],
+  ]).install(t);
+
+  await assert.rejects(
+    commissionerDecide({ tradeId: 404, userId: AUTH_STRANGER, approve: true }),
+    (error) => error instanceof TradeError && error.statusCode === 404 && error.message === 'trade not found'
+  );
+  world.assertClean();
+});
