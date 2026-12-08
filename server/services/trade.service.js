@@ -165,7 +165,7 @@ async function sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }) {
  */
 async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, counterOf = null }) {
   validatePlayerIds(playerIds);
-  return leagueWrite({ leagueId, label: 'proposeTrade' }, async ({ client, league, afterCommit }) => {
+  return leagueWrite({ leagueId, check: memberCheck(userId), label: 'proposeTrade' }, async ({ client, league, afterCommit }) => {
     const { trade, otherTeamOwnerId, myTeamName } = await proposeTradeWith(client, { league, userId, receivingTeamId, playerIds, counterOf });
     afterCommit(() => sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }));
     return trade;

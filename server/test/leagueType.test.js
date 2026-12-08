@@ -577,7 +577,11 @@ test("submitClaim (waivers) refuses a pick'em-only league before any claim row e
 
 test("proposeTrade refuses a pick'em-only league before any trade row exists", async (t) => {
   const { proposeTrade } = require('../services/trade.service');
-  const tx = txClient([[LEAGUE_ROW_SQL, () => ({ rows: [PICKEM_LEAGUE_ROW] })]]);
+  const tx = txClient([
+    [LEAGUE_ROW_SQL, () => ({ rows: [PICKEM_LEAGUE_ROW] })],
+    // The member check before and under the lock (#3262): the caller holds a Team in the League.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [TEAM_ROW] })],
+  ]);
   t.mock.method(pool, 'connect', async () => tx.client);
   await assert.rejects(
     () => proposeTrade({ leagueId: 3, userId: CALLER, receivingTeamId: 42, playerIds: [1] }),
