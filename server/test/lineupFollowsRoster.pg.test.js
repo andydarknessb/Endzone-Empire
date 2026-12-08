@@ -676,4 +676,92 @@ if (!ENABLED) {
       assert.equal(list.includes(playerIds.KickedOff), false);
     }
   });
+
+  // #3259: a drop committed between getLineup's roster read and its lineup read.
+  // The old fill re-inserted the dropped starter from that stale roster, and the
+  // stray RB row held a seat, so the next save into RB was refused as 3/2.
+  test('a drop committed mid-read leaves no current-week row for him, and the next starting save passes (#3259)', async (t) => {
+    const lineupService = require('../services/lineup.service');
+    const modulePool = require('../modules/pool');
+    const league = await pool.query(
+      `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "current_season", "current_week")
+       VALUES ('PG Fill Race', $1, 'pgfillrc', $2, $3) RETURNING "id"`,
+      [userId, SEASON, CURRENT_WEEK]
+    );
+    const raceLeagueId = league.rows[0].id;
+    const team = await pool.query(
+      `INSERT INTO "teams" ("league_id", "owner_id", "name")
+       VALUES ($1, $2, 'PG Fill Race Team') RETURNING "id"`,
+      [raceLeagueId, userId]
+    );
+    const raceTeamId = team.rows[0].id;
+    const players = await pool.query(
+      `INSERT INTO "players" ("name", "position", "nfl_team")
+       VALUES ('PG Race Dropped', 'RB', 'PGR'), ('PG Race Starter', 'RB', 'PGR'), ('PG Race Bench', 'RB', 'PGR')
+       RETURNING "id", "name"`
+    );
+    const id = Object.fromEntries(players.rows.map((row) => [row.name.replace('PG Race ', ''), row.id]));
+    // PGR plays PGS in a game that has not kicked off, so no lock applies to the save.
+    await pool.query(
+      `INSERT INTO "nfl_games" ("season", "week", "nfl_team", "opponent", "kickoff_at")
+       VALUES ($1, $2, 'PGR', 'PGS', now() + interval '3 days'), ($1, $2, 'PGS', 'PGR', now() + interval '3 days')`,
+      [SEASON, CURRENT_WEEK]
+    );
+    await pool.query(
+      `INSERT INTO "team_players" ("league_id", "team_id", "player_id")
+       VALUES ($1, $2, $3), ($1, $2, $4), ($1, $2, $5)`,
+      [raceLeagueId, raceTeamId, id.Dropped, id.Starter, id.Bench]
+    );
+    // Dropped started last week, so the copy-forward would seat him at RB again.
+    // This week he has no row: he is the Player the lineup read is missing.
+    for (const [playerId, week, slot] of [
+      [id.Dropped, PAST_WEEK, 'RB'], [id.Starter, PAST_WEEK, 'RB'], [id.Bench, PAST_WEEK, 'BENCH'],
+      [id.Starter, CURRENT_WEEK, 'RB'], [id.Bench, CURRENT_WEEK, 'BENCH'],
+    ]) {
+      await pool.query(
+        `INSERT INTO "lineup_entries" ("league_id", "team_id", "player_id", "season", "week", "slot")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [raceLeagueId, raceTeamId, playerId, SEASON, week, slot]
+      );
+    }
+
+    let dropped = false;
+    const connect = modulePool.connect.bind(modulePool);
+    t.mock.method(modulePool, 'connect', async () => {
+      const client = await connect();
+      const query = client.query.bind(client);
+      client.query = async (sql, params) => {
+        const result = await query(sql, params);
+        if (!dropped && /^SELECT "team_players"\."player_id"/.test(sql)) {
+          dropped = true;
+          // A second connection drops him and commits before getLineup reads the lineup.
+          await pool.query(
+            `DELETE FROM "team_players" WHERE "team_id" = $1 AND "player_id" = $2`,
+            [raceTeamId, id.Dropped]
+          );
+        }
+        return result;
+      };
+      return client;
+    });
+
+    try {
+      await lineupService.getLineup({ leagueId: raceLeagueId, userId, week: CURRENT_WEEK });
+      assert.equal(dropped, true, 'the drop committed between the roster read and the lineup read');
+      const stray = await pool.query(
+        `SELECT 1 FROM "lineup_entries"
+          WHERE "team_id" = $1 AND "season" = $2 AND "week" = $3 AND "player_id" = $4`,
+        [raceTeamId, SEASON, CURRENT_WEEK, id.Dropped]
+      );
+      assert.equal(stray.rows.length, 0, 'a Player no longer on the roster gets no current-week row');
+      // RB is two seats: the starter holds one, so the bench player takes the other.
+      await lineupService.setLineup({
+        leagueId: raceLeagueId, userId, week: CURRENT_WEEK,
+        moves: [{ playerId: id.Bench, slot: 'RB' }],
+      });
+    } finally {
+      await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [raceLeagueId]);
+      await pool.query(`DELETE FROM "players" WHERE "id" = ANY($1::int[])`, [Object.values(id)]);
+    }
+  });
 }
