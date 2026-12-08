@@ -48,8 +48,9 @@ import { draftRosterSize } from '../../../lib/rosterShape';
  *   - The waiver/roster tile reads the league row and the viewer's own `teams[]`
  *     entry, both already in the league cache above, so it costs no request.
  *   - The starters section reads the ROSTER ENTITY's lineup
- *     (src/entities/roster, `useTeamLineup`, #1101), keyed by the league's
- *     current week exactly like standings above. It is a shared cached read
+ *     (src/entities/roster, `useTeamLineup`, #1101), on the null week (the
+ *     current week's entry; a week advance re-reads it through invalidateLineups).
+ *     It is a shared cached read
  *     (ADR 0004): quick-actions mounts the same one, and the two share a
  *     single request. It is skipped entirely for a pick'em-only viewer, who has no roster to read: `useTeamLineup`'s own
  *     null-leagueId contract means the request never fires. The section is
@@ -293,9 +294,11 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   // empty, so no lineup is read and the card says so instead.
   const phase = league ? deriveLeaguePhase(league) : null;
   const lineupsOpen = phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
+  // The current week (a null week): the entry the Lineup page keeps for it, so its saves show here. Withheld until
+  // the league row is known, as the week used to withhold it.
   const { lineup, loading: lineupLoading } = useTeamLineup(
-    !pickemOnly && lineupsOpen && leagueId != null ? leagueId : null,
-    league?.current_week ?? null,
+    league && !pickemOnly && lineupsOpen && leagueId != null ? leagueId : null,
+    null,
   );
 
   let starters = null;

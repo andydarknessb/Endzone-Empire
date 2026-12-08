@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useResource } from '../../../hooks/useResource';
-import { invalidate, read, serializeKey } from '../../../lib/resourceCache';
-import { matchupFromListRow } from './matchupModel';
+import { invalidate, patchResource, read, serializeKey } from '../../../lib/resourceCache';
+import { subscribeToScoreFeed } from '../../../shared/lib';
+import { listRowWithScoreEntry, matchupFromListRow } from './matchupModel';
 
 const TTL_MS = 30000;
 
@@ -20,6 +21,42 @@ export function clearWeekMatchupsCache(leagueId) {
   invalidate(leagueId == null ? ['league-matchups'] : ['league-matchups', leagueId]);
 }
 
+// One score feed per League, however many mounts read its weeks: the first mount opens it and the
+// last to unmount closes it. An event writes its entries into the cached rows of its week (every
+// mount on that week sees them); a reconnect's resync reloads the League's weeks.
+const feeds = new Map();
+
+function retainFeed(leagueId) {
+  const id = String(leagueId);
+  const feed = feeds.get(id);
+  if (feed) {
+    feed.count += 1;
+    return;
+  }
+  const unsubscribe = subscribeToScoreFeed(leagueId, {
+    onScores: (event) => {
+      const scored = Array.isArray(event?.scored) ? event.scored : [];
+      // Absolute figures: an event queued during a load is harmless over the response that already has it.
+      patchResource(['league-matchups', leagueId, event?.week], (rows) => (
+        Array.isArray(rows)
+          ? rows.map((row) => scored.reduce((next, entry) => listRowWithScoreEntry(next, entry), row))
+          : rows
+      ), { queue: true });
+    },
+    resync: () => clearWeekMatchupsCache(leagueId),
+  });
+  feeds.set(id, { count: 1, unsubscribe });
+}
+
+function releaseFeed(leagueId) {
+  const id = String(leagueId);
+  const feed = feeds.get(id);
+  feed.count -= 1;
+  if (feed.count > 0) return;
+  feeds.delete(id);
+  feed.unsubscribe();
+}
+
 /**
  * One league week's Matchups as read models (#1872, ADR 0004 / ADR 0029): the
  * shared, cached read of the league's matchups list for one week, which is on the
@@ -36,8 +73,8 @@ export function clearWeekMatchupsCache(leagueId) {
  * store dedupes only a request in flight, so without it a mount arriving after
  * the first read settled (the page waits on the lineup's week, the widgets do
  * not) would fetch the same URL again. Live scores still move inside the TTL
- * because the strip applies the `scores:updated` socket payload on top of this
- * list, which never polls on its own.
+ * because the League's score feed (retainFeed) writes each `scores:updated` event into
+ * the cached week, which never polls on its own.
  *
  * A null `leagueId` or `week` never fetches (the same null-URL contract the plain
  * reads it replaces relied on), and `enabled: false` is the same for a caller
@@ -51,6 +88,11 @@ export function clearWeekMatchupsCache(leagueId) {
  */
 export function useWeekMatchups(leagueId, week, { enabled = true } = {}) {
   const active = enabled && leagueId != null && week != null;
+  useEffect(() => {
+    if (!active) return undefined;
+    retainFeed(leagueId);
+    return () => releaseFeed(leagueId);
+  }, [active, leagueId]);
   const { data, loading, error, refetch } = useResource(
     active ? ['league-matchups', leagueId, week] : null,
     active ? `/api/league/${leagueId}/matchups?week=${week}` : null,

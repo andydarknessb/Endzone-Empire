@@ -8,6 +8,15 @@
  * the Matchup and Standings slices use). Everything else in this folder is
  * internal.
  *
+ * The writable Lineup (#3185, `model/useLineupResource.js` and
+ * `model/lineupResource.js`) adds three below-island edges, each with its reason
+ * (ADR 0029's audit surface): `api/apiClient` (the one GET, `fetchLineupBody`),
+ * `lib/resourceCache` (the shared cache the Lineup sits on, ADR 0004) and
+ * `lib/httpFailure` (`readHttpFailure`, the read's error message: plumbing).
+ * This index exports `useLineupResource` (the read, the optimistic move and its
+ * rollback, and the live score delta) and `applySlotMoves` (the slot rule,
+ * exported for a feature test's own Lineup harness).
+ *
  * `pairStartersBySlot`, `lineupEntries`, `locked`, `spent`, `sortBench`,
  * `unavailable`, `unavailableLabel` (#2140: the entry facts a widget renders, one Unavailable
  * read and one fallback word) and `isQuestionable` are
@@ -36,8 +45,9 @@
  * (#1500), the Draft Simulator's existing hand-mirrored copy, unaffected by
  * that move. #1501 below deletes that copy.
  *
- * `useTeamLineup` returns the built Ledger `sections` (starters, IR, bench rows) with the
- * lineup, memoised once (#2146); `useLedgerSections(lineup)` is the same build for a
+ * `useTeamLineup` is the Lineup resource's read (`useLineupResource`) mapped through `lineupModel`, for a
+ * widget that reads the current or a named week; it returns the built Ledger `sections` (starters, IR, bench rows) with the
+ * lineup, memoised once (#2146). `useLedgerSections(lineup)` is the same build for a
  * caller that holds its own lineup (the Lineup page's optimistic one), and
  * `ledgerTabCounts` is the phone bar's count rule over those sections. The builder
  * itself, `buildLedgerSections`, is not exported: it lives behind the hook.
@@ -109,6 +119,12 @@ export {
 export { moveLegality, isBestBallManagedSlot } from './model/moveLegality';
 export { ledgerTabCounts } from './model/buildLedgerSections';
 export { useTeamLineup, useLedgerSections } from './model/useTeamLineup';
+// The writable Lineup (#3185): the Lineup page's read, its optimistic patch and rollback, and the live score delta.
+// `applySlotMoves` is the same slot rule, exported for a feature test's own Lineup harness. `settlePendingMoves` ends
+// a move's pending hold once its save lands, is refused or its queued replay answers (#3189). `invalidateLineups`
+// re-reads every mounted lineup of a League after a week advance.
+export { useLineupResource } from './model/useLineupResource';
+export { applySlotMoves, invalidateLineups, markQueuedMoves, settlePendingMoves } from './model/lineupResource';
 export { useAdvice } from './model/useAdvice';
 export { adviceNote, adviceGain } from './model/adviceNote';
 export {

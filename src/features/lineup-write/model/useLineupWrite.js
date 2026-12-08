@@ -2,9 +2,18 @@ import useResilientLineupMutation from '../../../hooks/useResilientLineupMutatio
 import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
 import { readHttpFailure } from '../../../lib/httpFailure';
 import { clearWeekMatchupsCache } from '../../../entities/matchup';
+import { markQueuedMoves, settlePendingMoves } from '../../../entities/roster';
 import { describeOutcome } from './describeOutcome';
 
 const CORRECT_WEEK = /\/correct-week$/;
+
+// A queued save's pending move, by the queued intent's id (#3189). The replay's answer settles it. Module state, so it
+// outlives a remount of the page that queued the save.
+const queuedMoves = new Map();
+const settleQueued = (intent) => {
+  settlePendingMoves(queuedMoves.get(intent?.id));
+  queuedMoves.delete(intent?.id);
+};
 
 /**
  * The one Lineup write (spec #2042, #1881, #1964, #1969). The Lineup page calls
@@ -16,12 +25,13 @@ const CORRECT_WEEK = /\/correct-week$/;
  *
  * `submit(moves)` takes the write endpoint's `[{ playerId, slot }]`; callers pass
  * `moves` only (the other two arguments belong to Undo). Every patch,
- * rollback included, sets only the moved ids' slots on whatever `prev` is by
- * then, and only while `prev` is still the lineup the move was made on, so a
- * live score tick, a silent refetch or a navigation mid-request is never undone.
+ * rollback included, is the Roster resource's `applyMoves` (#3185): it sets only
+ * the moved ids' slots on the resource's copy of the Lineup, and only while that
+ * copy is still the lineup the move was made on, so a live score tick, a silent
+ * refetch or a navigation mid-request is never undone.
  * A rollback also leaves any id that no longer holds the slot this run set. An
  * Undo re-runs the move with each moved player back at the slot the pre-move
- * `raw` held; it is itself a plain write with no Undo of its own, and a refusal
+ * Lineup held; it is itself a plain write with no Undo of its own, and a refusal
  * rolls back the moved slots and shows the server's message. An Undo restores
  * slots only: a Called shot the forward save voided, or a cleared IR override,
  * is not restored.
@@ -35,10 +45,11 @@ const CORRECT_WEEK = /\/correct-week$/;
  * lineup save says what its answer disclosed, with no Undo. A queued save the
  * server refuses on replay calls `onRejected()` so the page can drop the optimistic lineup.
  */
-export function useLineupWrite({ leagueId, raw, setRaw, onLanded, onRejected }) {
+export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejected }) {
   const notify = useSnackbar();
   const { saveLineup } = useResilientLineupMutation({
     onReplaySuccess: (detail) => {
+      settleQueued(detail?.intent);
       clearWeekMatchupsCache(leagueId);
       onLanded?.();
       if (CORRECT_WEEK.test(detail?.intent?.endpoint ?? '')) {
@@ -49,7 +60,8 @@ export function useLineupWrite({ leagueId, raw, setRaw, onLanded, onRejected }) 
       notify(message, { severity });
     },
     // A queued save the server permanently refused: the "saved offline" toast is no longer true.
-    onReplayRejected: ({ status, data }) => {
+    onReplayRejected: ({ intent, status, data }) => {
+      settleQueued(intent);
       const { message } = readHttpFailure({ response: { status, data } });
       notify(message ? `Offline lineup change not saved: ${message}` : 'A lineup change saved offline was refused', {
         severity: 'error',
@@ -61,34 +73,30 @@ export function useLineupWrite({ leagueId, raw, setRaw, onLanded, onRejected }) 
   // `undoOf` is set only by an Undo's own run: the moves it reverses.
   // `shotVoided` (Undo runs only): the save being undone voided a called shot.
   const submit = async (moves, undoOf, shotVoided) => {
-    const snapshot = raw;
-    // `owned` (rollbacks only): the moves this run wrote. An id is reset only
-    // while it still holds the slot this run set, so a newer write survives.
-    // ponytail: two in-flight writes sharing a player, one refused, can still
-    // leave client and server apart until the next refetch.
-    const setSlots = (slots, owned) => {
-      const slotByPlayer = new Map(slots.map((m) => [m.playerId, m.slot]));
-      const ownedSlot = owned && new Map(owned.map((m) => [m.playerId, m.slot]));
-      const resets = (e) => slotByPlayer.has(e.id) && (!ownedSlot || ownedSlot.get(e.id) === e.slot);
-      return (prev) =>
-        prev && prev.week === snapshot?.week && prev.teamId === snapshot?.teamId
-          ? { ...prev, entries: prev.entries.map((e) => (resets(e) ? { ...e, slot: slotByPlayer.get(e.id) } : e)) }
-          : prev;
-    };
+    const snapshot = lineup;
     const inverse = moves
-      .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.id === m.playerId)?.slot }))
+      .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.playerId === m.playerId)?.slot }))
       .filter((m) => m.slot != null);
-    setRaw(setSlots(moves));
+    // A rollback passes `owned`: the moves this run wrote, so only ids still holding that slot reset and a newer write survives.
+    // The move stays pending until its save settles, so a read that lands meanwhile keeps it (#3189).
+    const pending = applyMoves(moves, { on: snapshot });
     let result;
     try {
-      result = await saveLineup({ leagueId: Number(leagueId), week: raw?.week, moves });
+      result = await saveLineup({ leagueId: Number(leagueId), week: snapshot?.week, moves });
     } catch (err) {
-      setRaw(setSlots(undoOf ?? inverse, moves));
+      settlePendingMoves(pending);
+      // shortcut: a refused write rolls back to the slot its own snapshot held, so when another write on the same player landed first the readers keep the pre-landing slot until the next read, upgrade by rolling back to the last server-confirmed slot
+      applyMoves(undoOf ?? inverse, { owned: moves, on: snapshot });
       notify(readHttpFailure(err).message || "Couldn't save your lineup. Try again.", { severity: 'error' });
       return;
     }
-    // Outside the try: once the save has landed, a throw here must not roll it back or toast a failure.
-    if (!result.queued) {
+    // A queued save settles when its replay answers (settleQueued). Outside the try: once the save has landed, a throw
+    // here must not roll it back or toast a failure.
+    if (result.queued) {
+      queuedMoves.set(result.intent.id, pending);
+      markQueuedMoves(pending, result.intent.id);
+    } else {
+      settlePendingMoves(pending);
       clearWeekMatchupsCache(leagueId);
       onLanded?.();
     }

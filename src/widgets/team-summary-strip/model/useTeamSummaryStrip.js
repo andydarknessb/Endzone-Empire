@@ -1,5 +1,5 @@
 import { finite } from '../../../shared/lib';
-import { useWeekMatchups, viewerMatchupOf, applyScoreEvent, matchupBoard } from '../../../entities/matchup';
+import { useWeekMatchups, viewerMatchupOf, matchupBoard } from '../../../entities/matchup';
 
 /**
  * Data model for the team-summary-strip widget (#1237 AC4): "live score
@@ -34,31 +34,19 @@ import { useWeekMatchups, viewerMatchupOf, applyScoreEvent, matchupBoard } from 
  * ADR 0029's below-island exception is for plumbing with no domain meaning,
  * not for a second reach at the same league row the page already holds.
  *
- * `scoreEvent` (#1241 AC2, ADR 0037 ticket 9) is the page's own
- * `useLiveScores` read of the scores socket - the same "value two widgets
- * both need is passed down by the page" rule this widget already follows
- * for `lineup`. It is the whole `scores:updated` payload, applied here
- * through `entities/matchup`'s own `applyScoreEvent` (never re-derived) onto
- * the Matchup this widget already reads from the list, so the live score,
- * Expected final and win probability all move together, the same figures
- * the Ledger's points cell moves with. The list read never polls on its
- * own, so reapplying the latest event on top of a freshly-derived Matchup
- * every render is always safe: `applyScoreEvent` sets each side's absolute
- * score rather than accumulating a delta, so it is idempotent regardless of
- * how many renders replay it.
+ * Live figures come in through the list: the week's `scores:updated` events
+ * are written into it by `useWeekMatchups`, so the live score, Expected final
+ * and win probability move together, the same figures the Ledger's points cell
+ * moves with.
  */
-export function useTeamSummaryStrip({ leagueId, week, viewerTeamId, lineup, scoreEvent }) {
+export function useTeamSummaryStrip({ leagueId, week, viewerTeamId, lineup }) {
   // The week's matchups list is the entity's shared cached read (#1872, ADR
   // 0004): the Lineup page and the matchup-preview read the same URL, so the
   // store serves them one request when their weeks coincide.
   const list = useWeekMatchups(leagueId, week);
   const hasRead = leagueId != null && week != null;
 
-  const myMatchupFromList = viewerMatchupOf(list.matchups, viewerTeamId);
-  const scoredEntry = scoreEvent && myMatchupFromList
-    ? (scoreEvent.scored || []).find((s) => s.matchupId === myMatchupFromList.id)
-    : null;
-  const myMatchup = scoredEntry ? applyScoreEvent(myMatchupFromList, scoredEntry) : myMatchupFromList;
+  const myMatchup = viewerMatchupOf(list.matchups, viewerTeamId);
 
   let status;
   if (!hasRead) status = 'empty';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
 import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
@@ -9,6 +9,31 @@ import CommissionerStrip from '../index';
 // The matchups read the strip makes on mount; the old local copy answered it empty, and so does this one.
 const UNNAMED_GETS = { '/api/league/42/matchups?week=6': { data: [] } };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
+
+// The week's matchups read opens the League's score feed (useWeekMatchups) through the app's socket
+// factory. Every socket is kept here, so a case fires a scores:updated event on the one it opened.
+let sockets;
+const fakeSocket = () => {
+  const handlers = {};
+  return {
+    emit: jest.fn(),
+    on: jest.fn((event, cb) => { handlers[event] = cb; }),
+    io: { on: jest.fn(), off: jest.fn() },
+    disconnect: jest.fn(),
+    fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
+  };
+};
+beforeEach(() => {
+  sockets = [];
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
+    const socket = fakeSocket();
+    sockets.push(socket);
+    return socket;
+  };
+});
+afterEach(() => {
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
+});
 
 /**
  * commissioner-strip slice tests (#1108). The strip replaces the retired
@@ -254,6 +279,52 @@ test.each([
   const card = await screen.findByTestId('commissioner-strip');
   expect(within(card).getByTestId('advance-week')).toBeInTheDocument();
   expect(within(card).getByRole('button', { name: /advance to week 7/i })).toBeInTheDocument();
+});
+
+// --- a live score moves the Advance gate --------------------------------------
+
+const IN_SEASON = { draft_status: 'complete', season_status: 'regular' };
+const WEEK_SIX_LIST = '/api/league/42/matchups?week=6';
+const LAST_LIVE_GAME = { id: 61, season: 2026, week: 6, status: 'live', final: false, home_team_id: 3, away_team_id: 7 };
+
+// Regression guard: the list has landed, so the event is applied through the store's patch alone.
+test('a final score event for the last live game of the week opens Advance', async () => {
+  mockNamed({
+    '/api/league/42': leagueResponse({ league: IN_SEASON }),
+    [WEEK_SIX_LIST]: { data: [LAST_LIVE_GAME] },
+  });
+  renderStrip();
+
+  const card = await screen.findByTestId('commissioner-strip');
+  await settleReads();
+  const advance = () => within(card).getByRole('button', { name: /advance to week 7/i });
+  expect(advance()).toBeDisabled();
+
+  sockets[0].fire('scores:updated', { week: 6, scored: [{ matchupId: 61, status: 'final' }] });
+
+  expect(advance()).toBeEnabled();
+});
+
+// The reported failure: the event lands while the week list is still on the wire, and the list then
+// answers with the pre-event row.
+test('a final score event that lands while the week list is loading still opens Advance', async () => {
+  let answer;
+  const weekList = new Promise((resolve) => { answer = resolve; });
+  apiClient.get.mockImplementation((url) => {
+    if (url === '/api/league/42') return Promise.resolve(leagueResponse({ league: IN_SEASON }));
+    if (url === WEEK_SIX_LIST) return weekList;
+    return Promise.resolve({ data: [] });
+  });
+  renderStrip();
+  await screen.findByTestId('commissioner-strip');
+  await waitFor(() => expect(getUrls()).toContain(WEEK_SIX_LIST));
+
+  sockets[0].fire('scores:updated', { week: 6, scored: [{ matchupId: 61, status: 'final' }] });
+  await act(async () => answer({ data: [LAST_LIVE_GAME] }));
+
+  await waitFor(() =>
+    expect(within(screen.getByTestId('commissioner-strip')).getByRole('button', { name: /advance to week 7/i })).toBeEnabled()
+  );
 });
 
 // --- the title block ---------------------------------------------------------

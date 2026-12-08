@@ -16,6 +16,7 @@ import { proposeTradeHref } from "../../features/propose-trade";
 import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
 import { isPickemOnly } from "../../shared/lib/leagueType";
+import { useFocusHandOff } from "../../shared/lib/focusHandOff";
 import {
   ErrorPanel, PixelHeading, PsButton, PsLink, psRootSx,
 } from "../../shared/ui/playselect";
@@ -40,15 +41,9 @@ function PlayerManagement() {
   const [listErrorKey, setListErrorKey] = useState(0);
   const [quickViewId, setQuickViewId] = useState(null);
   const poolRef = useRef(null);
-  // Focus that sat in the failed-read panel moves before the panel unmounts or remounts (#3067).
+  // Focus that sat in the failed-read panel moves to the panel's button, or to the heading on a good read (#3067).
   const listErrorRef = useRef(null);
   const listHeadingRef = useRef(null);
-  const focusListError = useRef(false);
-  useEffect(() => {
-    if (!focusListError.current) return;
-    focusListError.current = false;
-    listErrorRef.current?.querySelector("button")?.focus();
-  }, [listErrorKey]);
   // Formal review round 1, f3: the Decision card's free-agent action bar
   // needs the caller's own roster for its at-capacity drop pick.
   const [roster, setRoster] = useState([]);
@@ -187,26 +182,23 @@ function PlayerManagement() {
   // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
   const { toggleWatch } = useWatchPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
   const [pendingWatchId, setPendingWatchId] = useState(null);
-  const watchBox = useRef(null);
-  const watchFromRow = useCallback(
-    async (player, event) => {
-      watchBox.current = event.target;
-      setPendingWatchId(player.id);
-      await toggleWatch({ playerId: player.id, watching: player.watching });
-      setPendingWatchId((id) => (id === player.id ? null : id));
-    },
-    [toggleWatch],
-  );
-  useEffect(() => {
-    const box = watchBox.current;
-    if (pendingWatchId != null || !box) return;
-    watchBox.current = null;
-    // Restore focus only when nothing else took it while the PUT was in flight: body, or the box the page disabled.
+  // Where a hand-off's focus goes: the failed-read panel's button, the heading, or the Watch box still in the list (else the list top).
+  const resolveFocusTarget = (key) => {
+    if (key === "list-error") return listErrorRef.current?.querySelector("button") ?? null;
+    if (key === "list-heading") return listHeadingRef.current;
+    // Focus on another live control means the manager moved on while the PUT ran (#3152): the hand-off moves nothing.
     const held = document.activeElement;
-    if (held && held !== document.body && held !== box) return;
-    if (box.isConnected) box.focus();
-    else poolRef.current?.focusTop();
-  }, [pendingWatchId, players]);
+    if (held !== document.body && held !== key.opener) return null;
+    return key.opener?.isConnected ? key.opener : poolRef.current?.top() ?? null;
+  };
+  // The Watch hand-off waits while its PUT is in flight (the overlay hold), then acts after the list is read again.
+  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null], resolve: resolveFocusTarget });
+  const watchFromRow = async (player, event) => {
+    handOff.request({ key: { opener: event.target }, from: null, preventScroll: true });
+    setPendingWatchId(player.id);
+    await toggleWatch({ playerId: player.id, watching: player.watching });
+    setPendingWatchId((id) => (id === player.id ? null : id));
+  };
   // #1310, ADR 0040 Lead correction item 6: the row's Claim action goes
   // through the SAME claim-player feature WaiverWire's own claim dialog
   // submits with - a one-tap claim (no drop pick, no bid) straight from the
@@ -486,7 +478,7 @@ function PlayerManagement() {
           setContext(nextContext);
           // Focus in the panel goes to the page heading; focus elsewhere (a search field) stays put (#3067).
           if (listErrorRef.current?.contains(document.activeElement)) {
-            listHeadingRef.current?.focus({ preventScroll: true });
+            handOff.request({ key: "list-heading", from: document.activeElement, preventScroll: true });
           }
           setListError(null);
         }}
@@ -496,7 +488,10 @@ function PlayerManagement() {
             setError(null);
             return;
           }
-          focusListError.current = !!listErrorRef.current?.contains(document.activeElement);
+          // Focus in the failed-read panel moves to its Try again button once the panel remounts (#3067).
+          if (listErrorRef.current?.contains(document.activeElement)) {
+            handOff.request({ key: "list-error", from: document.activeElement });
+          }
           setListError(message);
           setListErrorKey((key) => key + 1);
         }}

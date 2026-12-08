@@ -175,11 +175,7 @@ const BASELINE = {
   '/api/scoring/league/1/standings': { data: [] },
   '/api/team/lineup/advice?leagueId=1&week=1': { data: [] },
   '/api/team/lineup/advice?leagueId=1&week=3': { data: [] },
-  '/api/team/lineup?leagueId=1&week=1': { data: [] },
-  '/api/team/lineup?leagueId=1&week=18': { data: [] },
-  '/api/team/lineup?leagueId=1&week=3': { data: [] },
-  '/api/team/lineup?leagueId=1&week=4': { data: [] },
-  '/api/team/lineup?leagueId=1&week=7': { data: [] },
+  '/api/team/lineup?leagueId=1': { data: [] },
   // tz is the viewer's zone (UTC on CI, the host's elsewhere), so the key is a prefix.
   '/api/user/action-items?tz=': loose({ data: [] }, 'prefix'),
 };
@@ -877,7 +873,7 @@ const powerRankingsResponse = (viewerRank = 6) => ({
   },
 });
 
-// GET /api/team/lineup?leagueId=1&week=3 (#1101's starters section). Kept
+// GET /api/team/lineup?leagueId=1 (the current week, #1101's starters section). Kept
 // empty here: this block's own tests exercise the tile row only, and the
 // starters section's content is covered in full by the widget's own suite
 // (src/widgets/my-team-summary). An empty fixture still wires the endpoint
@@ -888,7 +884,7 @@ const lineupResponse = () => ({ data: { week: 3, season: 2026, teamId: 1, entrie
 test('my-team card shows the viewer Team name from teams[] with a You tag', async () => {
   mockGets({
     '/api/league/1': myTeamLeague(),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -903,7 +899,7 @@ test('my-team card: draft-grades fixture fills the grade and roster-value tiles'
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse(),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -921,7 +917,7 @@ test('my-team card: a null roster value drops the tile, not a 0 or a dash, while
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': draftGradesResponse({ rosterValue: null }),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -935,7 +931,7 @@ test('my-team card: a 404 from draft-grades drops the grade and value tiles rath
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/league/1/draft-grades': { reject: { response: { status: 404 } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -952,7 +948,7 @@ test('my-team card: no Proj. finish tile until power-rankings has been computed 
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': { reject: { response: { status: 404 } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -968,7 +964,7 @@ test('my-team card: a power-rankings fixture placing the viewer 6th reads "6th"'
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/power-rankings': powerRankingsResponse(6),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -981,7 +977,7 @@ test('my-team card: the record and the standing line show once games have been p
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': standingsResponse({ wins: 3, losses: 1, ties: 0, rank: 2 }),
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1010,7 +1006,7 @@ test('my-team card: while standings are pending the card holds its layout with s
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { pending: true },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1027,7 +1023,7 @@ test('my-team card: a standings 500 shows one danger panel in the card while the
   mockGets({
     '/api/league/1': myTeamLeague(),
     '/api/scoring/league/1/standings': { reject: { response: { status: 500, data: { error: 'boom' } } } },
-    '/api/team/lineup?leagueId=1&week=3': lineupResponse(),
+    '/api/team/lineup?leagueId=1': lineupResponse(),
   });
   renderPage();
 
@@ -1758,7 +1754,7 @@ const quickActionsStandardSlots = [
   { key: 'DEF', count: 1 },
 ];
 
-// GET /api/team/lineup?leagueId=1&week=3 - the lineup envelope. Quick Actions
+// GET /api/team/lineup?leagueId=1 - the lineup envelope. Quick Actions
 // and My Team read this ONE wire (#1981), so the Set Lineup recommendation reads
 // each entry's `slot` and the server's own `onBye` verdict (annotateLineupEntries).
 const quickActionsLineupResponse = (entries) => ({
@@ -1783,7 +1779,7 @@ const quickActionsFullRoster = () => [
   { id: 19, name: 'DEF One', slot: 'DEF', bye_week: 5, onBye: false },
 ];
 
-const QUICK_ACTIONS_LINEUP_URL = '/api/team/lineup?leagueId=1&week=3';
+const QUICK_ACTIONS_LINEUP_URL = '/api/team/lineup?leagueId=1';
 
 // Two trophies of the 2026 season (the weekly awards a league has handed out so far).
 const quickActionsTrophies = () => ({
@@ -3474,6 +3470,21 @@ describe('Try again keeps focus on Your move', () => {
     await settle(actionItems([picksItem(IN_MINUTES(6 * 60))])[ACTION_URL]);
     expect(within(screen.getByTestId('dashboard-hero')).getByTestId('your-move')).toHaveFocus();
   });
+
+  test('a blur to the body while the placeholder holds focus ends the hold, so the card does not take focus when the read settles', async () => {
+    mockGets({ '/api/league/1': inSeasonLeague() });
+    const settle = actionReads([failed, { hold: true }]);
+    renderPage();
+
+    await userEvent.click(await tryAgain());
+    act(() => screen.getByTestId('your-move-pending').blur());
+    expect(document.body).toHaveFocus();
+
+    await settle(actionItems([lineupItem(IN_MINUTES(6 * 60))])[ACTION_URL]);
+    expect(await screen.findByTestId('your-move')).toBeInTheDocument();
+    expect(screen.getByTestId('your-move')).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
 });
 
 // AC4: on game day a lock inside the hour puts Your move first; otherwise the live scoreboard leads.
@@ -3595,6 +3606,26 @@ describe('game day: focus holds across the one-hour flip', () => {
     expect(screen.getByRole('link', { name: /^Fix lineup/ })).not.toHaveFocus();
   });
 
+  // Three Plays carry a "Make picks" foot: focus on the second must stay on the second, not the first or the last.
+  test('focus on the second of three Make picks links stays on the second across the flip', async () => {
+    mockGets(gameDayMocks(actionItems([
+      item('picks_open', '2026-3', { deadlineAt: IN_MINUTES(61), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+      item('picks_open', '2026-4', { deadlineAt: IN_MINUTES(6 * 60), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+      item('picks_open', '2026-5', { deadlineAt: IN_MINUTES(7 * 60), cta: { label: 'Make picks', to: '/league/1/pickem' } }),
+    ])));
+    renderPage();
+
+    const hero = await screen.findByTestId('dashboard-hero');
+    act(() => within(hero).getAllByRole('link', { name: /Make picks/ })[1].focus());
+    tickClock(4);
+
+    const links = screen.getAllByRole('link', { name: /Make picks/ });
+    expect(links).toHaveLength(3);
+    expect(links[1]).toHaveFocus();
+    expect(links[0]).not.toHaveFocus();
+    expect(links[2]).not.toHaveFocus();
+  });
+
   // The flip moves the League pages row across the hero. React moves a DOM node that it keeps, so the hero is
   // checked for added or removed nodes, not only for focus: an observer on the body sees a remount or a move.
   test('the hero node is neither added nor removed when the League pages row moves across the flip', async () => {
@@ -3700,6 +3731,53 @@ describe('Advance week', () => {
     await userEvent.click(button);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  // The advance moves the League's current week, and My team's starters header with it. Only the League read
+  // refetches on the advance; the lineup body under that header (keyed on no week) must re-read too, or the new
+  // week's header sits over last week's starters.
+  test('after an advance My team shows the new week\'s starters, not the old ones', async () => {
+    const leagueAt = (week) => mpLeague({
+      league: {
+        draft_status: 'complete', season_status: 'regular', current_week: week, is_commissioner: true,
+        roster_slots: quickActionsStandardSlots,
+      },
+    });
+    const lineupAt = (week, name) => ({
+      data: { leagueId: 1, teamId: 1, season: 2026, week, currentWeek: week, entries: [{ id: week, name, slot: 'QB', bye_week: null, onBye: false }] },
+    });
+    const lineupGets = () => apiClient.get.mock.calls.filter(([url]) => url === '/api/team/lineup?leagueId=1');
+    let advanced = false;
+    mockGets({
+      '/api/league/1': leagueAt(1),
+      [MP_LIST_URL]: mpMatchupsList(finalRows()),
+      '/api/team/lineup/advice?leagueId=1&week=2': { data: [] },
+      ...actionItems([]),
+    });
+    const answer = apiClient.get.getMockImplementation();
+    apiClient.get.mockImplementation((url) => {
+      if (url === '/api/league/1') return Promise.resolve(leagueAt(advanced ? 2 : 1));
+      if (url === '/api/team/lineup?leagueId=1') return Promise.resolve(advanced ? lineupAt(2, 'Bravo Starter') : lineupAt(1, 'Alpha Starter'));
+      return answer(url);
+    });
+    apiClient.post.mockImplementationOnce(() => {
+      advanced = true;
+      return Promise.resolve({ data: {} });
+    });
+    renderPage();
+
+    const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(within(screen.getByTestId('my-team-summary')).getByText('Alpha Starter')).toBeInTheDocument());
+    const before = lineupGets().length;
+    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+    const myTeam = screen.getByTestId('my-team-summary');
+    await waitFor(() => expect(within(myTeam).getByText('Bravo Starter')).toBeInTheDocument());
+    expect(within(myTeam).getByText('Starters · Week 2')).toBeInTheDocument();
+    expect(within(myTeam).queryByText('Alpha Starter')).not.toBeInTheDocument();
+    expect(lineupGets().length).toBeGreaterThan(before);
   });
 });
 

@@ -6,6 +6,8 @@
  */
 export { useEndpoint } from './useEndpoint';
 export { subscribeToScoreFeed } from './scoreFeed';
+// The live score delta rule (#3185): the Roster entity and the Matchup entity read it from here.
+export { deltasFor, playsFromScoreEvent } from './scoreDeltas';
 export { lazyWithReload, loadWithReload } from './lazyWithReload';
 // The League Dashboard commissioner strip and the commissioner-console page
 // (ADR 0034) both read this one derivation off the league payload.
@@ -141,3 +143,5 @@ export { chipsForRosterSlots } from './positionChips';
 // from here like every other island consumer (#1815). `fakeAudioContext` is
 // test support and stays out of this index.
 export { createChiptune, MAX_MASTER_GAIN } from './chiptune';
+// The focus hand-off (CONTEXT.md, Focus hand-off; #2897, #2906): the Lineup page hands focus over through it.
+export { useFocusHandOff } from './focusHandOff';

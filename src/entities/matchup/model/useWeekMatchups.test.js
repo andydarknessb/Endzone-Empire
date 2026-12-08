@@ -13,13 +13,37 @@ jest.mock('../../../api/apiClient', () => ({
 // per-week key, the row mapping and the TTL that lets a late mount share the read.
 const row = (overrides = {}) => ({ id: 11, season: 2026, week: 4, home_team_id: 3, away_team_id: 7, ...overrides });
 
+// The League's score feed runs on the app's socket factory (src/api/socket.js): every socket the hook
+// opens is kept here, so a test fires its events and reconnects on the one it opened.
+let sockets;
+const fakeSocket = () => {
+  const handlers = {};
+  const ioHandlers = {};
+  return {
+    emit: jest.fn(),
+    on: jest.fn((event, cb) => { handlers[event] = cb; }),
+    io: { on: jest.fn((event, cb) => { ioHandlers[event] = cb; }), off: jest.fn() },
+    disconnect: jest.fn(),
+    fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
+    reconnect: () => act(() => { ioHandlers.reconnect?.(); }),
+  };
+};
+
 beforeEach(() => {
   invalidate(undefined, { reload: false });
   apiClient.get.mockReset();
+  apiClient.get.mockResolvedValue({ data: [] });
+  sockets = [];
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
+    const socket = fakeSocket();
+    sockets.push(socket);
+    return socket;
+  };
 });
 
 afterEach(() => {
   invalidate(undefined, { reload: false });
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
   jest.clearAllMocks();
 });
 
@@ -131,4 +155,111 @@ test('readAt is when the read completed, and a cached remount keeps that time', 
   expect(apiClient.get).toHaveBeenCalledTimes(1);
   expect(utils.result.current.readAt).toBe(1000);
   clock.mockRestore();
+});
+
+describe('the League score feed', () => {
+  const twoRows = () => [row({ home_score: '1.0' }), row({ id: 12, home_team_id: 9, away_team_id: 8 })];
+
+  test('a scores:updated event moves the matched Matchup in every mount of that week, and keeps the read time', async () => {
+    apiClient.get.mockResolvedValue({ data: twoRows() });
+    const view = renderHook(() => useWeekMatchups(1, 4));
+    const utils = renderHook(() => useWeekMatchups(1, 4));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await waitFor(() => expect(utils.result.current.loading).toBe(false));
+    const readAt = view.result.current.readAt;
+
+    sockets[0].fire('scores:updated', { week: 4, scored: [{ matchupId: 11, homeScore: 21.5, awayScore: 14 }] });
+
+    expect(view.result.current.matchups[0].home.score).toBe(21.5);
+    expect(utils.result.current.matchups[0].home.score).toBe(21.5);
+    expect(view.result.current.matchups[1].home.score).toBeNull();
+    expect(view.result.current.readAt).toBe(readAt);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('an event stamped for another week changes nothing', async () => {
+    apiClient.get.mockResolvedValue({ data: twoRows() });
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    sockets[0].fire('scores:updated', { week: 5, scored: [{ matchupId: 11, homeScore: 21.5 }] });
+
+    expect(result.current.matchups[0].home.score).toBe('1.0');
+  });
+
+  test('two mounts on one League open one feed, so one league:join', () => {
+    renderHook(() => useWeekMatchups(1, 4));
+    renderHook(() => useWeekMatchups(1, 5));
+
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0].emit.mock.calls.filter(([event]) => event === 'league:join')).toHaveLength(1);
+  });
+
+  test('the feed closes when its last mount leaves', () => {
+    const view = renderHook(() => useWeekMatchups(1, 4));
+    const utils = renderHook(() => useWeekMatchups(1, 4));
+    view.unmount();
+    expect(sockets[0].disconnect).not.toHaveBeenCalled();
+    utils.unmount();
+    expect(sockets[0].disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reconnect resyncs the League once: its mounted week is read again, once', async () => {
+    const view = renderHook(() => useWeekMatchups(1, 4));
+    const utils = renderHook(() => useWeekMatchups(1, 4));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await waitFor(() => expect(utils.result.current.loading).toBe(false));
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+
+    act(() => sockets.forEach((socket) => socket.reconnect()));
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/1/matchups?week=4');
+  });
+
+  test('an event that lands while the week loads is applied to the rows the load brings back', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+
+    sockets[0].fire('scores:updated', { week: 4, scored: [{ matchupId: 11, homeScore: 21.5, status: 'final' }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe(21.5);
+    expect(result.current.matchups[0].status).toBe('final');
+    expect(result.current.matchups[1].home.score).toBeNull();
+    expect(result.current.readAt).not.toBeNull();
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('an event that lands during a reload with rows on screen is applied to the reloaded rows', async () => {
+    apiClient.get.mockResolvedValueOnce({ data: twoRows() });
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    act(() => clearWeekMatchupsCache(1));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+
+    sockets[0].fire('scores:updated', { week: 4, scored: [{ matchupId: 11, homeScore: 21.5, status: 'final' }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe(21.5);
+    expect(result.current.matchups[0].status).toBe('final');
+  });
+
+  test('an event for another week that lands during a load of this week changes nothing in it', async () => {
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWeekMatchups(1, 4));
+
+    sockets[0].fire('scores:updated', { week: 5, scored: [{ matchupId: 11, homeScore: 21.5 }] });
+    await act(async () => answer({ data: twoRows() }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.matchups[0].home.score).toBe('1.0');
+  });
 });

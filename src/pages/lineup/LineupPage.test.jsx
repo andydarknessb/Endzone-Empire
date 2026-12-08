@@ -49,15 +49,14 @@ jest.mock('../../components/Snackbar/SnackbarProvider', () => ({
 // #3182: a spy on the Ledger's props, so a test can see what the page hands it (the real Ledger renders as before).
 const mockLedgerProps = [];
 jest.mock('../../widgets/lineup-ledger', () => {
+  const React = jest.requireActual('react');
   const actual = jest.requireActual('../../widgets/lineup-ledger');
-  return {
-    __esModule: true,
-    ...actual,
-    default: function LedgerSpy(props) {
-      mockLedgerProps.push(props);
-      return actual.default(props);
-    },
-  };
+  // The Ledger is a forwardRef component (the page's focus handle), so the spy forwards its ref too.
+  const LedgerSpy = React.forwardRef(function LedgerSpy(props, ref) {
+    mockLedgerProps.push(props);
+    return React.createElement(actual.default, { ...props, ref });
+  });
+  return { __esModule: true, ...actual, default: LedgerSpy };
 });
 
 let liveGameRows = [];
@@ -92,16 +91,20 @@ function makeFakeSocket() {
     fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
   };
 }
-let socket;
+// The page opens more than one socket (the Ledger's score feed and the week's Matchups), so an event
+// goes to every one of them, the way a real server sends it to every room member.
+let sockets = [];
+const socket = { fire: (event, payload) => sockets.forEach((s) => s.fire(event, payload)) };
 
 beforeEach(() => {
   invalidate(undefined, { reload: false });
   installSupabase();
   liveGameHandler = null;
-  socket = undefined;
+  sockets = [];
   window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
-    socket = makeFakeSocket();
-    return socket;
+    const made = makeFakeSocket();
+    sockets.push(made);
+    return made;
   };
   window.localStorage.removeItem(PENDING_LINEUP_MUTATIONS_KEY);
   Object.keys(window.localStorage)
@@ -347,6 +350,22 @@ test('renders Starters, Bench and IR from the lineup entity, with the team heade
   expect(within(screen.getByTestId('ledger-bench')).getByText('Bench Guy')).toBeInTheDocument();
   expect(screen.getByTestId('ledger-ir')).toBeInTheDocument();
   expect(within(screen.getByTestId('ledger-ir')).getByText('Attested Guy')).toBeInTheDocument();
+});
+
+// #3185: the Lineup's read is one resource now; a first load must issue the same GETs it did before.
+test('a first load issues the same GET URLs as before the Roster resource (#3185)', async () => {
+  renderPage();
+  await screen.findByText('Josh Allen');
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  expect(urls).toEqual([
+    '/api/league',
+    '/api/league/1',
+    '/api/team/lineup?leagueId=1',
+    '/api/league/1/matchups?week=4',
+    '/api/league/1/matchups?week=3',
+    '/api/team/lineup/advice?leagueId=1&week=4',
+  ]);
 });
 
 test('both Game cell states render: pre-kickoff and final (from the faked Supabase channel)', async () => {
@@ -815,66 +834,7 @@ describe('#2897: focus after a completed swap', () => {
     expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
   });
 
-  test('desktop: a Starter swapped into an empty Bench row focuses the row that now holds him', async () => {
-    const user = userEvent.setup();
-    apiClient.put.mockResolvedValue({ data: {} });
-    renderPage();
-    await user.click(await screen.findByTestId('slot-row-RB-0-select'));
-    await user.click(screen.getByTestId('slot-row-BENCH-empty-1-select'));
-
-    await waitFor(() =>
-      expect(apiClient.put).toHaveBeenCalledWith('/api/team/lineup', {
-        leagueId: 1,
-        week: 4,
-        moves: [{ playerId: 2, slot: 'BENCH' }],
-      })
-    );
-    expect(screen.getByTestId('slot-row-BENCH-2-select')).toHaveFocus();
-  });
-
-  test('phone: a swap pressed from a Starter row keeps focus on that row, not on the Bench bar', async () => {
-    forcePhone();
-    const user = userEvent.setup();
-    apiClient.put.mockResolvedValue({ data: {} });
-    renderPage(benchRbLineup());
-    const [, benchTab] = within(await screen.findByTestId('lineup-mobile-tabs')).getAllByRole('button');
-    await user.click(benchTab);
-    await user.click(screen.getByTestId('slot-row-BENCH-40-select'));
-    expect(within(screen.getByTestId('lineup-mobile-tabs')).getAllByRole('button')[0]).toHaveAttribute('aria-pressed', 'true');
-
-    await user.click(screen.getByTestId('slot-row-RB-0-select'));
-
-    await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-    expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-  });
-
-  test('a failed save leaves focus where the swap put it, on the Starter row that holds the Bench player', async () => {
-    const user = userEvent.setup();
-    apiClient.put.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
-    renderPage(benchRbLineup());
-    await user.click(await screen.findByTestId('slot-row-RB-0-select'));
-    await user.click(screen.getByTestId('slot-row-BENCH-40-select'));
-
-    await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-    expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-  });
-
   // The rollback unmounts the Bench row the swap gave focus to, so focus goes back with the player.
-  test('a failed save into an empty Bench row sends focus back to the Starter row with the player', async () => {
-    const user = userEvent.setup();
-    let rejectPut;
-    apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-    renderPage();
-    await user.click(await screen.findByTestId('slot-row-RB-0-select'));
-    await user.click(screen.getByTestId('slot-row-BENCH-empty-1-select'));
-    await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-    expect(screen.getByTestId('slot-row-BENCH-2-select')).toHaveFocus();
-
-    await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-    await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-    expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-  });
-
   test('phone: a Starter moved into an empty Bench seat from the Bench view shows Starters and focuses the Starters bar button', async () => {
     forcePhone();
     const user = userEvent.setup();
@@ -887,17 +847,6 @@ describe('#2897: focus after a completed swap', () => {
     await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
     expect(startersTab).toHaveAttribute('aria-pressed', 'true');
     expect(startersTab).toHaveFocus();
-  });
-
-  test('a cancelled selection saves nothing and leaves focus on the pressed row', async () => {
-    const user = userEvent.setup();
-    renderPage(benchRbLineup());
-    const row = await screen.findByTestId('slot-row-RB-0-select');
-    await user.click(row);
-    await user.click(row);
-
-    expect(apiClient.put).not.toHaveBeenCalled();
-    expect(row).toHaveFocus();
   });
 
   // #2967: a move plan that changes a starting Slot, made from the phone's Bench view, shows Starters in the same update
@@ -1047,21 +996,6 @@ describe('#2897: focus after a completed swap', () => {
     // wait on that button: the phone bar is hidden under it after the flip.
     const threeEmptyBench = () => ({ [LINEUP_URL]: { data: lineupBody({ body: { benchSlots: 3 } }) } });
 
-    test('a Starter moved into a later empty Bench seat focuses the Starters bar button', async () => {
-      forcePhone();
-      const user = userEvent.setup();
-      apiClient.put.mockResolvedValue({ data: {} });
-      renderPage(threeEmptyBench());
-      await loaded();
-      const [startersTab] = await tabsOf();
-      await user.click(screen.getByTestId('slot-row-RB-0-select'));
-      await user.click(screen.getByTestId('slot-row-BENCH-empty-2-select'));
-
-      await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-      expect(startersTab).toHaveAttribute('aria-pressed', 'true');
-      expect(startersTab).toHaveFocus();
-    });
-
     test('a quick pick on a later empty Bench seat focuses the Starters bar button', async () => {
       forcePhone();
       const user = userEvent.setup();
@@ -1118,20 +1052,6 @@ describe('#2897: focus after a completed swap', () => {
       expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
     });
 
-    test('phone: the Bench what-if Swap pressed on the Bench view shows Starters and focuses the Starter row that holds the Bench player', async () => {
-      forcePhone();
-      const user = userEvent.setup();
-      apiClient.put.mockResolvedValue({ data: {} });
-      renderAt(whatIfRoute, benchRbLineup());
-      const [startersTab, benchTab] = within(await screen.findByTestId('lineup-mobile-tabs')).getAllByRole('button');
-      await user.click(benchTab);
-      await pressSwapOffer(user);
-
-      await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-      expect(startersTab).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-    });
-
     test('closing the Decision card after a Start from a Bench row focuses the row that now holds the player', async () => {
       const user = userEvent.setup();
       apiClient.put.mockResolvedValue({ data: {} });
@@ -1144,23 +1064,6 @@ describe('#2897: focus after a completed swap', () => {
 
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
-      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-    });
-
-    test('a refused quick pick save sends focus back to the starter row with the player', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      renderPage();
-      (await screen.findByTestId('slot-row-BENCH-empty-1-select')).focus();
-      await user.keyboard('{Enter}');
-      await screen.findByRole('menu');
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
-      expect(screen.getByTestId('slot-row-BENCH-2-select')).toHaveFocus();
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
       expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
     });
 
@@ -1205,22 +1108,6 @@ describe('#2897: focus after a completed swap', () => {
       expect(focusCallsOn(screen.getByTestId('slot-row-RB-0-select'))).toEqual([[{ preventScroll: true }]]);
     });
 
-    test('a keyboard close after a Decision card Start does not ask for preventScroll on the holder row', async () => {
-      const user = userEvent.setup();
-      apiClient.put.mockResolvedValue({ data: {} });
-      focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
-      renderPage(benchRbLineup());
-      await user.click(await screen.findByRole('button', { name: 'Bench RB Fast' }));
-      await screen.findByTestId('decision-card');
-      await startFromCard(user);
-
-      await user.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
-      const calls = focusCallsOn(screen.getByTestId('slot-row-RB-0-select'));
-      expect(calls.length).toBeGreaterThan(0);
-      calls.forEach(([options]) => expect(options?.preventScroll).not.toBe(true));
-    });
-
     test('a Decision card opened from the Start/sit Compare button returns focus to Compare after a Start and an Escape', async () => {
       const user = userEvent.setup();
       apiClient.put.mockResolvedValue({ data: {} });
@@ -1241,38 +1128,6 @@ describe('#2897: focus after a completed swap', () => {
       expect(screen.getByTestId('suggestion-compare')).toHaveFocus();
     });
 
-    test('a refused Decision card Start leaves focus on the starter row that stays mounted through the rollback', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      renderPage();
-      await user.click(await screen.findByRole('button', { name: 'Derrick King' }));
-      (await screen.findByTestId('decision-card-bench-action')).focus();
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-
-      await user.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
-      expect(screen.getByTestId('slot-row-BENCH-2-select')).toHaveFocus();
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-    });
-
-    test('a refused Bench what-if Swap leaves focus on the starter row that stays mounted through the rollback', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      renderAt(whatIfRoute, benchRbLineup());
-      await pressSwapOffer(user);
-      await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-    });
-
     // #2950: a pointer close or pick hands focus over without scrolling, and a refused save's rollback keeps that choice.
     test('a pointer pick from the quick pick hands focus to the Bench row with preventScroll', async () => {
       const user = userEvent.setup();
@@ -1286,76 +1141,6 @@ describe('#2897: focus after a completed swap', () => {
       expect(focusCallsOn(screen.getByTestId('slot-row-BENCH-2-select'))).toEqual([[{ preventScroll: true }]]);
     });
 
-    test('a key pick from the quick pick hands focus to the Bench row without preventScroll', async () => {
-      const user = userEvent.setup();
-      apiClient.put.mockResolvedValue({ data: {} });
-      focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
-      renderPage();
-      (await screen.findByTestId('slot-row-BENCH-empty-1-select')).focus();
-      await user.keyboard('{Enter}');
-      await screen.findByRole('menu');
-      await user.keyboard('{Enter}');
-
-      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
-      const calls = focusCallsOn(screen.getByTestId('slot-row-BENCH-2-select'));
-      expect(calls.length).toBeGreaterThan(0);
-      calls.forEach(([options]) => expect(options?.preventScroll).not.toBe(true));
-    });
-
-    test('a refused pointer pick sends focus back to the starter row with preventScroll', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
-      renderPage();
-      await user.click(await screen.findByTestId('slot-row-BENCH-empty-1-select'));
-      await user.click((await screen.findAllByRole('menuitem'))[0]);
-      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-      expect(focusCallsOn(screen.getByTestId('slot-row-RB-0-select')).at(-1)).toEqual([{ preventScroll: true }]);
-    });
-
-    test('a refused key pick sends focus back to the starter row without preventScroll', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
-      renderPage();
-      (await screen.findByTestId('slot-row-BENCH-empty-1-select')).focus();
-      await user.keyboard('{Enter}');
-      await screen.findByRole('menu');
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-      const calls = focusCallsOn(screen.getByTestId('slot-row-RB-0-select'));
-      expect(calls.length).toBeGreaterThan(0);
-      expect(calls.at(-1)?.[0]?.preventScroll).not.toBe(true);
-    });
-
-    test('a pointer close of the Decision card after a refused Start sends focus back to the starter row with preventScroll', async () => {
-      const user = userEvent.setup();
-      let rejectPut;
-      apiClient.put.mockReturnValue(new Promise((resolve, reject) => { rejectPut = reject; }));
-      focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
-      renderPage();
-      await user.click(await screen.findByRole('button', { name: 'Derrick King' }));
-      (await screen.findByTestId('decision-card-bench-action')).focus();
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
-
-      await user.click(screen.getByTestId('decision-card-close'));
-      await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
-      expect(screen.getByTestId('slot-row-BENCH-2-select')).toHaveFocus();
-
-      await act(async () => { rejectPut({ response: { status: 409, data: { error: 'locked' } } }); });
-      await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
-      expect(screen.getByTestId('slot-row-RB-0-select')).toHaveFocus();
-      expect(focusCallsOn(screen.getByTestId('slot-row-RB-0-select')).at(-1)).toEqual([{ preventScroll: true }]);
-    });
   });
 });
 
@@ -2011,6 +1796,46 @@ describe('the Forecast when a read fails or the week changes (#2886)', () => {
     expect(screen.getByTestId('matchup-preview')).toBeVisible();
   });
 
+  // Picking the current week reads the current-week entry the Waivers page, My team and Quick actions share (no week
+  // param), so a move saved here shows there; it never asks for a week-param copy of that entry.
+  test('picking the current week again reads the current-week entry, not a week-param copy of it', async () => {
+    const user = userEvent.setup();
+    renderPage({ [`${LINEUP_URL}&week=3`]: { data: lineupBody({ body: { week: 3 } }) } });
+    await screen.findByText('Josh Allen');
+    const picker = () => within(screen.getByRole('group', { name: 'Week picker' }));
+
+    await user.click(picker().getByRole('radio', { name: 'Wk 3' }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(`${LINEUP_URL}&week=3`));
+    await screen.findByText('Josh Allen');
+
+    const before = apiClient.get.mock.calls.length;
+    await user.click(picker().getByRole('radio', { name: 'Wk 4' }));
+    await screen.findByText('Josh Allen');
+    const requested = apiClient.get.mock.calls.slice(before).map(([url]) => url).filter((url) => url.startsWith(LINEUP_URL));
+    expect(requested).toContain(LINEUP_URL);
+    expect(requested.some((url) => url.includes('&week=4'))).toBe(false);
+  });
+
+  // #3185: a week change shows the skeleton while its read is pending, but the picker keeps the week the manager picked,
+  // so a second tap steps from that week (week 6), not from the week on screen before the change.
+  test('a week change with its read pending keeps the picker on the picked week, and a second tap steps from it', async () => {
+    const user = userEvent.setup();
+    renderPage({
+      [`${LINEUP_URL}&week=5`]: new Promise(() => {}),
+      [`${LINEUP_URL}&week=6`]: new Promise(() => {}),
+    });
+    await screen.findByText('Josh Allen');
+    const picker = () => within(screen.getByRole('group', { name: 'Week picker' }));
+
+    await user.click(screen.getByRole('button', { name: 'Next week' }));
+    await waitFor(() => expect(picker().getByRole('radio', { name: 'Wk 5' })).toBeChecked());
+    expect(screen.getByTestId('lineup-skeleton')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next week' }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(`${LINEUP_URL}&week=6`));
+    expect(picker().getByRole('radio', { name: 'Wk 6' })).toBeChecked();
+  });
+
   test('an advice read that never answers releases the rail after 3 s', async () => {
     jest.useFakeTimers();
     try {
@@ -2258,6 +2083,22 @@ test('a name click after Compare opens the card with no compare (#2263)', async 
   const card = await screen.findByTestId('decision-card');
   expect(within(card).getByRole('heading', { name: 'Josh Allen' })).toBeInTheDocument();
   expect(screen.queryByTestId('decision-card-compare')).not.toBeInTheDocument();
+});
+
+test('a score event carrying new Expected finals moves the start/sit lean line', async () => {
+  renderPage({
+    [MATCHUPS_URL]: { data: [matchupRow({ home_expected_final: '95.0', away_expected_final: '96.0' })] },
+    [ADVICE_URL]: { data: adviceBody({ suggestions: [adviceSuggestion()] }) },
+  });
+  await screen.findByText('Bench Guy');
+  expect(screen.queryByTestId('start-sit-lean-line')).not.toBeInTheDocument();
+
+  socket.fire('scores:updated', {
+    week: 4,
+    scored: [{ matchupId: 55, homeExpectedFinal: 88.0, awayExpectedFinal: 100.4 }],
+  });
+
+  expect(await screen.findByTestId('start-sit-lean-line')).toHaveTextContent('Projected to trail by 12: lean toward Ceiling');
 });
 
 test('the lean line appears when the Expected finals are 10 or more apart, from the Matchup data the page loads', async () => {

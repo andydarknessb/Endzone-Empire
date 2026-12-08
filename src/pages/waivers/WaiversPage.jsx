@@ -16,7 +16,7 @@ import {
 import {
   useWaiverClaims, readClaimTarget, nextClaimRow, clearsUnderHour, claimOrderMap,
 } from '../../entities/waiver-claim';
-import { lineupModel } from '../../entities/roster';
+import { useTeamLineup } from '../../entities/roster';
 import { toDecisionCardEntry } from '../../entities/player';
 import { PlayerPool } from '../../widgets/player-pool';
 import PlayerRow, { PlayerRowTableHead, playerRowColumnCount, playerRowMinWidth } from '../../widgets/player-row';
@@ -127,8 +127,8 @@ export default function WaiversPage() {
     status: claimsStatus, claims, moveClaim, orderError, orderAnnouncement, orderSettled,
   } = useWaiverClaims({ leagueId, refreshKey });
   const { data: rosterData } = useEndpoint(`/api/team/roster?leagueId=${leagueId}`);
-  const { data: lineupData } = useEndpoint(`/api/team/lineup?leagueId=${leagueId}`);
-  const lineup = useMemo(() => (lineupData ? lineupModel(lineupData) : null), [lineupData]);
+  // The current week, read off the Lineup resource: a move saved on the Lineup page shows here with no cache clear.
+  const { lineup } = useTeamLineup(leagueId, null);
 
   const poolRef = useRef(null);
   const [players, setPlayers] = useState([]);

@@ -11,9 +11,9 @@ import AroundTheLeague from '../../widgets/around-the-league';
 import RecentActivity from '../../widgets/recent-activity';
 import QuickActions from '../../widgets/quick-actions';
 import { useMatchupPreview } from '../../widgets/matchup-preview';
-import { applyScoreEvent, useLiveScores, useWeekMatchups } from '../../entities/matchup';
+import { useLiveScores, useWeekMatchups } from '../../entities/matchup';
 import { useActionItems, itemType, lineupProblemFor, playModel } from '../../entities/action-item';
-import { adviceNote, useAdvice } from '../../entities/roster';
+import { adviceNote, invalidateLineups, useAdvice } from '../../entities/roster';
 import { usePickemSettings } from '../../entities/pickem-game';
 import { useTrophies } from '../../components/TrophyCase/TrophyCase';
 import {
@@ -27,6 +27,7 @@ import {
   LEAGUE_PHASE,
   LEAGUE_PHASE_META,
   isPickemOnly,
+  useFocusHandOff,
 } from '../../shared/lib';
 import ChatLauncher, { ChatLaunchButton, useChatLauncher } from './ui/ChatLauncher';
 import DraftDay from './ui/DraftDay';
@@ -38,6 +39,7 @@ import RecapPanel from './ui/RecapPanel';
 import { TrophyRoom, TrophyLink } from '../../widgets/trophy-room';
 import VersusPanel from './ui/VersusPanel';
 import YourMove from './ui/YourMove';
+import { layoutPlan } from './layoutPlan';
 
 // Several widgets on this page render null (a member's commissioner strip, a league with no recap, a
 // pick'em panel with no row yet), and a wrapper that outlives its content still takes a turn in the
@@ -46,7 +48,7 @@ import YourMove from './ui/YourMove';
 const EMPTY_HIDDEN_SX = { '&:empty': { display: 'none' } };
 
 // Your move's controls and the foot each one renders. A one-foot card is one link whose foot is a span
-// holding the label; a foot of a shared lock is a link that is its label. A focus carry matches on the
+// holding the label; a foot of a shared lock is a link that is its label. A Focus hand-off matches on the
 // label, not the accessible name: the card's name gains a countdown once its lock turns urgent.
 const MOVE_CONTROL = 'a[href], button';
 const footLabelOf = (control, labels) => labels.find((label) => (
@@ -55,59 +57,28 @@ const footLabelOf = (control, labels) => labels.find((label) => (
 const controlsLabelled = (host, labels, label) => [...host.querySelectorAll(MOVE_CONTROL)]
   .filter((el) => footLabelOf(el, labels) === label);
 
-// Try again (item 4 of #2990): the danger panel's button leaves the DOM when the read restarts, and the placeholder
-// when it settles, so focus follows the slot. The press sets `retryFocus`; the child the press draws (keyed by its
-// state, so it mounts fresh) takes focus: the placeholder while the read is out, else the frame or the panel's button.
-// A child unmounted with focus inside the slot leaves `retryFocus` set, so the child that replaces it moves focus on
-// only then. Focus that went elsewhere clears it.
-// The host is this component's own element, so its ref is attached before this effect runs, even when the slot mounts in
-// the same commit (a parent's ref is not, which crashed a game-day retry).
-function FocusFollow({ retryFocus, children }) {
-  const wrapRef = useRef(null);
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (retryFocus.current) {
-      const pending = el.querySelector('[data-testid="your-move-pending"]');
-      if (pending) pending.focus();
-      else {
-        retryFocus.current = false;
-        (el.querySelector('[data-testid="your-move"]') ?? el.querySelector('button'))?.focus();
-      }
-    }
-    return () => {
-      if (retryFocus.current) retryFocus.current = el.contains(document.activeElement);
-    };
-  }, [retryFocus]);
-  return <Box ref={wrapRef} sx={{ display: 'contents' }}>{children}</Box>;
-}
-
-// Your move changes parent when a lock crosses one hour (the hero, then the top of the page), so React
-// remounts its controls and the focused one leaves the DOM with focus on the body. The old copy records
-// which foot held focus in its layout cleanup, while its DOM is still there; the new copy focuses the foot
-// with that label (the nth one, when a label repeats). Focus that was never inside Your move is not carried.
+// Your move changes parent when a lock crosses one hour (the hero, then the top of the page), so React remounts its
+// controls and the focused one leaves the DOM with focus on the body. The copy being left records which foot held focus,
+// by its label and its place among that label's controls (the nth one, when a label repeats), while its DOM is still
+// here; the page's hand-off puts focus on that foot once the copy that replaces it is in place. Focus that was never
+// inside Your move is not carried.
+// `kind` keys the card, so a placeholder, a card and a panel each mount fresh.
 function YourMoveSlot({
-  carry, labels, retryFocus, kind, children,
+  hostRef, labels, onLeave, kind, children,
 }) {
-  const hostRef = useRef(null);
-  const labelsRef = useRef(labels);
-  useLayoutEffect(() => { labelsRef.current = labels; });
+  const latest = useRef({ labels, onLeave });
+  useLayoutEffect(() => { latest.current = { labels, onLeave }; });
   useLayoutEffect(() => () => {
     const host = hostRef.current;
     const active = document.activeElement;
+    const { labels: current, onLeave: leave } = latest.current;
     if (!host || !active || !host.contains(active) || !active.matches(MOVE_CONTROL)) return;
-    const label = footLabelOf(active, labelsRef.current);
-    if (label) carry.current = { label, index: controlsLabelled(host, labelsRef.current, label).indexOf(active) };
-  }, [carry]);
-  useLayoutEffect(() => {
-    const next = carry.current;
-    carry.current = null;
-    if (!next) return;
-    const matches = controlsLabelled(hostRef.current, labelsRef.current, next.label);
-    matches[Math.min(next.index, matches.length - 1)]?.focus();
-  }, [carry]);
+    const label = footLabelOf(active, current);
+    if (label) leave({ label, index: controlsLabelled(host, current, label).indexOf(active) }, active);
+  }, [hostRef]);
   return (
     <Box component="section" ref={hostRef} data-testid="slot-your-move" sx={{ minWidth: 0 }}>
-      <FocusFollow key={kind} retryFocus={retryFocus}>{children}</FocusFollow>
+      <Box key={kind} sx={{ display: 'contents' }}>{children}</Box>
     </Box>
   );
 }
@@ -263,20 +234,14 @@ function DashboardBody({
 
   // The matchup the page leads with, read once: the pre-kickoff panel, the scoreboard and the game-day
   // order all come from it. A pick'em-only league has no fantasy matchups, so it never reads them.
-  // The League's live score feed, subscribed to once here: it moves the scoreboard, the head's live count
-  // and the Advance control's readiness with no polling. A reconnect re-reads the week's matchups (the
-  // cache key the scoreboard, the strip and the live count share), since events missed while away never
-  // arrive.
+  // The week's rows (scoreboard, live count, Advance readiness) are written by the one score feed
+  // useWeekMatchups opens per League (retainFeed). A reconnect clears the cached rows so the read reloads,
+  // since events missed while away never arrive. useLiveScores here supplies only scoreEvent, for the "As of" stamp.
   const weekMatchups = useWeekMatchups(fantasy ? leagueId : null, week);
-  const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null, refetch: () => weekMatchups.refetch() });
-  const matchup = useMatchupPreview(fantasy ? leagueId : null, { scoreEvent });
+  const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null });
+  const matchup = useMatchupPreview(fantasy ? leagueId : null);
   const scored = Array.isArray(scoreEvent?.scored) ? scoreEvent.scored : [];
-  const liveCount = weekMatchups.matchups
-    .map((m) => {
-      const entry = scored.find((e) => e.matchupId === m.id);
-      return entry ? applyScoreEvent(m, entry) : m;
-    })
-    .filter((m) => m.status === 'live').length;
+  const liveCount = weekMatchups.matchups.filter((m) => m.status === 'live').length;
   const gameDay = fantasy && matchup.status === 'ready' && matchup.game.isLive === true;
   // "As of": the later of when the week's matchups were last read (the data's own completion time, so a
   // cached remount is not stamped as current) and the last event for this week that touched the viewer's
@@ -345,28 +310,45 @@ function DashboardBody({
     ? undefined
     : lineupProblemFor(actions.items, { leagueId, season: league.current_season, week }) ?? null;
   // It sits right under the head; on game day with nothing locking inside the hour the live scoreboard
-  // leads and it follows the scoreboard instead.
-  const yourMoveOnTop = yourMove != null && (!gameDay || yourMove.urgent === true);
-  const focusCarry = useRef(null);
+  // leads and it follows the scoreboard instead. A failed read's panel leads too, so the League pages row
+  // sits under the hero only when Your move is in the hero.
+  const yourMoveFailedHere = !itemsPending && Boolean(actions.error) && !complete;
+  const yourMoveOnTop = (yourMove != null && (!gameDay || yourMove.urgent === true)) || yourMoveFailedHere;
+  const pagesUnderHero = gameDay && !yourMoveOnTop;
   const footLabels = yourMove?.lead
     ? [yourMove.lead, ...yourMove.rest].flatMap((card) => card.feet.map((foot) => foot.cta?.label)).filter(Boolean)
     : [];
-  // Try again sets this before it reloads, so the slot that the press draws takes focus (see YourMoveSlot).
-  const retryFocus = useRef(false);
+  // Your move's focus hand-offs go through useFocusHandOff (CONTEXT.md, Focus hand-off). A key is a foot the slot left
+  // (its label and its place, see YourMoveSlot) or a Try again press, which holds the placeholder while the read is out,
+  // then the card, else the panel's button.
+  const yourMoveHost = useRef(null);
+  const resolveYourMoveFocus = (key) => {
+    const host = yourMoveHost.current;
+    if (!host) return null;
+    if (key.retry) {
+      return host.querySelector('[data-testid="your-move-pending"]')
+        ?? host.querySelector('[data-testid="your-move"]')
+        ?? host.querySelector('button');
+    }
+    const matches = controlsLabelled(host, footLabels, key.label);
+    return matches[Math.min(key.index, matches.length - 1)] ?? null;
+  };
+  const handOff = useFocusHandOff({ resolve: resolveYourMoveFocus });
+  const leaveYourMove = (key, from) => handOff.request({ key, from });
+  // Try again (item 4 of #2990): its button leaves the DOM when the read restarts, so focus is handed to the slot, but only
+  // when Your move held it at the press.
   const tryAgain = () => {
-    retryFocus.current = true;
+    const from = document.activeElement;
+    if (yourMoveHost.current?.contains(from)) handOff.request({ key: { retry: true }, from });
     actions.reload();
   };
   const yourMoveNode = yourMove && (
-    <YourMoveSlot kind={yourMove.pending ? 'pending' : 'move'} carry={focusCarry} labels={footLabels} retryFocus={retryFocus}>
+    <YourMoveSlot kind={yourMove.pending ? 'pending' : 'move'} hostRef={yourMoveHost} labels={footLabels} onLeave={leaveYourMove}>
       <YourMove {...yourMove} inviteCode={league.invite_code} />
     </YourMoveSlot>
   );
-  // A carry belongs to the commit that unmounted its control. The slot that remounts it in that commit has
-  // already taken it (a child's layout effects run before its parent's), so a commit that remounts nothing drops it.
-  useLayoutEffect(() => { focusCarry.current = null; });
-  const yourMoveFailed = !itemsPending && actions.error && !complete && (
-    <YourMoveSlot kind="failed" carry={focusCarry} labels={footLabels} retryFocus={retryFocus}>
+  const yourMoveFailed = yourMoveFailedHere && (
+    <YourMoveSlot kind="failed" hostRef={yourMoveHost} labels={footLabels} onLeave={leaveYourMove}>
       <ErrorPanel
         title="Couldn't check what needs you"
         body="Your league is below. Open each page, or try again."
@@ -378,6 +360,10 @@ function DashboardBody({
 
   const showHero = fantasy && !complete;
   const showDraftDay = fantasy && preDraft && Boolean(league.draft_date);
+  // Which sections show, their order, and where Your move sits (layoutPlan.js).
+  const plan = layoutPlan({
+    pickemOnly, gameDay, complete, seasonLive, draftDay: showDraftDay, yourMoveOnTop, pagesUnderHero,
+  });
   // On a phone the head has no room for the Invite control on game day: it moves into the strip.
   const inviteInStrip = gameDay && phone;
   const invite = league.invite_code ? <CopyInvite code={league.invite_code} /> : null;
@@ -410,7 +396,14 @@ function DashboardBody({
 
   const commissionerStrip = (
     <Box component="section" data-testid="slot-commissioner-strip" sx={EMPTY_HIDDEN_SX}>
-      <CommissionerStrip leagueId={leagueId} invite={inviteInStrip ? invite : undefined} scoreEvent={scoreEvent} onAdvanced={actions.reload} />
+      <CommissionerStrip
+        leagueId={leagueId}
+        invite={inviteInStrip ? invite : undefined}
+        onAdvanced={() => {
+          invalidateLineups(leagueId);
+          actions.reload();
+        }}
+      />
     </Box>
   );
 
@@ -455,7 +448,7 @@ function DashboardBody({
         }}
     >
       {matchupSlot}
-      {gameDay && !yourMoveOnTop && yourMoveNode}
+      {plan.yourMove === 'hero' && yourMoveNode}
       {myTeamSlot}
       {pickemSlot}
     </Box>
@@ -522,8 +515,6 @@ function DashboardBody({
       testId="quick-actions-pages"
     />
   );
-  // On game day with nothing urgent Your move sits inside the hero, so the row follows the hero instead.
-  const pagesUnderHero = gameDay && !yourMoveOnTop && !yourMoveFailed;
 
   // The trophy case: the completed season's trophy room, or one link row (merged into the Playbook line
   // in season). It self-hides on an empty list, so a league with no trophies renders nothing.
@@ -542,54 +533,28 @@ function DashboardBody({
     </Box>
   );
 
-  // The page's sections in order. They are keyed, so the layout can reorder them (game day puts the
-  // scoreboard first) without remounting a widget and re-reading what it reads.
-  let sections;
-  if (pickemOnly) {
-    // PICK'EM-ONLY BODY. A pick'em league has no fantasy team, matchups or draft, so the hero and
-    // main-grid slices never mount: each of them (my-team, matchup, standings table, activity) fires a
-    // fantasy read that would come back an empty or zeroed table. The pool standings stand in their place.
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      ['pickem-standings', (
-        <Box data-testid="dashboard-pickem-standings" sx={{ minWidth: 0, contain: 'paint' }}>
-          <PickemStandings leagueId={leagueId} />
-        </Box>
-      )],
-      ['strip', commissionerStrip],
-      ['playbook', playbook],
-      ['trophies', trophies],
-    ];
-  } else if (gameDay) {
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      // Fixed slots, so the hero keeps its index when the row moves between the two positions (a shifted
-      // index makes React move the hero's DOM and drop focus inside it). Each position has its own key.
-      ['league-pages', pagesUnderHero ? null : leaguePages],
-      ['hero', hero],
-      ['league-pages-hero', pagesUnderHero ? leaguePages : null],
-      ['strip', commissionerStrip],
-      ['recap', recap],
-      ['around', around],
-      ['main', main],
-      ['playbook', playbook],
-      ['trophies', trophies],
-    ];
-  } else {
-    sections = [
-      ['your-move', yourMoveOnTop ? yourMoveNode : yourMoveFailed],
-      ['league-pages', leaguePages],
-      ['draft-day', showDraftDay && <DraftDay league={league} leagueId={leagueId} />],
-      ...(complete ? [['trophies', trophies]] : []),
-      ['hero', hero],
-      ['strip', commissionerStrip],
-      ['recap', recap],
-      ['around', around],
-      ['main', main],
-      ['playbook', playbook],
-      ...(complete ? [] : [['trophies', trophies]]),
-    ];
-  }
+  // The page's sections by key. layoutPlan orders them and decides which show; the keys let a reorder
+  // move nothing a widget reads, so it does not remount or re-read.
+  const nodes = {
+    'your-move': yourMoveNode || yourMoveFailed,
+    'league-pages': leaguePages,
+    'league-pages-hero': leaguePages,
+    'draft-day': showDraftDay && <DraftDay league={league} leagueId={leagueId} />,
+    // PICK'EM-ONLY BODY. A pick'em league has no fantasy team, matchups or draft, so the hero and main-grid
+    // slices never mount (each fires a fantasy read that comes back empty or zeroed); the pool standings stand in.
+    'pickem-standings': (
+      <Box data-testid="dashboard-pickem-standings" sx={{ minWidth: 0, contain: 'paint' }}>
+        <PickemStandings leagueId={leagueId} />
+      </Box>
+    ),
+    hero,
+    strip: commissionerStrip,
+    recap,
+    around,
+    main,
+    playbook,
+    trophies,
+  };
 
   return (
     <>
@@ -600,7 +565,7 @@ function DashboardBody({
         right={headRight}
       />
 
-      {sections.map(([key, node]) => (node ? <React.Fragment key={key}>{node}</React.Fragment> : null))}
+      {plan.slots.map(({ key, show }) => (show && nodes[key] ? <React.Fragment key={key}>{nodes[key]}</React.Fragment> : null))}
 
       {!phone && <ChatLaunchButton chat={chat} />}
       <ChatLauncher leagueId={leagueId} chat={chat} />

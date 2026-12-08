@@ -209,6 +209,28 @@ export function applyScoreEvent(model, entry) {
 }
 
 /**
+ * The same entry written into a list row (wire columns), so the cached week
+ * carries the live figures: `matchupFromListRow(listRowWithScoreEntry(row, e))`
+ * reads what `applyScoreEvent(matchupFromListRow(row), e)` reads. The fields and
+ * the has-it guard are applyScoreEvent's, in the list's names.
+ */
+export function listRowWithScoreEntry(row, entry) {
+  if (!row || !entry || entry.matchupId !== row.id) return row;
+  const next = { ...row };
+  const write = (column, key) => { if (has(entry, key)) next[column] = entry[key]; };
+  write('status', 'status');
+  write('first_kickoff_at', 'firstKickoffAt');
+  write('synced_at', 'syncedAt');
+  for (const side of ['home', 'away']) {
+    write(`${side}_score`, `${side}Score`);
+    write(`${side}_expected_final`, `${side}ExpectedFinal`);
+    write(`${side}_players_remaining`, `${side}PlayersRemaining`);
+    write(`${side}_yet_to_play`, `${side}YetToPlay`);
+  }
+  return next;
+}
+
+/**
  * A Team identity update (name/avatar) applied per side through the generic Team
  * profile update helper (teamProfileEvents.js), returning a new model. The per-
  * side shape's identity fields are exactly the helper's default keys, so it

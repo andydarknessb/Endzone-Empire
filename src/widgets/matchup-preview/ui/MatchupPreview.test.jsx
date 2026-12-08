@@ -1,5 +1,5 @@
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
 import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
@@ -9,6 +9,31 @@ import MatchupPreview from '../index';
 // The footer's matchup read is not named by these tests; the old local copy rejected it as unexpected, and it still does.
 const UNNAMED_GETS = { '/api/league/1/matchups/55': { reject: new Error('matchup 55 not read by this test') } };
 const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
+
+// The week's list opens the League's score feed (useWeekMatchups) through the app's socket factory.
+// Every socket is kept here, so a case fires a scores:updated event on the one it opened.
+let sockets;
+const fakeSocket = () => {
+  const handlers = {};
+  return {
+    emit: jest.fn(),
+    on: jest.fn((event, cb) => { handlers[event] = cb; }),
+    io: { on: jest.fn(), off: jest.fn() },
+    disconnect: jest.fn(),
+    fire: (event, payload) => act(() => { handlers[event]?.(payload); }),
+  };
+};
+beforeEach(() => {
+  sockets = [];
+  window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
+    const socket = fakeSocket();
+    sockets.push(socket);
+    return socket;
+  };
+});
+afterEach(() => {
+  delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
+});
 
 /**
  * matchup-preview slice tests (T6). The composition assertions the page owns
@@ -398,4 +423,14 @@ test('the footer has the Matchup link and no Set Lineup button', async () => {
   await screen.findByTestId('matchup-side-viewer');
   expect(screen.getByRole('link', { name: /^Matchup/ })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Set Lineup' })).not.toBeInTheDocument();
+});
+
+// Regression guard: a score event for the week moves the live score on the card, not only the week's rows.
+test('a score event for the week moves the live score on the card', async () => {
+  renderCard(LIVE_ROW);
+
+  await screen.findByTestId('matchup-side-viewer');
+  sockets[0].fire('scores:updated', { week: 1, scored: [{ matchupId: 55, homeScore: 90.5 }] });
+
+  expect(within(viewerSide()).getByTestId('matchup-side-score')).toHaveTextContent('90.5');
 });

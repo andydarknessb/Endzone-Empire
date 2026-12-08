@@ -42,3 +42,12 @@ fold them into one small in-house module (`src/lib/resourceCache.js` +
 - Pagination, infinite queries, optimistic rollback or devtools are the signal
   to adopt TanStack Query; the adapters are the seam that keeps that a
   contained change.
+
+## Amendment (2026-12-07, #3189): pending Lineup moves share the store
+
+The store also holds the Lineup resource's pending moves: non-response state under
+`['team-lineup-pending', leagueId]`. The Lineup resource writes them, nothing
+fetches them, and a session drop (`invalidate`) clears them with the Lineup. A
+pending move holds on top of a landed read only while its save is in flight or its
+queued intent is still in the offline queue. The admission rule above still governs
+GETs; this key is the one non-response entry.

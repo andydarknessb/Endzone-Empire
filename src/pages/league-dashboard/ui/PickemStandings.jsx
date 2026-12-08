@@ -1,66 +1,26 @@
 import React, { useId, useState } from 'react';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
-  Dash, ErrorPanel, Frame, FrameHead, PixelArrow, PixelHeading, pixelSx, PsLink, PsLinkButton, Skel, SR_ONLY_SX, TeamMark, YouTag,
+  Dash, ErrorPanel, Frame, FrameHead, PixelArrow, PixelHeading, PsLink, PsLinkButton, Skel, SR_ONLY_SX, TeamMark, YouTag,
 } from '../../../shared/ui/playselect';
-import { bestWeeksOf, listOf, usePickemStandingsTable } from '../../../widgets/pickem-standings';
+import {
+  bestWeeksOf, cellSx, headSx, listOf, rankLabel, Tile, usePickemStandingsTable,
+} from '../../../widgets/pickem-standings';
 import { foldRows } from '../../../widgets/standings-table';
 import { ordinal } from '../../../shared/lib';
 
+// The page's own 12px arrows: the widget's TREND is a different 16px set, so this one stays here.
 const TREND = {
   up: ['M5 1h2v2H5zM3 3h6v2H3zM1 5h10v2H1z', 'Trend: improved'],
   down: ['M1 3h10v2H1zM3 5h6v2H3zM5 7h2v2H5z', 'Trend: declined'],
   flat: ['M2 5h8v2H2z', 'Trend: unchanged'],
 };
 
-const rankLabel = (row) => (row.tied ? `T-${row.rank}` : String(row.rank));
-
 // Rank and Team stay pinned at every width. Below sm the table keeps four columns, so its cells get the phone's
 // tighter padding and the numeric columns the phone's width; from sm up all seven columns take their desktop widths.
 const RANK_W = { xs: 56, sm: 64 };
 const PAD = { xs: '0 8px', sm: '0 12px' };
 const NUM_W = { xs: 72, sm: 84 };
-
-const cellSx = (align = 'left', extra = null) => ({
-  boxSizing: 'border-box',
-  height: '44px',
-  padding: PAD,
-  textAlign: align,
-  whiteSpace: 'nowrap',
-  fontSize: '15px',
-  fontVariantNumeric: 'tabular-nums',
-  ...extra,
-});
-
-const headSx = (align = 'left', extra = null) => ({
-  boxSizing: 'border-box',
-  height: '40px',
-  padding: PAD,
-  textAlign: align,
-  backgroundColor: 'var(--ps-panel)',
-  borderBottom: '2px solid var(--ps-rule)',
-  fontSize: '13px',
-  fontWeight: 600,
-  letterSpacing: '.04em',
-  textTransform: 'uppercase',
-  color: 'var(--ps-dim)',
-  whiteSpace: 'nowrap',
-  ...extra,
-});
-
-function Tile({ label, testid, children }) {
-  return (
-    <Box
-      data-testid={testid}
-      sx={{
-        display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '150px', padding: '10px 16px', boxSizing: 'border-box', border: '2px solid var(--ps-rule)',
-      }}
-    >
-      <Box component="span" sx={{ fontSize: '13px', color: 'var(--ps-dim)' }}>{label}</Box>
-      <Box component="span" sx={{ ...pixelSx(24), lineHeight: 1.3 }}>{children}</Box>
-    </Box>
-  );
-}
 
 function Row({ row, currentWeek, phone }) {
   const me = row.isViewer;
@@ -82,11 +42,11 @@ function Row({ row, currentWeek, phone }) {
         component="td"
         sx={cellSx('left', {
           ...base, position: 'sticky', left: 0, zIndex: 1, width: RANK_W, minWidth: RANK_W, fontWeight: 600,
-        })}
+        }, PAD)}
       >
         <span data-testid="pickem-standings-rank">{rankLabel(row)}</span>
       </Box>
-      <Box component="th" scope="row" sx={cellSx('left', { ...base, position: 'sticky', left: RANK_W, zIndex: 1, fontWeight: 600 })}>
+      <Box component="th" scope="row" sx={cellSx('left', { ...base, position: 'sticky', left: RANK_W, zIndex: 1, fontWeight: 600 }, PAD)}>
         {/* Below sm the avatar and the You tag go so the name gets the column; the arrow, the Play fill and aria-current still mark the viewer. */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: '6px', sm: '10px' }, minWidth: 0, overflow: 'hidden' }}>
           <Box component="span" aria-hidden="true" sx={{ width: '12px', flex: 'none', display: 'inline-flex' }}>{me && <PixelArrow />}</Box>
@@ -96,13 +56,13 @@ function Row({ row, currentWeek, phone }) {
           {!phone && me && <YouTag />}
         </Box>
       </Box>
-      <Box component="td" sx={cellSx('right', base)}><b>{row.points}</b></Box>
-      <Box component="td" sx={cellSx('right', base)}>{thisWeek == null ? <Dash /> : thisWeek}</Box>
+      <Box component="td" sx={cellSx('right', base, PAD)}><b>{row.points}</b></Box>
+      <Box component="td" sx={cellSx('right', base, PAD)}>{thisWeek == null ? <Dash /> : thisWeek}</Box>
       {!phone && (
         <>
-          <Box component="td" sx={cellSx('right', base)}>{row.correct}</Box>
-          <Box component="td" sx={cellSx('right', base)}>{row.incorrect}</Box>
-          <Box component="td" sx={cellSx('right', base)}>
+          <Box component="td" sx={cellSx('right', base, PAD)}>{row.correct}</Box>
+          <Box component="td" sx={cellSx('right', base, PAD)}>{row.incorrect}</Box>
+          <Box component="td" sx={cellSx('right', base, PAD)}>
             {trend ? (
               <>
                 <Box component="svg" width="12" height="12" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" sx={{ verticalAlign: 'middle' }}>
@@ -202,15 +162,15 @@ export default function PickemStandings({ leagueId, title = "Pick'em Standings" 
         <Box component="table" sx={{ width: '100%', minWidth: { sm: 712 }, tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0 }}>
           <Box component="thead">
             <Box component="tr">
-              <Box component="th" scope="col" sx={headSx('left', { position: 'sticky', left: 0, zIndex: 1, width: RANK_W, minWidth: RANK_W })}>Rank</Box>
-              <Box component="th" scope="col" sx={headSx('left', { position: 'sticky', left: RANK_W, zIndex: 1 })}>Team</Box>
-              <Box component="th" scope="col" sx={headSx('right', { width: NUM_W })}>Points</Box>
-              <Box component="th" scope="col" sx={headSx('right', { width: NUM_W })}>{weekHead}</Box>
+              <Box component="th" scope="col" sx={headSx('left', { position: 'sticky', left: 0, zIndex: 1, width: RANK_W, minWidth: RANK_W }, PAD)}>Rank</Box>
+              <Box component="th" scope="col" sx={headSx('left', { position: 'sticky', left: RANK_W, zIndex: 1 }, PAD)}>Team</Box>
+              <Box component="th" scope="col" sx={headSx('right', { width: NUM_W }, PAD)}>Points</Box>
+              <Box component="th" scope="col" sx={headSx('right', { width: NUM_W }, PAD)}>{weekHead}</Box>
               {!phone && (
                 <>
-                  <Box component="th" scope="col" sx={headSx('right', { width: NUM_W })}>Correct</Box>
-                  <Box component="th" scope="col" sx={headSx('right', { width: NUM_W })}>Missed</Box>
-                  <Box component="th" scope="col" sx={headSx('right', { width: 72 })}>Trend</Box>
+                  <Box component="th" scope="col" sx={headSx('right', { width: NUM_W }, PAD)}>Correct</Box>
+                  <Box component="th" scope="col" sx={headSx('right', { width: NUM_W }, PAD)}>Missed</Box>
+                  <Box component="th" scope="col" sx={headSx('right', { width: 72 }, PAD)}>Trend</Box>
                 </>
               )}
             </Box>
@@ -219,7 +179,7 @@ export default function PickemStandings({ leagueId, title = "Pick'em Standings" 
             {status === 'loading'
               ? Array.from({ length: Math.max(teamCount, 1) }, (_, i) => (
                 <Box component="tr" key={`skeleton-${i}`} data-testid="pickem-standings-skeleton-row">
-                  <Box component="td" colSpan={phone ? 4 : 7} sx={cellSx('left', { borderBottom: '2px solid var(--ps-rule)' })}><Skel width="100%" height={16} /></Box>
+                  <Box component="td" colSpan={phone ? 4 : 7} sx={cellSx('left', { borderBottom: '2px solid var(--ps-rule)' }, PAD)}><Skel width="100%" height={16} /></Box>
                 </Box>
               ))
               : shown.map((row) => <Row key={row.teamId ?? row.teamName} row={row} currentWeek={currentWeek} phone={phone} />)}
