@@ -162,8 +162,7 @@ const Body = () => (
     <H3>Not in the Big Three: Sanders and Wilson</H3>
     <P>
       Shedeur Sanders and Emanuel Wilson are fourth and fifth on the board. Sanders has scored 22.7
-      and 21.9 in his two starts and is at 7.0% rostered. Wilson is the back behind Zach Charbonnet
-      in Seattle for the rest of the season, and he had 14 carries for 87 yards on Monday night. In a
+      and 21.9 in his two starts and is at 7.0% rostered. Wilson is the back behind Zach Charbonnet in Seattle now that Price is out for the season, and he had 14 carries for 87 yards on Monday night. In a
       superflex league, Sanders goes ahead of Vaki. If you roster Gibbs, Vaki goes ahead of everybody.
     </P>
 
@@ -197,7 +196,7 @@ const Body = () => (
         <TR><TD>7</TD><TD><strong>Keenan Allen</strong></TD><TD>WR</TD><TD>SF</TD><TD>7 for 99 and a TD on 7 targets with Samuel inactive.</TD><TD>vs LAR</TD><TD>If Samuel sits</TD><TD>3&ndash;5%</TD><TD>45.6%</TD></TR>
         <TR><TD>8</TD><TD><strong>Tommy DeVito</strong></TD><TD>QB</TD><TD>NE</TD><TD>14.7 and 21.7 in his last two games, with Maye out.</TD><TD>vs MIN (Thu)</TD><TD>While Maye is out</TD><TD>3&ndash;5%</TD><TD>2.0%</TD></TR>
         <TR><TD>9</TD><TD><strong>Devaughn Vele</strong></TD><TD>WR</TD><TD>NO</TD><TD>11.1, 10.2 and 10.5 in three straight games. His share was 23%.</TD><TD>at CAR</TD><TD>Season</TD><TD>2&ndash;4%</TD><TD>36.7%</TD></TR>
-        <TR><TD>10</TD><TD><strong>Xavier Restrepo</strong></TD><TD>WR</TD><TD>TEN</TD><TD>7 for 49 on 7 targets, a 28% share. Robinson and Dike are on IR.</TD><TD>at DET</TD><TD>Season</TD><TD>2&ndash;4%</TD><TD>0.1%</TD></TR>
+        <TR><TD>10</TD><TD><strong>Xavier Restrepo</strong></TD><TD>WR</TD><TD>TEN</TD><TD>7 for 49 on 7 targets, a 28% share. Wan&apos;Dale Robinson and Dike are on IR.</TD><TD>at DET</TD><TD>Season</TD><TD>2&ndash;4%</TD><TD>0.1%</TD></TR>
         <TR><TD>11</TD><TD><strong>Baker Mayfield</strong></TD><TD>QB</TD><TD>TB</TD><TD>19.1, 14.9 and 19.4 in his last three games.</TD><TD>at BAL</TD><TD>Superflex stream</TD><TD>2&ndash;4%</TD><TD>30.1%</TD></TR>
         <TR><TD>12</TD><TD><strong>Fernando Mendoza</strong></TD><TD>QB</TD><TD>LV</TD><TD>13.9, 22.9 and 12.0 before the bye. Las Vegas is implied for 23.5.</TD><TD>vs LAC</TD><TD>Season</TD><TD>2&ndash;4%</TD><TD>28.3%</TD></TR>
         <TR><TD>13</TD><TD><strong>Cade Otton</strong></TD><TD>TE</TD><TD>TB</TD><TD>5 for 60 and 4 for 58 in his last two games.</TD><TD>at BAL</TD><TD>Stream</TD><TD>2&ndash;4%</TD><TD>15.8%</TD></TR>
@@ -210,8 +209,7 @@ const Body = () => (
     </Table>
     <P>
       Four of these bids hang on an injury report. Vaki needs Gibbs out, Keenan Allen needs Deebo
-      Samuel Sr. out, Mayer needs Brock Bowers out and Iosivas needs Tee Higgins out. DeVito and
-      DeMario Douglas play Thursday night, so those claims have to clear first.
+      Samuel Sr. out, Mayer needs Brock Bowers out and Iosivas needs Tee Higgins out. New England plays Thursday night, so the DeVito and DeMario Douglas claims have to clear first.
     </P>
     <P>
       Off the board, for a dollar if your wire is thin: Ameer Abdullah (JAX RB, 11.2%) had 12
@@ -228,8 +226,7 @@ const Body = () => (
       against Philadelphia, a 42% share after 23% and 19%, and Arizona is on bye. Malik Willis (MIA
       QB, 5.2%) is on IR with a core injury, and Jeff Hafley said Monday that he will be designated
       for return this week (Barry Jackson). Brandon Aiyuk (WSH WR, 20.4%) was not signed off
-      Washington&apos;s practice squad for the Tennessee game (Adam Schefter). Last week ESPN reported
-      that the Commanders were targeting the December 13 game against Houston for his debut, and that
+      Washington&apos;s practice squad for the Tennessee game (Adam Schefter). ESPN has reported that the Commanders were targeting the December 13 game against Houston for his debut, and that
       game is Sunday.
     </P>
 
@@ -290,7 +287,7 @@ const Body = () => (
         <strong>On bye:</strong> Kedon Slovis (ARI, 1.1%) scored 21.4 in his first career start, 17 of 23 for 309 yards, 3 TDs and an interception in the 39-38 win over Philadelphia. Last week I told you to avoid Arizona&apos;s quarterbacks. Carson Beck is listed out with a back injury and is expected to return in Week 15, so Slovis is not a stash.
       </LI>
       <LI>
-        <strong>Avoid Kyle McCord</strong> (MIA, 0.9%, 10.8): Denver sacked him four times, Miami is implied for 13.5 against Chicago, the week&apos;s lowest implied total, and Willis may be back.
+        <strong>Avoid Kyle McCord</strong> (MIA, 0.9%, 10.8): Denver sacked him four times, Miami is implied for 13.5 against Chicago, the week&apos;s lowest implied total, and Willis will be designated for return this week.
       </LI>
       <LI>
         <strong>Avoid Andy Dalton</strong> (ATL, 0.4%, 10.4), 23 of 40 for 253 yards, a TD and 2 interceptions in the 20-12 loss to Detroit. Kevin Stefanski ruled Michael Penix Jr. out of Sunday&apos;s game at Cleveland (Marc Raimondi), and Dalton is second on Atlanta&apos;s chart. The Falcons are implied for 16.0.
@@ -361,7 +358,7 @@ const Body = () => (
       Jake Bates (DET, 66.2%) has the week&apos;s highest team total at 31.5, so check your wire for
       him first. Jason Myers (SEA, 56.2%) scored 13 on Monday night, with Seattle implied for 23.75.
       Joey Slye (TEN, 6.0%) scored 9 and 9 and kicks indoors at Detroit, with the Titans implied for
-      23.0. Wil Lutz (DEN, 13.9%) scored 4 and 14, with a 22.75 total at the Jets. In Kansas City,
+      23.0. Wil Lutz (DEN, 13.9%) scored 4 and 14, with Denver implied for 22.75 at the Jets. In Kansas City,
       Andy Reid said Monday that &quot;there&apos;s a good chance&quot; Tucker kicks again Sunday at
       Cincinnati (Ian Rapoport), which would leave Harrison Butker (39.0%) inactive again. Tucker made
       3 of his 4 field goal attempts against the Rams. Drew Stevens (WSH) went from 8.0% to 55.7%
@@ -448,7 +445,7 @@ const Body = () => (
     </UL>
     <H3>Doubtful, questionable and day-to-day</H3>
     <UL>
-      <LI><strong>Jahmyr Gibbs</strong> (DET RB): low-ankle sprain, listed questionable. He left the Atlanta game in the second half, he is day-to-day (Adam Schefter and Ian Rapoport), and Dan Campbell said Monday that he is &quot;sore&quot;. Vaki.</LI>
+      <LI><strong>Jahmyr Gibbs</strong> (DET RB): low-ankle sprain, listed questionable. He left the Atlanta game in the second half, he was diagnosed Monday with a low-ankle sprain (Adam Schefter and Ian Rapoport) and is day-to-day, and Dan Campbell said Monday that he is &quot;sore&quot;. Vaki.</LI>
       <LI><strong>Jayden Daniels</strong> (WSH QB): left ankle, listed questionable. He left the Tennessee game in the first half. Dan Quinn said Monday that the MRI came back clean and that Daniels will practice this week (Nicki Jhabvala). Mariota.</LI>
       <LI><strong>Kyren Williams</strong> (LAR RB): toe, listed questionable. He had 4 carries against Kansas City while Blake Corum (89.0%) had 19 for 107, and Sean McVay said Monday that the injury has &quot;limited the overall workload&quot;.</LI>
       <LI><strong>Matthew Stafford</strong> (LAR QB): right shoulder, listed questionable. He had no tests on it after Thursday&apos;s loss to Kansas City (Sarah Barshop).</LI>
@@ -460,7 +457,7 @@ const Body = () => (
       <LI><strong>Rico Dowdle</strong> (PIT RB): listed questionable, in the concussion protocol. He left the Houston game in the first quarter. Jaylen Warren (95.2%) had 18 carries.</LI>
       <LI><strong>Ollie Gordon II</strong> (MIA RB): left ankle, listed questionable. Jeff Hafley said Monday that he is day-to-day (Travis Wingfield).</LI>
       <LI><strong>Caleb Williams</strong> (CHI QB): right middle finger, listed questionable. He said after the Jacksonville game that it has not bothered him.</LI>
-      <LI><strong>Jordan Addison</strong> (MIN WR): thumb, listed questionable, limited on Monday&apos;s estimated report. <strong>DeMario Douglas</strong> (NE WR): ankle, listed questionable, limited in Monday&apos;s walkthrough (Chad Graff). Both play Thursday night.</LI>
+      <LI><strong>Jordan Addison</strong> (MIN WR): thumb, listed questionable, limited on Monday&apos;s estimated report. <strong>DeMario Douglas</strong> (NE WR): ankle, listed questionable, limited in Monday&apos;s walkthrough (Chad Graff). Both of their teams play Thursday night.</LI>
       <LI><strong>Dallas Goedert</strong> (PHI TE): shoulder, listed questionable. He was inactive at Arizona.</LI>
       <LI><strong>Omar Cooper Jr.</strong> (NYJ WR): listed questionable. Adonai Mitchell.</LI>
       <LI><strong>Kimani Vidal</strong> (LAC RB): listed doubtful. <strong>Seth McGowan</strong> (IND RB): listed questionable.</LI>
@@ -558,8 +555,7 @@ const Body = () => (
     </P>
     <H3>Rule 2: Buy the job, and price how long it lasts</H3>
     <P>
-      Wilson costs 4&ndash;7% because the job behind Charbonnet is his for the season and it came with
-      14 carries. Vaki costs 5&ndash;8% because the job may last one game or none, and the team it
+      Wilson costs 4&ndash;7% because Price is out for the season and the job behind Charbonnet came with 14 carries. Vaki costs 5&ndash;8% because the job may last one game or none, and the team it
       comes with is implied for 31.5. Sanders costs 5&ndash;8% because the job is his for the season
       and he has scored 22.7 and 21.9 in it. DeVito costs 3&ndash;5% because Maye is listed out and New
       England is implied for 17.0. The job sets the price. How long it lasts sets the ceiling.
@@ -575,7 +571,7 @@ const Body = () => (
     <H3>Rule 4: Price the second bet</H3>
     <P>
       Last week five bids needed somebody else to sit, and three windows opened. Allgeier scored 21.3.
-      Rodriguez and Cameron scored 5.2 between them. This week four bids are second bets, on Gibbs,
+      Chris Rodriguez Jr. and Josh Cameron scored 5.2 between them. This week four bids are second bets, on Gibbs,
       Deebo Samuel Sr., Bowers and Higgins, and none costs more than 8%. An open window is still not a
       good game.
     </P>
@@ -596,7 +592,7 @@ const Body = () => (
       <LI><strong>Jadarian Price</strong>: a torn ACL, at 53.6%. <strong>Kenny Gainwell</strong>: on IR, at 45.9%.</LI>
       <LI><strong>Courtland Sutton</strong>: no target against Miami, at 57.5%. <strong>Jordyn Tyson</strong>: 2 targets against Green Bay, at 58.2%. Last week I said to hold Tyson. That hold is over.</LI>
       <LI><strong>Chris Rodriguez Jr.</strong>: 7 carries while Abdullah had 12, and the Jaguars signed J.K. Dobbins, at 67.9%. <strong>Sam Roush</strong>: no catch on 2 targets with Loveland out, at 11.4%.</LI>
-      <LI><strong>Alvin Kamara</strong>: 1 carry while Estime had 19 and Etienne 17, at 47.6%. <strong>Rachaad White</strong>: no stat line at Tennessee, at 46.4%. <strong>Brian Thomas Jr.</strong>: no catch on 3 targets, at 35.4%.</LI>
+      <LI><strong>Alvin Kamara</strong>: 1 carry while Estime had 19 and Etienne 17, at 47.6%. <strong>Rachaad White</strong>: no carry or target at Tennessee, at 46.4%. <strong>Brian Thomas Jr.</strong>: no catch on 3 targets, at 35.4%.</LI>
       <LI><strong>Mike Gesicki</strong>: 1 for 12 on 1 target, at 41.1%. <strong>Cooper Kupp</strong>: 1 target, at 18.2%. <strong>Germie Bernard</strong>: 1 for 7 on 2 targets, at 32.0%.</LI>
       <LI><strong>Harrison Butker</strong>: inactive against the Rams, and Reid said there is a good chance Tucker kicks again, at 39.0%.</LI>
       <LI><strong>Kyler Murray</strong>: Minnesota&apos;s No. 2 quarterback, at 21.0%. <strong>Deshaun Watson</strong>: out for the season, at 12.5%. <strong>Aaron Rodgers</strong>: a free agent, at 10.9%.</LI>
@@ -612,10 +608,10 @@ const Body = () => (
       <LI><strong>Pat Bryant</strong> at 8&ndash;12%.</LI>
       <LI><strong>Cam Ward</strong> at 6&ndash;10% in superflex ($1 in 1QB).</LI>
       <LI><strong>Sione Vaki</strong> at 5&ndash;8%, and first on your list if you roster Gibbs.</LI>
-      <LI>Superflex: <strong>Shedeur Sanders</strong> at 5&ndash;8% and <strong>Tommy DeVito</strong> at 3&ndash;5%, then <strong>Baker Mayfield</strong> and <strong>Fernando Mendoza</strong> at 2&ndash;4% ($1 each in 1QB). DeVito plays Thursday night.</LI>
+      <LI>Superflex: <strong>Shedeur Sanders</strong> at 5&ndash;8%, ahead of Vaki, and <strong>Tommy DeVito</strong> at 3&ndash;5%, then <strong>Baker Mayfield</strong> and <strong>Fernando Mendoza</strong> at 2&ndash;4% ($1 each in 1QB). DeVito plays Thursday night.</LI>
       <LI><strong>Emanuel Wilson</strong> at 4&ndash;7%.</LI>
       <LI><strong>Audric Estime</strong> and <strong>Keenan Allen</strong> at 3&ndash;5%.</LI>
-      <LI><strong>Devaughn Vele</strong>, <strong>Xavier Restrepo</strong>, <strong>Cade Otton</strong>, <strong>DeMario Douglas</strong>, <strong>Michael Mayer</strong> and <strong>Justice Hill</strong> at 2&ndash;4%. Douglas plays Thursday night.</LI>
+      <LI><strong>Devaughn Vele</strong>, <strong>Xavier Restrepo</strong>, <strong>Cade Otton</strong>, <strong>DeMario Douglas</strong>, <strong>Michael Mayer</strong> and <strong>Justice Hill</strong> at 2&ndash;4%. Douglas&apos;s game is Thursday night.</LI>
       <LI>The rest of the Full Board at the ranges listed, and $1 on Harrison Wallace III as a bye stash.</LI>
     </OL>
     <P>

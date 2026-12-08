@@ -80,7 +80,7 @@ module.exports = {
       name: 'Xavier Restrepo',
       bidMin: 2,
       bidMax: 4,
-      reason: '7 for 49 on 7 targets, a 28% share. Robinson and Dike are on IR.',
+      reason: "7 for 49 on 7 targets, a 28% share. Wan'Dale Robinson and Dike are on IR.",
     },
     {
       playerId: 297,
