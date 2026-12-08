@@ -21,8 +21,8 @@ import useCommissionerStrip from '../model/useCommissionerStrip';
  *
  * Paints only ps-* tokens. The Advance control is the advance-week feature (the commissioner console composes
  * the same feature), a ghost button, never filled.
- * It is disabled with its reason as text ("Opens when every Week 7 game is final") until every game of
- * the current week is final.
+ * It names the current week's games that are not final ("1 game of Week 7 is not final.") and, while any are,
+ * Advance is forced past them behind a confirm that names them (#3268).
  */
 export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
   const {
@@ -33,6 +33,7 @@ export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
     needsDraftTime,
     pendingJoinRequests,
     advanceDisabledReason,
+    advanceNotFinal,
     advanceRetry,
     refetch,
   } = useCommissionerStrip(leagueId);
@@ -100,6 +101,7 @@ export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
             if (onAdvanced) onAdvanced();
           }}
           disabledReason={advanceDisabledReason || undefined}
+          notFinal={advanceNotFinal}
           onRetry={advanceRetry}
         />
       </Box>

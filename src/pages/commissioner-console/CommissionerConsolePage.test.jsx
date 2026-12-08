@@ -22,6 +22,8 @@ import CommissionerConsolePage from './index';
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), post: jest.fn() },
+  // The week's live score feed (Advance week's gate, #3268) subscribes to token refreshes through the socket module.
+  onTokenRefreshed: jest.fn(),
 }));
 
 jest.mock('../../components/LeagueDashboard/CommissionerTools', () => {
@@ -293,6 +295,47 @@ test('a live league mounts advance-week in its Play-select look (a ghost button)
   const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
   expect(advance).toHaveAttribute('data-variant', 'ghost');
   expect(screen.getByTestId('advance-week')).toBeInTheDocument();
+});
+
+// The week's Matchups, as the console's own week read answers them (Advance week's gate, #3268).
+const weekMatchups = (statuses) => ({
+  data: statuses.map((status, i) => ({
+    id: i + 1, week: 3, season: 2026, home_team_id: 1, away_team_id: 2, final: false, status,
+  })),
+});
+
+test('a game of the week still live keeps Advance open, names it, and Confirm forces the advance (#3268)', async () => {
+  apiClient.post.mockResolvedValue({ data: {} });
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': weekMatchups(['live', 'played']),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toBeEnabled());
+  expect(screen.getByText('1 game of Week 3 is not final.')).toBeInTheDocument();
+
+  await userEvent.click(advance);
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 3, force: true }));
+});
+
+test('every game of the week played posts the week alone', async () => {
+  apiClient.post.mockResolvedValue({ data: {} });
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': weekMatchups(['played', 'final']),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toBeEnabled());
+  await userEvent.click(advance);
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 3 }));
 });
 
 test("a pick'em-only league renders no advance-week control and no facts", async () => {

@@ -1,4 +1,4 @@
-import { allWeekSettled } from './allWeekSettled';
+import { allWeekSettled, unsettledMatchupLabels } from './allWeekSettled';
 
 const m = (week, over = {}) => ({ week, final: false, status: 'scheduled', ...over });
 
@@ -22,4 +22,20 @@ test('no matchups for the week is not settled', () => {
 
 test('other weeks are ignored, and week compares as a number', () => {
   expect(allWeekSettled([m(4, { final: true }), m(5)], '4')).toBe(true);
+});
+
+test('unsettledMatchupLabels names each unsettled matchup of that week, and only that week', () => {
+  const named = (week, home, away, over = {}) => ({ week, home: { name: home }, away: { name: away }, final: false, status: 'played', ...over });
+  const matchups = [
+    named(3, 'Eagles', 'Giants', { status: 'live' }),
+    named(3, 'Bears', 'Lions'),
+    named(3, 'Packers', 'Vikings', { status: null }),
+    named(4, 'Jets', 'Bills', { status: 'live' }),
+  ];
+  expect(unsettledMatchupLabels(matchups, 3)).toEqual(['Eagles vs Giants', 'Packers vs Vikings']);
+});
+
+test('a side with no name reads as Team', () => {
+  expect(unsettledMatchupLabels([{ week: 3, home: { name: null }, away: { name: 'Giants' }, status: 'live' }], 3))
+    .toEqual(['Team vs Giants']);
 });

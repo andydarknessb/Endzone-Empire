@@ -3656,17 +3656,23 @@ describe('Advance week', () => {
   // The server marks a finished, unadvanced game 'played'; only advancing writes 'final'.
   const finalRows = () => mpViewerPaired.map((r) => ({ ...r, status: 'played', final: false, home_score: 100, away_score: 90 }));
 
-  test('with a game still to settle it is disabled and the reason is text', async () => {
+  test('with a game still to settle it stays enabled, counts it, and Confirm forces the advance (#3268)', async () => {
+    apiClient.post.mockResolvedValue({ data: {} });
     const rows = [{ ...mpViewerPaired[0], status: 'live' }, ...finalRows().slice(1)];
     mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
-    await waitFor(() => expect(button).toBeDisabled());
-    const reason = screen.getByText('Opens when every Week 1 game is final');
-    expect(button).toHaveAttribute('aria-describedby', reason.id);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText('1 game of Week 1 is not final.')).toBeInTheDocument();
     // Never a filled action: the one filled foot is the lead play's.
     expect(button).not.toHaveAttribute('data-filled');
+
+    await userEvent.click(button);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/1/advance-week', { week: 1, force: true }));
   });
 
   test('a week already marked final (final: true) opens it too', async () => {
@@ -3703,7 +3709,7 @@ describe('Advance week', () => {
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
     await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText('Opens when every Week 1 game is final')).not.toBeInTheDocument();
+    expect(screen.queryByText(/ games? of Week 1 (is|are) not final\./)).not.toBeInTheDocument();
   });
 
   test('confirming posts the week and the league re-reads', async () => {
@@ -3918,13 +3924,15 @@ describe('live updates', () => {
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
-    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText('1 game of Week 1 is not final.')).toBeInTheDocument();
     act(() => {
       sockets.forEach((socket) => socket.fire('scores:updated', {
         leagueId: 1, season: 2026, week: 1, scored: [{ matchupId: 55, status: 'played', homeScore: 118.4, awayScore: 96.2 }], plays: [],
       }));
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Advance to Week 2' })).toBeEnabled());
+    expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
   });
 });
 
