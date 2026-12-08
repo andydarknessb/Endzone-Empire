@@ -5,6 +5,7 @@ const {
 } = require('../services/recap.service');
 const { rulesForLeague } = require('../services/scoringRules');
 const { createFakePool } = require('./helpers/fakePool');
+const { tenureHandlers, tenure } = require('./helpers/tenureFakes');
 
 const matchup = (home, away, hs, as, final = true) => ({
   home_team_name: home,
@@ -256,6 +257,81 @@ test('#1860 computeAndStoreWeeklyRecap reads the week\'s resolved called rows an
 
 test('templateNarrative always produces something', () => {
   assert.equal(templateNarrative({ week: 9, matchupCount: 0 }), 'Week 9 is in the books.');
+});
+
+// ---- #3267: the waiver steal counts a claim only while its Team held the Player
+
+const ROLLED = new Date('2026-09-01T00:00:00Z'); // the League's last rollover
+const CLAIMED = new Date('2026-09-20T12:00:00Z'); // a claim logged this season
+const CUT = new Date('2026-10-05T00:00:00Z'); // released before week 5's kickoff
+const KICKOFF = new Date('2026-10-11T17:00:00Z'); // week 5, for both Players
+
+/** A steal-query row: one Player, the Team that claimed him, his week 5 rushing yards. */
+const claim = (playerId, name, nflTeam, teamId, rushingYards, claimedAt = CLAIMED) => ({
+  player_id: playerId, player: name, nfl_team: nflTeam, team_id: teamId, team: `Team ${teamId}`,
+  claimed_at: claimedAt, stats: { rushingYards },
+});
+
+/** Week 5 with these claims, the tenures they are judged against, and the League's rollover row. */
+function stealWorld({ claims, tenures = [], rolledAt = ROLLED }) {
+  return recapWorld({
+    handlers: [
+      [/^SELECT .*FROM "transactions"/, () => ({ rows: claims })],
+      [/^SELECT MAX\("created_at"\) AS "rolled_at" FROM "league_history"/, () => ({ rows: [{ rolled_at: rolledAt }] })],
+      ...tenureHandlers({ schedule: { KC: KICKOFF, BUF: KICKOFF }, tenures }),
+    ],
+  });
+}
+
+async function waiverStealOf(t, fake) {
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+  return data.facts.waiverSteal ?? null;
+}
+
+test('#3267 a Team that released the Player before kickoff is not the steal', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200)],
+    tenures: [
+      tenure(3, 11, CLAIMED, CUT), // T3 claimed him, then cut him
+      tenure(5, 11, new Date('2026-10-06T00:00:00Z')), // T5 holds him; he did not claim him
+    ],
+  });
+  assert.equal(await waiverStealOf(t, fake), null);
+});
+
+test('#3267 the steal names the claiming Team while it holds the Player as played', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200)],
+    tenures: [tenure(3, 11, CLAIMED)],
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Cut Guy', team: 'Team 3', points: 20 });
+});
+
+test('#3267 a claim logged before the last rollover does not count', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200, new Date('2026-08-15T00:00:00Z'))],
+    tenures: [tenure(3, 11, CLAIMED)],
+  });
+  assert.equal(await waiverStealOf(t, fake), null);
+});
+
+test('#3267 with no rollover row there is no lower bound, so the claim counts', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200, new Date('2026-08-15T00:00:00Z'))],
+    tenures: [tenure(3, 11, CLAIMED)],
+    rolledAt: null,
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Cut Guy', team: 'Team 3', points: 20 });
+});
+
+test('#3267 the higher-scoring claim is not the steal once its Team has cut him', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200), claim(12, 'Kept Guy', 'BUF', 5, 100)],
+    tenures: [tenure(3, 11, CLAIMED, CUT), tenure(5, 12, CLAIMED)],
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Kept Guy', team: 'Team 5', points: 10 });
 });
 
 // ---- #1409: compute/announce split -----------------------------------------

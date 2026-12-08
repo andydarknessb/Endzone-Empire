@@ -6,6 +6,7 @@ const { logTransaction, notifyLeague } = require('./activity.service');
 // stored default-rules `fantasy_points` column (#739, ADR 0024).
 const { calculateFantasyPoints, rulesForLeague, round2 } = require('./scoringRules');
 const { CALLED_SHOT_BOLD_PROBABILITY } = require('./trophy.service');
+const { rowsHeldAsPlayed } = require('./lineup.service');
 const claude = require('./claude');
 const { logger } = require('../modules/logger');
 const { voiceBlockFor, withVoice, deniedTerm } = require('./narrativeVoice');
@@ -61,8 +62,8 @@ function buildRecapFacts(week, matchups, extras = {}) {
  * the league's rules (#739). In the manner of buildRecapFacts, this is a pure
  * function over rows so it is testable without a database.
  *
- * pickups: [{ player, team, stats }] - one per waiver transaction in the
- * league joined to that week's `player_stats`. Each is priced with the settle
+ * pickups: [{ player, team, stats }] - one per waiver claim that counts for the
+ * week (the caller drops the rest, #3267). Each is priced with the settle
  * pass's pricer under `rules`, and the highest wins; a statless pickup prices
  * at 0. The "only when points > 0" guard is unchanged, so a pool whose best is
  * 0 or negative yields no steal. Returns { player, team, points } or null.
@@ -305,11 +306,10 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     console.error('recap: bench blunder lookup failed:', err.message);
   }
 
-  // Waiver steal: best-scoring player claimed off waivers during this week,
-  // priced under the league's rules (#739). The SQL fetches every waiver
-  // pickup joined to the week's stats; the SQL ORDER BY on the default-rules
-  // column is gone because the winner is decided by the league-aware pricer,
-  // not the column.
+  // Waiver steal: best-scoring player claimed off waivers, priced under the
+  // league's rules (#739). A claim counts only if it was logged after the
+  // League's last rollover (old transactions survive it) and its claiming Team
+  // held the Player as played that week (#3267, the score of record's rule).
   let waiverSteal = null;
   try {
     // No league row is not a reason to price the steal under the default
@@ -318,6 +318,8 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     if (!league) throw new Error('league not found; cannot price the waiver steal under its rules');
     const stealResult = await pool.query(
       `SELECT "players"."name" AS "player", "teams"."name" AS "team",
+              "players"."id" AS "player_id", "players"."nfl_team" AS "nfl_team",
+              "teams"."id" AS "team_id", "transactions"."created_at" AS "claimed_at",
               "player_stats"."stats" AS "stats"
        FROM "transactions"
        JOIN "teams" ON "teams"."id" = "transactions"."team_id"
@@ -327,7 +329,21 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
        WHERE "transactions"."league_id" = $1 AND "transactions"."type" = 'waiver'`,
       [leagueId, season, week]
     );
-    waiverSteal = pickWaiverSteal(stealResult.rows, rulesForLeague(league));
+    const rolloverResult = await pool.query(
+      `SELECT MAX("created_at") AS "rolled_at" FROM "league_history" WHERE "league_id" = $1`,
+      [leagueId]
+    );
+    const rolledAt = rolloverResult.rows[0] && rolloverResult.rows[0].rolled_at;
+    const kickoffCache = new Map();
+    const counted = [];
+    for (const claim of stealResult.rows) {
+      if (rolledAt && !(claim.claimed_at > rolledAt)) continue;
+      const held = await rowsHeldAsPlayed(pool, {
+        league, teamId: claim.team_id, season, week, rows: [claim], kickoffCache,
+      });
+      if (held.length > 0) counted.push(claim);
+    }
+    waiverSteal = pickWaiverSteal(counted, rulesForLeague(league));
   } catch (err) {
     console.error('recap: waiver steal lookup failed:', err.message);
   }
