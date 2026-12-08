@@ -318,9 +318,12 @@ async function materializeLineup(client, { leagueId, teamId, season, week, leagu
       if (seatsLeft.get(prev.slot) > 0) seatsLeft.set(prev.slot, seatsLeft.get(prev.slot) - 1);
       else prev = undefined;
     }
+    // Joins team_players at insert time: a drop committed after the roster read must leave no row (#3259).
     await client.query(
       `INSERT INTO "lineup_entries" ("league_id", "team_id", "player_id", "season", "week", "slot", "ir_attested")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       SELECT $1::integer, $2::integer, $3::integer, $4::integer, $5::integer, $6::text, $7::boolean
+       FROM "team_players"
+       WHERE "team_id" = $2 AND "player_id" = $3
        ON CONFLICT ("team_id", "season", "week", "player_id") DO NOTHING`,
       [leagueId, teamId, row.player_id, season, week,
         initialStarterSlots.get(row.player_id) || prev?.slot || BENCH,
