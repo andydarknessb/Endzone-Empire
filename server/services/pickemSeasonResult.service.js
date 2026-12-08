@@ -306,12 +306,22 @@ function operatorAfter({ metadata, proposed, operation, declaredAt = null }) {
   });
 }
 
-function ensureMissingForRecovery(before, metadata) {
+function ensureRecoverable(before, league, metadata) {
   if (before.outcome !== OUTCOME.MISSING) {
     throw new PickemSeasonResultError(
       409,
       'PICKEM_SEASON_RESULT_INVALID_STATE',
       `Pick'em season result already exists for league ${metadata.leagueId}, season ${metadata.season}`
+    );
+  }
+  // A result declared before the season completes makes the completion job throw (#3258).
+  const ended = league.current_season > metadata.season
+    || (league.current_season === metadata.season && league.season_status === 'complete');
+  if (!ended) {
+    throw new PickemSeasonResultError(
+      409,
+      'PICKEM_SEASON_RESULT_INVALID_STATE',
+      `Pick'em season ${metadata.season} for league ${metadata.leagueId} is not complete; recovery waits for its completion`
     );
   }
 }
@@ -361,10 +371,13 @@ async function repeatedRequest({ db, fingerprint, current, operation, metadata }
 }
 
 async function dryRunOperatorChange({ db, operation, metadata, planned, validateCurrent }) {
-  const league = (await db.query(`SELECT "id", "pickem_only" FROM "leagues" WHERE "id" = $1`, [metadata.leagueId])).rows[0];
+  const league = (await db.query(
+    `SELECT "id", "pickem_only", "current_season", "season_status" FROM "leagues" WHERE "id" = $1`,
+    [metadata.leagueId]
+  )).rows[0];
   requirePickemLeague(league);
   const before = await resultOf({ db, leagueId: metadata.leagueId, season: metadata.season });
-  validateCurrent(before);
+  validateCurrent(before, league);
   return operatorOutcome({ operation, dryRun: true, before, after: planned });
 }
 
@@ -404,7 +417,7 @@ async function applyOperatorChange({
       await syncArchivedResult({ db: client, result: retry.after });
       return retry;
     }
-    validateCurrent(before);
+    validateCurrent(before, league);
     const after = await persist(client, planned);
     await syncArchivedResult({ db: client, result: after });
     const awarded = await reconcilePickemChampionTrophies({
@@ -542,7 +555,7 @@ async function recover({ db = pool, apply = false, proposed, ...input }) {
       operation,
       metadata,
       planned,
-      validateCurrent: (before) => ensureMissingForRecovery(before, metadata),
+      validateCurrent: (before, league) => ensureRecoverable(before, league, metadata),
     });
   }
 
@@ -552,7 +565,7 @@ async function recover({ db = pool, apply = false, proposed, ...input }) {
     metadata,
     planned,
     fingerprint,
-    validateCurrent: (before) => ensureMissingForRecovery(before, metadata),
+    validateCurrent: (before, league) => ensureRecoverable(before, league, metadata),
     persist: async (client, result) => {
       const inserted = await client.query(
         `INSERT INTO "pickem_season_results"

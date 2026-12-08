@@ -15,7 +15,7 @@ const champion = {
 
 test('recovery dry-run reports the exact missing-to-declared change without writing', async () => {
   const db = createFakePool([
-    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true, current_season: 2027, season_status: 'regular' }] })],
     [select('pickem_season_results'), () => ({ rows: [] })],
   ]);
 
@@ -64,7 +64,7 @@ test('recovery dry-run reports the exact missing-to-declared change without writ
 
 test('a recovery dry-run takes no League lock and opens no transaction', async () => {
   const db = createFakePool([
-    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true, current_season: 2027, season_status: 'regular' }] })],
     [select('pickem_season_results'), () => ({ rows: [] })],
   ]);
 
@@ -84,7 +84,7 @@ test('a recovery dry-run takes no League lock and opens no transaction', async (
 
 test('an applied recovery takes the League lock on its transaction before its first write', async () => {
   const db = createFakePool([
-    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true, current_season: 2027, season_status: 'regular' }] })],
     [select('pickem_season_results'), () => ({ rows: [] })],
     [select('pickem_season_result_audits'), () => ({ rows: [] })],
     // The first write the change makes; throwing here stops the apply after it is reached.
@@ -121,7 +121,7 @@ test('recovery apply commits the result, reconciled trophy, and audit together',
   const trophies = [];
   const audits = [];
   const db = createFakePool([
-    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true }] })],
+    [select('leagues'), () => ({ rows: [{ id: 7, pickem_only: true, current_season: 2027, season_status: 'regular' }] })],
     [select('pickem_season_results'), () => ({ rows: stored ? [stored] : [] })],
     [select('pickem_season_result_audits'), (text, params) => ({
       rows: audits.filter((row) => row.request_fingerprint === params[0]),
@@ -576,7 +576,7 @@ test('operator proposals reject contradictory or duplicate co-champion evidence 
 
 test('recovery refuses an existing result and correction refuses a missing result', async () => {
   const existingDb = createFakePool([
-    [select('leagues'), () => ({ rows: [{ id: 12, pickem_only: true }] })],
+    [select('leagues'), () => ({ rows: [{ id: 12, pickem_only: true, current_season: 2027, season_status: 'regular' }] })],
     [select('pickem_season_results'), () => ({ rows: [{
       league_id: 12,
       season: 2026,
@@ -619,4 +619,59 @@ test('recovery refuses an existing result and correction refuses a missing resul
   );
   assert.equal(existingDb.calls.some(({ text }) => /^(INSERT|UPDATE|DELETE)/.test(text)), false);
   assert.equal(missingDb.calls.some(({ text }) => /^(INSERT|UPDATE|DELETE)/.test(text)), false);
+});
+
+test('recovery refuses a season still in play, dry run and apply alike', async () => {
+  const input = {
+    leagueId: 14,
+    season: 2026,
+    operatorId: 9007,
+    reason: 'Archived commissioner record verified',
+    source: 'case-14',
+    proposed: { outcome: 'champions', mode: 'straight', champions: [champion] },
+  };
+  for (const apply of [false, true]) {
+    const db = createFakePool([
+      [select('leagues'), () => ({ rows: [{ id: 14, pickem_only: true, current_season: 2026, season_status: 'regular' }] })],
+      [select('pickem_season_results'), () => ({ rows: [] })],
+      [select('pickem_season_result_audits'), () => ({ rows: [] })],
+    ]);
+
+    await assert.rejects(
+      recover({ db, apply, ...input }),
+      (error) => error.statusCode === 409 && error.code === 'PICKEM_SEASON_RESULT_INVALID_STATE',
+      `apply: ${apply}`
+    );
+    assert.equal(db.matching(insert('pickem_season_results')).length, 0);
+    assert.equal(db.matching(insert('pickem_season_result_audits')).length, 0);
+    assert.equal(db.matching(update('league_history')).length, 0);
+    db.assertClean();
+  }
+});
+
+test('recovery reaches its first write once the season is complete or the League is on a later season', async () => {
+  const input = {
+    leagueId: 14,
+    season: 2026,
+    operatorId: 9007,
+    reason: 'Archived commissioner record verified',
+    source: 'case-14',
+    proposed: { outcome: 'champions', mode: 'straight', champions: [champion] },
+  };
+  for (const [current_season, season_status] of [[2026, 'complete'], [2027, 'regular']]) {
+    const db = createFakePool([
+      [select('leagues'), () => ({ rows: [{ id: 14, pickem_only: true, current_season, season_status }] })],
+      [select('pickem_season_results'), () => ({ rows: [] })],
+      [select('pickem_season_result_audits'), () => ({ rows: [] })],
+      // The first write the change makes; throwing here stops the apply after it is reached.
+      [insert('pickem_season_results'), () => { throw new Error('first write reached'); }],
+    ]);
+
+    await assert.rejects(
+      recover({ db, apply: true, ...input }),
+      /first write reached/,
+      `current_season ${current_season}, season_status ${season_status}`
+    );
+    db.assertClean();
+  }
 });
