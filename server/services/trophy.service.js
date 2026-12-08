@@ -320,7 +320,8 @@ function bestCaptainMove({ counted, rosterSlots, margin }) {
  *
  *   perfect_lineup    - Hindsight shows nothing left on the bench: the team's
  *                       total equals the best legal lineup's. `{ points }`.
- *   captain_hindsight - the team lost or tied (not a level playoff Matchup's advancing home Team) and `bestCaptainMove` found a
+ *   captain_hindsight - the team lost or tied (not a level playoff Matchup's
+ *                       advancing home Team) and `bestCaptainMove` found a
  *                       single bench move that would have beaten the
  *                       opponent's score of record.
  *
