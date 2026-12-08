@@ -77,3 +77,20 @@ describe('useMatchupPreview viewer first', () => {
     expect(model.game.winProbability.viewerPct).toBeGreaterThan(50);
   });
 });
+
+describe('useMatchupPreview isFinal', () => {
+  const scored = (status, final) => row(3, {
+    status,
+    final,
+    home: { teamId: 3, score: 80, expectedFinal: null },
+    away: { teamId: 7, score: 80, expectedFinal: null },
+  });
+
+  test('a final Matchup reads isFinal true', () => {
+    expect(setup(3, { 3: [scored('final', true)] }).game.isFinal).toBe(true);
+  });
+
+  test('a played Matchup awaiting its final reads isFinal false', () => {
+    expect(setup(3, { 3: [scored('played', false)] }).game.isFinal).toBe(false);
+  });
+});
