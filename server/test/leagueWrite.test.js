@@ -418,3 +418,106 @@ test('a write given an injected db opens its transaction on that pool, not the m
   );
   fake.assertClean();
 });
+
+// LEAGUE_LOCK_TIMEOUT_MS bounds the wait for the League row (issue 3273). The bound
+// is set on the lock statement and lifted straight after it; unset, nothing changes.
+const LOCK_TIMEOUT_SQL = /^SET LOCAL lock_timeout = /;
+const SQLSTATE_LOCK_NOT_AVAILABLE = (message) => Object.assign(new Error(message), { code: '55P03' });
+const lockTimeoutSet = () => [LOCK_TIMEOUT_SQL, () => ({ rows: [] }), 'client'];
+const lockTimesOut = () => [LOCK, () => { throw SQLSTATE_LOCK_NOT_AVAILABLE('canceling statement due to lock timeout'); }, 'client'];
+
+async function withLockTimeout(value, fn) {
+  const before = process.env.LEAGUE_LOCK_TIMEOUT_MS;
+  if (value === undefined) delete process.env.LEAGUE_LOCK_TIMEOUT_MS;
+  else process.env.LEAGUE_LOCK_TIMEOUT_MS = value;
+  try {
+    return await fn();
+  } finally {
+    if (before === undefined) delete process.env.LEAGUE_LOCK_TIMEOUT_MS;
+    else process.env.LEAGUE_LOCK_TIMEOUT_MS = before;
+  }
+}
+
+test('with LEAGUE_LOCK_TIMEOUT_MS set, the lock is bounded, the bound is lifted before the body, and the body runs under no bound', async (t) => {
+  const fake = world(t, [lockTimeoutSet(), [/^UPDATE "leagues" SET "name"/, () => ({ rows: [] }), 'client']]);
+  await withLockTimeout('3000', () =>
+    leagueWrite({ leagueId: LEAGUE_ID, label: 'test' }, async ({ client }) => {
+      await client.query('UPDATE "leagues" SET "name" = $1 WHERE "id" = $2', ['x', LEAGUE_ID]);
+    })
+  );
+  assert.deepEqual(
+    fake.calls.map((c) => c.text),
+    [
+      'BEGIN',
+      'SET LOCAL lock_timeout = 3000',
+      'UPDATE "leagues" SET "board_version" = "board_version" + 1 WHERE "id" = $1 RETURNING *',
+      'SET LOCAL lock_timeout = 0',
+      'UPDATE "leagues" SET "name" = $1 WHERE "id" = $2',
+      'COMMIT',
+    ],
+    'the bound brackets the lock alone; the body follows unbounded'
+  );
+  fake.assertClean();
+});
+
+test('with LEAGUE_LOCK_TIMEOUT_MS unset or not a positive integer, the lock is still the first statement after BEGIN and no bound is set', async () => {
+  for (const value of [undefined, 'abc']) {
+    const fake = createFakePool([[LOCK, () => ({ rows: [{ id: LEAGUE_ID, name: 'Lakers' }] }), 'client']]);
+    await withLockTimeout(value, () => leagueWrite({ leagueId: LEAGUE_ID, db: fake, label: 'test' }, async () => {}));
+    assert.match(fake.calls[1].text, LOCK, `the lock is the first statement after BEGIN with ${value}`);
+    assert.ok(!fake.calls.some((c) => /lock_timeout/.test(c.text)), `no bound is set with ${value}`);
+    fake.assertClean();
+  }
+});
+
+test('a League-row wait that hits the bound rejects LeagueBusyError (503, LEAGUE_BUSY), rolls back, frees the client and never runs the body', async () => {
+  const fake = createFakePool([lockTimeoutSet(), lockTimesOut()]);
+  let ran = false;
+  await withLockTimeout('3000', () =>
+    assert.rejects(
+      leagueWrite({ leagueId: LEAGUE_ID, db: fake, label: 'test' }, async () => {
+        ran = true;
+      }),
+      (error) =>
+        error.statusCode === 503 &&
+        error.code === 'LEAGUE_BUSY' &&
+        error.message === 'This League is busy. Try again in a moment.'
+    )
+  );
+  assert.ok(fake.calls.some((c) => c.text === 'ROLLBACK'), 'the transaction rolled back');
+  assert.equal(ran, false, 'the body never ran');
+  assert.deepEqual(fake.releaseArgs(), [undefined], 'the client went back to the pool after a clean rollback');
+  fake.assertClean();
+});
+
+test('a 55P03 raised by the body is not converted to LeagueBusyError', async (t) => {
+  const fake = world(t, [lockTimeoutSet()]);
+  const boom = SQLSTATE_LOCK_NOT_AVAILABLE('the body timed out on its own lock');
+  await withLockTimeout('3000', () =>
+    assert.rejects(
+      leagueWrite({ leagueId: LEAGUE_ID, label: 'test' }, async () => {
+        throw boom;
+      }),
+      (error) => error === boom
+    )
+  );
+  fake.assertClean();
+});
+
+test('a nested write issues none of the lock-timeout statements; only the outer lock is bounded', async (t) => {
+  const fake = world(t, [lockTimeoutSet()]);
+  await withLockTimeout('3000', () =>
+    leagueWrite({ leagueId: LEAGUE_ID, label: 'outer' }, async (outer) => {
+      await leagueWrite({ leagueId: LEAGUE_ID, label: 'inner', within: outer }, async () => {});
+    })
+  );
+  assert.equal(fake.calls.filter((c) => LOCK_TIMEOUT_SQL.test(c.text) || c.text === 'SET LOCAL lock_timeout = 0').length, 2, 'the outer lock alone sets and lifts the bound');
+  fake.assertClean();
+});
+
+test('a creating write takes no lock and so issues no lock-timeout statement', async (t) => {
+  const fake = world(t, [lockTimeoutSet(), [INSERT_LEAGUE, () => ({ rows: [CREATED] }), 'client']]);
+  await withLockTimeout('3000', () => leagueWrite({ create: createLeague, label: 'test' }, async () => {}));
+  assert.ok(!fake.calls.some((c) => /lock_timeout/.test(c.text)), 'no bound is set');
+  fake.assertClean();
+});
