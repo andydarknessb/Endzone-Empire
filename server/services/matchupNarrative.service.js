@@ -8,6 +8,7 @@ const expectedFinal = require('./expectedFinal.service');
 const { computeStandings } = require('./season.service');
 const { countedRoster } = require('./countedRoster.service');
 const { rulesForLeague, calculateFantasyPoints, round2 } = require('./scoringRules');
+const { homeAdvancesOnTie } = require('./seasonChampion');
 
 /**
  * Matchup narrative (ADR 0063, CONTEXT.md): per Matchup a preview (once the
@@ -59,6 +60,9 @@ function templatePostgame(f) {
   const tail = f.closest ? ', the closest finish of the week' : '';
   if (f.winner === 'tie') {
     lines.push(`${home.token} and ${away.token} tied ${home.score} to ${away.score} this week${tail}.`);
+  } else if (home.score === away.score) {
+    // A level playoff Matchup: its winner is the home Team, which advanced (#3274).
+    lines.push(`${home.token} advanced past ${away.token} as the home Team, ${home.score} to ${away.score} this week${tail}.`);
   } else {
     const [w, l] = f.winner === home.token ? [home, away] : [away, home];
     lines.push(`${w.token} beat ${l.token} ${w.score} to ${l.score} this week${tail}.`);
@@ -314,7 +318,7 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
       const full = {
         home,
         away,
-        winner: home.score === away.score ? 'tie' : home.score > away.score ? home.token : away.token,
+        winner: home.score === away.score && !homeAdvancesOnTie(m) ? 'tie' : home.score >= away.score ? home.token : away.token,
         closest: finals.length > 1 && margin(m) === smallest,
       };
       // The prompt carries scores and top scorers, not the W-L records.

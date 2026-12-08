@@ -35,6 +35,34 @@ test('buildRecapFacts identifies closest matchup and biggest blowout', () => {
   assert.equal(facts.biggestBlowout.home, 'C');
 });
 
+// #3274: a level non-consolation playoff Matchup advances its home Team.
+const playoffTie = (home, away, hs, as, ids = {}) => ({
+  ...matchup(home, away, hs, as), is_playoff: true, is_consolation: false, ...ids,
+});
+
+test('#3274: a tied playoff closest finish says the home Team advanced, not that it edged by 0', () => {
+  const text = templateNarrative(buildRecapFacts(5, [playoffTie('A', 'B', 100, 100)]));
+  assert.match(text, /A advanced past B as the home Team \(100-100\)/);
+  assert.equal(text.includes('edged'), false);
+});
+
+test('#3274: a tied regular-season closest finish reads as a tie, not edged by 0', () => {
+  const text = templateNarrative(buildRecapFacts(5, [matchup('A', 'B', 100, 100)]));
+  assert.match(text, /A and B tied \(100-100\)/);
+  assert.equal(text.includes('by just 0'), false);
+});
+
+test('#3274: a one-point playoff win still reads as edged by just 1', () => {
+  const text = templateNarrative(buildRecapFacts(5, [playoffTie('A', 'B', 100, 99)]));
+  assert.match(text, /A edged B by just 1/);
+});
+
+test('#3274: a tied high score goes to the lowest team id, the Top Scorer trophy tiebreak', () => {
+  // The home side is team 12, so a first-side tie would name the wrong Team.
+  const facts = buildRecapFacts(5, [{ ...matchup('Other', 'Champ', 120, 120), home_team_id: 12, away_team_id: 11 }]);
+  assert.deepEqual(facts.highestScorer, { team: 'Champ', points: 120 });
+});
+
 test('buildRecapFacts ignores non-final matchups and handles an empty week', () => {
   const facts = buildRecapFacts(1, [matchup('A', 'B', 10, 5, false)]);
   assert.equal(facts.matchupCount, 0);
