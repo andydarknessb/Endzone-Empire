@@ -121,7 +121,9 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
     // a different tied holder than a reconcile would.
     awarded.push(...(await resolveWeeklyHighScoreTrophy(client, { leagueId, season, week })));
 
-    if (deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
+    // #3257: a rollover can commit during the follow-up, so the League row may
+    // already read pre-draft; the caller's seasonComplete is the season's end.
+    if (seasonComplete === true || deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
       const all = await client.query(
         `SELECT * FROM "matchups" WHERE "league_id" = $1 AND "season" = $2`,
         [leagueId, season]
@@ -247,7 +249,7 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
   // plus ON CONFLICT DO NOTHING), need no lock, and are never revoked, so they
   // have nothing to serialize against a reconcile. A failure here is logged and
   // never takes back what the transaction already wrote.
-  const lineupAwarded = await awardLineupTrophies({ league, leagueId, season, week });
+  const lineupAwarded = await awardLineupTrophies({ league, leagueId, season, week, seasonComplete: seasonComplete === true });
   awarded.push(...lineupAwarded);
 
   // Called shots (#1860, ADR 0054): judged here, once, before the Recap that
@@ -338,7 +340,7 @@ function bestCaptainMove({ counted, rosterSlots, margin }) {
  * row that would be, as `{ table, leagueId, season, week, type, ... }`; a dry
  * run writes nothing and, like the insert, skips a row that already exists.
  */
-async function awardLineupTrophies({ league, leagueId, season, week, backfill = null }) {
+async function awardLineupTrophies({ league, leagueId, season, week, seasonComplete = false, backfill = null }) {
   if (league.best_ball) return [];
   const { dryRun = false, onRow = () => {} } = backfill || {};
   const awarded = [];
@@ -424,7 +426,7 @@ async function awardLineupTrophies({ league, leagueId, season, week, backfill = 
         )).rows[0]);
       if (written) onRow({ table: 'league_analytics', leagueId, season, week, type: POINTS_LEFT_TYPE, data: { teams: pointsLeft } });
     }
-    if (!backfill && deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
+    if (!backfill && (seasonComplete === true || deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE)) {
       // Fewest over the regular season, the weeks every team plays (a playoff
       // row holds only the teams still alive, so summing it would reward a team
       // for being eliminated). Independent of this week's own row: a week that
