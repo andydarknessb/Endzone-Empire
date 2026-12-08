@@ -725,6 +725,92 @@ test('a refused card action shows the server\'s sentence in an alert with no Ret
   expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 });
 
+// How many times the trades list was read, so a test counts the re-reads a refusal caused.
+const tradeReads = () => apiClient.get.mock.calls.filter(([url]) => url.startsWith('/api/trades')).length;
+
+test('a stale 409 on Decline re-reads the trades: the card loses Decline, focus lands on its heading, the refusal stays', async () => {
+  let list = [pendingTrade()];
+  mockGetSequence({ trades: () => list, myTeamId: 20 });
+  apiClient.post.mockImplementation(() => {
+    list = [pendingTrade({ status: 'accepted' })];
+    return Promise.reject({ response: { status: 409, data: { error: 'trade is accepted, not pending' } } });
+  });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  await waitFor(() => expect(within(screen.getByTestId('trade-5')).queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByTestId('trade-5')).getByRole('heading', { level: 2 })).toHaveFocus());
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is accepted, not pending');
+});
+
+test.each([404, 409])('a refused Decline with status %i re-reads the trades once and keeps the refusal', async (status) => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status, data: { error: 'trade is not pending' } } });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is not pending');
+});
+
+test.each([
+  [403, 'not your trade'],
+  [500, 'server exploded'],
+])('a refused Decline with status %i re-reads nothing and leaves focus where it was', async (status, sentence) => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status, data: { error: sentence } } });
+
+  renderScreen();
+  const c = await findCard();
+  const decline = c.getByRole('button', { name: 'Decline' });
+  const readsBefore = tradeReads();
+  await userEvent.click(decline);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+  expect(tradeReads()).toBe(readsBefore);
+  expect(decline).toHaveFocus();
+});
+
+test('a re-read that fails after a stale refusal leaves the refusal on screen', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status: 409, data: { error: 'trade is accepted, not pending' } } });
+
+  renderScreen();
+  const c = await findCard();
+  apiClient.get.mockRejectedValue(new Error('network down'));
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  await waitFor(() => expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled());
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is accepted, not pending');
+});
+
+test('a successful Decline re-reads exactly once and clears the list', async () => {
+  let list = [pendingTrade()];
+  mockGetSequence({ trades: () => list, myTeamId: 20 });
+  apiClient.post.mockImplementation(() => {
+    list = [];
+    return Promise.resolve({});
+  });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await screen.findByText('No Pending Trades');
+  expect(tradeReads()).toBe(readsBefore + 1);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
 test('Analyze Trade on an existing trade card posts the trade id and renders a fair verdict chip', async () => {
   mockGetSequence({ trades: [pendingTrade()] });
   apiClient.post.mockImplementation((url) => {
