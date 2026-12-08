@@ -405,3 +405,52 @@ test('startDraft: each keeper pre-fill calls the gate, and its bypass set is exa
   assert.equal(fake.matching(insert('team_players')).length, 2, 'both keepers were rostered');
   fake.assertClean();
 });
+
+// --- the keeper pre-fill refuses a second id of a rostered Player (#3304) -----
+
+// Keepers 101 (Team 11) and 102 (Team 12) are two ids of one identity set. The
+// twin read for 102 sees 101's roster row only because both keepers share one client.
+function twinKeeperStart(t) {
+  const rostered = [];
+  const twinReads = [];
+  const fake = draftStartPool({
+    league: { ...KEEPER_FILLED_LEAGUE, roster_limit: 2 },
+    keepers: [{ team_id: 11, player_id: 101, draft_round: 1 }, { team_id: 12, player_id: 102, draft_round: 1 }],
+    teams: TWO_TEAMS,
+    extra: [
+      [insert('team_players'), (text, params) => {
+        rostered.push(params[2]);
+        return { rows: [], rowCount: 1 };
+      }],
+      [/^WITH "roster_identity" AS \(/, (text, params) => {
+        twinReads.push(params);
+        return params[1] === 102 && rostered.includes(101) ? { rows: [{ twin_id: 101 }] } : { rows: [] };
+      }],
+    ],
+  }).install(t);
+  return { fake, rostered, twinReads };
+}
+
+test('startDraft refuses a keeper set naming two ids of one identity set, rolling back with the twin keeper unwritten', async (t) => {
+  const { fake, rostered } = twinKeeperStart(t);
+
+  await assert.rejects(
+    startDraft({ leagueId: 1, userId: 7 }),
+    (error) => error.statusCode === 409 && /already rostered/.test(error.message)
+  );
+
+  assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
+  assert.equal(fake.matching(/^COMMIT$/).length, 0);
+  assert.deepEqual(rostered, [101], 'only the first keeper reached team_players');
+  assert.equal(fake.matching(insert('draft_picks')).length, 1, 'only the first keeper reached draft_picks');
+  fake.assertClean();
+});
+
+test('startDraft reads the rostered twin once per keeper, in keeper order, before that keeper writes', async (t) => {
+  const { fake, twinReads } = twinKeeperStart(t);
+
+  await assert.rejects(startDraft({ leagueId: 1, userId: 7 }));
+
+  assert.deepEqual(twinReads, [[1, 101], [1, 102]]);
+  fake.assertClean();
+});
