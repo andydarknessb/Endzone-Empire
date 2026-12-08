@@ -460,98 +460,104 @@ async function readPlayersPage(query, { db = pool } = {}) {
   // can't be decided by the database a page at a time.
   const needsFullPool = projectionSort || byeSort || upgradeSort || figureSort || byeWeeksFilter.length > 0;
 
-  const params = [];
-  const where = [];
-  if (effectivePositions) {
-    params.push(effectivePositions);
-    where.push(`"position" = ANY($${params.length})`);
-  }
-  if (search) {
-    params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
-    where.push(`"name" ILIKE $${params.length}`);
-  }
-  if (availableOnly) {
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "team_players"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-    )`);
-  }
-  if (availability === 'free_agent' && blanketWaiversOpen) {
-    where.push('FALSE');
-  } else if (availability === 'free_agent') {
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "team_players"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-    )`);
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "waiver_players"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-        AND "available_at" > now()
-    )`);
-    // A pending Waiver claim waiting on him puts him on waivers too (CONTEXT.md, Free agent).
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "waiver_claims"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-        AND "status" = 'pending'
-    )`);
-    // The kickoff hold: a kicked-off team's Player is on waivers until the week clear.
-    params.push(kickedTeams);
-    where.push(`NOT (COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
-  } else if (availability === 'waivers' && blanketWaiversOpen) {
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "team_players"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-    )`);
-  } else if (availability === 'waivers') {
-    params.push(leagueIdNum);
-    where.push(`NOT EXISTS (
-      SELECT 1 FROM "team_players"
-      WHERE "league_id" = $${params.length}
-        AND "player_id" = ANY("players"."identity_ids")
-    )`);
-    params.push(leagueIdNum);
-    const leagueParam = params.length;
-    params.push(kickedTeams);
-    where.push(`(EXISTS (
-      SELECT 1 FROM "waiver_players"
-      WHERE "league_id" = $${leagueParam}
-        AND "player_id" = ANY("players"."identity_ids")
-        AND "available_at" > now()
-    ) OR EXISTS (
-      SELECT 1 FROM "waiver_claims"
-      WHERE "league_id" = $${leagueParam}
-        AND "player_id" = ANY("players"."identity_ids")
-        AND "status" = 'pending'
-    ) OR COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
-  } else if (availability === 'my_team') {
-    params.push(leagueIdNum, userId);
-    where.push(`EXISTS (
-      SELECT 1 FROM "team_players"
-      JOIN "teams" ON "teams"."id" = "team_players"."team_id"
-      WHERE "team_players"."league_id" = $${params.length - 1}
-        AND "teams"."owner_id" = $${params.length}
-        AND "team_players"."player_id" = ANY("players"."identity_ids")
-    )`);
-  } else if (availability === 'rostered') {
-    params.push(leagueIdNum, userId);
-    where.push(`EXISTS (
-      SELECT 1 FROM "team_players"
-      JOIN "teams" ON "teams"."id" = "team_players"."team_id"
-      WHERE "team_players"."league_id" = $${params.length - 1}
-        AND "teams"."owner_id" <> $${params.length}
-        AND "team_players"."player_id" = ANY("players"."identity_ids")
-    )`);
-  }
+  // The pool's WHERE: the League's availability lock, then the position and name filters.
+  // poolTotal (#3292) builds it again with the user's filters removed, hence a function.
+  const poolWhere = (positions, searchTerm) => {
+    const params = [];
+    const where = [];
+    if (positions) {
+      params.push(positions);
+      where.push(`"position" = ANY($${params.length})`);
+    }
+    if (searchTerm) {
+      params.push(`%${searchTerm.replace(/[\\%_]/g, '\\$&')}%`);
+      where.push(`"name" ILIKE $${params.length}`);
+    }
+    if (availableOnly) {
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "team_players"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+      )`);
+    }
+    if (availability === 'free_agent' && blanketWaiversOpen) {
+      where.push('FALSE');
+    } else if (availability === 'free_agent') {
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "team_players"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+      )`);
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "waiver_players"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+          AND "available_at" > now()
+      )`);
+      // A pending Waiver claim waiting on him puts him on waivers too (CONTEXT.md, Free agent).
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "waiver_claims"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+          AND "status" = 'pending'
+      )`);
+      // The kickoff hold: a kicked-off team's Player is on waivers until the week clear.
+      params.push(kickedTeams);
+      where.push(`NOT (COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
+    } else if (availability === 'waivers' && blanketWaiversOpen) {
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "team_players"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+      )`);
+    } else if (availability === 'waivers') {
+      params.push(leagueIdNum);
+      where.push(`NOT EXISTS (
+        SELECT 1 FROM "team_players"
+        WHERE "league_id" = $${params.length}
+          AND "player_id" = ANY("players"."identity_ids")
+      )`);
+      params.push(leagueIdNum);
+      const leagueParam = params.length;
+      params.push(kickedTeams);
+      where.push(`(EXISTS (
+        SELECT 1 FROM "waiver_players"
+        WHERE "league_id" = $${leagueParam}
+          AND "player_id" = ANY("players"."identity_ids")
+          AND "available_at" > now()
+      ) OR EXISTS (
+        SELECT 1 FROM "waiver_claims"
+        WHERE "league_id" = $${leagueParam}
+          AND "player_id" = ANY("players"."identity_ids")
+          AND "status" = 'pending'
+      ) OR COALESCE(fn_normalize_nfl_team("players"."nfl_team"), '') = ANY($${params.length}::text[]))`);
+    } else if (availability === 'my_team') {
+      params.push(leagueIdNum, userId);
+      where.push(`EXISTS (
+        SELECT 1 FROM "team_players"
+        JOIN "teams" ON "teams"."id" = "team_players"."team_id"
+        WHERE "team_players"."league_id" = $${params.length - 1}
+          AND "teams"."owner_id" = $${params.length}
+          AND "team_players"."player_id" = ANY("players"."identity_ids")
+      )`);
+    } else if (availability === 'rostered') {
+      params.push(leagueIdNum, userId);
+      where.push(`EXISTS (
+        SELECT 1 FROM "team_players"
+        JOIN "teams" ON "teams"."id" = "team_players"."team_id"
+        WHERE "team_players"."league_id" = $${params.length - 1}
+          AND "teams"."owner_id" <> $${params.length}
+          AND "team_players"."player_id" = ANY("players"."identity_ids")
+      )`);
+    }
+    return { params, where };
+  };
+  const { params, where } = poolWhere(effectivePositions, search);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   // Fallback rank inputs for IDP rows: individual defenders never carry ADP
@@ -569,7 +575,8 @@ async function readPlayersPage(query, { db = pool } = {}) {
   // by the outer WHERE - ranks must stay global ("LB #5" can't become "#1"
   // because four LBs are rostered in this league). A per-row correlated
   // subquery here was ~15x slower on the unfiltered rank sort.
-  const queryText = `
+  // The identity CTEs: the page read and the poolTotal count (#3292) both read canonical players.
+  const identityCtes = `
     WITH "player_identities" AS (
       SELECT "source".*,
              ARRAY_AGG("source"."id") OVER (
@@ -587,7 +594,9 @@ async function readPlayersPage(query, { db = pool } = {}) {
     ),
     "canonical_players" AS (
       SELECT * FROM "player_identities" WHERE "identity_rank" = 1
-    ),
+    )`;
+  const queryText = `
+    ${identityCtes},
     "idp_ranks" AS (
       SELECT "pss"."player_id",
              RANK() OVER (
@@ -615,6 +624,19 @@ async function readPlayersPage(query, { db = pool } = {}) {
 
   const result = await db.query(queryText, params);
   const sqlTotal = result.rows[0] ? Number(result.rows[0].total_count) : 0;
+  // #3292: the Waivers header counts the League's waiver pool, not the rows a search or
+  // position keeps. Answered for availability=waivers only; the count runs only when a user
+  // filter is set, since otherwise the read already is the pool.
+  const userFiltered = Boolean(search || requestedPositions || byeWeeksFilter.length > 0);
+  let poolCount = null;
+  if (availability === 'waivers' && userFiltered) {
+    const pool = poolWhere(rosterable ? [...rosterable] : null, null);
+    const countResult = await db.query(
+      `${identityCtes} SELECT COUNT(*)::int AS "pool_total" FROM "canonical_players" AS "players" WHERE ${pool.where.join(' AND ')}`,
+      pool.params,
+    );
+    poolCount = Number(countResult.rows[0].pool_total);
+  }
   const players = dedupePlayerRows(
     result.rows.map(({ total_count, identity_rank, ...p }) => p),
   );
@@ -903,6 +925,7 @@ async function readPlayersPage(query, { db = pool } = {}) {
     pageSize: PAGE_SIZE,
     totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     total,
+    ...(availability === 'waivers' ? { poolTotal: poolCount ?? total } : {}),
     context,
   };
 }
