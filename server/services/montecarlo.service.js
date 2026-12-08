@@ -412,11 +412,17 @@ function withRankChange(rankings, previousRankings) {
  * row, so history is already there — see league_analytics unique constraint).
  */
 async function getLatestPowerRankings({ leagueId }) {
+  const leagueResult = await pool.query(
+    `SELECT "current_season" FROM "leagues" WHERE "id" = $1`,
+    [leagueId]
+  );
+  const season = leagueResult.rows[0]?.current_season;
+  if (season == null) return null;
   const result = await pool.query(
     `SELECT "season", "week", "data" FROM "league_analytics"
-     WHERE "league_id" = $1 AND "type" = 'power_rankings'
+     WHERE "league_id" = $1 AND "type" = 'power_rankings' AND "season" = $2
      ORDER BY "season" DESC, "week" DESC LIMIT 2`,
-    [leagueId]
+    [leagueId, season]
   );
   const latest = result.rows[0];
   if (!latest) return null;
