@@ -127,6 +127,21 @@ test('GET keeper-candidates: the archived rosters stand in for the empty current
   fake.assertClean();
 });
 
+test('GET keeper-candidates: an archived Team lists players by position then name, as its current roster does', async (t) => {
+  const fake = leaguePool({
+    archive: [
+      { team_id: 11, player_id: 101, player_name: 'Zed Receiver', position: 'WR', nfl_team: 'DAL' },
+      { team_id: 11, player_id: 100, player_name: 'Amy Back', position: 'RB', nfl_team: 'DAL' },
+    ],
+  }).install(t);
+
+  const res = await candidates();
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.map((row) => row.id), [100, 101]);
+  fake.assertClean();
+});
+
 test('control: with no archived season, keeping stays lenient and candidates stay empty', async (t) => {
   const fake = leaguePool({ archive: null }).install(t);
 

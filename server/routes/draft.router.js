@@ -372,7 +372,9 @@ router.get('/league/:id/keeper-candidates', async (req, res) => {
     const archived = (await archivedRosters(pool, leagueId)) || [];
     const fromArchive = archived
       .filter((row) => !rostered.has(row.team_id))
-      .map((row) => ({ team_id: row.team_id, id: row.player_id, name: row.player_name, position: row.position, nfl_team: row.nfl_team }));
+      .map((row) => ({ team_id: row.team_id, id: row.player_id, name: row.player_name, position: row.position, nfl_team: row.nfl_team }))
+      // The panel lists candidates in the order sent, so match the current roster's order.
+      .sort((a, b) => a.team_id - b.team_id || (a.position ?? '').localeCompare(b.position ?? '') || (a.name ?? '').localeCompare(b.name ?? ''));
     res.json([...result.rows, ...fromArchive]);
   } catch (error) {
     console.error('Error fetching keeper candidates', error);
