@@ -1466,6 +1466,7 @@ for (const [name, trade, run] of [
   ['counterTrade', AUTH_PENDING, () => counterTrade({ tradeId: 5, userId: AUTH_STRANGER, playerIds: [21] })],
   ['vetoTrade', AUTH_ACCEPTED, () => vetoTrade({ tradeId: 5, userId: AUTH_STRANGER })],
   ['commissionerDecide', AUTH_PENDING, () => commissionerDecide({ tradeId: 5, userId: AUTH_STRANGER, approve: true })],
+  ['proposeTrade', AUTH_PENDING, () => proposeTrade({ leagueId: 1, userId: AUTH_STRANGER, receivingTeamId: 42, playerIds: [21] })],
 ]) {
   test(`${name}: a signed-in user who is not a member of the League is refused 403 before the League lock (#3262)`, async (t) => {
     const world = authWorld(trade).install(t);
