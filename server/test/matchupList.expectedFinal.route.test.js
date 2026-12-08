@@ -33,7 +33,7 @@ app.use(express.json());
 app.use('/api/league', leagueRouter);
 
 const LEAGUE_ID = 1;
-const LEAGUE = { id: LEAGUE_ID, scoring_preset: 'half_ppr', best_ball: false };
+const LEAGUE = { id: LEAGUE_ID, scoring_preset: 'half_ppr', best_ball: false, current_season: 2026 };
 const authed = (userId) => `Bearer ${signToken({ id: userId, username: `u${userId}` })}`;
 
 const row = (overrides = {}) => ({
@@ -57,6 +57,18 @@ const row = (overrides = {}) => ({
 
 const OPEN = row({ id: 7, week: 2 });
 const FINAL = row({ id: 6, week: 1, final: true, home_score: '90', away_score: '80' });
+
+// Answers the list's Matchups query the way Postgres would for the season and
+// week predicates the route binds: `"matchups"."season" = $n` names the bound
+// parameter, so the fake filters on what the SQL asks, not on the fixture.
+function matchupsFor(matchups, text, params) {
+  const season = /"matchups"\."season" = \$(\d+)/.exec(text);
+  const week = /"matchups"\."week" = \$(\d+)/.exec(text);
+  return matchups
+    .filter((m) => !season || m.season === params[season[1] - 1])
+    .filter((m) => !week || m.week === params[week[1] - 1])
+    .map((m) => ({ ...m }));
+}
 
 // Home has two starters not yet kicked off (projections 20.25 + 30.1);
 // away has one whose game is final at 5.0 actual (50 rushing yards).
@@ -85,7 +97,7 @@ for (let w = 1; w <= 18; w++) for (const team of ['KC', 'BUF', 'DAL']) BYE_ROWS.
 const FIXED_NOW = '2026-09-13T16:00:00.000Z';
 const HEALTHY = { outcome: 'recommendable', reason: null, numberTrusted: true };
 
-async function listMatchups(t, { matchups, starters = STARTERS, projections = PROJECTIONS, live = LIVE, narratives = [] }) {
+async function listMatchups(t, { matchups, starters = STARTERS, projections = PROJECTIONS, live = LIVE, narratives = [], league = LEAGUE, query = '' }) {
   t.mock.method(clock, 'now', () => new Date(FIXED_NOW));
   t.mock.method(projectionService, 'getWeeklyProjections', async () => {
     if (projections instanceof Error) throw projections;
@@ -106,8 +118,8 @@ async function listMatchups(t, { matchups, starters = STARTERS, projections = PR
   });
   const fake = createFakePool([
     [/^SELECT 1 FROM "teams"/, () => ({ rows: [{ '?column?': 1 }] })],
-    [/FROM "matchups" JOIN "teams" home/, () => ({ rows: matchups.map((m) => ({ ...m })) })],
-    [select('leagues'), () => ({ rows: [{ ...LEAGUE }] })],
+    [/FROM "matchups" JOIN "teams" home/, (text, params) => ({ rows: matchupsFor(matchups, text, params) })],
+    [select('leagues'), () => ({ rows: [{ ...league }] })],
     [/FROM "league_analytics"/, () => ({ rows: narratives })],
     [/FROM "lineup_entries"/, () => ({ rows: starters })],
     [/FROM "nfl_games" "ng"/, () => ({ rows: BYE_ROWS })],
@@ -117,7 +129,7 @@ async function listMatchups(t, { matchups, starters = STARTERS, projections = PR
   fake.install(t);
 
   const res = await request(app)
-    .get(`/api/league/${LEAGUE_ID}/matchups`)
+    .get(`/api/league/${LEAGUE_ID}/matchups${query}`)
     .set('Authorization', authed(42));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(fake.matching(/view_matchup_nfl_games/).length, 1);
@@ -193,12 +205,44 @@ test('a projection outage leaves the four fields null and the list still answers
   assert.equal(body[0].away_expected_final, null);
 });
 
-test('a list with only final matchups never reads the league row, lineups or projections', async (t) => {
+test('a list with only final matchups reads the league row for its season, never the lineups or projections', async (t) => {
   const { body, fake } = await listMatchups(t, { matchups: [FINAL] });
+  assert.equal(body.length, 1);
   assert.equal(body[0].home_expected_final, null);
-  assert.equal(fake.matching(/FROM "leagues"/).length, 0);
+  // The league row is read for its current_season; attachExpectedFinals scores open rows only.
+  assert.equal(fake.matching(/FROM "leagues"/).length, 1);
   assert.equal(fake.matching(/lineup_entries/).length, 0);
   assert.equal(projectionService.getWeeklyProjections.mock.calls.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// #3269: after a rollover the list reads the League's current season only. The
+// League is at 2027 with no 2027 Matchups yet, so last season's week 1 must not
+// come back as this season's. Red on the old list: it had no season predicate.
+// ---------------------------------------------------------------------------
+
+const LEAGUE_2027 = { ...LEAGUE, current_season: 2027 };
+const LAST_SEASON_WEEK_1 = row({ id: 5, season: 2026, week: 1, final: true, home_score: '97', away_score: '101' });
+const NEW_SEASON_WEEK_1 = row({ id: 8, season: 2027, week: 1 });
+
+test('after a rollover, a week request returns no Matchups of the old season', async (t) => {
+  const { body } = await listMatchups(t, { matchups: [LAST_SEASON_WEEK_1], league: LEAGUE_2027, query: '?week=1' });
+  assert.deepEqual(body, []);
+});
+
+test('after a rollover, the no-week list returns no Matchups of the old season either', async (t) => {
+  const { body } = await listMatchups(t, { matchups: [LAST_SEASON_WEEK_1], league: LEAGUE_2027 });
+  assert.deepEqual(body, []);
+});
+
+test('after a rollover, only the new season\'s Matchups come back beside the old ones', async (t) => {
+  const matchups = [LAST_SEASON_WEEK_1, NEW_SEASON_WEEK_1];
+  const { body } = await listMatchups(t, { matchups, league: LEAGUE_2027, query: '?week=1' });
+  assert.deepEqual(body.map((m) => m.id), [8]);
+  assert.equal(body[0].season, 2027);
+  assert.ok(body[0].status, 'the list row keeps its status');
+  const { body: noWeek } = await listMatchups(t, { matchups, league: LEAGUE_2027 });
+  assert.deepEqual(noWeek.map((m) => m.id), [8]);
 });
 
 // ---------------------------------------------------------------------------
