@@ -3,8 +3,9 @@
  * correction (#294). Refuses every DATABASE_URL* variable so this cannot run
  * against the shared application database.
  *
- * Covers the recovery/correction dry-run and apply behaviour, stable retries,
- * stale refusal, trophy reconciliation, rollback, and the database-enforced
+ * Covers the recovery/correction dry-run and apply behaviour, the in-play
+ * recovery refusal, stable retries, stale refusal, trophy reconciliation,
+ * rollback, and the database-enforced
  * append-only audit evidence: only a real Postgres runs the triggers that make
  * the audit trail append-only.
  */
@@ -59,9 +60,10 @@ if (!ENABLED) {
        RETURNING "id"`
     );
     userId = user.rows[0].id;
+    // The League has moved past SEASON, so recovering SEASON is allowed (#3258).
     const league = await pool.query(
-      `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "pickem_only")
-       VALUES ('Pickem Operator PG', $1, 'pkoprtpg', true) RETURNING "id"`,
+      `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "pickem_only", "current_season", "season_status")
+       VALUES ('Pickem Operator PG', $1, 'pkoprtpg', true, 2095, 'regular') RETURNING "id"`,
       [userId]
     );
     leagueId = league.rows[0].id;
@@ -83,6 +85,41 @@ if (!ENABLED) {
     if (leagueId) await pool.query('DELETE FROM "leagues" WHERE "id" = $1', [leagueId]);
     if (userId) await pool.query('DELETE FROM "users" WHERE "id" = $1', [userId]);
     await pool.end();
+  });
+
+  test('recovery refuses a season still in play and accepts a completed season or a later one', async () => {
+    const input = {
+      db: pool,
+      leagueId,
+      season: SEASON,
+      operatorId: userId,
+      reason: 'Signed commissioner archive verified',
+      source: 'support-case-pg-294',
+      proposed: { outcome: 'champions', mode: 'straight', champions: [champion()] },
+    };
+    const setLeague = (currentSeason, seasonStatus) => pool.query(
+      `UPDATE "leagues" SET "current_season" = $1, "season_status" = $2 WHERE "id" = $3`,
+      [currentSeason, seasonStatus, leagueId]
+    );
+
+    await setLeague(SEASON, 'regular');
+    for (const apply of [false, true]) {
+      await assert.rejects(
+        recover({ ...input, apply }),
+        (error) => error.code === 'PICKEM_SEASON_RESULT_INVALID_STATE',
+        `apply: ${apply}`
+      );
+    }
+    assert.deepEqual(await auditTrailOf({ db: pool, leagueId, season: SEASON }), []);
+    assert.equal((await resultOf({ db: pool, leagueId, season: SEASON })).outcome, 'missing');
+
+    // Controls are dry runs: an applied control would append an audit row the
+    // database never lets go of, and the main test below needs a clean season.
+    await setLeague(SEASON, 'complete');
+    assert.equal((await recover(input)).dryRun, true);
+    await setLeague(SEASON + 1, 'regular');
+    assert.equal((await recover(input)).dryRun, true);
+    await setLeague(SEASON + 1, 'regular');
   });
 
   test('recovery and correction are dry-runnable, audited, idempotent, stale-safe, and atomic', async () => {
