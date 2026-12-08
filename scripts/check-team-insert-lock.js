@@ -40,10 +40,9 @@
  * A `cache.leagueWrite(` (a method of another object) is not a League write.
  * FAIL CLOSED: a call counts only if its brackets pair (each closer matches the
  * opener on top of the stack, and the call's own `(` closes at its `)`), and its range
- * holds no escaped parenthesis. Regex literals are not masked, so a `[`, `{` or `(`
- * inside one can unpair a call's brackets and stretch its range; such a call is not
- * counted, and its insert reads red. A regex holding an unpaired bracket or `\(`/`\)`
- * inside a League write's range turns the guard red until it moves out of the call.
+ * holds no escaped parenthesis. Regex literal bodies are blanked like string bodies
+ * (#3248), so a `[`, `{`, `(`, quote or backtick inside one is never read as code and
+ * cannot unpair a call or move an insert into or out of its body.
  * A League write opened inside an `afterCommit(` closure also reads red, because its
  * insert sits in the excluded range: that is a false red, failing closed.
  *
@@ -116,7 +115,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { stripComments } = require('./check-color-literals');
+const { stripComments, isRegexContext, scanRegexLiteral } = require('./check-color-literals');
 
 const REPO = path.join(__dirname, '..');
 const EXTENSIONS = new Set(['.js', '.jsx']);
@@ -172,10 +171,9 @@ const OPENER_OF = Object.freeze({ ')': '(', ']': '[', '}': '{' });
  * a perfectly locked insert. Indices stay aligned with the unmasked source, so a
  * range found here slices the SQL back out of the unmasked copy.
  *
- * Regex literals are NOT masked (telling `/` division from a regex opener needs
- * a full tokenizer). A regex literal carrying an UNBALANCED brace could still
- * mis-scope, but that fails CLOSED (a spurious violation a human sees), never
- * open, and no such literal exists on a Team-insert path today.
+ * A regex literal's body is blanked the same way (#3248), so a quote, a backtick
+ * or a bracket inside one is never read as code. Regex versus division is the
+ * call stripComments already makes (isRegexContext), so the two scans agree.
  */
 function maskLiterals(source) {
   const out = source.split('');
@@ -200,6 +198,18 @@ function maskLiterals(source) {
       }
       i = j + 1;
       continue;
+    }
+    if (c === '/' && source[i + 1] !== '/' && source[i + 1] !== '*' && isRegexContext(source.slice(0, i))) {
+      const end = scanRegexLiteral(source, i);
+      if (end !== null) {
+        let close = end - 1;
+        while (source[close] !== '/') close -= 1; // the closing slash; any flags follow it
+        for (let p = i + 1; p < close; p += 1) {
+          if (source[p] !== '\n') out[p] = ' ';
+        }
+        i = end;
+        continue;
+      }
     }
     i += 1;
   }
@@ -427,8 +437,9 @@ function callsOf(masked, pattern) {
 /**
  * The leagueWrite calls whose BODY (last argument) is the League write. A call whose
  * brackets do not pair (callArguments returns null) is not counted. A call whose range
- * holds an escaped parenthesis is not counted either: only a regex literal (which
- * maskLiterals does not blank) can hold one. Both fail closed.
+ * still holds an escaped parenthesis is not counted either: maskLiterals blanks every
+ * regex literal it can close (#3248), so one left here is a backslash outside any
+ * literal, which is not valid JS, and it fails closed.
  */
 function leagueWriteBodies(masked) {
   return callsOf(masked, LEAGUE_WRITE_CALL).filter(
