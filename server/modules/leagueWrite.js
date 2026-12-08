@@ -128,6 +128,7 @@ async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, 
   let id = leagueId;
   let result;
   try {
+    // withTransaction closes the transaction (ADR 0033); a Refusal resolves the write to its value.
     result = await withTransaction(
       db,
       async (client) => {
