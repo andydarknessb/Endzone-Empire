@@ -54,7 +54,7 @@ const BYE_OPTIONS = [{ value: "", label: "Any" }, ...Array.from({ length: 18 }, 
  * Watch action and open handler, and `renderTableHead({ bestBall, currentWeek, sort, dir, onHeaderSort, isSortable })`
  * returns the desktop header (its header buttons call `onHeaderSort(key)`), `columnCount` is its width. The caller also passes the filter-row
  * controls that are not the list's own (`leadingControl`, `afterAvailabilityControl`).
- * `onLoaded({ players, context, total })` reports every successful read so the caller
+ * `onLoaded({ players, context, total, poolTotal })` reports every successful read so the caller
  * can build the Decision card context over the same page of players; `onError`
  * receives the refusal message, or null when a read starts. A read that a newer
  * one has superseded sets and reports nothing (#3054). `ref.refresh()` re-reads
