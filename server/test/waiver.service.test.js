@@ -132,11 +132,11 @@ test('claimTarget admits an unrostered player during the blanket waiver window',
 // --- two ids for one Player (#3255): the claim check asks about the identity set ---
 // Players 1 and 2 are one identity set. The reads answer only for the ids they are
 // sent (params[1]), as the database does; `rostered` is [{ team_id, player_id }].
-const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1: [1, 2], 2: [1, 2] }, clearAt = new Date(Date.now() + 3600e3) }) => createFakePool([
+const twinWorld = (t, { playerId = 2, waiverIds = [], rostered = [], sets = { 1: [1, 2], 2: [1, 2] }, clearAt = new Date(Date.now() + 3600e3), blanketAt = null }) => createFakePool([
   [/^SELECT \* FROM "leagues"/, () => ({
     rows: [{
       id: 1, pickem_only: false, waiver_type: 'priority', transactions_locked: false,
-      waivers_clear_at: null, roster_limit: 16, ir_slots: 0, draft_status: 'complete',
+      waivers_clear_at: blanketAt, roster_limit: 16, ir_slots: 0, draft_status: 'complete',
       current_season: 2026, current_week: 2, waiver_period_hours: 24,
     }],
   })],
@@ -185,6 +185,28 @@ test('submitClaim on a twin of a waiver row writes the claimed id its own row at
   await submitClaim({ leagueId: 1, userId: 8, playerId: 2, dropPlayerId: null, bid: 0 });
   const rows = fake.matching(insert('waiver_players'));
   assert.equal(rows.length, 1, 'the claimed id has its own waiver row, so the claim is not due at once');
+  assert.deepEqual(rows[0].params[1], [2]);
+  assert.equal(new Date(rows[0].params[2]).getTime(), clearAt.getTime());
+  const [claimInsert] = fake.matching(insert('waiver_claims'));
+  assert.equal(claimInsert.params[2], 2, 'the claim names the twin id it was made on');
+  fake.assertClean();
+});
+
+// Control (6), both halves (#3255): the row write follows the waiver-row hold alone.
+test('submitClaim in the blanket window alone writes no waiver row (control 6a, #3255)', async (t) => {
+  const fake = twinWorld(t, { playerId: 2, waiverIds: [], blanketAt: new Date(Date.now() + 86400e3) });
+  const claim = await submitClaim({ leagueId: 1, userId: 8, playerId: 2, dropPlayerId: null, bid: 0 });
+  assert.equal(claim.status, 'pending');
+  assert.equal(fake.matching(insert('waiver_players')).length, 0);
+  fake.assertClean();
+});
+
+test('submitClaim on an ordinary own-row claim writes one row for that id at the row clear time (control 6b, #3255)', async (t) => {
+  const clearAt = new Date(Date.now() + 3600e3);
+  const fake = twinWorld(t, { playerId: 2, waiverIds: [2], sets: { 2: [2] }, clearAt });
+  await submitClaim({ leagueId: 1, userId: 8, playerId: 2, dropPlayerId: null, bid: 0 });
+  const rows = fake.matching(insert('waiver_players'));
+  assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].params[1], [2]);
   assert.equal(new Date(rows[0].params[2]).getTime(), clearAt.getTime());
   fake.assertClean();
