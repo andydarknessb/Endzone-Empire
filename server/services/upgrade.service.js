@@ -134,8 +134,7 @@ function upgradeOver({ roster, candidate, run, rosterSlots, dropPlayerId = null 
  * skipped; none left means `null`. Clear times are compared with `now` here
  * rather than in SQL, so a test injects the clock. Another team's player (#2167)
  * joins when a trade could first complete: now, or now plus `trade_review_hours`
- * when the league reviews trades (`trade_veto_votes > 0` and
- * `trade_review_hours > 0`), an immediate accept being the only fair upper
+ * when the league reviews trades (`trade_review_hours > 0`), an immediate accept being the only fair upper
  * bound. A team with no game row anywhere in the window (an unsynced schedule,
  * which locks nobody either) keeps the current week. `kickoff` is the League's
  * kickoff hold when the caller already read it (the Players page), else null.
@@ -180,7 +179,7 @@ async function firstPlayableWeeks({ league, season, week, now, teamId, candidate
       // complete, assuming an immediate accept: now, or now plus the review
       // window when the league reviews trades (same predicate as
       // `respondToTrade`).
-      const reviewed = league.trade_veto_votes > 0 && league.trade_review_hours > 0;
+      const reviewed = league.trade_review_hours > 0;
       joinAt = reviewed ? new Date(now.getTime() + league.trade_review_hours * 3600 * 1000) : now;
     } else {
       // The Availability module's Clear time: the later of his holds (a waiver

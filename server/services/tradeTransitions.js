@@ -46,7 +46,7 @@ function assertBeforeDeadline(league) {
   }
 }
 
-const reviewed = (league) => league.trade_veto_votes > 0 && league.trade_review_hours > 0;
+const reviewed = (league) => league.trade_review_hours > 0;
 const pendingRefusal = (status) => `trade is ${status}, not pending`;
 const statusRefusal = (status) => `trade is ${status}`;
 
