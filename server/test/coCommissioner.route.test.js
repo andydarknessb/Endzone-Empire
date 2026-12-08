@@ -33,6 +33,8 @@ function withMockClient(t, overrides = []) {
     [/^COMMIT$/, () => ({ rows: [] })],
     [/^ROLLBACK$/, () => ({ rows: [] })],
     [/^SELECT \* FROM "leagues"/, () => ({ rows: [{ id: 1, owner_id: OWNER_ID, name: 'Sunday Ballers' }] })],
+    // The owner test before the lock (#3262) reads the League's owner alone.
+    [/^SELECT "owner_id" FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [{ owner_id: OWNER_ID }] })],
     // The League write's lock (UPDATE ... RETURNING *, ADR 0070) reads the same row.
     [/^UPDATE "leagues" SET "board_version"/, () => ({ rows: [{ id: 1, owner_id: OWNER_ID, name: 'Sunday Ballers' }] })],
     // Grant resolves the target Team to the account behind it (#343): the

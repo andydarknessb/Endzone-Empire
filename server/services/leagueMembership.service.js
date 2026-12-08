@@ -121,7 +121,7 @@ async function isMember(db, leagueId, userId) {
 
 /**
  * The member's Team row, or the standard 403 refusal. `forUpdate` locks the
- * Team row for callers about to mutate it (mirrors leagueRole.requireOwner).
+ * Team row for callers about to mutate it.
  */
 async function requireMember(db, { leagueId, userId, forUpdate = false }) {
   if (!leagueId || !userId) throw new MembershipError(403, NOT_A_MEMBER);

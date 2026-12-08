@@ -595,6 +595,8 @@ test("respondToTrade (accept) refuses a pick'em-only league too: the check lives
       ({ rows: [{ id: 5, league_id: 3, status: 'pending', proposing_team_id: 42, receiving_team_id: 41 }] })],
     [LOAD_TRADE_LEAGUE_SQL, () => ({ rows: [PICKEM_LEAGUE_ROW] })],
     [/FROM "trade_items"/, () => ({ rows: [] })],
+    // The member check before the lock (#3262): the caller holds a Team in the League.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [TEAM_ROW] })],
     [/SELECT \* FROM "teams" WHERE "id" IN/, () =>
       ({ rows: [{ id: 41, owner_id: CALLER, name: 'Mine' }, { id: 42, owner_id: 77, name: 'Theirs' }] })],
   ]);
