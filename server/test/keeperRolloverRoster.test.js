@@ -44,13 +44,17 @@ const ARCHIVE_2026 = [
 ];
 
 // archive: the league_history rosters the 2026 row holds, or null for no 2026 row.
-function leaguePool({ archive = ARCHIVE_2026 } = {}) {
+// currentRoster: the League's current team_players rows as candidate rows (team_id,
+// id, name, position, nfl_team); the keeper save reads the same rows as (team_id, player_id).
+function leaguePool({ archive = ARCHIVE_2026, currentRoster = [] } = {}) {
   return createFakePool([
     [/SELECT "pickem_only" FROM "leagues"/, () => ({ rows: [{ pickem_only: false }] })],
     [/(?:FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE|UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1)/, () => ({ rows: [league()] })],
     [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: [{ '?column?': 1 }] })],
     [select('teams'), () => ({ rows: [{ id: 11 }, { id: 12 }] })],
-    [select('team_players'), () => ({ rows: [] })],
+    [select('team_players'), (text) => ({
+      rows: currentRoster.map((row) => (/JOIN "players"/.test(text) ? row : { team_id: row.team_id, player_id: row.id })),
+    })],
     [select('league_history'), () => ({ rows: archive ? [{ rosters: archive }] : [] })],
     [remove('keepers'), () => ({ rows: [], rowCount: 0 })],
     [insert('keepers'), () => ({ rows: [], rowCount: 1 })],
@@ -139,6 +143,32 @@ test('GET keeper-candidates: an archived Team lists players by position then nam
 
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.map((row) => row.id), [100, 101]);
+  fake.assertClean();
+});
+
+// Team 11 has a current roster, Team 12 is empty, and the archive holds both Teams.
+test('mixed: a rostered Team is judged by its current roster, an empty one by its archive', async (t) => {
+  const fake = leaguePool({
+    currentRoster: [{ team_id: 11, id: 300, name: 'Current Eleven', position: 'QB', nfl_team: 'NYG' }],
+  }).install(t);
+
+  // Team 11's archived player 100 is not on its current roster: refused, nothing written.
+  const archivedOnly = await save(11, 100);
+  assert.equal(archivedOnly.status, 400, JSON.stringify(archivedOnly.body));
+  assert.match(archivedOnly.body.error, /not on team 11's roster/);
+  assert.equal(fake.matching(insert('keepers')).length, 0, 'no keeper was written');
+
+  // Team 11's current player 300 is accepted, though the archive has nothing of his.
+  const current = await save(11, 300);
+  assert.equal(current.status, 200, JSON.stringify(current.body));
+
+  // Candidates: Team 11's current rows, then Team 12's archived rows; Team 11's archived row is left out.
+  const res = await candidates();
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body, [
+    { team_id: 11, id: 300, name: 'Current Eleven', position: 'QB', nfl_team: 'NYG' },
+    { team_id: 12, id: 200, name: 'Archived Twelve', position: 'RB', nfl_team: 'SF' },
+  ]);
   fake.assertClean();
 });
 
