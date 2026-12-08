@@ -689,6 +689,7 @@ if (!ENABLED) {
       [userId, SEASON, CURRENT_WEEK]
     );
     const raceLeagueId = league.rows[0].id;
+    leagueIds.push(raceLeagueId); // the after hook removes it even if seeding fails below
     const team = await pool.query(
       `INSERT INTO "teams" ("league_id", "owner_id", "name")
        VALUES ($1, $2, 'PG Fill Race Team') RETURNING "id"`,
