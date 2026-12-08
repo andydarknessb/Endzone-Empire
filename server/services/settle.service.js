@@ -6,6 +6,7 @@ const correction = require('./correction.service');
 const { notifyLeague, logTransaction } = require('./activity.service');
 const { notifyCommissioners } = require('./leagueRole.service');
 const { seasonOperationsAvailable, SEASON_BEFORE_DRAFT_MESSAGE } = require('./leaguePhase');
+const expectedFinalSvc = require('./expectedFinal.service');
 
 /**
  * The Settle module (ADR 0070; CONTEXT.md, Advance week, Stat correction, Score of
@@ -37,10 +38,30 @@ async function drainFollowUps(timeoutMs = FOLLOW_UP_DRAIN_MS) {
 }
 
 /**
- * Advance week's Settle pass. Returns `{ scored, advance, followUp }`; `followUp` is
- * never awaited here (display data, never worth failing the advance over).
+ * Advance week's pre-settle gate (#3268): how many Matchups of the League's current
+ * Season at `week` are not settled, by the server's own status ('played' or 'final'
+ * settles; a null status does not). A week with no Matchups counts zero, so settleWeek
+ * keeps its own refusal. Read before the League lock: a finished game stays finished.
  */
-async function settleWeek({ leagueId, expectedWeek }) {
+async function unsettledMatchupCount({ leagueId, week }, db) {
+  const league = (await db.query(`SELECT * FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0];
+  if (!league) return 0;
+  const rows = (await db.query(
+    `SELECT * FROM "matchups" WHERE "league_id" = $1 AND "season" = $2 AND "week" = $3`,
+    [leagueId, league.current_season, week]
+  )).rows;
+  if (rows.length === 0) return 0;
+  const decorated = await expectedFinalSvc.attachExpectedFinals(rows, { league, db });
+  return decorated.filter((m) => m.status !== 'played' && m.status !== 'final').length;
+}
+
+/**
+ * Advance week's Settle pass. Returns `{ scored, advance, followUp }`; `followUp` is
+ * never awaited here (display data, never worth failing the advance over). `forced`
+ * ({ notFinal }) is the Commissioner's override of unfinished games: it is logged to
+ * the League's activity inside the same write.
+ */
+async function settleWeek({ leagueId, expectedWeek, forced }) {
   let followUp;
   const { scored, outcome } = await leagueWrite({ leagueId, label: 'season' }, async ({ client, league, afterCommit }) => {
     if (!league) throw new seasonSvc.SeasonError(404, 'league not found');
@@ -66,6 +87,11 @@ async function settleWeek({ leagueId, expectedWeek }) {
       `UPDATE "matchups" SET "final" = true WHERE "league_id" = $1 AND "season" = $2 AND "week" = $3`,
       [leagueId, season, week]
     );
+    if (forced) {
+      await logTransaction(client, {
+        leagueId, type: 'commissioner', detail: { action: 'force_advance_week', week, notFinal: forced.notFinal },
+      });
+    }
 
     const allMatchups = await client.query(
       `SELECT * FROM "matchups" WHERE "league_id" = $1 AND "season" = $2`,
@@ -425,4 +451,4 @@ function playedEarlierPlayoff(matchups, teamId, week, consolation = false) {
   );
 }
 
-module.exports = { settleWeek, correctWeek, rescoreLive, trackFollowUp, drainFollowUps, FOLLOW_UP_DRAIN_MS };
+module.exports = { settleWeek, unsettledMatchupCount, correctWeek, rescoreLive, trackFollowUp, drainFollowUps, FOLLOW_UP_DRAIN_MS };
