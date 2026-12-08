@@ -76,7 +76,10 @@ test('syncInjuries commits designation updates and IR flags before delivering ga
   });
 
   assert.deepEqual(result, { playersUpdated: 2, rosterDesignated: 0, irFlags: 1 });
-  assert.match(fake.matching(select('players'))[0].text, /FOR UPDATE$/);
+  // The scan takes FOR NO KEY UPDATE, not FOR UPDATE: FOR UPDATE would block the
+  // FOR KEY SHARE every foreign-key check on players takes (ADR 0070 rule 2).
+  assert.match(fake.matching(select('players'))[0].text, /FOR NO KEY UPDATE$/);
+  assert.doesNotMatch(fake.matching(select('players'))[0].text, /FOR UPDATE/);
   // #929: one bulk UPDATE replaces the per-player loop. Rewritten from the old
   // assertion `fake.matching(update('players')).length === 2`, which pinned two
   // single-row writes; it now pins the SAME observable outcome - both matched
@@ -94,19 +97,19 @@ test('syncInjuries commits designation updates and IR flags before delivering ga
   ], 'ids, statuses, details as three parallel arrays in scan order');
   // #904: syncInjuries serializes with syncAdp on the same transaction-scoped
   // advisory lock (id 23004, players-bulk-write). The lock is the FIRST statement
-  // inside the transaction - after BEGIN, before the FOR UPDATE scan takes any
+  // inside the transaction - after BEGIN, before the FOR NO KEY UPDATE scan takes any
   // row locks - so it cannot form the deadlock cycle it exists to prevent. It
   // runs on the transaction client and is the blocking xact form (released by
   // COMMIT/ROLLBACK, never an explicit unlock). Red-tell: deleting the lock
-  // statement, or moving it after the FOR UPDATE, turns this red.
+  // statement, or moving it after the FOR NO KEY UPDATE, turns this red.
   const beginIdx = fake.calls.findIndex((c) => c.text === 'BEGIN');
   const lockIdx = fake.calls.findIndex((c) => /^SELECT pg_advisory_xact_lock/.test(c.text));
-  const forUpdateIdx = fake.calls.findIndex((c) => /FOR UPDATE$/.test(c.text));
+  const forUpdateIdx = fake.calls.findIndex((c) => /FOR NO KEY UPDATE$/.test(c.text));
   assert.ok(lockIdx >= 0, 'the advisory lock is acquired');
   assert.equal(fake.calls[lockIdx].via, 'client', 'the lock sits inside the transaction client');
   assert.deepEqual(fake.calls[lockIdx].params, [23004], 'the lock id is 23004 (players-bulk-write)');
   assert.ok(beginIdx >= 0 && beginIdx < lockIdx, 'BEGIN precedes the lock');
-  assert.ok(lockIdx < forUpdateIdx, 'the lock is taken before the FOR UPDATE scan takes any row locks');
+  assert.ok(lockIdx < forUpdateIdx, 'the lock is taken before the FOR NO KEY UPDATE scan takes any row locks');
   assert.deepEqual(notifications, [{
     type: 'ir_flag',
     message: 'Test Runner is no longer IR-eligible (questionable). Move him out of IR before saving your lineup.',
