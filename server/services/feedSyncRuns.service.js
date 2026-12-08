@@ -616,7 +616,7 @@ async function applyInjuryUnit(
   now = new Date()
 ) {
   // SERIALIZED WITH syncAdp (#904). This scan locks near the whole players
-  // table FOR UPDATE and holds to commit; syncAdp locks the same rows in a
+  // table FOR NO KEY UPDATE and holds to commit; syncAdp locks the same rows in a
   // different order across its wipe and bulk set. Both writers take one
   // transaction-scoped advisory lock (PLAYERS_BULK_WRITE_LOCK), taken by
   // runSyncJob as the FIRST statement after BEGIN, before any row lock, so
@@ -639,10 +639,11 @@ async function applyInjuryUnit(
   // or, when the ROLLBACK itself rejects, with the connection withTransaction
   // destroys, which drops the socket so Postgres frees the session's locks on
   // disconnect.
+  // FOR NO KEY UPDATE, not FOR UPDATE: FOR UPDATE would block FK checks (ADR 0070 rule 2).
   const playersResult = await client.query(
     `SELECT "id", "external_id", "injury_status", "injury_detail"
        FROM "players" WHERE "external_id" IS NOT NULL
-       FOR UPDATE`
+       FOR NO KEY UPDATE`
   );
   // Three parallel arrays (ids int[], statuses/details text[]) over EVERY
   // player with an external_id, mirroring syncAdp's bulk idiom: a player
@@ -817,7 +818,7 @@ async function openKickoffTeams(client) {
   const weeks = boundedWeeks.map((row) => row.current_week);
   const kickedOff = await client.query(
     // clock_timestamp(), not NOW(): this is a long-held transaction (the
-    // players FOR UPDATE scan plus the advisory-lock wait ahead of it), and
+    // players FOR NO KEY UPDATE scan plus the advisory-lock wait ahead of it), and
     // NOW()/transaction_timestamp() freezes at BEGIN - a game that kicks off
     // mid-transaction would otherwise read as not-yet-kicked-off here.
     `SELECT DISTINCT fn_normalize_nfl_team("ng"."nfl_team") AS "team"
