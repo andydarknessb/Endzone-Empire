@@ -43,6 +43,11 @@
  * holds no escaped parenthesis. Regex literal bodies are blanked like string bodies
  * (#3248), so a `[`, `{`, `(`, quote or backtick inside one is never read as code and
  * cannot unpair a call or move an insert into or out of its body.
+ * Two limits of the regex masking, named here so the audit surface is complete:
+ * a slash after a closing quote, closing backtick, `++` or `--` is read as a regex
+ * opener (isRegexContext), so its span can blank code up to the next slash, hiding
+ * an afterCommit insert from the guard; and sqlStatements and lockConstNames still
+ * read quotes inside regex literals.
  * A League write opened inside an `afterCommit(` closure also reads red, because its
  * insert sits in the excluded range: that is a false red, failing closed.
  *
