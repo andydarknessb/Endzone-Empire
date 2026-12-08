@@ -19,10 +19,12 @@ class LeagueBusyError extends Error {
   }
 }
 
-// Read per call. Unset or not a positive integer means no bound, as the worker runs.
+// Read per call. Unset, not a positive integer, or past Postgres's lock_timeout
+// ceiling (INT_MAX ms) means no bound, as the worker runs; past it SET LOCAL would fail every write.
+const LOCK_TIMEOUT_MAX_MS = 2147483647;
 function leagueLockTimeoutMs() {
   const ms = Number(process.env.LEAGUE_LOCK_TIMEOUT_MS);
-  return Number.isInteger(ms) && ms > 0 ? ms : 0;
+  return Number.isInteger(ms) && ms > 0 && ms <= LOCK_TIMEOUT_MAX_MS ? ms : 0;
 }
 
 // The bound covers the lock statement only: it is lifted straight after, so the

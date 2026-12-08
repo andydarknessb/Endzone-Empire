@@ -460,8 +460,8 @@ test('with LEAGUE_LOCK_TIMEOUT_MS set, the lock is bounded, the bound is lifted 
   fake.assertClean();
 });
 
-test('with LEAGUE_LOCK_TIMEOUT_MS unset or not a positive integer, the lock is still the first statement after BEGIN and no bound is set', async () => {
-  for (const value of [undefined, 'abc']) {
+test('with LEAGUE_LOCK_TIMEOUT_MS unset, not a positive integer, or past the Postgres ceiling, the lock is still the first statement after BEGIN and no bound is set', async () => {
+  for (const value of [undefined, 'abc', '2147483648']) {
     const fake = createFakePool([[LOCK, () => ({ rows: [{ id: LEAGUE_ID, name: 'Lakers' }] }), 'client']]);
     await withLockTimeout(value, () => leagueWrite({ leagueId: LEAGUE_ID, db: fake, label: 'test' }, async () => {}));
     assert.match(fake.calls[1].text, LOCK, `the lock is the first statement after BEGIN with ${value}`);
