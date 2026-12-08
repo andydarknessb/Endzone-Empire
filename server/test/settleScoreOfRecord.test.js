@@ -1373,6 +1373,9 @@ test('#190 advance-week asks for settle semantics, pinned to the week it is clos
         season_status: 'regular',
       }],
     })],
+    // The Advance gate's reads (#3268): the league row, then the week's Matchups, none of which block here.
+    [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [{ id: LEAGUE_ID, current_season: SEASON, current_week: WEEK }] })],
+    [/^SELECT \* FROM "matchups"/, () => ({ rows: [] })],
   ]).install(t);
 
   const scoreCalls = [];
