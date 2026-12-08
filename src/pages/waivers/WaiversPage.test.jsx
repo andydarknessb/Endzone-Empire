@@ -64,6 +64,7 @@ const setup = ({
   players = [cardsPlayer()],
   context = { rosterCount: 18, rosterCapacity: 20 },
   total,
+  poolTotal,
   playersError = null,
   lineup = { week: 4, currentWeek: 4, entries: [] },
   claimTarget,
@@ -80,7 +81,7 @@ const setup = ({
     }
     if (url === '/api/players') {
       if (playersError) return Promise.reject(playersError);
-      return Promise.resolve({ data: { players, totalPages: 1, total: total ?? players.length, context } });
+      return Promise.resolve({ data: { players, totalPages: 1, total: total ?? players.length, poolTotal, context } });
     }
     if (url.startsWith('/api/waivers/claim-target')) return Promise.resolve({ data: { player: claimTarget } });
     if (url.startsWith('/api/waivers')) return Promise.resolve({ data: waivers });
@@ -210,6 +211,19 @@ test('an empty list says nobody is on waivers', async () => {
   setup({ players: [] });
   renderPage();
   expect(await screen.findByText('No players are on waivers')).toBeInTheDocument();
+});
+
+// #3292: a search or position on the pool narrows the rows, not the header's count of the waiver pool.
+test('the header counts the waiver pool (poolTotal), not the rows a filter keeps (#3292)', async () => {
+  setup({ players: [cardsPlayer()], total: 1, poolTotal: 8 });
+  renderPage();
+  expect(await screen.findByText(/^8 players on waivers/)).toBeInTheDocument();
+});
+
+test('a read with no poolTotal counts the total in the header (#3292)', async () => {
+  setup({ players: [cardsPlayer()], total: 1 });
+  renderPage();
+  expect(await screen.findByText(/^1 player on waivers/)).toBeInTheDocument();
 });
 
 test('a failed read shows the error state, never an empty list', async () => {

@@ -134,6 +134,8 @@ export default function WaiversPage() {
   const [players, setPlayers] = useState([]);
   const [context, setContext] = useState(null);
   const [total, setTotal] = useState(null);
+  // The waiver pool's size (#3292), beside the rows-matching total; absent reads fall back to total.
+  const [poolTotal, setPoolTotal] = useState(null);
   const [poolError, setPoolError] = useState(null);
   // True once a players read has landed: until then (or on any page error) the
   // pool is kept out of sight so its empty copy never shows for a list that
@@ -204,13 +206,15 @@ export default function WaiversPage() {
   );
 
   const pendingCount = claims.pending.length;
+  const headerTotal = poolTotal ?? total;
 
   // A read that fails keeps the error up until a read succeeds: the pool
   // reports `null` when a read STARTS, which must not flash the (empty) list.
-  const handleLoaded = useCallback(({ players: nextPlayers, context: nextContext, total: nextTotal }) => {
+  const handleLoaded = useCallback(({ players: nextPlayers, context: nextContext, total: nextTotal, poolTotal: nextPoolTotal }) => {
     setPlayers(nextPlayers);
     setContext(nextContext);
     setTotal(nextTotal);
+    setPoolTotal(nextPoolTotal);
     setPoolError(null);
     setPoolSettled(true);
   }, []);
@@ -363,12 +367,12 @@ export default function WaiversPage() {
           }}
           >
             <PixelHeading id="waivers-h1" level={1}>Waivers</PixelHeading>
-            {total != null && !poolError && (
+            {headerTotal != null && !poolError && (
               <Box component="p" sx={{
                 m: 0, fontSize: { xs: '16px', sm: '17px' }, color: 'var(--ps-dim)',
               }}
               >
-                {`${total.toLocaleString()} player${total === 1 ? '' : 's'} on waivers${isFaab ? ' · FAAB league' : ''}`}
+                {`${headerTotal.toLocaleString()} player${headerTotal === 1 ? '' : 's'} on waivers${isFaab ? ' · FAAB league' : ''}`}
               </Box>
             )}
           </Box>

@@ -262,6 +262,7 @@ const PlayerPool = forwardRef(function PlayerPool(
         players: nextPlayers,
         context: response.data.context || null,
         total: response.data.total ?? 0,
+        poolTotal: response.data.poolTotal,
       });
     } catch (err) {
       if (read !== latestRead.current) return;
