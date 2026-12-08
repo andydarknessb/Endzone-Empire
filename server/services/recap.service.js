@@ -6,6 +6,7 @@ const { logTransaction, notifyLeague } = require('./activity.service');
 // stored default-rules `fantasy_points` column (#739, ADR 0024).
 const { calculateFantasyPoints, rulesForLeague, round2 } = require('./scoringRules');
 const { CALLED_SHOT_BOLD_PROBABILITY } = require('./trophy.service');
+const { homeAdvancesOnTie } = require('./seasonChampion');
 const { rowsHeldAsPlayed } = require('./lineup.service');
 const claude = require('./claude');
 const { logger } = require('../modules/logger');
@@ -36,21 +37,28 @@ function buildRecapFacts(week, matchups, extras = {}) {
   let high = null;
   for (const m of finals) {
     for (const side of [
-      { team: m.home_team_name, points: Number(m.home_score) },
-      { team: m.away_team_name, points: Number(m.away_score) },
+      { team: m.home_team_name, id: Number(m.home_team_id), points: Number(m.home_score) },
+      { team: m.away_team_name, id: Number(m.away_team_id), points: Number(m.away_score) },
     ]) {
-      if (!high || side.points > high.points) high = side;
+      // A tie goes to the lowest team id, the Top Scorer trophy's tiebreak (#3274).
+      if (!high || side.points > high.points || (side.points === high.points && side.id < high.id)) high = side;
     }
   }
   facts.highestScorer = { team: high.team, points: round2(high.points) };
 
-  const withMargin = finals.map((m) => ({
-    home: m.home_team_name,
-    away: m.away_team_name,
-    homeScore: round2(m.home_score),
-    awayScore: round2(m.away_score),
-    margin: round2(Math.abs(Number(m.home_score) - Number(m.away_score))),
-  }));
+  const withMargin = finals.map((m) => {
+    const margin = round2(Math.abs(Number(m.home_score) - Number(m.away_score)));
+    // A level finish is a tie, or an advance for its home Team in a playoff (#3274).
+    const tie = margin === 0 ? (homeAdvancesOnTie(m) ? 'advanced' : 'tied') : null;
+    return {
+      home: m.home_team_name,
+      away: m.away_team_name,
+      homeScore: round2(m.home_score),
+      awayScore: round2(m.away_score),
+      margin,
+      tie,
+    };
+  });
   withMargin.sort((a, b) => a.margin - b.margin);
   facts.closestMatchup = withMargin[0];
   facts.biggestBlowout = withMargin[withMargin.length - 1];
@@ -137,12 +145,18 @@ function templateNarrative(facts) {
   }
   if (facts.closestMatchup && facts.closestMatchup.margin <= 10) {
     const c = facts.closestMatchup;
-    const winner = c.homeScore >= c.awayScore ? c.home : c.away;
-    const loser = winner === c.home ? c.away : c.home;
-    lines.push(
-      `The nail-biter of the week: ${winner} edged ${loser} by just ${c.margin} ` +
-        `(${c.homeScore}-${c.awayScore}).`
-    );
+    if (c.tie === 'advanced') {
+      lines.push(`The nail-biter of the week: ${c.home} advanced past ${c.away} as the home Team (${c.homeScore}-${c.awayScore}).`);
+    } else if (c.tie === 'tied') {
+      lines.push(`The nail-biter of the week: ${c.home} and ${c.away} tied (${c.homeScore}-${c.awayScore}).`);
+    } else {
+      const winner = c.homeScore >= c.awayScore ? c.home : c.away;
+      const loser = winner === c.home ? c.away : c.home;
+      lines.push(
+        `The nail-biter of the week: ${winner} edged ${loser} by just ${c.margin} ` +
+          `(${c.homeScore}-${c.awayScore}).`
+      );
+    }
   }
   if (facts.biggestBlowout && facts.biggestBlowout.margin > 30) {
     const b = facts.biggestBlowout;
