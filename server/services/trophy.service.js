@@ -6,7 +6,7 @@ const { notify } = require('./activity.service');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { slotEligible, parseLineupSettings } = require('./lineup.service');
 const { round2 } = require('./scoringRules');
-const { decideChampion } = require('./seasonChampion');
+const { decideChampion, homeAdvancesOnTie } = require('./seasonChampion');
 
 /**
  * Trophies: automatic awards written after weekly scoring (and, once the
@@ -320,7 +320,7 @@ function bestCaptainMove({ counted, rosterSlots, margin }) {
  *
  *   perfect_lineup    - Hindsight shows nothing left on the bench: the team's
  *                       total equals the best legal lineup's. `{ points }`.
- *   captain_hindsight - the team lost or tied and `bestCaptainMove` found a
+ *   captain_hindsight - the team lost or tied (not a level playoff Matchup's advancing home Team) and `bestCaptainMove` found a
  *                       single bench move that would have beaten the
  *                       opponent's score of record.
  *
@@ -370,15 +370,17 @@ async function awardLineupTrophies({ league, leagueId, season, week, seasonCompl
     // (week, team, type) is all that can ever be kept.
     const sides = new Map();
     for (const m of matchups.rows) {
-      for (const [teamId, own, opp] of [
-        [Number(m.home_team_id), Number(m.home_score), Number(m.away_score)],
-        [Number(m.away_team_id), Number(m.away_score), Number(m.home_score)],
+      // A level playoff final advances its home Team, which did not lose (#3274).
+      const advances = homeAdvancesOnTie(m) && Number(m.home_score) === Number(m.away_score);
+      for (const [teamId, own, opp, advancing] of [
+        [Number(m.home_team_id), Number(m.home_score), Number(m.away_score), advances],
+        [Number(m.away_team_id), Number(m.away_score), Number(m.home_score), false],
       ]) {
-        if (!sides.has(teamId)) sides.set(teamId, { own, opp });
+        if (!sides.has(teamId)) sides.set(teamId, { own, opp, advancing });
       }
     }
 
-    for (const [teamId, { own, opp }] of sides) {
+    for (const [teamId, { own, opp, advancing }] of sides) {
       try {
         const h = await weekHindsightRoster({ leagueId, teamId, season, week });
         const counted = h.counted || [];
@@ -389,7 +391,7 @@ async function awardLineupTrophies({ league, leagueId, season, week, seasonCompl
         if (h.pointsLeftOnBench <= 0 && counted.some((r) => r.slot !== 'BENCH')) {
           toAward.push({ type: 'perfect_lineup', label: 'Perfect Lineup', data: { points: h.actualPoints } });
         }
-        if (own <= opp) {
+        if (own <= opp && !advancing) {
           const move = bestCaptainMove({ counted, rosterSlots, margin: opp - own });
           if (move) toAward.push({ type: 'captain_hindsight', label: 'Captain Hindsight', data: move });
         }

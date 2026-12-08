@@ -42,6 +42,8 @@ function awardWorld({
   pointsLeftRows = [],
   // #1864: backfill dry-run probes and whether the points-left insert is new.
   trophyExists = false, analyticsExists = false, analyticsInsertsNew = true,
+  // #3274: the final Matchup's columns beyond its scores (is_playoff, is_consolation).
+  matchupExtra = {},
 }) {
   const fake = createFakePool([
     [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({
@@ -67,7 +69,7 @@ function awardWorld({
       rows: draftGrades ? [{ data: { grades: draftGrades } }] : [],
     }), 'client'],
     [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND "season" = \$2 AND "week" = \$3 AND "final" = true/, () => ({
-      rows: [{ id: 1, home_team_id: homeTeamId, away_team_id: awayTeamId, home_score: homeScore, away_score: awayScore }],
+      rows: [{ id: 1, home_team_id: homeTeamId, away_team_id: awayTeamId, home_score: homeScore, away_score: awayScore, ...matchupExtra }],
     })],
     // #1467: awardWeeklyTrophies now resolves the weekly high score through
     // the same helper reconcileWeeklyHighScoreTrophy uses, so a first award
@@ -399,6 +401,47 @@ test('#1854: a tied Matchup counts: any positive gain wins it, and the margin is
   assert.equal(captain.length, 1);
   assert.equal(JSON.parse(captain[0].params[6]).margin, 0);
   assert.equal(JSON.parse(captain[0].params[6]).gain, 1);
+});
+
+// #3274: a level non-consolation playoff Matchup advances its home Team, so that
+// Team did not lose: it earns no Captain Hindsight, and the other finalist does.
+const tiedCounted = () => [...startersFor(5), row(21, 'Ben Bench', 'WR', 'BENCH', 6)]; // +1
+
+test('#3274: a tied playoff Matchup gives Captain Hindsight to the non-advancing side only', async (t) => {
+  const fake = awardWorld({
+    leagueId: L, homeScore: 120, awayScore: 120, homeTeamId: 11, awayTeamId: 12,
+    matchupExtra: { is_playoff: true, is_consolation: false },
+    hindsight: {
+      11: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+      12: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+    },
+  });
+  fake.install(t);
+
+  await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+  const captain = trophyInserts(fake, 'captain_hindsight');
+  assert.deepEqual(captain.map((c) => c.params[1]), [12]);
+  assert.equal(JSON.parse(captain[0].params[6]).margin, 0);
+});
+
+test('#3274: a tied regular-season or consolation Matchup still awards Captain Hindsight to both sides', async (t) => {
+  for (const matchupExtra of [{ is_playoff: false, is_consolation: false }, { is_playoff: true, is_consolation: true }]) {
+    await t.test(JSON.stringify(matchupExtra), async (t) => {
+      const fake = awardWorld({
+        leagueId: L, homeScore: 120, awayScore: 120, homeTeamId: 11, awayTeamId: 12, matchupExtra,
+        hindsight: {
+          11: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+          12: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+        },
+      });
+      fake.install(t);
+
+      await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+      assert.deepEqual(trophyInserts(fake, 'captain_hindsight').map((c) => c.params[1]).sort((a, b) => a - b), [11, 12]);
+    });
+  }
 });
 
 test('#1854: a bench player filling an empty slot qualifies, with no starter named', async (t) => {

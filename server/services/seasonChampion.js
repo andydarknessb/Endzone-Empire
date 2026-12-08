@@ -14,4 +14,13 @@ function decideChampion(matchups) {
   return { teamId: homeWins ? last.home_team_id : last.away_team_id, week: last.week };
 }
 
-module.exports = { decideChampion };
+/**
+ * Pure: whether the home Team advances on a level score. A non-consolation
+ * playoff Matchup is decided for its home Team on a tie, as decideChampion
+ * decides the final; a regular-season or consolation tie stays a tie.
+ */
+function homeAdvancesOnTie(m) {
+  return Boolean(m.is_playoff) && !m.is_consolation;
+}
+
+module.exports = { decideChampion, homeAdvancesOnTie };
