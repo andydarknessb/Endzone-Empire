@@ -353,6 +353,9 @@ test('#3271 computeLeagueOdds on a complete season names the final winner champi
   assert.equal(odds.get(2).titleOdds, 1, 'the final winner is the champion');
   assert.equal(odds.get(1).titleOdds, 0, 'the losing finalist has no title odds');
   assert.equal(odds.get(3).titleOdds, 0, 'a Team that never reached the final has no title odds');
+  assert.equal(odds.get(1).playoffOdds, 1, 'a finalist played a playoff Matchup');
+  assert.equal(odds.get(2).playoffOdds, 1, 'the champion played a playoff Matchup');
+  assert.equal(odds.get(3).playoffOdds, 0, 'a Team with no playoff Matchup is out');
 });
 
 test('#3271 a tied complete-season final gives the title to the home Team', async (t) => {
