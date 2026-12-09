@@ -1061,12 +1061,24 @@ test('a full correction pass emits no SQL that references the ledger tables', as
     }
     return { rows: [], rowCount: 0 };
   });
+  // The cache wipe checks a client out of the pool (#3266): record its statements in the same list.
+  t.mock.method(poolModule, 'connect', async () => ({
+    query: async (sql) => {
+      recorded.push(String(sql));
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => {},
+  }));
   t.mock.method(nflverse, 'correctWeekFromNflverse', async () => ({ playersUpdated: 1 }));
   t.mock.method(scoringSvc, 'syncWeekStats', async () => ({ plays: [] }));
 
   await correctionSvc.resyncPriorWeeks();
 
   assert.ok(recorded.length > 0, 'the pass actually ran SQL');
+  assert.ok(
+    recorded.some((sql) => sql.includes('DELETE FROM "projection_runs"')),
+    'the case reads the cache wipe, so a stubbed invalidation would blind it',
+  );
   for (const sql of recorded) {
     assert.ok(!sql.includes('projection_snapshot'), `correction pass touched the ledger: ${sql.replace(/\s+/g, ' ').slice(0, 80)}`);
     assert.ok(!sql.includes('holdout_capture_status'), 'corrections do not write holdout status either');

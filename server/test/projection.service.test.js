@@ -7,6 +7,10 @@ const features = require('../services/projectionFeatures');
 const model = require('../services/projectionModel');
 const { unavailableFor } = require('../services/unavailable');
 const { SCORING_PRESETS, SCORING_RULES, calculateFantasyPoints } = require('../services/scoringRules');
+const { createFakePool } = require('./helpers/fakePool');
+
+// #3266: the statement allowance both writers issue inside their transaction.
+const ALLOWANCE = 'SET LOCAL statement_timeout = 120000';
 
 /**
  * These tests drive the real engine against a mocked `pool`, so the SQL the
@@ -2774,6 +2778,7 @@ function fakeRunStore(rows) {
     async query(sql, params = []) {
       const text = String(sql);
       statements.push({ text, params });
+      if (text === ALLOWANCE) return { rowCount: 0, rows: [] };
       assert.match(text, /DELETE FROM "projection_runs"/, 'the helper deletes runs, not something else');
       const whereAt = text.indexOf('WHERE');
       const where = whereAt === -1 ? '' : text.slice(whereAt);
@@ -2838,8 +2843,12 @@ test('invalidation is one parameterized statement that leans on ON DELETE CASCAD
   const store = fakeRunStore([runRowFor(2026, 4, 'hash-a')]);
   await projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: store });
 
-  assert.equal(store.statements.length, 1, 'one indexed delete, not a per-profile loop');
-  const { text, params } = store.statements[0];
+  assert.deepEqual(
+    store.statements.map((s) => s.text.split(' ').slice(0, 2).join(' ')),
+    ['SET LOCAL', 'DELETE FROM'],
+    'the allowance, then exactly one indexed delete, not a per-profile loop',
+  );
+  const { text, params } = store.statements[1];
   assert.deepEqual(params, [2026, 4, model.MODEL_VERSION], 'season, fromWeek and model version, in order');
   assert.match(
     text, /"week"\s*>=\s*\$2/,
@@ -2864,7 +2873,7 @@ test('invalidation defaults to the shipped model version but accepts an explicit
 
   const current = await projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: store });
   assert.equal(current.deletedRuns, 1, 'the default scope is the CURRENT model only');
-  assert.equal(store.statements[0].params[2], 'free_baseline_v3.1');
+  assert.equal(store.statements.find((s) => s.text.startsWith('DELETE')).params[2], 'free_baseline_v3.1');
 
   const older = await projection.invalidateWeeklyProjectionRuns({
     season: 2026, fromWeek: 4, modelVersion: 'free_baseline_v3', client: store,
@@ -2886,6 +2895,48 @@ test('invalidation uses the injected client and never the ambient pool', async (
   const store = fakeRunStore([runRowFor(2026, 4, 'hash-a')]);
   const out = await projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: store });
   assert.equal(out.deletedRuns, 1);
+});
+
+// #3266: the pooler drops the startup statement_timeout, so the delete carries its
+// own transaction-scoped allowance. On the pool it runs in a transaction it opens.
+test('invalidation on the pool deletes inside one transaction under the allowance', async (t) => {
+  const fake = createFakePool([
+    [/^SET LOCAL statement_timeout\b/, () => ({ rows: [] })],
+    [/^DELETE FROM "projection_runs"/, () => ({ rowCount: 2, rows: [] })],
+  ]).install(t);
+  const out = await projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: pool });
+  assert.equal(out.deletedRuns, 2);
+  const texts = fake.calls.map((c) => c.text);
+  assert.deepEqual([texts[0], texts[1], texts.at(-1)], ['BEGIN', ALLOWANCE, 'COMMIT']);
+  assert.match(texts[2], /^DELETE FROM "projection_runs"/);
+  assert.deepEqual(fake.calls[2].params, [2026, 4, model.MODEL_VERSION]);
+  assert.ok(fake.calls.every((c) => c.via === 'client'), 'nothing ran on the ambient pool');
+  fake.assertClean();
+});
+
+test('invalidation on the pool rolls the delete back and returns the client clean when it fails', async (t) => {
+  const fake = createFakePool([
+    [/^SET LOCAL statement_timeout\b/, () => ({ rows: [] })],
+    [/^DELETE FROM "projection_runs"/, () => { throw new Error('delete failed'); }],
+  ]).install(t);
+  await assert.rejects(
+    projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: pool }),
+    /delete failed/,
+  );
+  const texts = fake.calls.map((c) => c.text);
+  assert.equal(texts.at(-1), 'ROLLBACK');
+  assert.equal(texts.includes('COMMIT'), false);
+  assert.deepEqual(fake.releaseArgs(), [undefined], 'released healthy, not destroyed');
+  fake.assertClean();
+});
+
+test('the invalidation allowance is exactly 120 s, on the pool path too', async (t) => {
+  const fake = createFakePool([
+    [/^SET LOCAL\b/, () => ({ rows: [] })],
+    [/^DELETE FROM "projection_runs"/, () => ({ rowCount: 0, rows: [] })],
+  ]).install(t);
+  await projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: pool });
+  assert.deepEqual(fake.calls.filter((c) => /^SET LOCAL\b/.test(c.text)).map((c) => c.text), [ALLOWANCE]);
 });
 
 // ---------------------------------------------------------------------------
@@ -3260,6 +3311,18 @@ function mockReconcilePool(t, {
     }
     throw new Error(`unexpected query: ${text.slice(0, 160)}`);
   });
+  // The pool path checks a client out for its transaction (#3266). It forwards
+  // every statement to the pool mock above, so `calls` still sees the whole sweep.
+  t.mock.method(pool, 'connect', async () => ({
+    query: (sql, params) => {
+      const text = String(sql).replace(/\s+/g, ' ').trim();
+      if (/^(BEGIN|COMMIT|ROLLBACK)$|^(RELEASE |ROLLBACK TO )?SAVEPOINT\b/.test(text) || text === ALLOWANCE) {
+        return { rows: [] };
+      }
+      return pool.query(sql, params);
+    },
+    release: () => {},
+  }));
   return calls;
 }
 
@@ -3290,6 +3353,7 @@ function reconcileTxClient() {
         err.code = '25P02';
         throw err;
       }
+      if (text === ALLOWANCE) return { rows: [] };
       try {
         return await pool.query(sql, params);
       } catch (err) {
@@ -3353,6 +3417,50 @@ test('#1813: a second-pass failure on the pool is logged and keeps the main pass
 
   assert.deepEqual(result, { checked: 1, updated: 2 });
   assert.ok(errors.some((e) => e.includes('schedule read failed')), 'the failure is logged');
+});
+
+// #3266: the sweep runs in one transaction whose first statement is the allowance,
+// so the pooler honours it (SET LOCAL is transaction-scoped).
+test('reconcileAvailability on the pool runs the whole sweep on one checked-out transaction under the allowance', async (t) => {
+  const fake = createFakePool([
+    [/^SET LOCAL\b/, () => ({ rows: [] })],
+    [/^(SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT)\b/, () => ({ rows: [] })],
+    [/^SELECT "id", "injury_status", "nfl_team"/, () => ({ rows: [{ id: 1, injury_status: 'O', nfl_team: 'BUF', nfl_roster_status: null }] })],
+    [/^SELECT DISTINCT "p"\."player_id"/, () => ({ rows: [] })],
+    [/^UPDATE "player_week_projections"/, () => ({ rowCount: 1 })],
+  ]).install(t);
+
+  const result = await projection.reconcileAvailability({
+    season: 2026, fromWeek: 5, playerIds: [1], client: pool, now: new Date('2026-09-29T00:00:00Z'),
+  });
+
+  assert.deepEqual(result, { checked: 1, updated: 1 });
+  const texts = fake.calls.map((c) => c.text);
+  assert.equal(texts[0], 'BEGIN');
+  assert.equal(texts[1], ALLOWANCE);
+  assert.match(texts[2], /^SELECT "id", "injury_status"/, 'the first read follows the allowance');
+  assert.ok(texts.some((s) => s.startsWith('UPDATE "player_week_projections"')));
+  assert.equal(texts.at(-1), 'COMMIT');
+  assert.ok(fake.calls.every((c) => c.via === 'client'), 'nothing ran on the ambient pool');
+  fake.assertClean();
+});
+
+test('reconcileAvailability on an injected transaction client issues the allowance first and opens no transaction of its own', async (t) => {
+  mockReconcilePool(t, {
+    players: [{ id: 1, injury_status: 'O', nfl_team: 'BUF', nfl_roster_status: null }],
+    updateHandler: () => ({ rowCount: 1 }),
+  });
+  const client = reconcileTxClient();
+
+  await projection.reconcileAvailability({
+    season: 2026, fromWeek: 5, playerIds: [1], client, now: new Date('2026-09-29T00:00:00Z'),
+  });
+
+  assert.equal(client.statements[0], ALLOWANCE);
+  assert.equal(
+    client.statements.some((s) => /^(BEGIN|COMMIT|ROLLBACK)$/.test(s)), false,
+    'the caller owns the transaction',
+  );
 });
 
 test('reconcileAvailability recomputes the verdict and patches only factors/active_probability/updated_at', async (t) => {
@@ -4070,7 +4178,6 @@ test('toWeeklyProjectionResult: startVerdictFor takes a stored Unavailable verdi
 });
 
 test('getStoredProjectionsForWeeks (#2490): holds only the stored player, issues no INSERT or UPDATE', async () => {
-  const { createFakePool } = require('./helpers/fakePool');
   const fake = createFakePool([
     [/FROM "projection_runs"/, () => ({ rows: [{ id: 9, week: 3 }] })],
     [/FROM "player_week_projections"/, () => ({

@@ -372,21 +372,34 @@ test('an owed refill runs on the very next tick when a corrections pass succeeds
   assert.deepEqual(generated.map((g) => g.week), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 });
 
-test('the nightly-projection-fill row runs its unit with no transaction (#1913)', async (t) => {
-  t.mock.method(projection, 'getWeeklyProjections', async ({ playerIds }) => ({
-    projections: new Map(playerIds.map((id) => [id, { median: 5, cached: false }])),
-  }));
+test('the nightly-projection-fill row runs its units with no transaction, and only the post-run reconcile sweep opens one (#1913)', async (t) => {
   const fake = createFakePool([
     dataSyncRunsHandler({}),
     [/INSERT INTO "data_sync_runs"/, () => ({ rows: [] })],
     [/FROM "leagues"/, () => ({ rows: [LIVE_LEAGUE_ROW] })],
     [/FROM "players"/, () => ({ rows: [{ id: 101 }] })],
-  ]).install(t);
+    [/^SET LOCAL statement_timeout\b/, () => ({ rows: [] })],
+    [/^(RELEASE |ROLLBACK TO )?SAVEPOINT\b/, () => ({ rows: [] }), 'client'],
+    [/^UPDATE "player_week_projections"/, () => ({ rowCount: 0 })],
+  ]);
+  const beginsAtUnitCall = [];
+  const unitCallAt = [];
+  t.mock.method(projection, 'getWeeklyProjections', async ({ playerIds }) => {
+    beginsAtUnitCall.push(fake.calls.filter((c) => c.text === 'BEGIN').length);
+    unitCallAt.push(fake.calls.length);
+    return { projections: new Map(playerIds.map((id) => [id, { median: 5, cached: false }])) };
+  });
+  fake.install(t);
 
   const out = await tickRow(t, 'nightly-projection-fill', '2026-09-17T09:10:00Z');
 
   assert.ok(out.result && out.result.weeksGenerated > 0, 'the fill ran');
-  assert.equal(fake.calls.filter((c) => c.text === 'BEGIN').length, 0);
+  assert.ok(unitCallAt.length > 0, 'the units generated');
+  assert.ok(beginsAtUnitCall.every((n) => n === 0), 'no BEGIN before or while any unit generates');
+  const beginAt = fake.calls.flatMap((c, i) => (c.text === 'BEGIN' ? [i] : []));
+  assert.equal(beginAt.length, 1, 'exactly one transaction: the post-run availability sweep');
+  assert.ok(beginAt[0] >= unitCallAt.at(-1), 'the sweep transaction is issued after the last unit call');
+  assert.equal(fake.calls[beginAt[0] + 1].text, 'SET LOCAL statement_timeout = 120000');
 });
 
 test('a successful same-day owed refill is not repeated on the following tick', async (t) => {
