@@ -552,8 +552,8 @@ async function processWaivers({ leagueId }) {
     async ({ client, league }) => {
     if (!league) throw new WaiverError(404, 'league not found');
 
-    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL, the same one the Waivers
-    // route reads). A rostered Player has no Clear time, so his claim is due at once.
+    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL: his waiver row and the blanket
+    // window). A rostered Player has no Clear time, so his claim is due at once.
     // The row lock makes a cancelClaim that races this run wait, then see a non-pending claim.
     const dueResult = await client.query(
       `SELECT "waiver_claims".*

@@ -4,7 +4,6 @@ const homeStatus = require('../services/homeStatus.service');
 const expectedFinalService = require('../services/expectedFinal.service');
 const projectionService = require('../services/projection.service');
 const { createFakePool } = require('./helpers/fakePool');
-const { CLEAR_TIME_SQL } = require('../services/availability.service');
 
 /**
  * homeStatus.service: the statuses the reminders, the Home to-do list and the
@@ -410,7 +409,7 @@ const HOME_LEAGUE = {
 // The Weekly projection reads the league cards and the to-do list make, one
 // per league, with the verdict the stored run gives the lone starter.
 const projectionCalls = [];
-function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], verdict = HEALTHY } = {}) {
+function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], verdict = HEALTHY, overrides = [] } = {}) {
   t.mock.method(projectionService, 'getWeeklyProjections', async (args) => {
     projectionCalls.push(args);
     return { startVerdictFor: () => verdict };
@@ -420,6 +419,7 @@ function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], 
     [12, { expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1, statusReliable: true, firstKickoffAt: '2026-10-04T17:00:00.000Z', syncedAt: null, starters: [{ gameState: 'in_progress', availability: { available: true, reason: null } }], bench: [] }],
   ]));
   return createFakePool([
+    ...overrides,
     [/AS "is_commissioner" FROM "leagues"/, () => ({ rows: [{ ...HOME_LEAGUE }] })],
     [/^SELECT "teams"\."id", "teams"\."league_id", "teams"\."name" FROM "teams"/, () => ({ rows: [
       { id: 11, league_id: 71, name: 'Cheese Curds' },
@@ -439,21 +439,81 @@ function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], 
   ]).install(t);
 }
 
-test('actionItems: the pending claims read takes the Clear time from the shared expression, MIN over the caller\'s leagues', async (t) => {
-  const fake = homeWorld(t, {
-    kickoffs: [],
-    claims: [{ league_id: 71, pending: 2, next_clear_at: '2026-10-05T12:00:00.000Z', newest_at: '2026-10-04T10:00:00.000Z' }],
+// A pending claim's deadline is its Player's Availability answer, kickoff hold included.
+// KC kicked off an hour ago and DEN kicks off in three days, so the week clear is DEN plus 48 h.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KC_KICKOFF = new Date(HOME_NOW.getTime() - 60 * 60 * 1000);
+const DEN_KICKOFF = new Date(HOME_NOW.getTime() + 3 * DAY_MS);
+const WEEK_CLEAR = new Date(DEN_KICKOFF.getTime() + 48 * 60 * 60 * 1000).toISOString();
+const AFTER_WEEK_CLEAR = new Date(Date.parse(WEEK_CLEAR) + DAY_MS).toISOString();
+const TWO_DAYS = new Date(HOME_NOW.getTime() + 2 * DAY_MS).toISOString();
+const FOUR_DAYS = new Date(HOME_NOW.getTime() + 4 * DAY_MS).toISOString();
+const NFL_TEAM_OF = { 901: 'KC', 902: 'DEN', 903: 'DEN' };
+const CLAIM_LEAGUE = { ...HOME_LEAGUE, waiver_period_hours: 48, waivers_clear_at: null };
+const claimsOf = (...playerIds) => [{ league_id: 71, pending: playerIds.length, player_ids: playerIds, newest_at: '2026-10-04T10:00:00.000Z' }];
+
+// One League's pending claims over the Availability reads: the roster, the stored waiver
+// rows and the NFL schedule. Overrides go first, so these answers win over homeWorld's.
+function claimWorld(t, { claims, roster = [], stored = [] }) {
+  return homeWorld(t, {
+    claims,
+    overrides: [
+      [/AS "is_commissioner" FROM "leagues"/, () => ({ rows: [{ ...CLAIM_LEAGUE }] })],
+      [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: roster })],
+      [/^SELECT "nfl_team" FROM "nfl_games" WHERE/, () => ({ rows: [{ nfl_team: 'KC' }] })],
+      [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [
+        { nfl_team: 'KC', kickoff_at: KC_KICKOFF },
+        { nfl_team: 'DEN', kickoff_at: DEN_KICKOFF },
+      ] })],
+      [/^SELECT "id", "nfl_team" FROM "players"/, (text, [ids]) => ({ rows: ids.map((id) => ({ id, nfl_team: NFL_TEAM_OF[id] })) })],
+      [/FROM "waiver_players"/, (text, [, ids]) => ({ rows: [
+        ...stored.filter((row) => ids.includes(row.player_id))
+          .map((row) => ({ player_id: row.player_id, available_at: row.available_at, claim: false })),
+        ...claims.flatMap((c) => c.player_ids).filter((id) => ids.includes(id))
+          .map((id) => ({ player_id: id, available_at: null, claim: true })),
+      ] })],
+    ],
   });
+}
 
-  const { items } = await homeStatus.actionItems(fake, { userId: 7, now: HOME_NOW, tz: 'UTC' });
-  assert.equal(fake.calls.length, 6, 'the same six statements as on integration: the claims read adds none');
+const waiverItemOf = async (fake) => (await homeStatus.actionItems(fake, { userId: 7, now: HOME_NOW, tz: 'UTC' }))
+  .items.find((item) => item.type === 'waiver_claims');
 
-  assert.equal(items.find((item) => item.type === 'waiver_claims').deadlineAt, '2026-10-05T12:00:00.000Z');
-  const claimsRead = fake.matching(/FROM "waiver_claims"/).find((call) => /MIN\(/.test(call.text));
-  assert.ok(CLEAR_TIME_SQL, 'the Clear time is exported by the Availability module');
-  // The fake pool collapses whitespace in the text it records, so compare the squashed expression.
-  assert.ok(claimsRead.text.includes(`MIN(${CLEAR_TIME_SQL.replace(/\s+/g, ' ').trim()})`), 'next_clear_at is the MIN of the shared expression');
-  assert.doesNotMatch(claimsRead.text, /COALESCE/, 'no COALESCE of the row and the blanket remains');
+test('a pending claim with no waiver row yet waits for the week clear when its Player\'s NFL team has kicked off', async (t) => {
+  assert.equal((await waiverItemOf(claimWorld(t, { claims: claimsOf(901) }))).deadlineAt, WEEK_CLEAR);
+});
+
+test('a pending claim on a Player whose NFL team has not kicked off has no deadline', async (t) => {
+  assert.equal((await waiverItemOf(claimWorld(t, { claims: claimsOf(902) }))).deadlineAt, null);
+});
+
+test('a stored waiver row later than the week clear is the deadline', async (t) => {
+  const stored = [{ player_id: 901, available_at: AFTER_WEEK_CLEAR }];
+  assert.equal((await waiverItemOf(claimWorld(t, { claims: claimsOf(901), stored }))).deadlineAt, AFTER_WEEK_CLEAR);
+});
+
+test('a claim on a Player another Team rosters has no deadline', async (t) => {
+  const roster = [{ team_id: 99, player_id: 901 }];
+  assert.equal((await waiverItemOf(claimWorld(t, { claims: claimsOf(901), roster }))).deadlineAt, null);
+});
+
+test('three pending claims: the deadline is the earliest Clear time among them, one roster read for all', async (t) => {
+  const stored = [{ player_id: 902, available_at: TWO_DAYS }, { player_id: 903, available_at: FOUR_DAYS }];
+  const fake = claimWorld(t, { claims: claimsOf(901, 902, 903), stored });
+  const item = await waiverItemOf(fake);
+  assert.equal(item.title, '3 waiver claims pending');
+  assert.equal(item.deadlineAt, TWO_DAYS, 'not the first claim\'s week clear, nor the last, nor the latest');
+  const roster = fake.matching(/^SELECT "team_id", "player_id" FROM "team_players"/);
+  assert.equal(roster.length, 1);
+  assert.deepEqual(roster[0].params[1], [901, 902, 903]);
+});
+
+test('a viewer with no pending claim costs no Availability reads', async (t) => {
+  const fake = homeWorld(t, { claims: [] });
+  await homeStatus.actionItems(fake, { userId: 7, now: HOME_NOW, tz: 'UTC' });
+  assert.equal(fake.calls.length, 6, 'the same six statements: the claims read adds none');
+  assert.equal(fake.matching(/FROM "waiver_players"/).length, 0);
+  assert.equal(fake.matching(/^SELECT "team_id", "player_id" FROM "team_players"/).length, 0);
 });
 
 test('leagueStatuses reads the matchup from the home side, and a null score stays null', async (t) => {
