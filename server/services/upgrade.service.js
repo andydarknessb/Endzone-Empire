@@ -274,7 +274,7 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   const { rosterRows, kickedOffIds } = await withTransaction(
     pool,
     async (client) => {
-      await lineupService.materializeLineup(client, {
+      const endPreview = await lineupService.materializeLineupForRead(client, {
         leagueId: league.id, teamId: team.id, season, week, league,
       });
       const result = await client.query(
@@ -293,6 +293,8 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
       const kicked = await lineupService.lockedPlayerIds(client, {
         season, week, now, players: rows.map((r) => ({ id: r.player_id, nflTeam: r.nfl_team })),
       });
+      // A later week was only previewed: its rows are not kept (#3377).
+      await endPreview();
       return { rosterRows: rows, kickedOffIds: kicked };
     },
     // A unique label - the guard (scripts/handRolledTransactionGuard.test.js)

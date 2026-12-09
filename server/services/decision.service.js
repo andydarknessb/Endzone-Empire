@@ -794,6 +794,9 @@ async function liveWhatIf({ leagueId, teamId, season, week, weekIsFinal }) {
   // caller's transaction, and the bare pool is not one (#2144). The week's rows
   // are the ones the caller's own lineup read just materialized and committed
   // (the matchup route does, for both teams, before it calls this).
+  // A week after the League's current one is the exception (#3377): the route
+  // only previews it and commits no rows, so this reads an empty roster and
+  // answers zero with no swaps, which is right for a week with no stats yet.
 
   const rows = await pool.query(
     `SELECT "lineup_entries"."player_id", "players"."name", "players"."position",

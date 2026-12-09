@@ -128,6 +128,8 @@ function buildHandlers({
     [/^SELECT "pss"\."player_id"/, () => ({ rows: [] })],
     // #1923: the Practice participation read; none by default.
     [/FROM "player_practice_observations"/, () => ({ rows: [] })],
+    // #3377: these worlds' League is on week 1, so a later week's read previews its lineup rows and sends the SAVEPOINT trio.
+    [/^(SAVEPOINT|ROLLBACK TO SAVEPOINT|RELEASE SAVEPOINT) lineup_preview$/, () => ({ rows: [] })],
   ];
 }
 

@@ -159,6 +159,9 @@ test('force-set governs this week forward: an ended attestation is swept from la
   const sweep = updates.find((u) => /"week" > \$3/.test(u.text) && /"ir_attested" = false/.test(u.text));
   assert.ok(sweep, 'expected a later-weeks clearing sweep');
   assert.deepEqual(sweep.params, [10, 2026, 8, [1]]);
+  const bench = fake.calls.filter((c) => /"slot" = \$6/.test(c.text));
+  assert.equal(bench.length, 1, 'expected one later-weeks bench sweep for the player who left IR');
+  assert.deepEqual(bench[0].params, [10, 2026, 8, [1], 'BENCH', 'IR']);
   fake.assertClean();
 });
 
@@ -178,6 +181,45 @@ test('force-set attestation is planted into later weeks already materialized wit
   assert.ok(plant, 'expected a later-weeks attestation plant');
   assert.match(plant.text, /"slot" = 'IR'/);
   assert.deepEqual(plant.params, [10, 2026, 8, [1]]);
+  fake.assertClean();
+});
+
+test('a forced move out of IR benches his IR rows in later weeks (#3377)', async (t) => {
+  const { fake } = forceSetWorld(t, {
+    entries: [
+      { player_id: 1, slot: 'IR', ir_attested: false, position: 'RB', injury_status: null },
+    ],
+  });
+
+  await forceSetLineup({
+    leagueId: 5, userId: 100, teamId: 10, week: 8,
+    moves: [{ playerId: 1, slot: 'BENCH' }],
+  });
+
+  const bench = fake.calls.filter((c) => /"slot" = \$6/.test(c.text));
+  assert.equal(bench.length, 1, 'expected exactly one later-weeks bench sweep');
+  assert.match(bench[0].text, /"week" > \$3/);
+  assert.deepEqual(bench[0].params, [10, 2026, 8, [1], 'BENCH', 'IR']);
+  fake.assertClean();
+});
+
+test('a forced move that does not leave IR sweeps no later slot (#3377)', async (t) => {
+  const { fake } = forceSetWorld(t, {
+    entries: [
+      { player_id: 1, slot: 'BENCH', ir_attested: false, position: 'RB', injury_status: null },
+      { player_id: 2, slot: 'BENCH', ir_attested: false, position: 'RB', injury_status: null },
+    ],
+  });
+
+  // Player 1 takes a starting slot his position allows; player 2 is forced
+  // into IR. Neither leaves IR, so no later week's stash is benched.
+  const result = await forceSetLineup({
+    leagueId: 5, userId: 100, teamId: 10, week: 8,
+    moves: [{ playerId: 1, slot: 'RB' }, { playerId: 2, slot: 'IR' }],
+  });
+
+  assert.equal(result.updated, 2);
+  assert.equal(fake.calls.some((c) => /"slot" = \$6/.test(c.text)), false);
   fake.assertClean();
 });
 

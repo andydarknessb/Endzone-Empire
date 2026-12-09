@@ -127,7 +127,8 @@ function fakeWeeklyResult(projections) {
 // and who is no longer on team_players: only a starters read that no longer
 // joins the current roster returns him, as the table would.
 // `notHeld` is what playersNotHeldAtKickoff's tenure read reports: the ids settle excludes.
-function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHeld = [] } = {}) {
+// `matchupWeek` and `currentWeek` set the Matchup's week and the League's current week (#3377).
+function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHeld = [], matchupWeek = WEEK, currentWeek = WEEK } = {}) {
   t.mock.method(clock, 'now', () => new Date(NOW));
   t.mock.method(projectionService, 'getWeeklyProjections', async () => fakeWeeklyResult(PROJECTIONS));
   t.mock.method(lineupService, 'materializeLineup', async () => {});
@@ -135,8 +136,8 @@ function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHel
   t.mock.method(lineupOverrideService, 'loadPublicCalledShot', async (db, args) => (args.teamId === HOME ? SHOT : null));
   return createFakePool([
     [/^SELECT 1 FROM "teams"/, () => ({ rows: [{ '?column?': 1 }] })],
-    [select('matchups'), () => ({ rows: [{ ...MATCHUP_ROW }] })],
-    [select('leagues'), () => ({ rows: [{ id: LEAGUE_ID, scoring_preset: 'half_ppr', best_ball: bestBall }] })],
+    [select('matchups'), () => ({ rows: [{ ...MATCHUP_ROW, week: matchupWeek }] })],
+    [select('leagues'), () => ({ rows: [{ id: LEAGUE_ID, scoring_preset: 'half_ppr', best_ball: bestBall, current_week: currentWeek }] })],
     [/FROM "nfl_games" "ng"/, () => ({ rows: BYE_ROWS })],
     [/FROM "nfl_games"/, () => ({ rows: SCHEDULE })],
     [/FROM "live_game_states"/, () => ({ rows: LIVE })],
@@ -168,6 +169,9 @@ async function fetchDetail(t) {
     assert.equal(fake.matching(/^BEGIN$/).length, 1);
     assert.equal(fake.matching(/^COMMIT$/).length, 1);
     assert.equal(fake.matching(/^ROLLBACK$/).length, 0);
+    // The two lineup-dependent reads run after the COMMIT, on the pool.
+    assert.equal(fake.calls.find((c) => /FROM "view_matchup_nfl_games"/.test(c.text))?.via, 'pool');
+    assert.equal(fake.calls.find((c) => /^SELECT "lineup_entries"\."team_id", "lineup_entries"\."player_id"/.test(c.text))?.via, 'pool');
     return detail;
   } finally {
     client.release();
@@ -252,4 +256,29 @@ test('a live best-ball week does not list a starter dropped after kickoff (#2388
   // a row that leaked past the join would surface on the bench instead.
   const listed = [...detail.home.starters, ...detail.home.bench].map((p) => p.id);
   assert.equal(listed.includes(106), false);
+});
+
+test('a Matchup in a later week rolls its materialized lineups back instead of committing (#3377)', async (t) => {
+  const fake = seed(t, { matchupWeek: WEEK + 1, currentWeek: WEEK });
+  const client = await fake.connect();
+  try {
+    const detail = await getMatchupDetail({ leagueId: LEAGUE_ID, matchupId: 7, viewerUserId: 42, client });
+    assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
+    assert.equal(fake.matching(/^COMMIT$/).length, 0);
+    // Both lineup-dependent reads run on the preview's client, before its ROLLBACK.
+    const rollback = fake.calls.findIndex((c) => c.text === 'ROLLBACK');
+    for (const re of [/FROM "view_matchup_nfl_games"/, /^SELECT "lineup_entries"\."team_id", "lineup_entries"\."player_id"/]) {
+      const call = fake.calls.find((c) => re.test(c.text));
+      assert.ok(call, re.source);
+      assert.equal(call.via, 'client', re.source);
+      assert.ok(fake.calls.indexOf(call) < rollback, `${re.source} runs before the ROLLBACK`);
+    }
+    // The golden lineups by player, slot and points. game_state is left out: the fixture's bye row is for week 8, so Ghosts plays week 9.
+    const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
+    const lineup = (side) => [side.starters, side.bench].map((rows) => rows.map((p) => [p.id, p.slot, p.points]));
+    assert.deepEqual([lineup(detail.home), lineup(detail.away)], [lineup(golden.home), lineup(golden.away)]);
+  } finally {
+    client.release();
+    fake.assertClean();
+  }
 });

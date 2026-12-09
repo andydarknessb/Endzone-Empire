@@ -5,6 +5,7 @@ const { getDraftRoomBroadcast } = require('../modules/draftRoomBroadcast');
 const { logTransaction, notify, notifyLeague } = require('./activity.service');
 const {
   materializeLineup,
+  benchLaterIrStashes,
   parseLineupSettings,
   validateLineup,
   entriesForLineupValidation,
@@ -294,6 +295,17 @@ async function forceSetLineup({ leagueId, userId, teamId, week, moves }) {
           [teamId, season, targetWeek, endedIds]
         );
       }
+      // A forced move out of IR leaves it in later weeks too, like the
+      // manager's (#3377): a later week saved ahead of time still holds the
+      // stash and would put him back in IR when it arrives.
+      await benchLaterIrStashes(client, {
+        teamId,
+        season,
+        week: targetWeek,
+        playerIds: baseline
+          .filter((before) => before.slot === 'IR' && byPlayer.get(before.player_id).slot !== 'IR')
+          .map((before) => before.player_id),
+      });
       await logTransaction(client, {
         leagueId,
         teamId,

@@ -17,7 +17,9 @@ const { normalizeNflTeam } = require('./nflTeam');
  * membership, connects `client`, calls this and maps the result: `null` is
  * a matchup that is not in the league (404). A live week BEGINs and COMMITs on
  * `client` (materializeLineup's copy-forward must not be observed
- * half-written); a settled week opens no transaction (#978). A throw between
+ * half-written); a week after the League's current one BEGINs, reads its NFL
+ * games and expected finals on `client` and ROLLBACKs, so its materialized rows
+ * are never kept (#3377); a settled week opens no transaction (#978). A throw between
  * the BEGIN and the COMMIT rolls back here and rethrows, so the client never
  * leaves this module with an open transaction (#839); the route's ROLLBACK
  * stays as a backstop.
@@ -83,6 +85,10 @@ async function getMatchupDetail({
   // transaction, since materializeLineup's copy-forward insert loop must
   // not be observed half-written.
   if (!asPlayed) await client.query('BEGIN');
+  // A week after the League's current one is only previewed (#3377): the rows
+  // materialized for both Teams are rolled back once the reads that need them
+  // are done, or a look at a future Matchup freezes two lineups into it.
+  const preview = !asPlayed && matchup.week > leagueRow.current_week;
   // One schedule read for the request rather than one per lineup read: the
   // settled path asks four times (bench and starters, home and away).
   const kickoffCache = new Map();
@@ -150,47 +156,54 @@ async function getMatchupDetail({
   try {
     homeRaw = await teamLineup(matchup.home_team_id);
     awayRaw = await teamLineup(matchup.away_team_id);
-    if (!asPlayed) await client.query('COMMIT');
+    if (!asPlayed && !preview) await client.query('COMMIT');
   } catch (error) {
     if (!asPlayed) await client.query('ROLLBACK').catch(() => {});
     throw error;
   }
 
-  // The NFL games either roster plays in this week (#884). The view joins
-  // through lineup_entries, which the transaction above just materialized
-  // for both sides, so the read follows the COMMIT and never finds an
-  // empty week by accident; it reads on the pool, since it is not part of
-  // that transaction. One row per rostered player and game (two
-  // Chiefs on one roster are two rows for one game), so de-duplicate and
-  // sort for a stable body. Best-effort: a failed read is an empty array,
-  // never a failed request; a week before the live engine has written any
-  // game rows is empty too, which is what "no games to watch yet" looks like.
+  // A preview's rows exist only inside its transaction, so these two reads use it.
+  const lineupDb = preview ? client : pool;
   let nflGameIds = [];
-  try {
-    const gamesResult = await pool.query(
-      `SELECT "tank01_game_id" FROM "view_matchup_nfl_games" WHERE "fantasy_matchup_id" = $1`,
-      [matchupId]
-    );
-    nflGameIds = [...new Set(gamesResult.rows.map((r) => r.tank01_game_id))].sort();
-  } catch (gamesErr) {
-    console.error('matchup nfl games unavailable', gamesErr.message);
-  }
-
-  // The one decorator (expectedFinal.service): the matchup's status and each
-  // side's per-team result (expected final, players remaining, and EVERY
-  // lineup row, starter and bench, priced by the one rule - the weekly
-  // projection under this league's scoring with the availability rule) from a
-  // single producer read, at this request's instant. So the totals here, the
-  // Game Center card and the Lineup page agree, and a bench number is priced
-  // exactly like a starter's (#883). Best-effort: a miss leaves projections
-  // null, never an error. The decorator is the sole source of the status;
-  // if the call itself throws, the status is unknown (null), never a guessed
-  // scheduled/final (ADR 0030, F1).
   let decoration = { status: null, home: null, away: null };
   try {
-    [decoration] = await decorateMatchups([matchup], { league: leagueRow, now: clock.now() });
-  } catch (efErr) {
-    console.error('matchup expected finals unavailable', efErr.message);
+    // The NFL games either roster plays in this week (#884). The view joins
+    // through lineup_entries, which the transaction above just materialized
+    // for both sides: a live week's read follows the COMMIT and runs on the
+    // pool, and a later week's runs on `client` before its ROLLBACK, the only
+    // place its rows exist. One row per rostered player and game (two
+    // Chiefs on one roster are two rows for one game), so de-duplicate and
+    // sort for a stable body. Best-effort: a failed read is an empty array,
+    // never a failed request; a week before the live engine has written any
+    // game rows is empty too, which is what "no games to watch yet" looks like.
+    try {
+      const gamesResult = await lineupDb.query(
+        `SELECT "tank01_game_id" FROM "view_matchup_nfl_games" WHERE "fantasy_matchup_id" = $1`,
+        [matchupId]
+      );
+      nflGameIds = [...new Set(gamesResult.rows.map((r) => r.tank01_game_id))].sort();
+    } catch (gamesErr) {
+      console.error('matchup nfl games unavailable', gamesErr.message);
+    }
+
+    // The one decorator (expectedFinal.service): the matchup's status and each
+    // side's per-team result (expected final, players remaining, and EVERY
+    // lineup row, starter and bench, priced by the one rule - the weekly
+    // projection under this league's scoring with the availability rule) from a
+    // single producer read, at this request's instant. So the totals here, the
+    // Game Center card and the Lineup page agree, and a bench number is priced
+    // exactly like a starter's (#883). Best-effort: a miss leaves projections
+    // null, never an error. The decorator is the sole source of the status;
+    // if the call itself throws, the status is unknown (null), never a guessed
+    // scheduled/final (ADR 0030, F1).
+    try {
+      [decoration] = await decorateMatchups([matchup], { league: leagueRow, db: lineupDb, now: clock.now() });
+    } catch (efErr) {
+      console.error('matchup expected finals unavailable', efErr.message);
+    }
+  } finally {
+    // The client never leaves this module with an open transaction (#839).
+    if (preview) await client.query('ROLLBACK').catch(() => {});
   }
   matchup.status = decoration.status;
   // The earliest kickoff among either side's starters and when the live score
