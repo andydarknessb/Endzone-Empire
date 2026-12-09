@@ -1453,8 +1453,10 @@ each the owner of some of its keys: the box (Live, then Final) owns the
 scoring stats and the touchdown-length and field-goal-distance lists its plays
 supply; nflverse owns usage, share and EPA and the per-defender yardage
 patches; the snap file owns snap counts. A feed writes only the keys it owns
-and never erases another feed's, and no feed creates a Stat line from
-unscored keys alone.
+and carries the rest of the prior line, except that an nflverse correction
+drops a TD-length list longer than its touchdown count, since it cannot say
+which touchdown each length belonged to; and no feed creates a Stat line
+from unscored keys alone.
 _Avoid_: stat row, stats jsonb, box (a box is one game's feed; a Stat line is
 what is stored)
 
