@@ -14,7 +14,7 @@ import { tiebreakWinner } from './matchupModel';
  *   { first: Side, second: Side, game: { chip, hasStarted, isLive, isFinal, settled,
  *     priced, winProbability, projectedWinProbability, firstShare, firstPct,
  *     secondPct, scoreLeader, leader, scoreGap, marginText, rawMarginText,
- *     projectedLeader, projectedMargin, projectedMarginText, sentence,
+ *     tiebreakWinner, projectedLeader, projectedMargin, projectedMarginText, sentence,
  *     resultLine, kickoffLabel } }
  *
  * - The sides are the board's, in its order (the viewer's Team first, else home),

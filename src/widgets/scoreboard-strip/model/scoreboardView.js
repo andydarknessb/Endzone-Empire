@@ -59,7 +59,7 @@ export function scoreboardView(matchup, { viewerTeamId, records } = {}) {
     isLive: game.isLive,
     // 'first', 'second' or null.
     leader: game.leader,
-    // "{Leader} by {x}", "Tied" on an even figure, null when a side has no figure.
+    // "{Leader} by {x}"; a settled level playoff reads its home Team's tiebreak; otherwise "Tied" when the figures are level. Null when a side has no figure.
     marginText: game.marginText,
     // The entity's chip: null for an unknown status, never a guessed one.
     chip: game.chip,
