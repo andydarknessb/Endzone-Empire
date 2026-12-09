@@ -98,7 +98,7 @@ test('GET /api/waivers: myClaims carry the winning team and Winning bid, and onl
   assert.match(claimsQuery.text, /"waiver_claims"\.\*/, 'the Winning bid rides on the claim row');
   assert.match(claimsQuery.text, /"winner"\."id" = "waiver_claims"\."winning_team_id"/, 'the name comes from the winning team');
   assert.match(claimsQuery.text, /WHERE "waiver_claims"\."team_id" = \$1/, 'only the caller\'s team\'s claims');
-  assert.deepEqual(claimsQuery.params, [31, 1], 'no other team is ever queried, so no other losing bid is returned');
+  assert.deepEqual(claimsQuery.params, [31], 'no other team is ever queried, so no other losing bid is returned');
 });
 
 // --- GET /api/waivers myClaims carries week and clear_at (#1612 Ruling) -----
@@ -113,7 +113,8 @@ test('GET /api/waivers: a resolved claim carries its week and a pending claim ca
   const fake = createFakePool([
     [/^SELECT \* FROM "teams" WHERE "league_id"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 7 }] })],
     [select('leagues'), () => ({ rows: [{ waiver_type: 'priority', current_season: 2026 }] })],
-    [select('waiver_players'), () => ({ rows: [] })],
+    [select('waiver_players'), () => ({ rows: [{ player_id: 500, available_at: '2026-09-30T07:00:00.000Z', claim: false }] })],
+    [select('team_players'), () => ({ rows: [] })],
     [select('waiver_claims'), () => ({ rows: [pending, won, cancelled] })],
     [/FROM "nfl_games"/, () => ({ rows: kickoffs })],
   ]).install(t);
@@ -135,9 +136,10 @@ test('GET /api/waivers: a resolved claim carries its week and a pending claim ca
   const claimsQuery = fake.matching(select('waiver_claims'))[0];
   assert.ok(CLEAR_TIME_SQL, 'the Clear time is exported by the Availability module');
   // The fake pool collapses whitespace in the text it records, so compare the squashed expression.
-  assert.ok(claimsQuery.text.includes(CLEAR_TIME_SQL.replace(/\s+/g, ' ').trim()), 'the claims read takes the Clear time from the shared expression');
+  assert.ok(!claimsQuery.text.includes(CLEAR_TIME_SQL.replace(/\s+/g, ' ').trim()), 'the claims read no longer takes the Clear time from the stored row');
   assert.doesNotMatch(claimsQuery.text, /COALESCE/, 'no COALESCE of the row and the blanket remains');
-  assert.match(claimsQuery.text, /"waiver_players"\."league_id" = \$2/, 'joined on league and player');
+  const holdRead = fake.matching(select('waiver_players'))[0];
+  assert.deepEqual(holdRead.params[1], [500], 'the Availability hold read asks only for the pending claim\'s Player');
   assert.equal(fake.matching(/FROM "nfl_games"/).length, 1, 'week bounds load once per request, not per claim');
   assert.deepEqual(fake.matching(/FROM "nfl_games"/)[0].params, [2026, 18], "the league's current_season reaches the bounds query");
 });

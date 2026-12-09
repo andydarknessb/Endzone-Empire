@@ -177,7 +177,7 @@ async function attachAvailability(client, players, { league, teamId, kickoff = n
 
 /**
  * The Clear time of a pending claim's Player as one SQL expression, for the readers
- * that cannot ask availabilityFor per claim (the Waivers route, the Home status read):
+ * that cannot ask availabilityFor per claim (the Home status read):
  * latestOf over his own unexpired waiver row and the League's blanket window while
  * he is unrostered, else null (a rostered Player has no Clear time). The kickoff hold
  * reaches a claim through its row (submitClaim and the kickoff tick write it). Readers
