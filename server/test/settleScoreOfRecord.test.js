@@ -35,7 +35,9 @@ registerRecordingBroadcast();
  *
  * The settle pass counts the week's existing `lineup_entries` rows, with no
  * re-materialization and no roster join, and excludes exactly one thing: a
- * row no TENURE of this team covered at its player's kickoff (#228).
+ * row no TENURE of this team covered at its player's kickoff (#228). The one
+ * exception is a best ball League: its settle materializes a Team's missing
+ * rows first, because seeding never writes a best ball week (#3310).
  *
  * WHY A TENURE AND NOT A TIMESTAMP, because this ticket tried the timestamps
  * first and each one failed in its own way. `team_players.created_at` cannot
@@ -575,6 +577,32 @@ test('#3310 standard: a week no touch seeded is left alone by the settle pass', 
     'the settle issued no lineup_entries INSERT for the closing week');
   assert.equal(homeScoreOf(world.state), 0, 'no starters, no points');
   assert.equal(awayScoreOf(world.state), 0, 'no starters, no points');
+  world.fake.assertClean();
+});
+
+test('#3310 best ball: a player acquired after kickoff, into a week nothing seeded, is still excluded', async (t) => {
+  // The settle now writes him a BENCH row for the week, so the tenure rule is
+  // the only thing that keeps his 30 points out of the score of record.
+  const world = createWorld({
+    bestBall: true,
+    lineupEntries: [],
+    teamPlayers: [
+      { team_id: TEAM_A, player_id: QB_A },
+      { team_id: TEAM_B, player_id: QB_B },
+      { team_id: TEAM_B, player_id: ACQUIRED },
+    ],
+    tenures: [
+      tenure(TEAM_A, QB_A, new Date(HELD_ALL_SEASON)),
+      tenure(TEAM_B, QB_B, new Date(HELD_ALL_SEASON)),
+      tenure(TEAM_B, ACQUIRED, new Date(AFTER_GAMES)),
+    ],
+  });
+  world.fake.install(t);
+
+  await advanceWeek(world.state);
+
+  assert.equal(awayScoreOf(world.state), 10,
+    'his 30 points were earned before Team B held him: only its QB counts');
   world.fake.assertClean();
 });
 

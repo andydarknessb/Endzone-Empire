@@ -84,10 +84,10 @@ async function generateMatchups({ leagueId, season, week }) {
  * caller but the live tick, which passes `live` (#2750).
  *
  * Materializing first - so a team that never touched its lineup still gets a
- * carried-forward or default-bench one - is the LIVE population's behaviour
- * and only its own. Do not read it as a property of this function: the other
- * two populations exist precisely because re-materializing a closed week is
- * what hands a post-game acquisition a row.
+ * carried-forward or default-bench one - is the LIVE population's behaviour,
+ * and the best ball SETTLE's (#3310). Do not read it as a property of this
+ * function: the other two populations exist precisely because re-materializing
+ * a closed week is what hands a post-game acquisition a row.
  *
  * THREE populations, not two. Which one a call gets is decided by the week's
  * finality and by the `settle` option, never inferred from anything else:
@@ -102,8 +102,9 @@ async function generateMatchups({ leagueId, season, week }) {
  *   (#228's `playersNotHeldAtKickoff`). Only advance-week asks for this, to
  *   compute the score of record before finalizing (#190). One exception: a
  *   best ball league materializes each Team's lineup first (#3310). Seeding
- *   writes no best ball row, so a week nothing else touched has none, and the
- *   bench rows that materialize are then filtered by the same tenure rule.
+ *   writes no best ball row, so a week nothing else touched has none. The rows
+ *   that materialize (a carried-forward slot, or the bench) then go through the
+ *   same tenure rule.
  *   Consequence worth knowing: a standard team with NO rows for the week
  *   scores 0 here, where the live path would have materialized a
  *   carried-forward lineup for it first. That is the price of not
