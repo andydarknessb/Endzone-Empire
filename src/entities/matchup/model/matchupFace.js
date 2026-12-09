@@ -3,6 +3,7 @@ import { finite } from '../../../shared/lib/numeric';
 import { formatKickoff } from '../../../shared/lib/instantFormat';
 import { teamNameLabel } from '../../../shared/lib/teamIdentity';
 import { matchupBoard } from './matchupBoard';
+import { tiebreakWinner } from './matchupModel';
 
 /**
  * The one viewer-first Matchup face (ADR 0029 amendment, 2026-10-24): the
@@ -28,6 +29,8 @@ import { matchupBoard } from './matchupBoard';
  * - `scoreLeader` compares the raw scores; `rawMarginText` is the compact
  *   bar's raw-score words. `leader`, `scoreGap` and `marginText` compare the
  *   big figure: the score once started, else the Expected final.
+ * - `tiebreakWinner` is 'first' | 'second' | null: the side a level playoff is
+ *   decided for (its home side). Settled, both margin texts name that tiebreak.
  * - `sentence` is the result line once settled, the live sentence once
  *   started, else null. `counts` ({ first: { remaining, yet }, second })
  *   replaces the board's per-side counts for the sentence alone, never mixed;
@@ -132,8 +135,12 @@ export function matchupFace(matchup, {
     ? null
     : firstScore > secondScore ? 'first' : 'second';
   const rawLeader = scoreLeader === 'first' ? first : scoreLeader === 'second' ? second : null;
+  // A level playoff is decided for its home side: which side that is, or null.
+  const tiebreakSide = tiebreakWinner(m) ? (first.origin === 'home' ? 'first' : 'second') : null;
+  const tiebreakHome = tiebreakSide === 'first' ? first : tiebreakSide === 'second' ? second : null;
   const rawMarginText = firstScore == null || secondScore == null
     ? null
+    : tiebreakHome ? `${teamNameLabel(tiebreakHome.name)} on the home Team tiebreak`
     : rawLeader ? `${teamNameLabel(rawLeader.name)} by ${tenth(Math.abs(firstScore - secondScore)).toFixed(1)}` : 'Tied';
 
   const gap = first.figure != null && second.figure != null
@@ -143,6 +150,7 @@ export function matchupFace(matchup, {
   const scoreGap = gap == null ? null : Math.abs(gap);
   const marginText = gap == null
     ? null
+    : tiebreakHome ? `${nameOf(tiebreakHome)} on the home Team tiebreak`
     : leader ? `${nameOf(leader === 'first' ? first : second)} by ${scoreGap.toFixed(1)}` : 'Tied';
 
   const { margin: projectedMargin, leader: projectedLeader } = projection(
@@ -180,6 +188,7 @@ export function matchupFace(matchup, {
       scoreGap,
       marginText,
       rawMarginText,
+      tiebreakWinner: tiebreakSide,
       projectedLeader,
       projectedMargin,
       projectedMarginText,

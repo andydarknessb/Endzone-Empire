@@ -78,6 +78,26 @@ describe('useMatchupPreview viewer first', () => {
   });
 });
 
+describe('useMatchupPreview tiebreakWinner (#3315)', () => {
+  const level = (over = {}) => row(3, {
+    status: 'final',
+    final: true,
+    isPlayoff: true,
+    isConsolation: false,
+    home: { teamId: 3, score: 80, expectedFinal: null },
+    away: { teamId: 7, score: 80, expectedFinal: null },
+    ...over,
+  });
+
+  test('a final level playoff Matchup names the home side, the viewer, first', () => {
+    expect(setup(3, { 3: [level()] }).game.tiebreakWinner).toBe('first');
+  });
+
+  test('a regular-season level Matchup has no tiebreak winner', () => {
+    expect(setup(3, { 3: [level({ isPlayoff: false })] }).game.tiebreakWinner).toBeNull();
+  });
+});
+
 describe('useMatchupPreview isFinal', () => {
   const scored = (status, final) => row(3, {
     status,

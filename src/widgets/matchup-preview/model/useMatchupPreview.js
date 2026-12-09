@@ -298,6 +298,7 @@ export function useMatchupPreview(leagueId) {
     kickoffLabel: g.kickoffLabel,
     isLive: g.isLive,
     isFinal: g.isFinal,
+    tiebreakWinner: g.tiebreakWinner,
   };
 
   // aria-busy while a layout-holding read is in flight: the list spine, and
