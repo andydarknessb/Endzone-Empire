@@ -150,8 +150,8 @@ const ALLOWLIST = [
     function: 'getMatchupDetail',
     rule:
       'The live path needs a transaction around materializeLineup\'s copy-forward loop '
-      + 'and the settled path buys none (#978), so BEGIN and COMMIT are conditional '
-      + '(`if (!asPlayed)`) inside one read; the read moved here from the route handler '
+      + 'and the settled path buys none (#978), so BEGIN is conditional '
+      + '(`if (!asPlayed)`), and a later week\'s COMMIT is skipped for a ROLLBACK in a `finally` (#3377), inside one read; the read moved here from the route handler '
       + 'unchanged and takes the route\'s connected client, so extracting the live half '
       + 'is still a #978 re-ruling, refused (#1067 ruling 2, #2231).',
   },

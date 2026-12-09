@@ -250,7 +250,8 @@ async function thinHistoryIds({ season, week, currentWeek, candidateIds, identit
  * producer call. `now` (default the current time) is the clock Clear times and
  * kickoffs are compared with.
  *
- * Materializes the caller's lineup inside a transaction, reading every entry
+ * Materializes the caller's lineup inside a transaction (a later week is only
+ * previewed: its rows are rolled back before the return, #3377), reading every entry
  * but a valid IR stash (an invalid one reads as a bench player) with whether
  * his game has kicked off (ADR 0055), then makes ONE
  * `getWeeklyProjections` call for the current week over those players and
@@ -274,7 +275,7 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   const { rosterRows, kickedOffIds } = await withTransaction(
     pool,
     async (client) => {
-      await lineupService.materializeLineup(client, {
+      const endPreview = await lineupService.materializeLineupForRead(client, {
         leagueId: league.id, teamId: team.id, season, week, league,
       });
       const result = await client.query(
@@ -293,6 +294,8 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
       const kicked = await lineupService.lockedPlayerIds(client, {
         season, week, now, players: rows.map((r) => ({ id: r.player_id, nflTeam: r.nfl_team })),
       });
+      // A later week was only previewed: its rows are not kept (#3377).
+      await endPreview();
       return { rosterRows: rows, kickedOffIds: kicked };
     },
     // A unique label - the guard (scripts/handRolledTransactionGuard.test.js)
