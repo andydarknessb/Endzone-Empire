@@ -1135,8 +1135,9 @@ function buildNflverseUnitLines(unit) {
  * transaction client (ADR 0036). The write module (source
  * 'nflverse-correction') replaces the keys nflverse owns and carries the rest
  * of the prior line: the snap keys, and the play-by-play TD-length arrays up
- * to their TD count (TD_LENGTH_COUNTS, playerStatsWrite.service.js). The
- * prior lines are read here on the same client, for just this unit's rows.
+ * to their TD count (TD_LENGTH_COUNTS, playerStatsWrite.service.js; a longer
+ * list is dropped). The prior lines are read here on the same client, for
+ * just this unit's rows.
  * No league re-score, no play events.
  */
 async function applyNflverseFullWeek(db, unit) {
@@ -1148,8 +1149,8 @@ async function applyNflverseFullWeek(db, unit) {
     // destroy: the snap keys, which nflverse's weekly file has no equivalent
     // for, and the play-by-play TD-length arrays up to their TD count
     // (TD_LENGTH_COUNTS in playerStatsWrite.service.js; a longer list is
-    // dropped). It reads the prior line here on the same client, for just
-    // this unit's rows (#1760). No caller chooses a carry list.
+    // dropped). This function reads the prior line on the same client, for
+    // just this unit's rows (#1760). No caller chooses a carry list.
     const priorByPlayer = new Map();
     const ids = [...players.map((l) => l.playerId), ...dst.map((l) => l.playerId)];
     if (ids.length > 0) {
@@ -1264,7 +1265,8 @@ async function syncNflverseCorrection({
  * This always runs over weeks Tank01 already filled; the write module's
  * ownership table (source 'nflverse-correction') keeps the snap keys and the
  * play-by-play TD-length arrays up to their TD count (TD_LENGTH_COUNTS in
- * playerStatsWrite.service.js), so no caller chooses what to keep (#1760).
+ * playerStatsWrite.service.js; a longer list is dropped), so no caller
+ * chooses what to keep (#1760).
  *
  * @param {{season: number, week: number, rescoreLeagues?: boolean}} args
  */
