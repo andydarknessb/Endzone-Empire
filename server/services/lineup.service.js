@@ -270,9 +270,10 @@ async function readLineupGap(client, { teamId, season, week }) {
  * arrives through this path (the keeper pre-fill writes no lineup rows, so
  * it neither needs nor gets the flag).
  *
- * A read reaches this through `materializeLineupForRead`, which keeps nothing
- * for a week after the League's current one (#3377): the rows persist when the
- * week is current or a save touches it.
+ * A read that can be asked for a week after the League's current one keeps
+ * nothing for it (#3377): `getLineup` and `upgradesFor` reach this through
+ * `materializeLineupForRead`, and `getMatchupDetail` rolls its own transaction
+ * back. The rows persist when the week is current or a save touches it.
  */
 async function materializeLineup(client, { leagueId, teamId, season, week, league, acquiredPlayerId }) {
   if (await isFinalWeekForTeam(client, { leagueId, teamId, season, week })) return;
