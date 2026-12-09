@@ -1708,6 +1708,119 @@ test('a refused drop re-reads nothing (#2267)', async () => {
   expect(apiClient.get).not.toHaveBeenCalledWith(`${ADVICE_URL}&reload=1`);
 });
 
+// #3326: a landed drop, and a 404 re-read that removes the row, hand focus to the first row of the section it was drawn in.
+const BENCH_TWO = entryRow({ id: 11, name: 'Bench Two', position: 'RB', slot: 'BENCH', nfl_team: 'NYJ' });
+
+// The DELETE, then the lineup re-read it triggers: once the DELETE has been sent, the lineup read answers `without`.
+function dropRereadsWithout(deleteAnswer, without) {
+  let sent = false;
+  const answer = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url) => (url === LINEUP_URL && sent ? Promise.resolve({ data: without }) : answer(url)));
+  apiClient.delete.mockImplementation(() => { sent = true; return deleteAnswer(); });
+}
+
+test('a landed drop hands focus to the first row of the Bench view, IR included (#3326 cases A, C)', async () => {
+  const user = userEvent.setup();
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), lineupBody());
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('slot-row-IR-0-select')));
+  expect(screen.getByTestId('ledger-bench-section')).toContainElement(document.activeElement);
+});
+
+test('a 404 re-read that removes the dropped row hands focus on the same way (#3326 case B)', async () => {
+  const user = userEvent.setup();
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  dropRereadsWithout(() => Promise.reject({ response: { status: 404 } }), lineupBody());
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('slot-row-IR-0-select')));
+});
+
+test('dropping the only Bench player of a lineup with no Bench or IR slots hands focus to the first Starters row (#3326 case D)', async () => {
+  const user = userEvent.setup();
+  const solo = entryRow({ id: 1, name: 'Solo QB', position: 'QB', slot: 'QB' });
+  const roster = { rosterSlots: [{ key: 'QB', count: 1, eligiblePositions: ['QB'] }], benchSlots: 0, irSlots: 0 };
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ body: { ...roster, entries: [solo, entryRow({ id: 10, name: 'Bench Guy', position: 'WR', slot: 'BENCH', nfl_team: 'MIA' })] } }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Guy' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), lineupBody({ body: { ...roster, entries: [solo] } }));
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('slot-row-QB-0-select')));
+});
+
+test('a refused drop returns focus to its Drop button and moves nothing (#3326 case E)', async () => {
+  const user = userEvent.setup();
+  apiClient.delete.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
+  renderPage({ [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) } });
+  const drop = await screen.findByRole('button', { name: 'Drop Bench Guy' });
+  await user.click(drop);
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
+  expect(document.activeElement).toBe(drop);
+});
+
+test('a dropped row whose first section row cannot take focus hands it to the next row that can (#3326)', async () => {
+  const user = userEvent.setup();
+  // The first IR row is spent, so its select is disabled and cannot take focus.
+  const spentIr = lineupBody().entries.map((e) => (e.id === 20 ? { ...e, spent: true } : e));
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ body: { entries: [...spentIr, BENCH_TWO] } }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), lineupBody({ body: { entries: spentIr } }));
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(screen.getByTestId('ledger-bench-section')).toContainElement(document.activeElement));
+  expect(document.activeElement).toBeEnabled();
+  expect(document.activeElement).not.toBe(screen.getByTestId('slot-row-IR-0-select'));
+});
+
+test('an Undo whose re-read lists a Player again moves no focus, even past a stale ask from a cancelled drop (#3326)', async () => {
+  const user = userEvent.setup();
+  const withoutGuy = lineupBody({ body: { entries: lineupBody().entries.filter((e) => e.id !== 10).concat([BENCH_TWO]) } });
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Guy' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), withoutGuy);
+  apiClient.post.mockResolvedValue({ data: {} });
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+  await waitFor(() => expect(mockNotify).toHaveBeenCalledWith('Dropped Bench Guy', expect.objectContaining({ actionLabel: 'Undo' })));
+
+  // A second drop opened with no focus on its button, then cancelled: its ask is left behind with no focused control.
+  act(() => document.activeElement?.blur());
+  fireEvent.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  const before = document.activeElement;
+
+  // Undo re-reads the lineup with Bench Guy listed again.
+  const answer = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url) => (url === LINEUP_URL ? Promise.resolve({ data: lineupBody({ extraEntries: [BENCH_TWO] }) }) : answer(url)));
+  const { onAction } = mockNotify.mock.calls.find(([msg]) => msg === 'Dropped Bench Guy')[1];
+  const reads = apiClient.get.mock.calls.filter(([url]) => url === LINEUP_URL).length;
+  await act(async () => { await onAction(); });
+
+  await waitFor(() => expect(apiClient.get.mock.calls.filter(([url]) => url === LINEUP_URL)).toHaveLength(reads + 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(document.activeElement).toBe(before);
+});
+
 test('a refused apply rolls the optimistic move back', async () => {
   const user = userEvent.setup();
   apiClient.put.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
