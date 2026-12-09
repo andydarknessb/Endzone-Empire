@@ -1580,8 +1580,8 @@ test('upgradesFor (#2166): refusal uses the first playable week, so a candidate 
 
 // #2167 (ADR 0062): another team's player joins when a trade could first
 // complete: now when the league does not review trades, now plus
-// `trade_review_hours` when it does (`trade_veto_votes > 0` and
-// `trade_review_hours > 0`, trade.service.js `respondToTrade`).
+// `trade_review_hours` when it does (`trade_review_hours > 0`, tradeTransitions.js
+// `reviewed`, the same predicate `respondToTrade` uses).
 const HOUR_MS = 3600 * 1000;
 const kicksOffAfterNow = (hours) => new Date(NOW.getTime() + hours * HOUR_MS).toISOString();
 const reviewLeague = (hours, votes = 1) => ({ ...wrSlots(1), trade_veto_votes: votes, trade_review_hours: hours });
@@ -1618,12 +1618,12 @@ test('upgradesFor (#2167 c): with 24 review hours, a kickoff 30 hours after now 
   assert.equal((await readUpgrade(reviewLeague(24))).week, 1);
 });
 
-test('upgradesFor (#2167 d): review hours above zero with veto votes at 0 is no review', async (t) => {
+test('upgradesFor (#2167 d): with 24 review hours and veto votes at 0, a kickoff 12 hours after now is before a trade could complete: next week', async (t) => {
   firstWeekWorld(t, {
     schedule: [game('BUF', 1, kicksOffAfterNow(12)), game('BUF', 2, WK2)],
     rosteredElsewhere: [PLAYER.id],
   });
-  assert.equal((await readUpgrade(reviewLeague(24, 0))).week, 1);
+  assert.equal((await readUpgrade(reviewLeague(24, 0))).week, 2);
 });
 
 test('upgradesFor (#2167): veto votes above zero with review hours at 0 is no review either', async (t) => {
