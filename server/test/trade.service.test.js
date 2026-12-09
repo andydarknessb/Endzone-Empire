@@ -1018,14 +1018,14 @@ test('processDueTrades: a due trade that no longer fits in a frozen League stays
 
 // The receiving owner's accept runs the same transition table: a frozen League or
 // a locked receiving Team refuses it, before any write.
-function respondWorld({ frozen = false, receivingLocked = false } = {}) {
+function respondWorld({ frozen = false, receivingLocked = false, vetoVotes = 2 } = {}) {
   return createFakePool([
     // The member check before the lock (#3262): the receiving owner holds Team 42.
     [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [{ id: 42, owner_id: 8 }] })],
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: frozen,
-        trade_veto_votes: 2, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
+        trade_veto_votes: vetoVotes, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
       }],
     })],
     [/^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/, () => ({ rows: [{ league_id: 1 }] })],
@@ -1039,6 +1039,10 @@ function respondWorld({ frozen = false, receivingLocked = false } = {}) {
         { id: 42, name: 'Bob Squad', owner_id: 8, locked: receivingLocked },
       ],
     })],
+    // notifyLeague's owner scan: a third Manager (9) is uninvolved in the trade.
+    [/^SELECT DISTINCT "owner_id" FROM "teams"/, () => ({ rows: [{ owner_id: 7 }, { owner_id: 8 }, { owner_id: 9 }] })],
+    [update('trades'), () => ({ rows: [], rowCount: 1 })],
+    [insert('notifications'), () => ({ rows: [] })],
   ]);
 }
 
@@ -1051,6 +1055,25 @@ for (const [name, opts, message] of [
 
     await assert.rejects(respondToTrade({ tradeId: 9, userId: 8, action: 'accept' }), { statusCode: 409, message });
     assert.equal(world.matching(update('trades')).length, 0);
+    world.assertClean();
+  });
+}
+
+// The review notice reaches every owner outside the trade. With no peer votes
+// only the Commissioner can veto in the window, so the copy says so (#3371).
+for (const [vetoVotes, message] of [
+  [0, 'Trade accepted between Sunday Ballers and Bob Squad. League review is open; only the Commissioner can veto it'],
+  [2, 'Trade accepted between Sunday Ballers and Bob Squad. League review is open'],
+]) {
+  test(`respondToTrade: an accept in a League with ${vetoVotes} peer vetoes words the review notice for the uninvolved owner`, async (t) => {
+    const world = respondWorld({ vetoVotes }).install(t);
+
+    const result = await respondToTrade({ tradeId: 9, userId: 8, action: 'accept' });
+
+    assert.equal(result.status, 'accepted', 'the window opens rather than executing');
+    const review = world.matching(insert('notifications')).map((call) => call.params).filter((p) => p[2] === 'trade_review');
+    assert.deepEqual(review.map((p) => p[0]), [9], 'only the uninvolved owner is told; the parties are not');
+    assert.equal(review[0][3], message);
     world.assertClean();
   });
 }

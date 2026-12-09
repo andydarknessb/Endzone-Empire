@@ -211,7 +211,9 @@ async function respondToTrade({ tradeId, userId, action }) {
         await notifyLeague(client, {
           leagueId: league.id,
           type: 'trade_review',
-          message: `Trade accepted between ${proposing.name} and ${receiving.name}. League review is open`,
+          message: league.trade_veto_votes < 1
+            ? `Trade accepted between ${proposing.name} and ${receiving.name}. League review is open; only the Commissioner can veto it`
+            : `Trade accepted between ${proposing.name} and ${receiving.name}. League review is open`,
           data: { tradeId },
           excludeUserIds: [proposing.owner_id, receiving.owner_id],
         });

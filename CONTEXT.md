@@ -1274,8 +1274,9 @@ _Avoid_: price, cost, market value, sale price
 **Trade**:
 A swap of players between two teams, optionally subject to a review window in
 which uninvolved managers can vote to veto. A veto counts only while the
-review window is open. Trades open once the League's draft is complete: no
-Trade is proposed, accepted or executed before then, Keepers included.
+review window is open. With no peer votes the window still opens, and
+only the Commissioner can veto in it. Trades open once the League's draft is
+complete: no Trade is proposed, accepted or executed before then, Keepers included.
 
 **Players page**:
 The surface that lists the player pool for one manager in one league: only
