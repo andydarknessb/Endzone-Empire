@@ -7,6 +7,7 @@ import { useLiveGameStates, useLiveScores, useWeekMatchups, viewerMatchupOf, mat
 import {
   deriveLeaguePhase, LEAGUE_PHASE, computeByeClusters, worstByeCluster, formatInstant, useNow, useFocusHandOff,
 } from '../../shared/lib';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import LineupLedger, { gameStatusKind } from '../../widgets/lineup-ledger';
 import TeamSummaryStrip from '../../widgets/team-summary-strip';
 import MatchupPreview from '../../widgets/matchup-preview';
@@ -434,6 +435,8 @@ export default function LineupPage() {
   const phase = deriveLeaguePhase(leagueRow);
   const draftInProgress = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;
   const canDropEntry = () => Boolean(lineup && lineup.week != null && lineup.week === lineup.currentWeek);
+  // The commissioner's Roster lock (#3328): refuses every drop on the League, so the Ledger's Drop and the card's read it.
+  const transactionsLocked = Boolean(leagueRow?.transactions_locked);
   const emptyRoster = !lineupLoading && lineup != null && lineup.entries.length === 0;
 
   // The Bye cluster grid (#1239, AC5): "past weeks show no grid (the week as
@@ -713,6 +716,12 @@ export default function LineupPage() {
                       openSlot={openSlot}
                     />
 
+                    {transactionsLocked && (
+                      <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}>
+                        {TRANSACTIONS_LOCKED_COPY}
+                      </Box>
+                    )}
+
                     {(lineupLoading && !lineup) ? (
                       <Box sx={{ display: 'grid', gap: '16px' }} data-testid="lineup-skeleton">
                         <Skel width="100%" height={220} />
@@ -731,6 +740,7 @@ export default function LineupPage() {
                         selectedEntryId={swap.selectedEntry?.playerId ?? null}
                         onRowClick={onLedgerRowClick}
                         canDropEntry={canDropEntry}
+                        dropLockedReason={transactionsLocked ? TRANSACTIONS_LOCKED_COPY : null}
                         onRequestDrop={requestLedgerDrop}
                         onOpenDecisionCard={openDecisionCard}
                         mobileTab={phoneView}
@@ -889,6 +899,7 @@ export default function LineupPage() {
           entries: lineup?.entries || [],
           bestBall,
           leagueUnsettled,
+          transactionsLocked,
           compareWith: decisionCardCompareId,
         })}
       />
