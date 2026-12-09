@@ -256,7 +256,8 @@ function pickemStatus({ slate, made = new Set(), picks = [], mode = 'straight', 
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
  * computed). winProbability stays null in this pass: v2 is in shadow, and the
- * client runs v1 on the two expected finals meanwhile.
+ * client runs v1 on the two expected finals meanwhile. isPlayoff, isConsolation
+ * and viewerIsHome let the card read a level playoff's home Team tiebreak (#3343).
  */
 function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
   const home = Number(matchup.home_team_id) === Number(myTeamId);
@@ -277,6 +278,9 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
     my: side(home),
     opp: side(!home),
     winProbability: null,
+    isPlayoff: !!matchup.is_playoff,
+    isConsolation: !!matchup.is_consolation,
+    viewerIsHome: home,
   };
 }
 
@@ -550,7 +554,8 @@ async function loadSeasonMatchups(db, { userId, leagueIds }) {
   const result = await db.query(
     `SELECT "matchups"."id", "matchups"."league_id", "matchups"."season", "matchups"."week",
             "matchups"."home_team_id", "matchups"."away_team_id",
-            "matchups"."home_score", "matchups"."away_score", "matchups"."final", "matchups"."is_playoff"
+            "matchups"."home_score", "matchups"."away_score", "matchups"."final", "matchups"."is_playoff",
+            "matchups"."is_consolation"
      FROM "matchups"
      JOIN "leagues" ON "leagues"."id" = "matchups"."league_id"
        AND "matchups"."season" = "leagues"."current_season"
