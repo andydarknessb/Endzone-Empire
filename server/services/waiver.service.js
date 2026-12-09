@@ -80,9 +80,10 @@ function orderClaims(claims, priorities, waiverType) {
  * clear, or the reverse). A drop also rewrites the row's dropping team,
  * `created_at` and interrupted stash (#3260): the Player's latest drop is the
  * one that can undo it, so a re-drop by another Team names that Team and
- * starts the undo window again. The kickoff tick sets `keepExistingDrop`, so
- * a hold it finds keeps the team, clock and stash its first write set, and
- * its null dropping team can never blank a real drop's record.
+ * starts the undo window again. The two hold placements that are not drops
+ * set `keepExistingDrop` - the kickoff tick and a claim's hold (submitClaim) -
+ * so a hold they find keeps the team, clock and stash its first write set,
+ * and their null dropping team can never blank a real drop's record.
  *
  * One statement text serves one player and a whole league's pool
  * (`placeOnWaiversForPlayers`, #2602): the player list is an array either

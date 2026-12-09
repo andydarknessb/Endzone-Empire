@@ -89,3 +89,22 @@ test('POST /process answers 500 and runs no round when its League cannot be held
   assert.equal(fake.matching(select('waiver_claims')).length, 0, 'the round never reads the due claims');
   assert.equal(fake.matching(remove('waiver_players')).length, 0, 'and expires no holds');
 });
+
+test('POST /process refuses a manager who is not the Commissioner, with no hold and no round (#3260)', async (t) => {
+  // The commissioner check reads no row for this manager; the hold must not run before it refuses.
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [] })],
+    ...processHandlers(),
+  ]).install(t);
+
+  const response = await request(app)
+    .post('/api/waivers/process')
+    .set('Authorization', `Bearer ${commissionerToken()}`)
+    .send({ leagueId: 1 });
+
+  assert.equal(response.status, 403, JSON.stringify(response.body));
+  assert.equal(fake.matching(/"current_season", "current_week"/).length, 0, 'the kickoff hold never reads the League');
+  assert.equal(fake.matching(insert('waiver_players')).length, 0, 'no hold is written');
+  assert.equal(fake.matching(select('waiver_claims')).length, 0, 'the round never reads the due claims');
+  assert.equal(fake.matching(remove('waiver_players')).length, 0, 'and expires no holds');
+});

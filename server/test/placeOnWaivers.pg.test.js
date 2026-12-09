@@ -65,7 +65,8 @@ if (!ENABLED) {
   });
   // The real code under test, connecting through server/modules/pool, which
   // reads the same PG* variables when no DATABASE_URL is present.
-  const { placeOnWaivers } = require('../services/waiver.service');
+  const { placeOnWaivers, placeOnWaiversForPlayers } = require('../services/waiver.service');
+  const { undoDrop } = require('../services/draft.service');
   const modulePool = require('../modules/pool');
 
   // A season of its own; nothing here reads or writes nfl_games or any other
@@ -78,6 +79,7 @@ if (!ENABLED) {
   let leagueId = null;
   let teamId = null;
   let playerId = null;
+  let secondOwnerId = null;
 
   async function currentRow() {
     const result = await pool.query(
@@ -131,6 +133,7 @@ if (!ENABLED) {
     if (leagueId != null) await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [leagueId]);
     if (playerId != null) await pool.query(`DELETE FROM "players" WHERE "id" = $1`, [playerId]);
     if (ownerId != null) await pool.query(`DELETE FROM "users" WHERE "id" = $1`, [ownerId]);
+    if (secondOwnerId != null) await pool.query(`DELETE FROM "users" WHERE "id" = $1`, [secondOwnerId]);
     await pool.end();
     await modulePool.end();
   });
@@ -202,5 +205,51 @@ if (!ENABLED) {
     assert.equal(row.interrupted_slot, null, 'the first drop\'s stash does not survive the re-drop');
     assert.equal(row.interrupted_ir_attested, false, 'nor its attestation');
     assert.equal(row.available_at.toISOString(), clear.toISOString(), 'the clear time is still greater-of');
+  });
+
+  test('a re-drop by another Team takes the undo: t2 is refused, t3 undoes it, and a tick between leaves t3\'s row alone (#3260)', async () => {
+    const second = await pool.query(
+      `INSERT INTO "users" ("username", "email", "password")
+       VALUES ('pow_owner2', 'pow-owner2@example.invalid', 'x') RETURNING "id"`
+    );
+    secondOwnerId = second.rows[0].id;
+    const t3 = await pool.query(
+      `INSERT INTO "teams" ("league_id", "owner_id", "name")
+       VALUES ($1, $2, 'PG Second Dropper') RETURNING "id"`,
+      [leagueId, secondOwnerId]
+    );
+    const t3Id = t3.rows[0].id;
+    const league = { id: leagueId, waiver_period_hours: 24 };
+    const weekClear = new Date('2026-09-16T23:15:00Z');
+
+    // t2 drops him, interrupting an IR stash; t3 then drops him again.
+    await placeOnWaivers(pool, {
+      leagueId, playerId, waiverPeriodHours: league.waiver_period_hours,
+      droppedByTeamId: teamId, interruptedSlot: 'IR', interruptedIrAttested: true,
+    });
+    const firstDrop = await currentRow();
+    await placeOnWaivers(pool, {
+      leagueId, playerId, waiverPeriodHours: league.waiver_period_hours,
+      droppedByTeamId: t3Id,
+    });
+    const reDrop = await currentRow();
+    assert.equal(reDrop.dropped_by_team_id, t3Id, 'the row names t3');
+    assert.ok(reDrop.created_at > firstDrop.created_at, 't3\'s drop restarts the undo clock');
+
+    // The kickoff tick runs after the re-drop and leaves t3's row alone.
+    await placeOnWaiversForPlayers(pool, {
+      leagueId, playerIds: [playerId], waiverPeriodHours: 24, availableAt: weekClear, keepExistingDrop: true,
+    });
+    const afterTick = await currentRow();
+    assert.equal(afterTick.dropped_by_team_id, t3Id, 'a tick leaves t3\'s row alone');
+    assert.equal(afterTick.created_at.getTime(), reDrop.created_at.getTime(), 'and its undo clock');
+
+    // t2's undo is refused; t3's undo of its own drop goes through.
+    await assert.rejects(
+      undoDrop({ leagueId, userId: ownerId, playerId }),
+      { statusCode: 409, message: /too late to undo/ }
+    );
+    await undoDrop({ leagueId, userId: secondOwnerId, playerId });
+    assert.equal(await currentRow(), null, 't3\'s undo takes the hold');
   });
 }

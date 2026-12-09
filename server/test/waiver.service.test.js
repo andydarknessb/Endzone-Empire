@@ -1955,3 +1955,32 @@ test('placeOnWaiversForPlayers: a drop rewrites the hold\'s team, clock and stas
   assert.equal(tick.params[7], true, 'the kickoff tick keeps the hold\'s team, clock and stash');
   fake.assertClean();
 });
+
+test('holdKickedOffPlayers with no League: one League\'s failure is logged and the next is still held (#3260)', async (t) => {
+  const kickoff = new Date(Date.now() - 60 * 60 * 1000);
+  const fake = createFakePool([
+    [/^SELECT "id", "current_season", "current_week", "waiver_period_hours"\s+FROM "leagues"/, () => ({ rows: [
+      { id: 1, current_season: 2026, current_week: 2, waiver_period_hours: 48 },
+      { id: 2, current_season: 2026, current_week: 2, waiver_period_hours: 48 },
+    ] })],
+    [/^SELECT "nfl_team" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2 AND "kickoff_at" <= \$3/,
+      () => ({ rows: [{ nfl_team: 'KC' }] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [{ nfl_team: 'KC', kickoff_at: kickoff }] })],
+    [/^SELECT "players"\."id", "players"\."nfl_team"/, (text, params) => {
+      if (params[0] === 1) throw new Error('League 1 candidate read failed');
+      return { rows: [{ id: 500, nfl_team: 'KC' }] };
+    }],
+    [insert('waiver_players'), () => ({ rows: [] })],
+  ]).install(t);
+  const logged = t.mock.method(console, 'error', () => {});
+
+  const held = await holdKickedOffPlayers();
+
+  assert.equal(held, 1, 'League 2 is held after League 1 fails');
+  const writes = fake.matching(insert('waiver_players'));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].params[0], 2, 'the write is League 2\'s');
+  assert.equal(logged.mock.callCount(), 1, 'League 1\'s failure is logged once');
+  assert.match(String(logged.mock.calls[0].arguments[0]), /kickoff waiver hold failed for league/);
+  fake.assertClean();
+});
