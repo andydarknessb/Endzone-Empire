@@ -510,9 +510,9 @@ test('undoDrop: past the two-minute window it refuses and leaves pending claims 
   fake.assertClean();
 });
 
-test('undoDrop: a kickoff re-upsert of the same hold cannot reopen the window (#2546)', async (t) => {
-  // The window reads created_at; the hold write's ON CONFLICT moves only the
-  // clear time, so a re-upsert leaves the first write - and the window - alone.
+test('undoDrop: a re-drop restarts the window from its own write; a kickoff re-upsert keeps it (#2546, #3260)', async (t) => {
+  // The window reads created_at. A drop's write rewrites it (#3260); the kickoff tick's
+  // re-upsert keeps it (keepExistingDrop), so it cannot reopen an expired window.
   const fake = createFakePool([
     [insert('waiver_players'), () => ({ rows: [] })],
   ]).install(t);
@@ -528,7 +528,8 @@ test('undoDrop: a kickoff re-upsert of the same hold cannot reopen the window (#
 
   const conflict = fake.calls[0].text.slice(fake.calls[0].text.indexOf('ON CONFLICT'));
   assert.match(conflict, /DO UPDATE SET "available_at" = GREATEST/);
-  assert.doesNotMatch(conflict, /"created_at"|"dropped_by_team_id"/);
+  assert.match(conflict, /CASE WHEN \$8::boolean THEN "waiver_players"\."created_at"/);
+  assert.equal(fake.calls[0].params[7], false, 'a drop rewrites the clock');
   // The first write is the write instant, not the transaction's start (#2546
   // review f1): a drop that waited on the league lock must not arrive expired.
   assert.match(fake.calls[0].text, /"interrupted_ir_attested", "created_at"\)/);

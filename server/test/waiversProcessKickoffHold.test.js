@@ -1,0 +1,68 @@
+/**
+ * #3260: the Commissioner's manual Process runs the kickoff hold for its
+ * League before it runs the waiver round. Without that, a kicked-off Player
+ * the tick has not reached yet reads as due (his Clear time is the stored
+ * row's, which is missing until the tick writes it), and the round awards him.
+ *
+ * Drives the real router, the real holdKickedOffPlayers and the real
+ * processWaivers over one fake pool, and asserts the order the statements
+ * arrive in.
+ */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const request = require('supertest');
+const { signToken } = require('../modules/auth');
+const waiverRouter = require('../routes/waivers.router');
+const { createFakePool, select, insert, update, remove } = require('./helpers/fakePool');
+
+const previousSecret = process.env.JWT_SECRET;
+process.env.JWT_SECRET = 'waivers-process-kickoff-hold-test-secret';
+test.after(() => {
+  if (previousSecret === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = previousSecret;
+});
+
+const app = express();
+app.use(express.json());
+app.use('/api/waivers', waiverRouter);
+
+test('POST /process holds the kicked-off pool before the due-claims read, and answers with processWaivers\' result (#3260)', async (t) => {
+  // A kickoff an hour ago, so the week clear (24 h on) is still ahead.
+  const kickoff = new Date(Date.now() - 60 * 60 * 1000);
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [{ '?column?': 1 }] })],
+    [/^SELECT "id", "current_season", "current_week", "waiver_period_hours"\s+FROM "leagues"/,
+      () => ({ rows: [{ id: 1, current_season: 2026, current_week: 2, waiver_period_hours: 24 }] })],
+    [/^SELECT "nfl_team" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2 AND "kickoff_at" <= \$3/,
+      () => ({ rows: [{ nfl_team: 'KC' }] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/,
+      () => ({ rows: [{ nfl_team: 'KC', kickoff_at: kickoff }] })],
+    [/^SELECT "players"\."id", "players"\."nfl_team"/,
+      () => ({ rows: [{ id: 500, nfl_team: 'KC' }] })],
+    [insert('waiver_players'), () => ({ rows: [] })],
+    [/^SELECT \* FROM "leagues"/, () => ({ rows: [{ id: 1, waiver_type: 'priority' }] })],
+    [/^UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*$/,
+      () => ({ rows: [{ id: 1, waiver_type: 'priority' }] })],
+    [select('waiver_claims'), () => ({ rows: [] })],
+    [remove('waiver_players'), () => ({ rows: [], rowCount: 0 })],
+    [update('leagues'), () => ({ rows: [], rowCount: 1 })],
+  ]).install(t);
+
+  const token = signToken({ id: 7, username: 'commissioner' });
+  const response = await request(app)
+    .post('/api/waivers/process')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ leagueId: 1 });
+
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.deepEqual(response.body, { processed: 0, results: [] });
+
+  const leagueRead = fake.calls.find((c) => /"current_season", "current_week"/.test(c.text));
+  assert.deepEqual(leagueRead.params, [1], 'the kickoff hold reads only the League being processed');
+  const holdAt = fake.calls.findIndex((c) => /^INSERT INTO "waiver_players"/.test(c.text));
+  const dueAt = fake.calls.findIndex((c) => /^SELECT "waiver_claims"\.\*/.test(c.text));
+  assert.ok(holdAt >= 0, 'the kicked-off Player is held');
+  assert.ok(holdAt < dueAt, 'the hold is written before the due claims are read');
+  fake.assertClean();
+});
