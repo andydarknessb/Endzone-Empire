@@ -379,7 +379,7 @@ test('the nightly-projection-fill row runs its units with no transaction, and on
     [/FROM "leagues"/, () => ({ rows: [LIVE_LEAGUE_ROW] })],
     [/FROM "players"/, () => ({ rows: [{ id: 101 }] })],
     [/^SET LOCAL statement_timeout\b/, () => ({ rows: [] })],
-    [/^SELECT DISTINCT "p"\."player_id"/, () => ({ rows: [] })],
+    [/^(RELEASE |ROLLBACK TO )?SAVEPOINT\b/, () => ({ rows: [] })],
     [/^UPDATE "player_week_projections"/, () => ({ rowCount: 0 })],
   ]);
   const beginsAtUnitCall = [];
