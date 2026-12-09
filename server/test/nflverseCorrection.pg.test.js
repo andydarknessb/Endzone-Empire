@@ -209,15 +209,15 @@ if (!ENABLED) {
     await pool.query(
       `INSERT INTO "player_stats" ("player_id", "season", "week", "stats", "fantasy_points") VALUES ($1, $2, $3, $4, 1)`,
       [qb.id, SEASON, WEEK, JSON.stringify({
-        passingYards: 288, passingTDLengths: [42, 7], usageOffenseSnaps: 61, usageOffenseSnapPct: 0.93,
+        passingYards: 288, passingTDs: 2, passingTDLengths: [42, 7], usageOffenseSnaps: 61, usageOffenseSnapPct: 0.93,
       })]
     );
     t.mock.method(axios, 'get', async (url) => {
       if (url.includes('stats_player_week')) {
         return {
           data: [
-            'season,week,season_type,player_id,passing_yards,team,opponent_team',
-            `${SEASON},${WEEK},REG,${qb.gsis},300,KC,BUF`,
+            'season,week,season_type,player_id,passing_yards,passing_tds,team,opponent_team',
+            `${SEASON},${WEEK},REG,${qb.gsis},300,2,KC,BUF`,
           ].join('\n'),
         };
       }
