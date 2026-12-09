@@ -1821,6 +1821,56 @@ test('an Undo whose re-read lists a Player again moves no focus, even past a sta
   expect(document.activeElement).toBe(before);
 });
 
+// #3339: the Decision card's Drop hands focus on the way a Ledger row's Drop does (#3326), once the card has left the page.
+// The card opens from the Bench Two row's name, so its own Drop is the control that asks.
+test('a landed drop from the card hands focus to the first row of the Bench view once the card has left (#3339 case A)', async () => {
+  const user = userEvent.setup();
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Bench Two' }));
+  const card = await screen.findByTestId('decision-card');
+  await user.click(await within(card).findByTestId('decision-card-drop'));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), lineupBody());
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('slot-row-IR-0-select')));
+  expect(screen.getByTestId('ledger-bench-section')).toContainElement(document.activeElement);
+});
+
+test('a 404 re-read that removes the card\'s player hands focus on the same way (#3339 case B)', async () => {
+  const user = userEvent.setup();
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Bench Two' }));
+  const card = await screen.findByTestId('decision-card');
+  await user.click(await within(card).findByTestId('decision-card-drop'));
+  dropRereadsWithout(() => Promise.reject({ response: { status: 404 } }), lineupBody());
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('slot-row-IR-0-select')));
+});
+
+test('a refused drop from the card keeps the card open and moves no focus to a row (#3339 case D)', async () => {
+  const user = userEvent.setup();
+  apiClient.delete.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
+  renderPage({ [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) } });
+  await user.click(await screen.findByRole('button', { name: 'Bench Guy' }));
+  const card = await screen.findByTestId('decision-card');
+  const drop = within(card).getByTestId('decision-card-drop');
+  await user.click(drop);
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(mockNotify).toHaveBeenCalledWith(expect.any(String), { severity: 'error' }));
+  expect(screen.getByTestId('decision-card')).toBeInTheDocument();
+  expect(document.activeElement).toBe(drop);
+});
+
 test('a refused apply rolls the optimistic move back', async () => {
   const user = userEvent.setup();
   apiClient.put.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
