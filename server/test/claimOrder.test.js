@@ -275,6 +275,7 @@ test('submitClaim locks the league row and takes max(claim_order)+1 for the team
     [/^SELECT 1 FROM "waiver_claims"/, () => ({ rows: [] })],
     [/MAX\("claim_order"\)/, () => ({ rows: [{ next: 4 }] })],
     [insert('waiver_claims'), (text, params) => { insertParams = params; return { rows: [{ id: 5 }] }; }],
+    [insert('waiver_players'), () => ({ rows: [] })],
   ]).install(t);
   await submitClaim({ leagueId: 1, userId: 8, playerId: 500, dropPlayerId: null, bid: 0 });
   assert.equal(insertParams[insertParams.length - 1], 4);
