@@ -477,7 +477,37 @@ test('leagueStatuses reads the matchup from the home side, and a null score stay
     my: { score: null, expectedFinal: 118.6, playersRemaining: 4, yetToPlay: 2 },
     opp: { score: 71.2, expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1 },
     winProbability: null,
+    isPlayoff: false,
+    isConsolation: false,
+    viewerIsHome: true,
   });
+});
+
+test('leagueStatuses says for each viewer whether a playoff Matchup is level-decided for its home Team (#3343)', async (t) => {
+  const fake = homeWorld(t, {
+    matchups: [{
+      id: 922, league_id: 71, season: 2026, week: 4, home_team_id: 11, away_team_id: 12,
+      home_score: null, away_score: '71.20', final: false, is_playoff: true, is_consolation: true,
+    }],
+  });
+  const matchupAs = async (myTeamId) => {
+    const statuses = await homeStatus.leagueStatuses(fake, { userId: 7, leagues: [{ ...HOME_LEAGUE, my_team_id: myTeamId }], now: HOME_NOW });
+    return statuses.get(71).status.matchup;
+  };
+  const home = await matchupAs(11);
+  assert.equal(home.isPlayoff, true);
+  assert.equal(home.isConsolation, true);
+  assert.equal(home.viewerIsHome, true);
+  const away = await matchupAs(12);
+  assert.equal(away.viewerIsHome, false);
+});
+
+test('the season matchups read selects is_consolation beside is_playoff (#3343)', async (t) => {
+  const fake = homeWorld(t, { matchups: [] });
+  await homeStatus.leagueStatuses(fake, { userId: 7, leagues: [HOME_LEAGUE], now: HOME_NOW });
+  const read = fake.matching(/FROM "matchups"/).find((call) => /"matchups"\."is_playoff"/.test(call.text));
+  assert.ok(read, 'the matchups read runs');
+  assert.match(read.text, /"matchups"\."is_consolation"/);
 });
 
 test('actionItems orders a timed item with no deadline after the dated timed items', async (t) => {
