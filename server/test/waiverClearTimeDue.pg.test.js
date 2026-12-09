@@ -16,6 +16,13 @@
  *   1d  a Player another team rosters, blanket later: processAllDueWaivers resolves
  *       the claim invalid and he stays on that roster
  *
+ * The twin cases (#3337) file the claim through the real submitClaim, so the row it
+ * writes for a Player whose twin holds a waiver row is read by the due join:
+ *   2a  processWaivers holds the claim: the twin's row is in the Player's identity set
+ *   2b  submitClaim writes the claimed Player's own row at the twin's Clear time
+ *   2c  his own later row survives submitClaim, and the claim stays pending
+ *   2d  control: both rows past, processWaivers awards the claim
+ *
  * Gated exactly like the other *.pg.test.js files: PG_TESTS=1 (or
  * WAIVER_CLEAR_TIME_DUE_PG_TESTS=1) must be set and every DATABASE_URL* variable
  * must be ABSENT, so a stray local run can never touch the shared production
@@ -55,9 +62,8 @@ if (!ENABLED) {
   ))?.team_id ?? null;
 
   // One League with a claimant (priority 1) and another team (priority 2). The blanket
-  // window and the Player's own row are SQL intervals from now(), or null for none.
-  // The claim is inserted directly, not through submitClaim, so no kickoff row is written.
-  async function world({ blanket, row = null, rostered = false, playerId: reuse = null }) {
+  // window is an SQL interval from now(), or null for none.
+  async function leagueWithTeams(blanket) {
     seq += 1;
     const leagueId = (await one(
       `INSERT INTO "leagues" ("name", "owner_id", "invite_code", "current_season", "current_week",
@@ -78,17 +84,19 @@ if (!ENABLED) {
        VALUES ($1, $2, 'CTD Other', 2) RETURNING "id"`,
       [leagueId, userIds[1]]
     )).id;
+    return { leagueId, claimant, other };
+  }
+
+  // The Player's own row and the claim are SQL intervals from now(), or null for none.
+  // The claim is inserted directly, not through submitClaim, so no kickoff row is written.
+  async function world({ blanket, row = null, rostered = false, playerId: reuse = null }) {
+    const { leagueId, claimant, other } = await leagueWithTeams(blanket);
     const playerId = reuse ?? (await one(
       `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ($1, 'RB', 'WCD') RETURNING "id"`,
       [`WCLD Player ${seq}`]
     )).id;
     if (reuse === null) playerIds.push(playerId);
-    if (row !== null) {
-      await pool.query(
-        `INSERT INTO "waiver_players" ("league_id", "player_id", "available_at") VALUES ($1, $2, now() + $3::interval)`,
-        [leagueId, playerId, row]
-      );
-    }
+    if (row !== null) await setRow(leagueId, playerId, row);
     if (rostered) {
       await pool.query(
         `INSERT INTO "team_players" ("league_id", "team_id", "player_id") VALUES ($1, $2, $3)`,
@@ -171,5 +179,70 @@ if (!ENABLED) {
     assert.equal((await claimOf(here.claimId)).status, 'pending');
     assert.equal(await rosterTeamOf(here.leagueId, here.playerId), null);
     assert.equal(await rosterTeamOf(elsewhere.leagueId, elsewhere.playerId), elsewhere.other);
+  });
+
+  // A twin pair: two Players with one name, position and Team code, which the identity set
+  // (playerIdentity.service.js) joins into one athlete. Nothing is claimed here: each case
+  // files the claim through the real submitClaim. `twinRow` and `ownRow` are the Clear
+  // windows (SQL intervals from now()) of the twin's row and of the claimed Player's row.
+  async function addPlayer(name) {
+    const id = (await one(
+      `INSERT INTO "players" ("name", "position", "nfl_team") VALUES ($1, 'RB', 'WCD') RETURNING "id"`,
+      [name]
+    )).id;
+    playerIds.push(id);
+    return id;
+  }
+  const setRow = (leagueId, playerId, at) => pool.query(
+    `INSERT INTO "waiver_players" ("league_id", "player_id", "available_at") VALUES ($1, $2, now() + $3::interval)`,
+    [leagueId, playerId, at]
+  );
+  const rowOf = async (leagueId, playerId) => (await one(
+    `SELECT "available_at" FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
+    [leagueId, playerId]
+  ))?.available_at ?? null;
+  async function twinWorld({ twinRow = null, ownRow = null }) {
+    const { leagueId, claimant, other } = await leagueWithTeams(null);
+    const name = `WCLD Twin ${seq}`;
+    const twinId = await addPlayer(name);
+    const claimedId = await addPlayer(name);
+    if (twinRow !== null) await setRow(leagueId, twinId, twinRow);
+    if (ownRow !== null) await setRow(leagueId, claimedId, ownRow);
+    return { leagueId, claimant, other, twinId, claimedId };
+  }
+  const submit = (w) => waiver.submitClaim({ leagueId: w.leagueId, userId: userIds[0], playerId: w.claimedId });
+
+  test('2a: a claim on a Player whose twin holds a waiver row stays pending in processWaivers', async () => {
+    const w = await twinWorld({ twinRow: '1 hour' });
+    const claim = await submit(w);
+    await waiver.processWaivers({ leagueId: w.leagueId });
+    assert.equal((await claimOf(claim.id)).status, 'pending');
+    assert.equal(await rosterTeamOf(w.leagueId, w.claimedId), null);
+  });
+
+  test('2b: submitClaim writes the claimed Player his own row at the Clear time of his twin', async () => {
+    const w = await twinWorld({ twinRow: '1 hour' });
+    await submit(w);
+    const own = await rowOf(w.leagueId, w.claimedId);
+    assert.ok(own, 'submitClaim wrote no row for the claimed Player');
+    assert.ok(own.getTime() >= (await rowOf(w.leagueId, w.twinId)).getTime());
+  });
+
+  test('2c: a claimed Player already holding a later row keeps it, and his claim stays pending', async () => {
+    const w = await twinWorld({ twinRow: '1 hour', ownRow: '2 hours' });
+    const before = await rowOf(w.leagueId, w.claimedId);
+    const claim = await submit(w);
+    assert.ok((await rowOf(w.leagueId, w.claimedId)).getTime() >= before.getTime());
+    await waiver.processWaivers({ leagueId: w.leagueId });
+    assert.equal((await claimOf(claim.id)).status, 'pending');
+  });
+
+  test('2d: control, once both rows are past the claim is awarded to the claimant', async () => {
+    const w = await twinWorld({ twinRow: '1 hour' });
+    const claim = await submit(w);
+    await pool.query(`UPDATE "waiver_players" SET "available_at" = now() - interval '1 hour' WHERE "league_id" = $1`, [w.leagueId]);
+    await waiver.processWaivers({ leagueId: w.leagueId });
+    assert.equal((await claimOf(claim.id)).status, 'won');
+    assert.equal(await rosterTeamOf(w.leagueId, w.claimedId), w.claimant);
   });
 }
