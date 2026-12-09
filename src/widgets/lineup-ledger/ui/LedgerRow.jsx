@@ -499,9 +499,9 @@ function LedgerRow({
               whatever the name length. */}
           {body}
           {/* The lock copy the Drop control is described by (#3328); visually hidden, so it stays out of the grid. */}
-          {canDrop && dropLockedReason && <Box id={dropLockedId} sx={SR_ONLY_SX}>{dropLockedReason}</Box>}
+          {canDrop && dropLockedReason && <Box id={dropLockedId} aria-hidden="true" sx={SR_ONLY_SX}>{dropLockedReason}</Box>}
         </Box>
-        {note &&<Box sx={{ px: { xs: '4px', sm: '8px' }, pb: '8px' }}>{note}</Box>}
+        {note && <Box sx={{ px: { xs: '4px', sm: '8px' }, pb: '8px' }}>{note}</Box>}
       </Box>
     </Box>
   );
