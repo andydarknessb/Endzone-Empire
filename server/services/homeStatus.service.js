@@ -285,18 +285,21 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
 }
 
 /* ------------------------------------------------------------------ *
- * Batched reads for the Home endpoints. Every read covers ALL of the   *
- * viewer's leagues at once (= ANY), so the query count never grows     *
- * with the number of leagues (the lineup status's Weekly projection    *
- * read, one per league, is the exception), and every read of league    *
- * data is scoped                                                       *
- * to the viewer through teams.owner_id. The schedule reads (kickoffs,  *
- * the Pick'em slate) are public NFL facts and run once per distinct    *
- * (season, week) in play, not per league.                              *
- *                                                                      *
- * Heavier services are required lazily inside each loader: the digest  *
- * requires this module at load time, and its load graph stays as it    *
- * was.                                                                 *
+ * Batched reads for the Home endpoints. Every read covers ALL of the *
+ * viewer's leagues at once (= ANY), so the query count never grows   *
+ * with the number of leagues. Three calls run once per league and    *
+ * are the exceptions: the lineup status's Weekly projection read     *
+ * (every league); the waiver_claims builder's availabilityFor read   *
+ * (each league holding a pending claim); and leagueStatuses'         *
+ * decorateMatchups (each fantasy league with an open current-week    *
+ * matchup). Every read of league data is scoped to the viewer        *
+ * through teams.owner_id. The schedule reads (kickoffs, the Pick'em  *
+ * slate) are public NFL facts and run once per distinct (season,     *
+ * week) in play, not per league.                                     *
+ *                                                                    *
+ * Heavier services are required lazily inside each loader: the       *
+ * digest requires this module at load time, and its load graph stays *
+ * as it was.                                                         *
  * ------------------------------------------------------------------ */
 
 const weekKey = (season, week) => `${season}:${week}`;
@@ -599,7 +602,7 @@ async function loadLineupStatuses(db, { userId, leagues, now }) {
   // The Start verdict (ADR 0061) per league, from the Weekly projection read
   // for its current week (a cached run when one exists; a miss generates it).
   // One league's failed read leaves only that league without a lineup status,
-  // never the other leagues' (the one read that is not batched across leagues).
+  // never the other leagues' (a per-league read, one of the exceptions the header names).
   const weekly = await Promise.all(leagues.map((league) => projectionService.getWeeklyProjections({
     season: league.current_season,
     week: league.current_week,
