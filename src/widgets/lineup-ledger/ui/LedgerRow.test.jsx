@@ -883,3 +883,32 @@ test('Drop is disabled on a row that is no legal target during a swap, and live 
   rerender(<LedgerRow {...props} />);
   expect(screen.getByRole('button', { name: /drop josh allen/i })).toBeEnabled();
 });
+
+// #3328: a locked League (the commissioner's Roster lock) refuses the drop, so its Drop is disabled and says why.
+const LOCKED_COPY = 'Transactions locked by your commissioner';
+
+test('a locked League disables Drop, describes it with the lock copy, and a click drops nothing (#3328 case A)', async () => {
+  const onRequestDrop = jest.fn();
+  render(
+    <LedgerRow slotLabel="QB" entry={entry()} onRowClick={jest.fn()} canDrop onRequestDrop={onRequestDrop} dropLockedReason={LOCKED_COPY} data-testid="row" />
+  );
+  const drop = screen.getByRole('button', { name: 'Drop Josh Allen' });
+  expect(drop).toBeDisabled();
+  expect(drop).toHaveAccessibleDescription(LOCKED_COPY);
+  await userEvent.click(drop);
+  expect(onRequestDrop).not.toHaveBeenCalled();
+});
+
+test('an unlocked row, with the lock reason null or absent, keeps Drop live and never described by the lock copy (#3328 case B)', async () => {
+  const onRequestDrop = jest.fn();
+  const { rerender } = render(
+    <LedgerRow slotLabel="QB" entry={entry()} onRowClick={jest.fn()} canDrop onRequestDrop={onRequestDrop} dropLockedReason={null} data-testid="row" />
+  );
+  const drop = screen.getByRole('button', { name: 'Drop Josh Allen' });
+  expect(drop).toBeEnabled();
+  expect(drop).not.toHaveAccessibleDescription(LOCKED_COPY);
+  await userEvent.click(drop);
+  expect(onRequestDrop).toHaveBeenCalledTimes(1);
+  rerender(<LedgerRow slotLabel="QB" entry={entry()} onRowClick={jest.fn()} canDrop onRequestDrop={onRequestDrop} data-testid="row" />);
+  expect(screen.getByRole('button', { name: 'Drop Josh Allen' })).toBeEnabled();
+});
