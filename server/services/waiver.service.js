@@ -300,8 +300,10 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
     // A waiver row held by a twin (#3255) is the same case: the claimed id has no row of
     // its own, so the claim would be due now too. Its clear time is the one the label shows.
     if ((answer.holds.includes(HOLD.KICKOFF) || answer.holds.includes(HOLD.WAIVER_ROW)) && answer.clearAt) {
+      // A hold placement, not a drop: it keeps the dropping Team and undo clock already on the row (#3260).
       await placeOnWaiversForPlayers(client, {
         leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
+        keepExistingDrop: true,
       });
     }
 
@@ -950,6 +952,8 @@ async function holdKickedOffPlayers({ now = new Date(), leagueId = null } = {}) 
     try {
       held += await holdKickedOffPlayersForLeague(league, now);
     } catch (err) {
+      // A Process run must not award a Player its League has not held (#3260): its failure is its own.
+      if (leagueId != null) throw err;
       console.error('kickoff waiver hold failed for league %s:', league.id, err.message);
     }
   }

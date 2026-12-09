@@ -187,6 +187,8 @@ test('submitClaim on a twin of a waiver row writes the claimed id its own row at
   assert.equal(rows.length, 1, 'the claimed id has its own waiver row, so the claim is not due at once');
   assert.deepEqual(rows[0].params[1], [2]);
   assert.equal(new Date(rows[0].params[2]).getTime(), clearAt.getTime());
+  // A claim writes a hold, not a drop: the row keeps any dropping Team and undo clock it already has (#3260).
+  assert.equal(rows[0].params[7], true, 'the claim keeps the existing hold\'s dropping team and clock');
   const [claimInsert] = fake.matching(insert('waiver_claims'));
   assert.equal(claimInsert.params[2], 2, 'the claim names the twin id it was made on');
   fake.assertClean();
