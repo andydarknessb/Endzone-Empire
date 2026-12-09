@@ -18,11 +18,14 @@
  *   3. A drop on a row another drop wrote rewrites all of them: the second
  *      Team names the row, its `created_at` moves forward, and the first
  *      drop's stash does not survive (#3260).
+ *   4. A re-drop by another Team takes the undo through the real `undoDrop`:
+ *      the first Team is refused, the second Team's undo succeeds, and a
+ *      kickoff tick between the two leaves the second Team's row alone (#3260).
  *
  * Red-tell (verified by hand while writing this file, not automated here):
  * making the tick's write take EXCLUDED for the drop columns (the flag ignored)
  * turns test 2 red; making a drop keep the existing row (the flag always true)
- * turns test 3 red. The pre-#1375 base (`"dropped_by_team_id" =
+ * turns tests 3 and 4 red. The pre-#1375 base (`"dropped_by_team_id" =
  * EXCLUDED."dropped_by_team_id"`, no CASE) also turns test 1 red, since it
  * always takes EXCLUDED.
  *
@@ -69,9 +72,9 @@ if (!ENABLED) {
   const { undoDrop } = require('../services/draft.service');
   const modulePool = require('../modules/pool');
 
-  // A season of its own; nothing here reads or writes nfl_games or any other
-  // season-keyed table, so collision with another suite's seed data is not a
-  // concern, but a distinct value keeps a human scanning `leagues` honest.
+  // A season of its own: nothing here reads nfl_games, but the undo's bench
+  // writes lineup entries for this season, so the value must not collide with
+  // another suite's seed rows.
   const SEASON = 2096;
   const CURRENT_WEEK = 2;
 
@@ -219,17 +222,16 @@ if (!ENABLED) {
       [leagueId, secondOwnerId]
     );
     const t3Id = t3.rows[0].id;
-    const league = { id: leagueId, waiver_period_hours: 24 };
     const weekClear = new Date('2026-09-16T23:15:00Z');
 
     // t2 drops him, interrupting an IR stash; t3 then drops him again.
     await placeOnWaivers(pool, {
-      leagueId, playerId, waiverPeriodHours: league.waiver_period_hours,
+      leagueId, playerId, waiverPeriodHours: 24,
       droppedByTeamId: teamId, interruptedSlot: 'IR', interruptedIrAttested: true,
     });
     const firstDrop = await currentRow();
     await placeOnWaivers(pool, {
-      leagueId, playerId, waiverPeriodHours: league.waiver_period_hours,
+      leagueId, playerId, waiverPeriodHours: 24,
       droppedByTeamId: t3Id,
     });
     const reDrop = await currentRow();
