@@ -24,7 +24,8 @@
  *
  * A replace-kind source is authoritative for the keys it owns (an owned key the
  * fresh line does not carry is removed) and carries every key it does not own
- * from the prior line. A patch-kind source writes its owned keys onto the prior
+ * from the prior line, except a TD-length list longer than its TD count, which a
+ * correction drops (TD_LENGTH_COUNTS). A patch-kind source writes its owned keys onto the prior
  * line and leaves the rest alone. Fresh keys a source does not own are ignored;
  * the cross-check tests (server/test/statKeyOwnership.test.js) fail when a
  * builder emits one, so a new key has to be added here on purpose.
