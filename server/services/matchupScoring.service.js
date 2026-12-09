@@ -104,7 +104,8 @@ async function generateMatchups({ leagueId, season, week }) {
  *   best ball league materializes each Team's lineup first (#3310). Seeding
  *   writes no best ball row, so a week nothing else touched has none. The rows
  *   that materialize (a carried-forward slot, or the bench) then go through the
- *   same tenure rule.
+ *   same tenure rule, under which a player with no game row that week is never
+ *   excluded (#190).
  *   Consequence worth knowing: a standard team with NO rows for the week
  *   scores 0 here, where the live path would have materialized a
  *   carried-forward lineup for it first. That is the price of not
