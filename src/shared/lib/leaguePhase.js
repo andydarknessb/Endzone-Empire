@@ -148,6 +148,9 @@ export const LEAGUE_PHASE_META = Object.freeze({
   [LEAGUE_PHASE.COMPLETE]: { label: 'Complete', color: 'default' },
 });
 
+// The commissioner's Roster lock reason, on every roster control it disables (#3295).
+export const TRANSACTIONS_LOCKED_COPY = 'Transactions locked by your commissioner';
+
 export function rosterActionForPhase(league) {
   if (isPickemOnly(league)) {
     return { label: 'No rosters', disabled: true, helper: "This is a pick'em league. There are no rosters." };
@@ -161,6 +164,9 @@ export function rosterActionForPhase(league) {
   }
   if (phase === LEAGUE_PHASE.COMPLETE) {
     return { label: 'Season complete', disabled: true, helper: 'Roster moves are closed for this season.' };
+  }
+  if (league?.transactions_locked) {
+    return { label: 'Transactions locked', disabled: true, helper: TRANSACTIONS_LOCKED_COPY };
   }
   return { label: 'Add free agent', disabled: false, helper: 'Add this available player immediately.' };
 }

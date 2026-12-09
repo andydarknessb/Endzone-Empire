@@ -168,6 +168,8 @@ function stubOneInSeasonLeague(t) {
     }
     return { rows: [] };
   });
+  // The cache wipe checks a client out of the pool (#3266); these cases test the correction's own work.
+  t.mock.method(projectionSvc, 'invalidateWeeklyProjectionRuns', async () => ({ deletedRuns: 0 }));
 }
 
 test('resyncPriorWeeks defaults to nflverse and never calls Tank01', async (t) => {

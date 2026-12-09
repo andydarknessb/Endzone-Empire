@@ -51,6 +51,8 @@ function keeperPool(over) {
     [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: league(over).is_commissioner ? [{ '?column?': 1 }] : [] })],
     [select('teams'), () => ({ rows: [{ id: 11 }, { id: 12 }] })],
     [select('team_players'), () => ({ rows: [] })],
+    // No archived season: a first-season League keeps the lenient pre-draft rule.
+    [select('league_history'), () => ({ rows: [] })],
     [remove('keepers'), () => ({ rows: [], rowCount: 0 })],
     [insert('keepers'), () => ({ rows: [], rowCount: 1 })],
   ]);
@@ -112,6 +114,8 @@ function keeperPoolInsertFails(rollbackThrows) {
     [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: league().is_commissioner ? [{ '?column?': 1 }] : [] })],
     [select('teams'), () => ({ rows: [{ id: 11 }, { id: 12 }] })],
     [select('team_players'), () => ({ rows: [] })],
+    // No archived season: a first-season League keeps the lenient pre-draft rule.
+    [select('league_history'), () => ({ rows: [] })],
     [remove('keepers'), () => ({ rows: [], rowCount: 0 })],
     [insert('keepers'), () => {
       const err = new Error('insert or update on table "keepers" violates foreign key constraint');

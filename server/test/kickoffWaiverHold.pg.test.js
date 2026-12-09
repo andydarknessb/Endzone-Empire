@@ -137,6 +137,7 @@ if (!ENABLED) {
     // The tick's statement, for the whole league at once.
     const written = await placeOnWaiversForPlayers(pool, {
       leagueId, playerIds: [heldPlayerId, newPlayerId], waiverPeriodHours: 24, availableAt: WEEK_CLEAR,
+      keepExistingDrop: true,
     });
     assert.equal(written, 2);
 
@@ -148,5 +149,87 @@ if (!ENABLED) {
     const inserted = await rowFor(newPlayerId);
     assert.equal(inserted.available_at.toISOString(), WEEK_CLEAR.toISOString(), "a new hold gets the week's clear");
     assert.equal(inserted.dropped_by_team_id, null, 'a tick hold names no dropping team');
+  });
+
+  // #3260, deterministic: a third client holds the last expired row, so the
+  // tick blocks part-way through its statement while a Process run's expiry
+  // delete is already waiting. Taken in one order, the two queue behind each
+  // other and never form a cycle; taken in two, one of them dies with 40P01.
+  test('a Process run that reaches the expired holds while the tick holds some does not deadlock (#3260)', async () => {
+    const { processWaivers } = require('../services/waiver.service');
+    const past = new Date('2026-09-10T00:00:00Z');
+    const created = await pool.query(
+      `INSERT INTO "players" ("name", "position", "nfl_team")
+       SELECT 'KWH Pin ' || n, 'RB', 'KWH' FROM generate_series(1, 60) AS n
+       RETURNING "id"`
+    );
+    const ids = created.rows.map((r) => r.id).sort((a, b) => a - b);
+    const holder = await pool.connect();
+    let outcomes = null;
+    try {
+      await clearHolds();
+      await placeOnWaiversForPlayers(pool, { leagueId, playerIds: ids, waiverPeriodHours: 24, availableAt: past });
+      await holder.query('BEGIN');
+      await holder.query(
+        `SELECT 1 FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2 FOR UPDATE`,
+        [leagueId, ids[ids.length - 1]]
+      );
+      const shuffled = [...ids].sort(() => Math.random() - 0.5);
+      outcomes = Promise.allSettled([
+        placeOnWaiversForPlayers(pool, {
+          leagueId, playerIds: shuffled, waiverPeriodHours: 24, availableAt: WEEK_CLEAR, keepExistingDrop: true,
+        }),
+        processWaivers({ leagueId }),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 300)); // both now queue behind the holder
+      await holder.query('COMMIT');
+      const settled = await outcomes;
+      const deadlocks = settled.filter((o) => o.status === 'rejected' && o.reason.code === '40P01');
+      assert.equal(deadlocks.length, 0, 'the tick and the Process run never wait on each other');
+    } finally {
+      holder.release();
+      await clearHolds();
+      await pool.query(`DELETE FROM "players" WHERE "id" = ANY($1::int[])`, [ids]);
+    }
+  });
+
+  // #3260: the tick's upsert and a Process run's expiry delete take the same
+  // expired rows. Each round seeds 60 expired holds, then runs the tick (its
+  // ids shuffled) against processWaivers at once; the rows must lock in one
+  // order, so no round ends in 40P01.
+  test('the tick and a Process run take the expired holds in one order: no 40P01 in 150 rounds (#3260)', async () => {
+    const { processWaivers } = require('../services/waiver.service');
+    const ROUNDS = 150;
+    const past = new Date('2026-09-10T00:00:00Z');
+    const created = await pool.query(
+      `INSERT INTO "players" ("name", "position", "nfl_team")
+       SELECT 'KWH Loop ' || n, 'RB', 'KWH' FROM generate_series(1, 60) AS n
+       RETURNING "id"`
+    );
+    const ids = created.rows.map((r) => r.id);
+    const roundLeague = leagueId;
+    let deadlocks = 0;
+    try {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        await clearHolds();
+        await placeOnWaiversForPlayers(pool, { leagueId, playerIds: ids, waiverPeriodHours: 24, availableAt: past });
+        const shuffled = [...ids].sort(() => Math.random() - 0.5);
+        // A random head start (0-3 ms) so the two statements overlap at every offset, not only in lockstep.
+        const outcomes = await Promise.allSettled([
+          new Promise((resolve) => setTimeout(resolve, Math.random() * 3)).then(() => placeOnWaiversForPlayers(pool, {
+            leagueId: roundLeague, playerIds: shuffled, waiverPeriodHours: 24, availableAt: WEEK_CLEAR, keepExistingDrop: true,
+          })),
+          processWaivers({ leagueId: roundLeague }),
+        ]);
+        for (const outcome of outcomes) {
+          if (outcome.status === 'rejected' && outcome.reason.code === '40P01') deadlocks += 1;
+          else if (outcome.status === 'rejected') throw outcome.reason;
+        }
+      }
+    } finally {
+      await clearHolds();
+      await pool.query(`DELETE FROM "players" WHERE "id" = ANY($1::int[])`, [ids]);
+    }
+    assert.equal(deadlocks, 0, `no 40P01 across ${ROUNDS} rounds`);
   });
 }

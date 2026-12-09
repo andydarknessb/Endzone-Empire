@@ -1,6 +1,7 @@
 import { matchupFace } from './matchupFace';
 import { matchupBoard } from './matchupBoard';
 import { formatKickoff } from '../../../shared/lib/instantFormat';
+import { teamNameLabel } from '../../../shared/lib/teamIdentity';
 
 // The canvas's live Sunday (the hero's fixture): the Dockworkers (home) ahead 82.2-77.0,
 // projected to lose 110.5-123.9, four of theirs and six of the Frostbite's still to play.
@@ -208,6 +209,51 @@ describe('matchupFace: page lookups', () => {
   ])('records by %s', (_name, records, home, away) => {
     const { first, second } = matchupFace(live, { records });
     expect([first.record, second.record]).toEqual([home, away]);
+  });
+});
+
+describe('matchupFace: a level playoff Matchup decided for its home Team (#3315)', () => {
+  const po = (over = {}) => at('final', {
+    isPlayoff: true, isConsolation: false, home: { ...dock, score: 80 }, away: { ...frost, score: 80 }, ...over,
+  });
+  const tiebreak = 'on the home Team tiebreak';
+
+  it('the viewer at home advances: both margin words and the sentence name the tiebreak', () => {
+    const { game } = matchupFace(po(), { viewerTeamId: 10 });
+    expect(game).toMatchObject({
+      tiebreakWinner: 'first',
+      sentence: 'You advanced as the home Team',
+      rawMarginText: `${teamNameLabel(dock.name)} ${tiebreak}`,
+      marginText: `${dock.name} ${tiebreak}`,
+    });
+  });
+
+  it('the viewer away loses it: the home side is second, and both margin words still name the home Team', () => {
+    const { game } = matchupFace(po(), { viewerTeamId: 20 });
+    expect(game).toMatchObject({
+      tiebreakWinner: 'second',
+      sentence: 'You lost on the home Team tiebreak',
+      rawMarginText: `${teamNameLabel(dock.name)} ${tiebreak}`,
+      marginText: `${dock.name} ${tiebreak}`,
+    });
+  });
+
+  it('a consolation level pair stays Tied', () => {
+    const { game } = matchupFace(po({ isConsolation: true }), { viewerTeamId: 10 });
+    expect(game).toMatchObject({ tiebreakWinner: null, sentence: 'Tied', rawMarginText: 'Tied', marginText: 'Tied' });
+  });
+
+  it('a live level playoff is not decided yet: no tiebreak, Tied now, Tied in words', () => {
+    const { game } = matchupFace(at('live', {
+      isPlayoff: true, isConsolation: false, home: { ...dock, score: 80 }, away: { ...frost, score: 80 },
+    }), { viewerTeamId: 10 });
+    expect(game).toMatchObject({ tiebreakWinner: null, rawMarginText: 'Tied', marginText: 'Tied' });
+    expect(game.sentence).toMatch(/^Tied now/);
+  });
+
+  it('a final playoff decided by 0.08 is no tiebreak: the raw win is named', () => {
+    const { game } = matchupFace(po({ home: { ...dock, score: 100.04 }, away: { ...frost, score: 99.96 } }), { viewerTeamId: 10 });
+    expect(game).toMatchObject({ tiebreakWinner: null, marginText: 'Tied', sentence: 'You won by 0.08' });
   });
 });
 

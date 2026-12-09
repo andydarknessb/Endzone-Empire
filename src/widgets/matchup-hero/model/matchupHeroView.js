@@ -68,7 +68,8 @@ export default matchupHeroView;
 /**
  * The compact scoreboard bar's props (RULINGS Critique 11 item 8, shared/ui/playselect CompactScoreboard)
  * for a started Matchup: home on the left, scores to a tenth, the leader and the margin in words
- * ("Darkness Falls by 2.1", "Tied" level). Null before kickoff, when there is no score to pin.
+ * ("Darkness Falls by 2.1", "Tied" for a level game; a settled level playoff reads
+ * its home Team's tiebreak). Null before kickoff, when there is no score to pin.
  */
 export function compactScoreboardView(matchup, viewerTeamId = null) {
   const { first, second, game } = matchupFace(matchup, { viewerTeamId });

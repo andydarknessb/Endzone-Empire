@@ -46,6 +46,7 @@ import {
 import { isEligibleMove } from '../../../features/lineup-write';
 import { AddPlayerAction } from '../../../features/add-player';
 import { ClaimPlayerAction } from '../../../features/claim-player';
+import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
 import { WatchPlayerAction } from '../../../features/watch-player';
 import { injuryTileView } from '../lib/injuryTile';
 import { gameLogTone } from '../lib/gameLogTone';
@@ -204,7 +205,7 @@ function isTypingTarget(el) {
  *
  * #1515 (T19): the eighteen context-specific loose props named above, and
  * the `contextFromCard` boolean they replaced, are gone. `open`, `onClose`,
- * `entry`, `leagueId`, `week` and `context` are the whole contract now - a
+ * `entry`, `leagueId`, `week` and `context` are the whole contract now (`onExited`, #3339, joined them) - a
  * builder's object (`model/decisionContext.js`) is the only shape `context`
  * accepts, and every field a kind's action bar, its Watch toggle or its
  * prev/next needs rides inside it. `ALLOWED_PROPS` below throws in
@@ -226,7 +227,7 @@ function isTypingTarget(el) {
  * Claim or Add is the one filled action (`filled` on ClaimPlayerAction and AddPlayerAction). The pieces
  * live in `playselectPieces.jsx`.
  */
-const ALLOWED_PROPS = ['open', 'onClose', 'entry', 'leagueId', 'week', 'context'];
+const ALLOWED_PROPS = ['open', 'onClose', 'entry', 'leagueId', 'week', 'context', 'onExited'];
 
 export default function PlayerDecisionCard(props) {
   if (process.env.NODE_ENV !== 'production') {
@@ -238,7 +239,7 @@ export default function PlayerDecisionCard(props) {
       );
     }
   }
-  const { open, onClose, entry, leagueId, week, context } = props;
+  const { open, onClose, entry, leagueId, week, context, onExited } = props;
   // #1515: every context-specific field the eighteen removed loose props used
   // to carry now lives on the builder's own object (`model/decisionContext.js`)
   // - read once here, under the SAME local names the rest of this component
@@ -250,6 +251,8 @@ export default function PlayerDecisionCard(props) {
   const onSwap = context?.onSwap;
   const onRequestDrop = context?.onRequestDrop;
   const canDropEntry = context?.canDropEntry;
+  // #3330: the commissioner's Roster lock, read off the builder's context; it disables Drop, Add and Claim.
+  const transactionsLocked = Boolean(context?.transactionsLocked);
   const availability = context?.availability;
   const roster = context?.roster;
   const onActionDone = context?.onActionDone;
@@ -504,7 +507,7 @@ export default function PlayerDecisionCard(props) {
     const moves = movesToStart(entry, slot, list, { bestBall, leagueUnsettled });
     if (moves.length > 0) onSwap?.(moves);
   };
-  const dropAllowed = entry ? Boolean(!isSpent && canDropEntry?.(entry)) : false;
+  const dropAllowed = entry ? Boolean(!isSpent && !transactionsLocked && canDropEntry?.(entry)) : false;
   const compareCandidates = entry ? list.filter((e) => e && e.playerId !== entry.playerId) : [];
   // Best ball still hides bench options entirely (a best-ball lineup isn't
   // manually managed at all, matching how the page hides the Start/sit
@@ -550,6 +553,8 @@ export default function PlayerDecisionCard(props) {
       // looking value to production with no stated reason. Matching that
       // precedent rather than re-arguing it.
       transitionDuration={{ appear: 0, enter: 0, exit: 120 }}
+      // #3339: the page releases its card overlay when this exit ends, so a Drop's focus hand-off can run.
+      SlideProps={{ onExited }}
       PaperProps={{
         role: 'dialog',
         'aria-modal': true,
@@ -739,11 +744,15 @@ export default function PlayerDecisionCard(props) {
 
             <CardButton
               disabled={!dropAllowed}
+              describedBy={transactionsLocked ? 'decision-card-drop-transactions-locked' : undefined}
               onClick={() => onRequestDrop?.(entry)}
               data-testid="decision-card-drop"
             >
               Drop
             </CardButton>
+            {transactionsLocked && (
+              <Box id="decision-card-drop-transactions-locked" sx={visuallyHidden}>{TRANSACTIONS_LOCKED_COPY}</Box>
+            )}
             {watchInRow && watchSlot}
           </Box>
           )}
@@ -760,6 +769,7 @@ export default function PlayerDecisionCard(props) {
               availability={availability}
               roster={roster}
               onAdded={onActionDone}
+              transactionsLocked={transactionsLocked}
               {...psActionProps}
             />
           )}
@@ -770,6 +780,7 @@ export default function PlayerDecisionCard(props) {
               availability={availability}
               roster={roster}
               onClaimed={onActionDone}
+              transactionsLocked={transactionsLocked}
               {...psActionProps}
             />
           )}
@@ -1022,6 +1033,7 @@ PlayerDecisionCard.propTypes = {
   leagueId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   week: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   context: PropTypes.object,
+  onExited: PropTypes.func,
 };
 
 // --- The card's pieces (ADR 0067, spec #2347 ruling 7) -------------------------------------------------

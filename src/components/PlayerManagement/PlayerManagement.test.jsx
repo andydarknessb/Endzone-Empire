@@ -1,5 +1,5 @@
 import React from "react";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, useLocation } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
@@ -1789,6 +1789,80 @@ describe("roster moves from the row (#1974)", () => {
     await waitFor(() => expect(apiClient.delete).toHaveBeenCalledWith("/api/team/roster/3?leagueId=1"));
   });
 
+  // #3326: a landed drop, and a 404 re-read that removes the row, hand focus to the list heading; a refusal moves nothing.
+  const myStarter = () => player({ id: 3, name: "My Starter", availability: { state: "my_team", teamId: 1, teamName: null, availableAt: null } });
+  const confirmDropOf = async (name) => {
+    await userEvent.click(await screen.findByRole("button", { name: `Drop ${name}` }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: `Drop ${name}?` })).getByRole("button", { name: "Drop" }));
+  };
+
+  test("a landed drop hands focus to the list heading once the list is read without the Player (#3326 case F)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [other] }); return Promise.resolve({}); });
+    renderWithProviders(<PlayerManagement />);
+
+    await confirmDropOf("My Starter");
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Drop My Starter" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("player-list-heading")).toHaveFocus();
+  });
+
+  test("a 404 re-read that removes the row hands focus to the list heading the same way (#3326 case F)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [other] }); return Promise.reject({ response: { status: 404 } }); });
+    renderWithProviders(<PlayerManagement />);
+
+    await confirmDropOf("My Starter");
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Drop My Starter" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("player-list-heading")).toHaveFocus();
+  });
+
+  test("a refused drop returns focus to the row's Drop button and moves nothing (#3326 case G)", async () => {
+    mockBrowser({ players: [myStarter()] });
+    apiClient.delete.mockRejectedValue({ response: { status: 409, data: { error: "locked" } } });
+    renderWithProviders(<PlayerManagement />);
+
+    const drop = await screen.findByRole("button", { name: "Drop My Starter" });
+    await confirmDropOf("My Starter");
+
+    await waitFor(() => expect(apiClient.delete).toHaveBeenCalled());
+    await waitFor(() => expect(drop).toHaveFocus());
+  });
+
+  // #3326: a press that does not focus its button (a tap in Safari) hands focus to the heading once the dropped row has left the list.
+  test("a focus-less press whose dropped row leaves the list hands focus to the list heading (#3326)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [other] }); return Promise.resolve({}); });
+    renderWithProviders(<PlayerManagement />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Drop My Starter" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Drop My Starter?" })).getByRole("button", { name: "Drop" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Drop My Starter" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("player-list-heading")).toHaveFocus());
+  });
+
+  // #3326: a press that does not focus its button (a tap in Safari) still moves no focus when the dropped row stays in the list.
+  test("a drop whose row stays in the list moves no focus, even from a press that did not focus its button (#3326)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    // The dropped Player is still listed, now a free agent: his row keeps its button.
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [player({ id: 3, name: "My Starter" }), other] }); return Promise.resolve({}); });
+    renderWithProviders(<PlayerManagement />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Drop My Starter" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Drop My Starter?" })).getByRole("button", { name: "Drop" }));
+
+    await waitFor(() => expect(apiClient.delete).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Add My Starter" })).toBeInTheDocument();
+    expect(screen.getByTestId("player-list-heading")).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
   test("a My team row's Drop is disabled while the phase blocks roster moves", async () => {
     const preDraft = { ...league, draft_status: "pending", season_status: "preseason" };
     mockBrowser({
@@ -1857,6 +1931,93 @@ describe("phase note in the page head (#3061)", () => {
 
     expect(await screen.findByRole("link", { name: "Go to Leagues" })).toBeInTheDocument();
     expect(screen.queryByTestId("players-phase-note")).not.toBeInTheDocument();
+  });
+});
+
+// #3295: a commissioner Roster lock disables the roster moves on the rows with the lock's copy, and a banner says why.
+describe("commissioner Roster lock on the Players rows (#3295)", () => {
+  const lockCopy = "Transactions locked by your commissioner";
+  const rowPlayers = [
+    player({ id: 8, name: "Free Agent" }),
+    player({ id: 3, name: "My Starter", availability: { state: "my_team", teamId: 1, teamName: null, availableAt: null } }),
+    player({ id: 2, name: "On Waivers", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } }),
+  ];
+
+  test("on a locked League the free agent's Add, a rostered player's Drop and a waiver player's Claim are disabled with the lock copy, and Add posts nothing", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    const add = await screen.findByRole("button", { name: "Transactions locked" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(lockCopy);
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toHaveAccessibleDescription(lockCopy);
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toHaveAccessibleDescription(lockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test("on an unlocked League the same rows stay enabled, and no lock copy shows", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    expect(await screen.findByRole("button", { name: "Add Free Agent" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeEnabled();
+    expect(screen.queryByTestId("transactions-locked-banner")).not.toBeInTheDocument();
+  });
+
+  test("a locked League shows the lock as a status banner with its copy, and the head carries no second copy of it", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    const banner = await screen.findByTestId("transactions-locked-banner");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(banner).toHaveTextContent(/^Transactions locked by your commissioner$/);
+    expect(screen.queryByTestId("players-phase-note")).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["a locked League whose draft has not started", { transactions_locked: true, draft_status: "pending", season_status: "preseason" }, "Draft not started"],
+    ["an unlocked League", { transactions_locked: false }, "Add Free Agent"],
+  ])("%s shows no lock banner, and its phase reason stays on the row", async (_case, overrides, name) => {
+    mockBrowser({ leagues: [{ ...league, ...overrides }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByTestId("transactions-locked-banner")).not.toBeInTheDocument();
+  });
+});
+
+// #3330: a row tap on a locked League opens the Decision card, whose own Add carries the same commissioner lock.
+describe("commissioner Roster lock on the Decision card (#3330)", () => {
+  const lockCopy = "Transactions locked by your commissioner";
+  const rowPlayers = [player({ id: 8, name: "Free Agent" })];
+
+  test("on a locked League a free agent's card Add is disabled with the lock copy, and nothing posts", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Free Agent" }));
+    const dialog = await screen.findByRole("dialog");
+    const add = await within(dialog).findByTestId("add-player-submit");
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(lockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test("on an unlocked League the same card's Add stays enabled, with no lock copy", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Free Agent" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByTestId("add-player-submit")).toBeEnabled();
+    expect(within(dialog).queryByText(lockCopy)).not.toBeInTheDocument();
   });
 });
 

@@ -211,6 +211,7 @@ function LedgerRow({
   slotType,
   onRequestDrop,
   canDrop,
+  dropLockedReason = null,
   reserveDropTrack,
   onOpenDecisionCard = () => {},
   cursor = false,
@@ -246,7 +247,9 @@ function LedgerRow({
   // reason instead; a dimmed row says why it cannot be pressed.
   const unavailableText = unavailable ? unavailableLabel(entry) : null;
   const designation = isEmpty || unavailable ? null : injuryWord(entry.injuryStatus);
-  const dropInert = Boolean(showEligibility && !eligible);
+  // Drop is disabled by a locked League (`dropLockedReason`, the shared copy, #3328) or by swap eligibility.
+  const dropDisabled = Boolean(dropLockedReason) || Boolean(showEligibility && !eligible);
+  const dropLockedId = `ledger-drop-locked-${entry?.playerId}`;
   const rowLabel = isEmpty
     ? `Empty ${slotLabel} slot`
     : [
@@ -378,9 +381,10 @@ function LedgerRow({
       <Box
         component="button"
         type="button"
-        title={dropInert ? undefined : 'Drop player'}
-        disabled={dropInert}
+        title={dropDisabled ? undefined : 'Drop player'}
+        disabled={dropDisabled}
         aria-label={`Drop ${entry.name}`}
+        aria-describedby={dropLockedReason ? dropLockedId : undefined}
         onClick={() => onRequestDrop?.(entry)}
         sx={{
           pointerEvents: 'auto',
@@ -494,6 +498,8 @@ function LedgerRow({
               (from `sm`), the numbers column, then Drop, so every row's numbers share one right edge
               whatever the name length. */}
           {body}
+          {/* The lock copy the Drop control is described by (#3328); visually hidden, so it stays out of the grid. */}
+          {canDrop && dropLockedReason && <Box id={dropLockedId} aria-hidden="true" sx={SR_ONLY_SX}>{dropLockedReason}</Box>}
         </Box>
         {note && <Box sx={{ px: { xs: '4px', sm: '8px' }, pb: '8px' }}>{note}</Box>}
       </Box>

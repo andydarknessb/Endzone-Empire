@@ -5,6 +5,7 @@ const { getDraftRoomBroadcast } = require('../modules/draftRoomBroadcast');
 const { logTransaction, notify, notifyLeague } = require('./activity.service');
 const {
   materializeLineup,
+  benchLaterIrStashes,
   parseLineupSettings,
   validateLineup,
   entriesForLineupValidation,
@@ -12,6 +13,7 @@ const {
 } = require('./lineup.service');
 const { computeStandings } = require('./season.service');
 const { placeOnWaiversUndoable } = require('./waiver.service');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { assertManualCorrectionWindow } = require('./correction.service');
 const settleFollowUpSvc = require('./settleFollowUp.service');
 const { deleteAvatarObjects } = require('./avatar.service');
@@ -267,10 +269,11 @@ async function forceSetLineup({ leagueId, userId, teamId, week, moves }) {
       }
       // Like the manager path, a force-set governs this week FORWARD: weeks
       // materialized ahead of time already carry copies of the old state, so
-      // the new state propagates - a granted attestation is planted into rows
+      // the new state propagates. A granted attestation is planted into rows
       // still holding the stash (what the weekly copy-forward would have done
-      // had those weeks materialized later), an ended one is swept out.
-      // Earlier weeks keep their history.
+      // had those weeks materialized later), an ended one is swept out, and a
+      // Player forced out of IR is benched there (#3377). Earlier weeks keep
+      // their history.
       const attestedIds = [...new Set(changed
         .filter((entry) => entry.slot === 'IR' && entry.ir_attested)
         .map((entry) => entry.player_id))];
@@ -293,6 +296,15 @@ async function forceSetLineup({ leagueId, userId, teamId, week, moves }) {
           [teamId, season, targetWeek, endedIds]
         );
       }
+      // Only later rows still in IR move, so a week already re-slotted keeps its choice (#3377).
+      await benchLaterIrStashes(client, {
+        teamId,
+        season,
+        week: targetWeek,
+        playerIds: baseline
+          .filter((before) => before.slot === 'IR' && byPlayer.get(before.player_id).slot !== 'IR')
+          .map((before) => before.player_id),
+      });
       await logTransaction(client, {
         leagueId,
         teamId,
@@ -767,14 +779,15 @@ async function forceTransaction({ leagueId, userId, teamId, action, playerId }) 
           `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
           [leagueId, playerId]
         );
+        const identityIds = (await loadIdentityIdsFor([playerId], client)).get(Number(playerId));
         const withdrawn = await client.query(
           `UPDATE "waiver_claims" SET "status" = 'cancelled', "updated_at" = now()
            FROM "teams"
            WHERE "teams"."id" = "waiver_claims"."team_id"
-             AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = $2
+             AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = ANY($2)
              AND "waiver_claims"."status" = 'pending'
-           RETURNING "waiver_claims"."id", "teams"."owner_id"`,
-          [leagueId, playerId]
+           RETURNING "waiver_claims"."id", "waiver_claims"."player_id", "teams"."owner_id"`,
+          [leagueId, identityIds]
         );
         // The same notice an Undo drop gives: a claimant hears why his claim is gone.
         for (const claim of withdrawn.rows) {
@@ -783,7 +796,7 @@ async function forceTransaction({ leagueId, userId, teamId, action, playerId }) 
             leagueId,
             type: 'waiver_result',
             message: 'Your waiver claim was withdrawn: the commissioner added the player to a roster.',
-            data: { claimId: claim.id, playerId },
+            data: { claimId: claim.id, playerId: claim.player_id },
           });
         }
       } else {

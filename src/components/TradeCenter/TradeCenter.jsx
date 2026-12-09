@@ -9,6 +9,7 @@ import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
 import { useLeague } from '../../hooks/useLeague';
 import { isLeagueCreator } from '../../shared/lib/teamIdentity';
 import { formatInstant } from '../../shared/lib/instantFormat';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import PlayerDecisionCard, { myTeam, rostered } from '../../widgets/player-decision-card';
 import { toDecisionCardEntry } from '../../entities/player';
 import '../../shared/ui/playselect/playselect.css';
@@ -27,6 +28,8 @@ import { useSnackbar } from '../Snackbar/SnackbarProvider';
 const ACTIVE_STATUSES = new Set(['pending', 'accepted']);
 
 const PANEL_ID = 'trade-panel';
+// #3329: the lock banner, which Propose Trade and the disabled Accept actions name as their description.
+const LOCK_BANNER_ID = 'trade-center-transactions-locked';
 
 function toggleInSet(set, id) {
   const next = new Set(set);
@@ -339,17 +342,27 @@ function TradeCenter() {
     if (busyRef.current === trade.id) return;
     busyRef.current = trade.id;
     setBusyTradeId(trade.id);
+    const settled = markMoved(trade.id);
     try {
       setError(null);
-      const settled = markMoved(trade.id);
       await apiClient.post(url, body);
       notify(message);
       await fetchTrades();
       settled();
     } catch (err) {
-      const failure = readHttpFailure(err).message || err.message;
+      const refusal = readHttpFailure(err);
+      const failure = refusal.message || err.message;
       setError(failure);
       notify(failure, { severity: 'error' });
+      // 404 and 409 mean this screen is stale: re-read, then hand focus on as a success does.
+      if (refusal.status === 404 || refusal.status === 409) {
+        try {
+          await fetchTrades();
+          settled();
+        } catch {
+          // The refusal stays on screen; a failed re-read must not replace it.
+        }
+      }
     } finally {
       busyRef.current = null;
       setBusyTradeId(null);
@@ -418,6 +431,7 @@ function TradeCenter() {
   // The creator's Team against the reader's own, both from league detail
   // (#113): the same question as before, with no account id in the client.
   const isCommissioner = !!(league && (league.is_commissioner || isLeagueCreator(league, viewerTeamId)));
+  const transactionsLocked = !!league?.transactions_locked;
 
   const pendingTrades = (trades || []).filter((t) => ACTIVE_STATUSES.has(t.status));
   const completedTrades = (trades || []).filter((t) => !ACTIVE_STATUSES.has(t.status));
@@ -471,14 +485,23 @@ function TradeCenter() {
 
     const actions = [];
     if (isReceivingTeam && trade.status === 'pending') {
-      actions.push({ key: 'accept', label: 'Accept Trade', onClick: () => handleAccept(trade) });
+      actions.push({
+        key: 'accept',
+        label: 'Accept Trade',
+        onClick: () => handleAccept(trade),
+        disabled: transactionsLocked,
+        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+      });
       actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
       actions.push({ key: 'counter', label: 'Counter', onClick: () => handleOpenCounter(trade) });
     }
     if (isProposingTeam && trade.status === 'pending') {
       actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade) });
     }
-    if (notInTrade && trade.status === 'accepted') {
+    // Peer veto needs the League's veto votes on and the window still open; a null review_ends_at reads as open.
+    const peerVetoOpen = league?.trade_veto_votes > 0
+      && (!trade.review_ends_at || new Date(trade.review_ends_at).getTime() > Date.now());
+    if (notInTrade && trade.status === 'accepted' && peerVetoOpen) {
       actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade) });
     }
     // Integrity: a commissioner never overrides a trade their own team is in.
@@ -536,8 +559,26 @@ function TradeCenter() {
             </Box>
             <Box component="p" sx={{ m: 0, fontSize: { xs: '16px', sm: '17px' }, color: 'var(--ps-dim)', textWrap: 'pretty' }}>{subLine}</Box>
           </Box>
-          <PsButton variant="ghost" onClick={handleOpenDialog}>Propose Trade</PsButton>
+          <PsButton
+            variant="ghost"
+            onClick={handleOpenDialog}
+            disabled={transactionsLocked}
+            describedBy={transactionsLocked ? LOCK_BANNER_ID : undefined}
+          >
+            Propose Trade
+          </PsButton>
         </Box>
+        {transactionsLocked && (
+          <Box
+            component="p"
+            id={LOCK_BANNER_ID}
+            role="status"
+            data-testid="transactions-locked-banner"
+            sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}
+          >
+            {TRANSACTIONS_LOCKED_COPY}
+          </Box>
+        )}
       </Box>
 
       <TradeTabs ref={tabsRef} value={tab} onChange={setTab} panelId={PANEL_ID} />

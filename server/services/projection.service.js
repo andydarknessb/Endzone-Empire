@@ -1,4 +1,5 @@
 const pool = require('../modules/pool');
+const { withTransaction } = require('../modules/withTransaction');
 const model = require('./projectionModel');
 // The Pool projection accessor (#1705) lives in its own pure module; re-exported below.
 const { poolPointsFor, poolPointsMap } = require('./poolProjection');
@@ -57,10 +58,9 @@ const PUBLIC = Symbol('PUBLIC');
  * 1. `getWeekProjections` — the ORIGINAL pool-wide extrapolator: a player's
  *    projection is the average of his played weeks' stored `fantasy_points`,
  *    under DEFAULT scoring, cached in `player_projections`. Trade, waiver,
- *    matchup, public-ranking and Monte Carlo consumers all read it, they read
- *    it for the whole NFL player pool at once, and none of them passes a
- *    league. It is preserved verbatim so this change moves none of their
- *    numbers.
+ *    matchup and public-ranking consumers all read it, they read it for the
+ *    whole NFL player pool at once, and none of them passes a league. It is
+ *    preserved verbatim so this change moves none of their numbers.
  *
  * 2. `getWeeklyProjections` — `free_baseline_v2`: a league-scoring-aware,
  *    explainable, distributional projection for a SPECIFIC set of players
@@ -686,6 +686,26 @@ async function withOptionalSavepoint(client, name, fn) {
   return value;
 }
 
+// shortcut: 120 s, today's effective limit; upgrade when the role bound lands and the slow statements are re-timed (#3266).
+const LONG_STATEMENT_TIMEOUT_MS = 120000;
+
+/**
+ * Runs `work(tx)` under a transaction-scoped statement_timeout: the transaction-mode
+ * pooler drops the startup one (#3266), and SET LOCAL is the bound it honours. On the
+ * pool it opens its own transaction; on a transaction client the caller owns it, and
+ * the allowance then lasts until that transaction ends, not just this call.
+ */
+async function withLongStatementAllowance(client, work) {
+  if (client !== pool) {
+    await client.query(`SET LOCAL statement_timeout = ${LONG_STATEMENT_TIMEOUT_MS}`);
+    return work(client);
+  }
+  return withTransaction(pool, async (tx) => {
+    await tx.query(`SET LOCAL statement_timeout = ${LONG_STATEMENT_TIMEOUT_MS}`);
+    return work(tx);
+  });
+}
+
 /** Generate (not cache) projections for a player set. Exported for the backtest script. */
 async function generateProjections({
   season,
@@ -1032,11 +1052,11 @@ async function invalidateWeeklyProjectionRuns({
   modelVersion = model.MODEL_VERSION,
   client = pool,
 } = {}) {
-  const result = await client.query(
+  const result = await withLongStatementAllowance(client, (tx) => tx.query(
     `DELETE FROM "projection_runs"
      WHERE "season" = $1 AND "week" >= $2 AND "model_version" = $3`,
     [season, fromWeek, modelVersion]
-  );
+  ));
   return {
     season,
     fromWeek,
@@ -1146,7 +1166,12 @@ async function reconcileAvailability({
 } = {}) {
   const ids = playerIds ? [...new Set(playerIds.map(Number).filter(Number.isInteger))] : null;
   if (ids && ids.length === 0) return { checked: 0, updated: 0 };
+  return withLongStatementAllowance(client, (tx) =>
+    patchAvailability(tx, { season, fromWeek, ids, modelVersion, now }));
+}
 
+/** reconcileAvailability's body, run on the transaction the allowance opened (#3266). */
+async function patchAvailability(client, { season, fromWeek, ids, modelVersion, now }) {
   const playersResult = await client.query(
     `SELECT "id", "injury_status", "nfl_team", ${nflRosterStatusColumn()}
        FROM "players"${ids ? ` WHERE "id" = ANY($1::int[])` : ''}`,

@@ -40,8 +40,10 @@
  * exact FG distances + team DST) from nflverse's free release CSVs instead
  * of Tank01 — zero RapidAPI calls, no rate limits. Only run it for weeks
  * Tank01 didn't fill, or accept that the nflverse values replace the ones it
- * owns (the write module's ownership table): the pbp-derived TD-length arrays
- * and the snap keys from a Tank01-sourced week are carried, not dropped. A
+ * owns (the write module's ownership table): the snap keys from a
+ * Tank01-sourced week are carried, and the pbp-derived TD-length arrays are
+ * kept up to their TD count (TD_LENGTH_COUNTS in playerStatsWrite.service.js;
+ * a longer list is dropped). A
  * later Tank01 re-sync of an nflverse-filled week converges it. The separate nflverse IDP patch
  * pass is skipped in this mode — the full rows already carry those keys.
  */
@@ -157,9 +159,10 @@ async function syncWeekWithRetry({ season, week, pauseMs, expectedGames }) {
  * same completeness signal the Tank01 path uses.
  *
  * Re-running this over a season Tank01 already filled (which is exactly what
- * an enrichment re-run is) keeps the pbp-derived TD-length arrays and the snap
- * keys: the write module's ownership table carries every key the nflverse
- * correction does not own, so nothing is passed here to keep them.
+ * an enrichment re-run is) keeps the snap keys and the pbp-derived TD-length
+ * arrays up to their TD count (TD_LENGTH_COUNTS in playerStatsWrite.service.js;
+ * a longer list is dropped). Nothing is passed here to keep them: the write
+ * module's ownership table does.
  */
 async function runNflverseSeason({ season, weeks, crosswalk, summary }) {
   const [playerRows, teamRows, scoresByGameId] = [

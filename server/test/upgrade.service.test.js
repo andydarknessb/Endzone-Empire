@@ -166,6 +166,7 @@ const WEAK_STARTER = { player_id: 999, slot: 'WR', name: 'Weak Starter', positio
 // `position`, `lineup`, `numbers`, `availability` and `kickedTeams` default to the WR world; the RB cases below set them.
 function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], weekKickoffRows = [], playerStats = [] }) {
   const fake = createFakePool([
+    [/^(SAVEPOINT|ROLLBACK TO SAVEPOINT|RELEASE SAVEPOINT) lineup_preview$/, () => ({ rows: [] })],
     [/^SELECT "player_id", "week", "stats"->>/, () => ({ rows: playerStats })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
     // The Availability module's hold read and roster read (#3195): the first-playable-week read takes them from there.
@@ -432,4 +433,20 @@ test('upgradesFor (#3195 b control): a Clear time before his next kickoff keeps 
   kickedBufWorld(t, league);
   const { upgrades } = await read(league);
   assert.equal(upgrades.get(CANDIDATE).week, 2);
+});
+
+test('upgradesFor of a later week rolls its materialized lineup rows back (#3377)', async (t) => {
+  const { fake } = world(t, { schedule: [game('BUF', 1, WK1_AFTER_NOW), game('BUF', 2, WK2)] });
+  await upgradesFor({ league: LEAGUE, team: TEAM, week: 2, candidateIds: [CANDIDATE], now: NOW });
+  for (const verb of ['SAVEPOINT', 'ROLLBACK TO SAVEPOINT', 'RELEASE SAVEPOINT']) {
+    assert.equal(fake.matching(new RegExp(`^${verb} lineup_preview$`)).length, 1, verb);
+  }
+  const at = (re) => fake.calls.findIndex((c) => re.test(c.text));
+  assert.ok(at(/^ROLLBACK TO SAVEPOINT/) > at(/^SELECT "lineup_entries"\."player_id"/), 'the rollback comes after the read of the week');
+});
+
+test('upgradesFor of the current week keeps them (#3377)', async (t) => {
+  const { fake } = world(t, { schedule: [game('BUF', 1, WK1_AFTER_NOW)] });
+  await read(LEAGUE);
+  assert.equal(fake.matching(/SAVEPOINT/).length, 0);
 });

@@ -5,6 +5,7 @@ const {
 } = require('../services/recap.service');
 const { rulesForLeague } = require('../services/scoringRules');
 const { createFakePool } = require('./helpers/fakePool');
+const { tenureHandlers, tenure } = require('./helpers/tenureFakes');
 
 const matchup = (home, away, hs, as, final = true) => ({
   home_team_name: home,
@@ -32,6 +33,34 @@ test('buildRecapFacts identifies closest matchup and biggest blowout', () => {
   assert.equal(facts.closestMatchup.home, 'A');
   assert.equal(facts.biggestBlowout.margin, 50);
   assert.equal(facts.biggestBlowout.home, 'C');
+});
+
+// #3274: a level non-consolation playoff Matchup advances its home Team.
+const playoffTie = (home, away, hs, as, ids = {}) => ({
+  ...matchup(home, away, hs, as), is_playoff: true, is_consolation: false, ...ids,
+});
+
+test('#3274: a tied playoff closest finish says the home Team advanced, not that it edged by 0', () => {
+  const text = templateNarrative(buildRecapFacts(5, [playoffTie('A', 'B', 100, 100)]));
+  assert.match(text, /A advanced past B as the home Team \(100-100\)/);
+  assert.equal(text.includes('edged'), false);
+});
+
+test('#3274: a tied regular-season closest finish reads as a tie, not edged by 0', () => {
+  const text = templateNarrative(buildRecapFacts(5, [matchup('A', 'B', 100, 100)]));
+  assert.match(text, /A and B tied \(100-100\)/);
+  assert.equal(text.includes('by just 0'), false);
+});
+
+test('#3274: a one-point playoff win still reads as edged by just 1', () => {
+  const text = templateNarrative(buildRecapFacts(5, [playoffTie('A', 'B', 100, 99)]));
+  assert.match(text, /A edged B by just 1/);
+});
+
+test('#3274: a tied high score goes to the lowest team id, the Top Scorer trophy tiebreak', () => {
+  // The home side is team 12, so a first-side tie would name the wrong Team.
+  const facts = buildRecapFacts(5, [{ ...matchup('Other', 'Champ', 120, 120), home_team_id: 12, away_team_id: 11 }]);
+  assert.deepEqual(facts.highestScorer, { team: 'Champ', points: 120 });
 });
 
 test('buildRecapFacts ignores non-final matchups and handles an empty week', () => {
@@ -256,6 +285,158 @@ test('#1860 computeAndStoreWeeklyRecap reads the week\'s resolved called rows an
 
 test('templateNarrative always produces something', () => {
   assert.equal(templateNarrative({ week: 9, matchupCount: 0 }), 'Week 9 is in the books.');
+});
+
+// ---- #3267: the waiver steal counts a claim only while its Team held the Player
+
+const ROLLED = new Date('2026-09-01T00:00:00Z'); // the League's last rollover
+const CLAIMED = new Date('2026-09-20T12:00:00Z'); // a claim logged this season
+const CUT = new Date('2026-10-05T00:00:00Z'); // released before week 5's kickoff
+const KICKOFF = new Date('2026-10-11T17:00:00Z'); // week 5, for both Players
+
+/** A steal-query row: one Player, the Team that claimed him, his week 5 rushing yards. */
+const claim = (playerId, name, nflTeam, teamId, rushingYards, claimedAt = CLAIMED) => ({
+  player_id: playerId, player: name, nfl_team: nflTeam, team_id: teamId, team: `Team ${teamId}`,
+  claimed_at: claimedAt, stats: { rushingYards },
+});
+
+/** Week 5 with these claims, the tenures they are judged against, and the League's rollover row. */
+function stealWorld({ claims, tenures = [], rolledAt = ROLLED }) {
+  return recapWorld({
+    handlers: [
+      [/^SELECT .*FROM "transactions"/, () => ({ rows: claims })],
+      [/^SELECT MAX\("created_at"\) AS "rolled_at" FROM "league_history"/, () => ({ rows: [{ rolled_at: rolledAt }] })],
+      ...tenureHandlers({ schedule: { KC: KICKOFF, BUF: KICKOFF }, tenures }),
+    ],
+  });
+}
+
+async function waiverStealOf(t, fake) {
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+  return data.facts.waiverSteal ?? null;
+}
+
+test('#3267 a Team that released the Player before kickoff is not the steal', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200)],
+    tenures: [
+      tenure(3, 11, CLAIMED, CUT), // T3 claimed him, then cut him
+      tenure(5, 11, new Date('2026-10-06T00:00:00Z')), // T5 holds him; he did not claim him
+    ],
+  });
+  assert.equal(await waiverStealOf(t, fake), null);
+});
+
+test('#3267 the steal names the claiming Team while it holds the Player as played', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200)],
+    tenures: [tenure(3, 11, CLAIMED)],
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Cut Guy', team: 'Team 3', points: 20 });
+});
+
+test('#3267 a claim logged before the last rollover does not count', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200, new Date('2026-08-15T00:00:00Z'))],
+    tenures: [tenure(3, 11, CLAIMED)],
+  });
+  assert.equal(await waiverStealOf(t, fake), null);
+});
+
+test('#3267 with no rollover row there is no lower bound, so the claim counts', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200, new Date('2026-08-15T00:00:00Z'))],
+    tenures: [tenure(3, 11, CLAIMED)],
+    rolledAt: null,
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Cut Guy', team: 'Team 3', points: 20 });
+});
+
+test('#3267 the higher-scoring claim is not the steal once its Team has cut him', async (t) => {
+  const fake = stealWorld({
+    claims: [claim(11, 'Cut Guy', 'KC', 3, 200), claim(12, 'Kept Guy', 'BUF', 5, 100)],
+    tenures: [tenure(3, 11, CLAIMED, CUT), tenure(5, 12, CLAIMED)],
+  });
+  assert.deepEqual(await waiverStealOf(t, fake), { player: 'Kept Guy', team: 'Team 5', points: 10 });
+});
+
+// ---- #3271: a complete season has no playoff race for a Team to lead ------
+
+/** Power Rankings a Monte Carlo run stores: Team A first at 100% playoff odds, or Team B first. */
+const RACE_A_LEADS = [
+  { teamId: 1, name: 'Team A', playoffOdds: 1, titleOdds: 0 },
+  { teamId: 2, name: 'Team B', playoffOdds: 1, titleOdds: 1 },
+];
+const RACE_B_LEADS = [
+  { teamId: 2, name: 'Team B', playoffOdds: 1, titleOdds: 1 },
+  { teamId: 1, name: 'Team A', playoffOdds: 1, titleOdds: 0 },
+];
+
+/**
+ * A week-5 world whose League has `seasonStatus`, and the stored Monte Carlo runs
+ * (`{ season, week, rankings }`) its power_rankings read answers from. As Postgres
+ * would: the season predicate filters, then the newest season and week first, LIMIT 1.
+ */
+function raceWorld(seasonStatus, runs = [{ season: 2026, week: 5, rankings: RACE_A_LEADS }]) {
+  return recapWorld({
+    handlers: [
+      [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [{ id: 7, scoring_rules: null, season_status: seasonStatus }] })],
+      [/"type" = 'power_rankings'/, (text, params) => {
+        const scoped = /"season" = \$2/.test(text) ? runs.filter((r) => r.season === params[1]) : runs;
+        const newest = [...scoped].sort((a, b) => b.season - a.season || b.week - a.week)[0];
+        return { rows: newest ? [{ data: { rankings: newest.rankings } }] : [] };
+      }],
+    ],
+  });
+}
+
+test('#3271 a complete season does not say a Team leads the playoff race', async (t) => {
+  const fake = raceWorld('complete');
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+
+  assert.equal(data.narrative.includes('leads the playoff race'), false);
+});
+
+test('#3271 the same odds in a regular season still name the playoff leader', async (t) => {
+  const fake = raceWorld('regular');
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+
+  assert.match(data.narrative, /Team A now leads the playoff race at 100% odds\./);
+});
+
+// ---- #3322: the odds read is the Recap's own season's run -------------------
+
+test('#3322 a new season with no run yet does not read last season\'s odds', async (t) => {
+  const fake = raceWorld('regular');
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2027, week: 1 });
+
+  assert.equal(data.narrative.includes('leads the playoff race'), false);
+  assert.deepEqual(fake.matching(/"type" = 'power_rankings'/).map((c) => c.params), [[7, 2027]]);
+});
+
+test('#3322 a rebuilt Recap of an earlier season reads that season\'s odds, not the newest run', async (t) => {
+  const fake = raceWorld('regular', [
+    { season: 2026, week: 5, rankings: RACE_A_LEADS },
+    { season: 2027, week: 1, rankings: RACE_B_LEADS },
+  ]);
+  fake.install(t);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 5 });
+
+  assert.match(data.narrative, /Team A now leads the playoff race at 100% odds\./);
+  assert.deepEqual(fake.matching(/"type" = 'power_rankings'/).map((c) => c.params), [[7, 2026]]);
 });
 
 // ---- #1409: compute/announce split -----------------------------------------

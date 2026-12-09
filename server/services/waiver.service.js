@@ -12,7 +12,7 @@ const lineupService = require('./lineup.service');
 const { availabilityFor, STATE, HOLD, CLEAR_TIME_SQL } = require('./availability.service');
 const { assertRosterWriteAllowed, isLeagueFrozen, ROSTER_GATE } = require('./rosterGate.service');
 const { rosterFit } = require('./rosterFit.service');
-const { rosteredTwinId } = require('./playerIdentity.service');
+const { loadIdentityIdsFor, rosteredTwinId } = require('./playerIdentity.service');
 // The one writer of a single-player Roster move (#2535).
 const rosterMove = require('./rosterMove.service');
 
@@ -66,7 +66,7 @@ function orderClaims(claims, priorities, waiverType) {
  * than reading a leftover lineup row, because the drop deletes the row. The
  * hold is the right home for it: it already names the dropping team, it
  * already gates undo, and its `created_at` is the instant the two-minute undo
- * window is measured from (#2546) - the ON CONFLICT rule below never moves it.
+ * window is measured from (#2546) - the latest drop's write, see ON CONFLICT.
  *
  * `availableAt` (#1375, ADR 0043) is an absolute-instant override for a
  * caller that already knows the clear time itself - the kickoff hold job,
@@ -74,14 +74,16 @@ function orderClaims(claims, priorities, waiverType) {
  * with no fixed relationship to "now". Left null (every existing caller),
  * the clear is `waiverPeriodHours` from now, exactly as before.
  *
- * ON CONFLICT, only the clear time moves, and only upward: `GREATEST` keeps
- * whichever of the existing row and this write clears later, both
- * directions (#1375 ADR 0043 - a drop's own clear can be later than a
- * kickoff hold's week clear, or the reverse). The dropping team and
- * interrupted-stash columns are never part of the UPDATE, so a conflict
- * never touches them regardless of which caller loses the race: a kickoff
- * hold's null dropping team can never blank a real drop's record, and the
- * columns otherwise remain exactly what the row's first write set them to.
+ * ON CONFLICT, the clear time moves only upward: `GREATEST` keeps whichever
+ * of the existing row and this write clears later, both directions (#1375
+ * ADR 0043 - a drop's own clear can be later than a kickoff hold's week
+ * clear, or the reverse). A drop also rewrites the row's dropping team,
+ * `created_at` and interrupted stash (#3260): the Player's latest drop is the
+ * one that can undo it, so a re-drop by another Team names that Team and
+ * starts the undo window again. The two hold placements that are not drops
+ * set `keepExistingDrop` - the kickoff tick and a claim's hold (submitClaim) -
+ * so a hold they find keeps the team, clock and stash its first write set,
+ * and their null dropping team can never blank a real drop's record.
  *
  * One statement text serves one player and a whole league's pool
  * (`placeOnWaiversForPlayers`, #2602): the player list is an array either
@@ -103,7 +105,18 @@ const PLACE_ON_WAIVERS_SQL = `
   FROM unnest($2::int[]) AS "held"("player_id")
   ON CONFLICT ("league_id", "player_id")
   DO UPDATE SET "available_at" = GREATEST("waiver_players"."available_at", EXCLUDED."available_at"),
+                "dropped_by_team_id" = CASE WHEN $8::boolean THEN "waiver_players"."dropped_by_team_id" ELSE EXCLUDED."dropped_by_team_id" END,
+                "created_at" = CASE WHEN $8::boolean THEN "waiver_players"."created_at" ELSE EXCLUDED."created_at" END,
+                "interrupted_slot" = CASE WHEN $8::boolean THEN "waiver_players"."interrupted_slot" ELSE EXCLUDED."interrupted_slot" END,
+                "interrupted_ir_attested" = CASE WHEN $8::boolean THEN "waiver_players"."interrupted_ir_attested" ELSE EXCLUDED."interrupted_ir_attested" END,
                 "updated_at" = now()`;
+
+// Expired holds are taken in player_id order, the order PLACE_ON_WAIVERS_SQL
+// inserts in, so the two statements lock the same rows in the same order (#3260).
+const DELETE_EXPIRED_HOLDS_SQL = `DELETE FROM "waiver_players" WHERE "id" IN (
+  SELECT "id" FROM "waiver_players"
+  WHERE "league_id" = $1 AND "available_at" <= now()
+  ORDER BY "player_id" FOR UPDATE)`;
 
 /**
  * The array form of a hold: one statement for the whole list. The kickoff
@@ -119,15 +132,17 @@ async function placeOnWaiversForPlayers(client, {
   droppedByTeamId = null,
   interruptedSlot = null,
   interruptedIrAttested = false,
+  keepExistingDrop = false,
 }) {
   if (playerIds.length === 0) return 0;
   // A repeated id would abort the one statement ("ON CONFLICT DO UPDATE
   // cannot affect row a second time"), which the per-player loop never did:
   // one write per distinct player is the behaviour both forms keep (#2606).
-  const ids = [...new Set(playerIds)];
+  // Sorted so the rows lock in the order DELETE_EXPIRED_HOLDS_SQL takes them (#3260).
+  const ids = [...new Set(playerIds)].sort((a, b) => a - b);
   await client.query(PLACE_ON_WAIVERS_SQL, [
     leagueId, ids, availableAt, waiverPeriodHours,
-    droppedByTeamId, interruptedSlot, interruptedIrAttested,
+    droppedByTeamId, interruptedSlot, interruptedIrAttested, keepExistingDrop,
   ]);
   return ids.length;
 }
@@ -169,10 +184,12 @@ async function placeOnWaiversUndoable(client, { league, teamId, playerId, stash 
  * can be claimed (a Free agent is added, never claimed). Null otherwise.
  */
 async function onWaivers(client, { league, teamId, playerId }) {
+  // The identity set, on the same client: a hold on a twin's id is this Player's hold (#3255).
+  const ids = (await loadIdentityIdsFor([playerId], client)).get(playerId);
   const answer = (await availabilityFor(client, {
     league,
     teamId,
-    players: [{ id: playerId, ids: [playerId] }],
+    players: [{ id: playerId, ids }],
   })).get(playerId);
   return answer.state === STATE.WAIVERS ? answer : null;
 }
@@ -281,9 +298,13 @@ async function submitClaim({ leagueId, userId, playerId, dropPlayerId, bid = 0 }
 
     // Besides the kickoff tick, only this write places the row, so a claim made after
     // kickoff would be due now at processing. Write the row the tick would: the week clear.
-    if (answer.holds.includes(HOLD.KICKOFF) && answer.clearAt) {
+    // A waiver row held by a twin (#3255) is the same case: the claimed id has no row of
+    // its own, so the claim would be due now too. Its clear time is the one the label shows.
+    if ((answer.holds.includes(HOLD.KICKOFF) || answer.holds.includes(HOLD.WAIVER_ROW)) && answer.clearAt) {
+      // A hold placement, not a drop: it keeps the dropping Team and undo clock already on the row (#3260).
       await placeOnWaiversForPlayers(client, {
         leagueId, playerIds: [playerId], waiverPeriodHours: league.waiver_period_hours, availableAt: answer.clearAt,
+        keepExistingDrop: true,
       });
     }
 
@@ -531,8 +552,8 @@ async function processWaivers({ leagueId }) {
     async ({ client, league }) => {
     if (!league) throw new WaiverError(404, 'league not found');
 
-    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL, the same one the Waivers
-    // route reads). A rostered Player has no Clear time, so his claim is due at once.
+    // Due = the Player's Clear time has passed (CLEAR_TIME_SQL: his waiver row and the blanket
+    // window). A rostered Player has no Clear time, so his claim is due at once.
     // The row lock makes a cancelClaim that races this run wait, then see a non-pending claim.
     const dueResult = await client.query(
       `SELECT "waiver_claims".*
@@ -549,10 +570,7 @@ async function processWaivers({ leagueId }) {
       [leagueId]
     );
     if (dueResult.rows.length === 0) {
-      await client.query(
-        `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "available_at" <= now()`,
-        [leagueId]
-      );
+      await client.query(DELETE_EXPIRED_HOLDS_SQL, [leagueId]);
       await spendExpiredBlanketWindow(client, leagueId);
       // Returning COMMITs these writes (the DELETE and spend above), exactly as
       // the hand-rolled early COMMIT did. The scheduler also reaches this path
@@ -784,10 +802,7 @@ async function processWaivers({ leagueId }) {
     }
 
     // Expired waiver windows are spent — clear them so players become free agents
-    await client.query(
-      `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "available_at" <= now()`,
-      [leagueId]
-    );
+    await client.query(DELETE_EXPIRED_HOLDS_SQL, [leagueId]);
     await spendExpiredBlanketWindow(client, leagueId);
 
     return { processed: due.length, results };
@@ -886,9 +901,12 @@ async function claimFailureReason(client, { league, team, claim }) {
  * (#2602): the same statement every drop writes, given the whole league's
  * kicked-off pool at once - ~900 players at a Sunday early window, one
  * round trip instead of 900 inside the worker tick. Greater-of on conflict,
- * dropping team and interrupted-stash columns never touched, so a row a
- * drop already wrote survives a tick untouched apart from its clear time,
- * and a tick's row survives a later drop the same way.
+ * and the dropping team, clock and stash kept (`keepExistingDrop`), so a row
+ * a drop already wrote survives a tick untouched apart from its clear time;
+ * a later drop rewrites a tick's row (#3260).
+ *
+ * `leagueId` narrows the run to one League: the Commissioner's Process runs
+ * it first (#3260), so a Player the round would award is already held.
  *
  * A league with no kicked-off team this tick, or no schedule for its current
  * week, is skipped with no query against `players` - the common case on
@@ -924,16 +942,19 @@ async function claimFailureReason(client, { league, team, claim }) {
  * SELECT to its one upsert statement, so it spans that statement's round
  * trip, not the whole tick.
  */
-async function holdKickedOffPlayers({ now = new Date() } = {}) {
+async function holdKickedOffPlayers({ now = new Date(), leagueId = null } = {}) {
   const leaguesResult = await pool.query(
     `SELECT "id", "current_season", "current_week", "waiver_period_hours"
-     FROM "leagues" WHERE ${fantasySeasonLiveWhereSql()}`
+     FROM "leagues" WHERE ${fantasySeasonLiveWhereSql()} AND ($1::int IS NULL OR "id" = $1)`,
+    [leagueId]
   );
   let held = 0;
   for (const league of leaguesResult.rows) {
     try {
       held += await holdKickedOffPlayersForLeague(league, now);
     } catch (err) {
+      // A Process run must not award a Player its League has not held (#3260): its failure is its own.
+      if (leagueId != null) throw err;
       console.error('kickoff waiver hold failed for league %s:', league.id, err.message);
     }
   }
@@ -987,7 +1008,9 @@ async function holdKickedOffPlayersForLeague(league, now) {
   for (const row of candidatesResult.rows) {
     if (kickedOff.has(normalizeNflTeam(row.nfl_team))) playerIds.push(row.id);
   }
-  return placeOnWaiversForPlayers(pool, { leagueId, playerIds, waiverPeriodHours, availableAt });
+  return placeOnWaiversForPlayers(pool, {
+    leagueId, playerIds, waiverPeriodHours, availableAt, keepExistingDrop: true,
+  });
 }
 
 /** Scheduler entry point: process every league whose waiver availability changed. */

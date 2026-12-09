@@ -113,9 +113,10 @@ const overrideLeague = {
  * `rostered` is the only dial left, because capacity is the one gate the
  * override does not cover.
  */
-function overrideWorld({ rostered = 0, stashed = 0, positionCount = 1, draftStatus = 'complete', claimants = [] } = {}) {
+function overrideWorld({ rostered = 0, stashed = 0, positionCount = 1, draftStatus = 'complete', claimants = [], extra = [] } = {}) {
   const gameLeague = { ...overrideLeague, draft_status: draftStatus };
   return createFakePool([
+    ...extra,
     // The gate's own reads, with their own explicit column lists. Registered
     // first, since handlers are tried in order.
     [/^SELECT "id", "transactions_locked",.* FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/,
@@ -320,7 +321,7 @@ for (const draftStatus of ['pending', 'active']) {
 
 test('forceTransaction add: notifies each claimant it cancelled once, and the manager it rostered (#2748)', async (t) => {
   const fake = overrideWorld({
-    claimants: [{ id: 61, owner_id: 9 }, { id: 62, owner_id: 10 }],
+    claimants: [{ id: 61, player_id: 500, owner_id: 9 }, { id: 62, player_id: 500, owner_id: 10 }],
   }).install(t);
   t.mock.method(lineupService, 'benchAcquiredPlayer', async () => {});
 
@@ -331,7 +332,58 @@ test('forceTransaction add: notifies each claimant it cancelled once, and the ma
   // The fake answers any SQL with the same rows, so pin the scope of the cancel itself: a
   // dropped league predicate would withdraw and notify other leagues' claimants on this player.
   const [cancel] = fake.matching(update('waiver_claims'));
-  assert.deepEqual(cancel.params, [1, 500], 'scoped to this league and this player');
-  assert.match(cancel.text, /"waiver_claims"\."league_id" = \$1 AND "waiver_claims"\."player_id" = \$2 AND "waiver_claims"\."status" = 'pending'/);
+  assert.deepEqual(cancel.params, [1, [500]], 'scoped to this league and the identity set of this player');
+  assert.match(cancel.text, /"waiver_claims"\."league_id" = \$1 AND "waiver_claims"\."player_id" = ANY\(\$2\) AND "waiver_claims"\."status" = 'pending'/);
+  fake.assertClean();
+});
+
+// A stateful claims table for the twin cases: the cancel flips the pending rows on the ids it is
+// given, in its League, and RETURNs them. The identity read answers Player 500's twin, 501.
+function claimsTable(claims) {
+  return [
+    [/^WITH "target" AS \(/, () => ({ rows: [{ id: 500 }, { id: 501 }] })],
+    [update('waiver_claims'), (text, [leagueId, playerIds]) => {
+      const hit = claims.filter((c) => c.league_id === leagueId && [].concat(playerIds).includes(c.player_id) && c.status === 'pending');
+      hit.forEach((c) => { c.status = 'cancelled'; });
+      return { rows: hit.map((c) => ({ id: c.id, player_id: c.player_id, owner_id: c.owner_id })) };
+    }],
+  ];
+}
+
+test('forceTransaction add: a pending claim on a twin of the player is withdrawn too, and that claimant is told (#3342)', async (t) => {
+  const claims = [
+    { id: 61, league_id: 1, player_id: 500, owner_id: 9, status: 'pending' },
+    { id: 62, league_id: 1, player_id: 501, owner_id: 10, status: 'pending' },
+  ];
+  const fake = overrideWorld({ extra: claimsTable(claims) }).install(t);
+  t.mock.method(lineupService, 'benchAcquiredPlayer', async () => {});
+
+  await forceAdd();
+
+  assert.deepEqual(claims.map((c) => c.status), ['cancelled', 'cancelled']);
+  const [cancel] = fake.matching(update('waiver_claims'));
+  assert.deepEqual(cancel.params, [1, [500, 501]], 'scoped to this league and the identity set');
+  assert.match(cancel.text, /"waiver_claims"\."player_id" = ANY\(\$2\)/);
+  assert.match(cancel.text, /RETURNING "waiver_claims"\."id", "waiver_claims"\."player_id", "teams"\."owner_id"/);
+  const told = fake.matching(insert('notifications')).filter((n) => /withdrawn/.test(n.params[3]));
+  assert.deepEqual(told.map((n) => [n.params[0], JSON.parse(n.params[4])]), [
+    [9, { claimId: 61, playerId: 500 }],
+    [10, { claimId: 62, playerId: 501 }],
+  ]);
+  assert.match(told[0].params[3], /^Your waiver claim was withdrawn: the commissioner added the player to a roster\.$/);
+  fake.assertClean();
+});
+
+test('forceTransaction add: a claim on an unrelated player, or on this player in another league, is not withdrawn (#3342)', async (t) => {
+  const claims = [
+    { id: 71, league_id: 1, player_id: 600, owner_id: 11, status: 'pending' },
+    { id: 72, league_id: 2, player_id: 500, owner_id: 12, status: 'pending' },
+  ];
+  const fake = overrideWorld({ extra: claimsTable(claims) }).install(t);
+  t.mock.method(lineupService, 'benchAcquiredPlayer', async () => {});
+
+  await forceAdd();
+
+  assert.deepEqual(claims.map((c) => c.status), ['pending', 'pending']);
   fake.assertClean();
 });

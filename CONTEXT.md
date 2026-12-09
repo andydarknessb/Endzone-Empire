@@ -1048,6 +1048,13 @@ an entry back where it was, and the only slot it puts back is IR: the undo
 replays the stash the drop interrupted, and only while that stash is still
 valid. Anything else, an undo of a stash that stopped qualifying included,
 benches the player like any other acquisition.
+A week's entries begin as a copy of the team's latest earlier week, taken when
+the week becomes current or when a save first touches it, whichever comes
+first. Looking at a later week shows that copy and keeps nothing, so a later
+week follows this week's saves until the manager saves the later week itself
+(#3377). A later week already saved keeps its slots; two things still reach it
+from an earlier week's save: a commissioner attestation granted or ended
+there, and a player leaving IR, who is benched in the later week too.
 _Avoid_: lineup row, stale row
 
 **Tenure**:
@@ -1274,8 +1281,9 @@ _Avoid_: price, cost, market value, sale price
 **Trade**:
 A swap of players between two teams, optionally subject to a review window in
 which uninvolved managers can vote to veto. A veto counts only while the
-review window is open. Trades open once the League's draft is complete: no
-Trade is proposed, accepted or executed before then, Keepers included.
+review window is open. With no peer votes the window still opens, and
+only the Commissioner can veto in it. Trades open once the League's draft is
+complete: no Trade is proposed, accepted or executed before then, Keepers included.
 
 **Players page**:
 The surface that lists the player pool for one manager in one league: only
@@ -1452,8 +1460,10 @@ each the owner of some of its keys: the box (Live, then Final) owns the
 scoring stats and the touchdown-length and field-goal-distance lists its plays
 supply; nflverse owns usage, share and EPA and the per-defender yardage
 patches; the snap file owns snap counts. A feed writes only the keys it owns
-and never erases another feed's, and no feed creates a Stat line from
-unscored keys alone.
+and carries the rest of the prior line, except that an nflverse correction
+drops a TD-length list longer than its touchdown count, since it cannot say
+which touchdown each length belonged to; and no feed creates a Stat line
+from unscored keys alone.
 _Avoid_: stat row, stats jsonb, box (a box is one game's feed; a Stat line is
 what is stored)
 
@@ -1552,7 +1562,9 @@ The scoring run that produces the score of record. It counts the week's lineup
 entries as played and excludes a player unless one of the team's tenures covered
 his game's kickoff: began at or before it and had not ended by it. A tenure
 that began after kickoff and one that ended before it are both excluded; a
-player with no game that week is never excluded. A statless starter, one in a
+player with no game that week is never excluded. In a best ball League the
+settle first materializes a Team's missing lineup rows, since draft completion's
+seed never writes a best ball week (#3310). A statless starter, one in a
 starting slot with no `player_stats` row for that season and week, is in the
 counted roster and prices at zero: being started is what counts him, not
 whether the stats feed produced a row. The same predicate governs a
@@ -1889,8 +1901,7 @@ _Avoid_: prediction, forecast
 
 **Pool projection**:
 The older, league-agnostic estimate computed for the whole player pool at once
-under default scoring. It backs trades, public rankings and the Monte Carlo
-simulator.
+under default scoring. It backs trades and public rankings.
 _Avoid_: projection, unqualified
 
 **Weekly projection**:

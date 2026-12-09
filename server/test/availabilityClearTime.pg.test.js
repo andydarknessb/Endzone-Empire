@@ -4,9 +4,9 @@
  *
  * A pending claim's Clear time is the later of his own unexpired waiver row and
  * the League's blanket window while he is unrostered (CONTEXT.md, Clear time;
- * availability.service.js latestOf). The Waivers route and the Home status read
- * both take it from CLEAR_TIME_SQL, so this runs the real expression and the real
- * availabilityFor on the same rows and asserts they agree in four cases.
+ * availability.service.js latestOf). The due-claim read takes it from CLEAR_TIME_SQL
+ * and the Waivers route from availabilityFor, so this runs the real expression and the
+ * real availabilityFor on the same rows and asserts they agree in four cases.
  *
  * Gated exactly like the other *.pg.test.js files: PG_TESTS=1 (or
  * AVAILABILITY_CLEAR_TIME_PG_TESTS=1) must be set and every DATABASE_URL* variable

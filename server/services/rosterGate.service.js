@@ -1,6 +1,7 @@
 const { availabilityFor, HOLD } = require('./availability.service');
 const { DraftError } = require('./draftError');
 const { rosterFit, positionCapGroup, parsePositionCaps, countAtPositionGroup } = require('./rosterFit.service');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 
 /**
  * A roster write's direction. The freeze and the Team lock apply to both;
@@ -9,7 +10,7 @@ const { rosterFit, positionCapGroup, parsePositionCaps, countAtPositionGroup } =
 const DIRECTION = Object.freeze({ ACQUIRE: 'acquire', RELEASE: 'release' });
 
 /**
- * The six gates, each a token a caller may put in a write's exact-set bypass
+ * The seven gates, each a token a caller may put in a write's exact-set bypass
  * list to skip that one check - because the caller enforces it itself (undoDrop
  * owns its restored-stash capacity; a waiver award owns its net capacity) or
  * because it is a deliberate override (the commissioner forced transaction).
@@ -23,6 +24,10 @@ const DIRECTION = Object.freeze({ ACQUIRE: 'acquire', RELEASE: 'release' });
  * the kickoff check into WAIVER_HOLD would force that same choice on every
  * bypass of either one; keeping them separate lets trade.service.js bypass
  * only the kickoff half.
+ *
+ * IDENTITY narrows the waiver hold's read, not the hold: the Player's own id is
+ * read, not his identity set, so a twin's waiver row is not his hold. A trade
+ * uses it because it moves the one id its Team already holds (#3331).
  */
 const ROSTER_GATE = Object.freeze({
   FREEZE: 'freeze',
@@ -31,6 +36,7 @@ const ROSTER_GATE = Object.freeze({
   POSITION_CAP: 'positionCap',
   WAIVER_HOLD: 'waiverHold',
   KICKOFF_HOLD: 'kickoffHold',
+  IDENTITY: 'identity',
 });
 
 /**
@@ -131,15 +137,20 @@ async function assertRosterAcquisitionAllowed(client, { league, teamId, playerId
   // row, a pending claim and the blanket window are WAIVER_HOLD's; the kickoff hold
   // is its own token, KICKOFF_HOLD (#1376, ADR 0043; lead ruling on issue #1376).
   // A trade moves an already-rostered player, never a Free agent, so trade.service.js's
-  // receiving-side gate bypasses KICKOFF_HOLD alone. The kickoff hold is asked only
+  // receiving-side gate bypasses KICKOFF_HOLD and IDENTITY. The kickoff hold is asked only
   // when NEITHER token is bypassed, so a caller that bypasses WAIVER_HOLD wholesale
   // (a waiver-claim award, the commissioner override) is unaffected with no edits.
   if (!skip.has(ROSTER_GATE.WAIVER_HOLD) && league.draft_status === 'complete') {
     // A bypassed KICKOFF_HOLD is never read here (a trade's receiving gate), so the kickoff read is skipped.
+    // The Player's identity set, read on the gate's client: a hold on a twin's id is his hold (#3255).
+    // IDENTITY skips that read for a trade, which moves only the id its Team holds (#3331).
+    const ids = skip.has(ROSTER_GATE.IDENTITY)
+      ? [playerId]
+      : (await loadIdentityIdsFor([playerId], client)).get(playerId);
     const { holds } = (await availabilityFor(client, {
       league,
       teamId,
-      players: [{ id: playerId, ids: [playerId] }],
+      players: [{ id: playerId, ids }],
       kickoff: skip.has(ROSTER_GATE.KICKOFF_HOLD) ? { teams: new Set(), clearAt: null } : undefined,
     })).get(playerId);
     const waiverHeld = holds.some((hold) => hold !== HOLD.KICKOFF);

@@ -297,6 +297,8 @@ export function useMatchupPreview(leagueId) {
     projectedMargin: ready ? g.projectedMarginText : null,
     kickoffLabel: g.kickoffLabel,
     isLive: g.isLive,
+    isFinal: g.isFinal,
+    tiebreakWinner: g.tiebreakWinner,
   };
 
   // aria-busy while a layout-holding read is in flight: the list spine, and

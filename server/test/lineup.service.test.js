@@ -186,6 +186,59 @@ test('getLineup runs its projection and bye reads on the transaction connection,
   fake.assertClean();
 });
 
+// #3377: the world above, with the preview savepoints answered. Every rostered
+// player already has a row, so the materialize writes nothing.
+function installPreviewWorld(t) {
+  const entries = [{ id: 1, name: 'Projected Player', position: 'RB', nfl_team: 'MIN', injury_status: null, slot: 'RB', ir_attested: false }];
+  t.mock.method(projectionService, 'getWeeklyProjections', async () => projectionService.toWeeklyProjectionResult({
+    projections: new Map([[1, { mean: 10, median: 10, factors: {} }]]),
+  }));
+  return createFakePool([
+    [/^SELECT 1 FROM "matchups".*"final" = true/, () => ({ rows: [] })],
+    [/^SELECT .*FROM "lineup_overrides"/, () => ({ rows: [] })],
+    [/^SELECT \* FROM "teams"/, () => ({ rows: [{ id: 10 }] })],
+    [/^SELECT "team_players"\."player_id"/, () => ({ rows: [{ player_id: 1, position: 'RB' }] })],
+    [/^SELECT "player_id" FROM "lineup_entries"/, () => ({ rows: [{ player_id: 1 }] })],
+    [/^SELECT "players"\."id"/, () => ({ rows: entries })],
+    [/^SELECT "players"\."position"/, () => ({ rows: [] })],
+    [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: [] })],
+    [/^SELECT "nfl_team", "opponent", "kickoff_at", "game_key", "roof", "home_away" FROM "nfl_games"/, () => ({ rows: [] })],
+    [/^SELECT "home_team", "away_team", "game_status", "last_updated" FROM "live_game_states"/, () => ({ rows: [] })],
+    [/unnest\(\$2::text\[\]\)/, () => ({ rows: [] })],
+    [/^SAVEPOINT lineup_preview$/, () => ({ rows: [] })],
+    [/^ROLLBACK TO SAVEPOINT lineup_preview$/, () => ({ rows: [] })],
+    [/^RELEASE SAVEPOINT lineup_preview$/, () => ({ rows: [] })],
+  ]).install(t);
+}
+
+test('getLineup of a later week rolls its materialized rows back (#3377)', async (t) => {
+  const fake = installPreviewWorld(t);
+
+  await getLineup({ leagueId: 5, userId: 7, week: 8, league: { id: 5, current_season: 2026, current_week: 7 } });
+
+  const indexOf = (re) => fake.calls.findIndex((call) => re.test(call.text));
+  const savepoint = indexOf(/^SAVEPOINT lineup_preview$/);
+  const entriesRead = indexOf(/^SELECT "players"\."id"/);
+  const rollback = indexOf(/^ROLLBACK TO SAVEPOINT lineup_preview$/);
+  assert.equal(fake.matching(/^SAVEPOINT lineup_preview$/).length, 1);
+  assert.equal(fake.matching(/^ROLLBACK TO SAVEPOINT lineup_preview$/).length, 1);
+  assert.equal(fake.matching(/^RELEASE SAVEPOINT lineup_preview$/).length, 1);
+  assert.ok(savepoint < entriesRead && entriesRead < rollback, 'the preview rolls back after the entries are read');
+  // The projection is mocked here, so it records no statement: the kickoff read, the first one after it, anchors the order.
+  const kickoffRead = indexOf(/^SELECT "nfl_team" FROM "nfl_games"/);
+  assert.ok(rollback < kickoffRead, 'the preview rolls back before the projection read (#3377)');
+  fake.assertClean();
+});
+
+test('getLineup of the current week keeps its materialized rows (#3377)', async (t) => {
+  const fake = installPreviewWorld(t);
+
+  await getLineup({ leagueId: 5, userId: 7, week: 8, league: { id: 5, current_season: 2026, current_week: 8 } });
+
+  assert.deepEqual(fake.matching(/SAVEPOINT/), []);
+  fake.assertClean();
+});
+
 test('getLineup returns league-scored current-week projections and preserves unavailable values', async (t) => {
   const entries = [
     { id: 1, name: 'Projected Player', position: 'RB', nfl_team: null, injury_status: null, slot: 'RB', ir_attested: false },
@@ -1634,11 +1687,56 @@ test('a manager move also clears the attestation from already-materialized later
   await setLineup({ leagueId: 5, userId: 7, week: 8, moves: [{ playerId: 1, slot: 'BENCH' }] });
 
   const updates = fake.matching(/^UPDATE "lineup_entries"/);
-  assert.equal(updates.length, 2);
+  assert.equal(updates.length, 3);
   const sweep = updates[1];
   assert.match(sweep.text, /"week" > \$3/);
   assert.match(sweep.text, /AND "ir_attested"/);
   assert.deepEqual(sweep.params, [10, 2026, 8, [1]]);
+  // The bench sweep (#3377) lands his later IR stash on the bench.
+  const benchSweep = updates[2];
+  assert.match(benchSweep.text, /"week" > \$3/);
+  assert.match(benchSweep.text, /"slot" = \$6/);
+  assert.deepEqual(benchSweep.params, [10, 2026, 8, [1], 'BENCH', 'IR']);
+  fake.assertClean();
+});
+
+test('setLineup benches the IR rows of later weeks when a Player leaves IR (#3377)', async (t) => {
+  const fake = installSetLineupWorld(t, null, { slot: 'IR' });
+
+  await setLineup({ leagueId: 5, userId: 7, week: 8, moves: [{ playerId: 1, slot: 'BENCH' }] });
+
+  // The slot write, the attestation sweep (it runs for every moved Player), then the bench sweep.
+  const updates = fake.matching(/^UPDATE "lineup_entries"/);
+  assert.equal(updates.length, 3);
+  const [, , bench] = updates;
+  assert.match(bench.text, /"slot" = \$6/);
+  assert.deepEqual(bench.params, [10, 2026, 8, [1], 'BENCH', 'IR']);
+  fake.assertClean();
+});
+
+test('setLineup sweeps no later week when a Player leaves IR and returns to it in one save (#3377)', async (t) => {
+  const fake = installSetLineupWorld(t, 'O', { slot: 'IR' });
+
+  const result = await setLineup({
+    leagueId: 5, userId: 7, week: 8,
+    moves: [{ playerId: 1, slot: 'BENCH' }, { playerId: 1, slot: 'IR' }],
+  });
+
+  // He ends where he started, so the save writes his IR slot back and no bench sweep runs.
+  const updates = fake.matching(/^UPDATE "lineup_entries"/);
+  assert.equal(result.updated, 1);
+  assert.equal(updates[0].params[0], 'IR');
+  assert.equal(fake.matching(/"slot" = \$6/).length, 0);
+  fake.assertClean();
+});
+
+test('setLineup leaves later weeks alone when the move does not leave IR (#3377)', async (t) => {
+  const fake = installSetLineupWorld(t, null);
+
+  const result = await setLineup({ leagueId: 5, userId: 7, week: 8, moves: [{ playerId: 1, slot: 'RB' }] });
+
+  assert.equal(result.updated, 1);
+  assert.equal(fake.matching(/"slot" = \$6/).length, 0);
   fake.assertClean();
 });
 

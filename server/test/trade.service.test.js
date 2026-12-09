@@ -451,6 +451,50 @@ test('executeTrade: a trade leg adds no second id, so a rostered twin does not r
   fake.assertClean();
 });
 
+// A traded Player whose unrostered twin (id 77) carries a waiver row, or whose own
+// row (id 21) does: the receiving gate reads the traded id alone (#3331).
+function twinTradeWorld(waiverRowOn) {
+  return createFakePool([
+    [/^WITH "target" AS \(/, (text, [pid]) => ({ rows: [pid, 77].map((id) => ({ id })) })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, ids]) => ({
+      rows: ids.includes(waiverRowOn)
+        ? [{ player_id: waiverRowOn, available_at: new Date(Date.now() + 3600e3), claim: false }]
+        : [],
+    })],
+    ...tradeWorldHandlers({ counts: new Map([[41, 5], [42, 5]]), stashes: new Map([[41, 0], [42, 0]]) }),
+  ]);
+}
+
+test('executeTrade: a Player whose unrostered twin holds a waiver row trades (#3331)', async (t) => {
+  const fake = twinTradeWorld(77);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await executeTrade(client, { trade, league, items, teams });
+  client.release();
+
+  assert.equal(fake.matching(insert('team_players')).length, 1, 'the player moved');
+  assert.deepEqual(
+    fake.matching(/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/).map((c) => c.params[1]),
+    [[21]],
+    'the waiver read names the traded id alone'
+  );
+  fake.assertClean();
+});
+
+test('executeTrade: a waiver row on the traded Player himself still refuses the trade (#3331)', async (t) => {
+  const fake = twinTradeWorld(21);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await assert.rejects(
+    executeTrade(client, { trade, league, items, teams }),
+    { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' }
+  );
+  client.release();
+  fake.assertClean();
+});
+
 // --- withTransaction routing (ADR 0033, #1064 Ruling 5) ---------------------
 // The representative pair for this child: cancelTrade is the thinnest of the
 // six sites now routed through withTransaction, so it is the one that proves
@@ -974,12 +1018,14 @@ test('processDueTrades: a due trade that no longer fits in a frozen League stays
 
 // The receiving owner's accept runs the same transition table: a frozen League or
 // a locked receiving Team refuses it, before any write.
-function respondWorld({ frozen = false, receivingLocked = false } = {}) {
+function respondWorld({ frozen = false, receivingLocked = false, vetoVotes = 2 } = {}) {
   return createFakePool([
+    // The member check before the lock (#3262): the receiving owner holds Team 42.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [{ id: 42, owner_id: 8 }] })],
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: frozen,
-        trade_veto_votes: 2, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
+        trade_veto_votes: vetoVotes, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
       }],
     })],
     [/^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/, () => ({ rows: [{ league_id: 1 }] })],
@@ -993,6 +1039,10 @@ function respondWorld({ frozen = false, receivingLocked = false } = {}) {
         { id: 42, name: 'Bob Squad', owner_id: 8, locked: receivingLocked },
       ],
     })],
+    // notifyLeague's owner scan: a third Manager (9) is uninvolved in the trade.
+    [/^SELECT DISTINCT "owner_id" FROM "teams"/, () => ({ rows: [{ owner_id: 7 }, { owner_id: 8 }, { owner_id: 9 }] })],
+    [update('trades'), () => ({ rows: [], rowCount: 1 })],
+    [insert('notifications'), () => ({ rows: [] })],
   ]);
 }
 
@@ -1005,6 +1055,25 @@ for (const [name, opts, message] of [
 
     await assert.rejects(respondToTrade({ tradeId: 9, userId: 8, action: 'accept' }), { statusCode: 409, message });
     assert.equal(world.matching(update('trades')).length, 0);
+    world.assertClean();
+  });
+}
+
+// The review notice reaches every owner outside the trade. With no peer votes
+// only the Commissioner can veto in the window, so the copy says so (#3371).
+for (const [vetoVotes, message] of [
+  [0, 'Trade accepted between Sunday Ballers and Bob Squad. League review is open; only the Commissioner can veto it'],
+  [2, 'Trade accepted between Sunday Ballers and Bob Squad. League review is open'],
+]) {
+  test(`respondToTrade: an accept in a League with ${vetoVotes} peer vetoes words the review notice for the uninvolved owner`, async (t) => {
+    const world = respondWorld({ vetoVotes }).install(t);
+
+    const result = await respondToTrade({ tradeId: 9, userId: 8, action: 'accept' });
+
+    assert.equal(result.status, 'accepted', 'the window opens rather than executing');
+    const review = world.matching(insert('notifications')).map((call) => call.params).filter((p) => p[2] === 'trade_review');
+    assert.deepEqual(review.map((p) => p[0]), [9], 'only the uninvolved owner is told; the parties are not');
+    assert.equal(review[0][3], message);
     world.assertClean();
   });
 }
@@ -1177,6 +1246,8 @@ const DRAFT_NOT_COMPLETE = 'trades open once the draft is complete';
 
 function acceptWorld({ draftStatus }) {
   return [
+    // The member check before the lock (#3262): the receiving owner holds Team 42.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, () => ({ rows: [{ id: 42, owner_id: 8 }] })],
     [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
       rows: [{
         id: 1, draft_status: draftStatus, transactions_locked: false, pickem_only: false,
@@ -1264,6 +1335,9 @@ test('processDueTrades: a due trade found before the draft completes is cancelle
 // Each path opens its transaction with BEGIN, the Trade's League read, the League
 // lock on that league_id, then the trades row FOR UPDATE. The lock precedes the read.
 
+// The pre-lock check's reads (#3262): a Team read by manager, or the commissioner predicate.
+const PRE_LOCK_CHECK = /^SELECT (?:\* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2|1 FROM "leagues" WHERE "id" = \$1 AND)/;
+
 function assertLeagueWrite(world, transactions) {
   assert.equal(world.matching(/^BEGIN$/).length, transactions, 'one transaction per run');
   assert.equal(world.releaseArgs().length, transactions, 'one client per transaction');
@@ -1271,9 +1345,11 @@ function assertLeagueWrite(world, transactions) {
   const tx = world.calls.slice(begin);
   assert.equal(tx[0].text, 'BEGIN', 'the transaction opens first');
   assert.equal(at(tx, /^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/), 1, "the Trade's League is read right after BEGIN");
-  assert.equal(at(tx, /^UPDATE "leagues" SET "board_version"/), 2, 'the League is locked next');
-  assert.deepEqual(tx[2].params, [1], "the lock takes the Trade's league_id");
-  assert.equal(at(tx, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades row is read FOR UPDATE after the lock');
+  const lock = at(tx, /^UPDATE "leagues" SET "board_version"/);
+  assert.ok(lock > 1, 'the League is locked after the Trade\'s League is read');
+  assert.ok(tx.slice(2, lock).every((call) => PRE_LOCK_CHECK.test(call.text)), 'only the pre-lock check reads sit before the lock');
+  assert.deepEqual(tx[lock].params, [1], "the lock takes the Trade's league_id");
+  assert.ok(at(tx, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/) > lock, 'the trades row is read FOR UPDATE after the lock');
 }
 
 const respondAcceptHandlers = () => [
@@ -1409,5 +1485,85 @@ test("respondToTrade: a Trade id that does not exist goes through the League wri
   assert.equal(at(world.calls, /FROM "trades" WHERE "id" = \$1 FOR UPDATE/), 3, 'the trades read finds nothing');
   assert.equal(world.calls[4].text, 'ROLLBACK', 'the write rolls back');
   assert.equal(world.matching(/^COMMIT$/).length, 0, 'nothing committed');
+  world.assertClean();
+});
+
+// --- who may act is decided before the League lock (#3262) -----------------
+// User 7 holds Team 41 (the proposer), user 8 holds Team 42 (the receiver), user
+// 55 holds Team 43 (a member outside this trade), user 99 owns no Team in League 1
+// and is not its commissioner. Nobody here is a commissioner.
+
+const AUTH_PENDING = { id: 5, status: 'pending', proposing_team_id: 41, receiving_team_id: 42, league_id: 1 };
+const AUTH_ACCEPTED = { ...AUTH_PENDING, status: 'accepted' };
+const AUTH_TEAMS = [
+  { id: 41, name: 'Sunday Ballers', owner_id: 7, locked: false },
+  { id: 42, name: 'Bob Squad', owner_id: 8, locked: false },
+  { id: 43, name: 'Third Team', owner_id: 55, locked: false },
+];
+
+function authWorld(trade = AUTH_PENDING) {
+  return createFakePool([
+    [/^SELECT "league_id" FROM "trades" WHERE "id" = \$1$/, () => ({ rows: [{ league_id: 1 }] })],
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, () => ({
+      rows: [{
+        id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false,
+        trade_veto_votes: 2, trade_review_hours: 24, current_week: 6, trade_deadline_week: null,
+      }],
+    })],
+    // requireMember's Team read, by manager: a caller with no Team gets no row.
+    [/^SELECT \* FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2$/, (text, [, userId]) => ({
+      rows: AUTH_TEAMS.filter((team) => team.owner_id === userId),
+    })],
+    // The commissioner predicate answers no one: the League has no commissioners here.
+    [/^SELECT 1 FROM "leagues" WHERE "id" = \$1 AND/, () => ({ rows: [] })],
+    [/^SELECT \*, \("review_ends_at" <= clock_timestamp\(\)\) AS "review_closed" FROM "trades" WHERE "id" = \$1/, () => ({
+      rows: [{ ...trade, review_closed: false }],
+    })],
+    [select('trade_items'), () => ({ rows: [] })],
+    [/FROM "teams" WHERE "id" IN \(\$1, \$2\)/, () => ({ rows: AUTH_TEAMS.slice(0, 2) })],
+    [update('trades'), () => ({ rows: [], rowCount: 1 })],
+    [insert('notifications'), () => ({ rows: [] })],
+  ]);
+}
+
+const AUTH_STRANGER = 99;
+for (const [name, trade, run] of [
+  ['respondToTrade', AUTH_PENDING, () => respondToTrade({ tradeId: 5, userId: AUTH_STRANGER, action: 'accept' })],
+  ['cancelTrade', AUTH_PENDING, () => cancelTrade({ tradeId: 5, userId: AUTH_STRANGER })],
+  ['counterTrade', AUTH_PENDING, () => counterTrade({ tradeId: 5, userId: AUTH_STRANGER, playerIds: [21] })],
+  ['vetoTrade', AUTH_ACCEPTED, () => vetoTrade({ tradeId: 5, userId: AUTH_STRANGER })],
+  ['commissionerDecide', AUTH_PENDING, () => commissionerDecide({ tradeId: 5, userId: AUTH_STRANGER, approve: true })],
+  ['proposeTrade', AUTH_PENDING, () => proposeTrade({ leagueId: 1, userId: AUTH_STRANGER, receivingTeamId: 42, playerIds: [21] })],
+]) {
+  test(`${name}: a signed-in user who is not a member of the League is refused 403 before the League lock (#3262)`, async (t) => {
+    const world = authWorld(trade).install(t);
+
+    await assert.rejects(run(), { statusCode: 403 });
+    assert.equal(world.matching(/^UPDATE "leagues" SET "board_version"/).length, 0, 'the League lock was never taken');
+    world.assertClean();
+  });
+}
+
+test('cancelTrade: a Team owner in the League who may not cancel is still refused by the transition, after the lock (#3262 control)', async (t) => {
+  const world = authWorld(AUTH_PENDING).install(t);
+
+  await assert.rejects(cancelTrade({ tradeId: 5, userId: 8 }), { statusCode: 403, message: 'only the proposer can cancel' });
+  assert.equal(world.matching(/^UPDATE "leagues" SET "board_version"/).length, 1, 'a member passes the pre-lock check, so the lock is taken');
+  world.assertClean();
+});
+
+test('commissionerDecide: a Trade id that does not exist 404s through the lookup, not a commissioner 403 (#3262 control)', async (t) => {
+  // The pre-lock commissioner check passes for a null League, so the body's 404 stands.
+  const world = createFakePool([
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE/, (text, [leagueId]) => ({
+      rows: leagueId == null ? [] : [{ id: 1, pickem_only: false, draft_status: 'complete', transactions_locked: false }],
+    })],
+    [select('trades'), () => ({ rows: [] })],
+  ]).install(t);
+
+  await assert.rejects(
+    commissionerDecide({ tradeId: 404, userId: AUTH_STRANGER, approve: true }),
+    (error) => error instanceof TradeError && error.statusCode === 404 && error.message === 'trade not found'
+  );
   world.assertClean();
 });

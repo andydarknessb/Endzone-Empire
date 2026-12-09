@@ -121,6 +121,18 @@ test('shows the computedAt caption and run count', async () => {
   expect(screen.getByText(/10000\s*simulation runs/)).toBeInTheDocument();
 });
 
+test('a season that was never simulated shows the computedAt caption without a run count', async () => {
+  const response = powerRankingsResponse();
+  response.data.runs = 0;
+  apiClient.get.mockResolvedValue({ data: response });
+
+  renderScreen();
+
+  await screen.findByTestId('power-ranking-row-1');
+  expect(screen.getByText(/^Computed /)).toBeInTheDocument();
+  expect(screen.queryByText(/simulation runs/)).not.toBeInTheDocument();
+});
+
 test('shows an empty state when rankings have not been computed yet (404)', async () => {
   apiClient.get.mockRejectedValue({ response: { status: 404 } });
 

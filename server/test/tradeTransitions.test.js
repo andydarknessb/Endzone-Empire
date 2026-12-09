@@ -55,7 +55,8 @@ function ctxFor(action, over = {}) {
 const ROWS = [
   // accept: the receiving owner accepts; a reviewed League opens the window
   { action: 'accept', name: 'a reviewed league opens the review window', to: 'accepted' },
-  { action: 'accept', name: 'an unreviewed league executes at once', over: { league: league({ trade_veto_votes: 0 }) }, to: 'executed' },
+  { action: 'accept', name: 'a league with a review window and no votes opens it', over: { league: league({ trade_veto_votes: 0, trade_review_hours: 24 }) }, to: 'accepted' },
+  { action: 'accept', name: 'an unreviewed league executes at once', over: { league: league({ trade_review_hours: 0 }) }, to: 'executed' },
   { action: 'accept', name: 'a countered trade is refused', over: { trade: pending({ status: 'countered' }) }, refuse: [409, 'trade is countered, not pending'] },
   { action: 'accept', name: 'an accepted trade is refused', over: { trade: pending({ status: 'accepted' }) }, refuse: [409, 'trade is accepted, not pending'] },
   { action: 'accept', name: 'the proposing owner cannot respond', over: { userId: 7 }, refuse: [403, 'only the receiving owner can respond'] },

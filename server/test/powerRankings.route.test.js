@@ -43,11 +43,19 @@ const RUNS = [
   ] } },
 ];
 
-function fakeDb(t, { runs = RUNS } = {}) {
-  t.mock.method(pool, 'query', async (sql) => {
+// The League's current season is what the reader scopes to; `league: null` is a missing League row.
+function fakeDb(t, { runs = RUNS, league = { current_season: 2026 } } = {}) {
+  t.mock.method(pool, 'query', async (sql, params) => {
     const text = String(sql).replace(/\s+/g, ' ').trim();
     if (/FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2/.test(text)) return { rows: [TEAM] };
-    if (/FROM "league_analytics"/.test(text)) return { rows: runs };
+    if (/FROM "leagues" WHERE "id" = \$1/.test(text)) return { rows: league ? [league] : [] };
+    if (/FROM "league_analytics"/.test(text)) {
+      // As Postgres would: the season predicate filters, then newest season and week first, LIMIT 2.
+      let rows = [...runs];
+      if (/"season" = \$2/.test(text)) rows = rows.filter((r) => r.season === params[1]);
+      rows.sort((a, b) => b.season - a.season || b.week - a.week);
+      return { rows: /LIMIT 2/.test(text) ? rows.slice(0, 2) : rows };
+    }
     if (/SELECT "id", "avatar_url", "avatar_static_url" FROM "teams"/.test(text)) return { rows: AVATARS };
     throw new Error(`unexpected query: ${text}`);
   });
@@ -71,6 +79,33 @@ test('a member gets the latest run under data.rankings with movement, avatars an
 
 test('404 until the first run has been stored', async (t) => {
   fakeDb(t, { runs: [] });
+  const res = await request(app).get('/api/scoring/league/3/power-rankings').set('Authorization', authed());
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error, 'no power rankings computed yet');
+});
+
+test('a League in a new season is 404 until that season has a stored run, never last season\'s', async (t) => {
+  fakeDb(t, { league: { current_season: 2027 } });
+  const res = await request(app).get('/api/scoring/league/3/power-rankings').set('Authorization', authed());
+  assert.equal(res.status, 404, JSON.stringify(res.body));
+  assert.equal(res.body.error, 'no power rankings computed yet');
+});
+
+test('the first run of a new season is the latest, with no rank movement against last season', async (t) => {
+  const RUN_2027_W1 = { season: 2027, week: 1, data: { runs: 500, rankings: [
+    { teamId: 41, name: 'Team 9', rank: 2, playoffOdds: 0.5 },
+    { teamId: 42, name: 'Rival', rank: 1, playoffOdds: 0.5 },
+  ] } };
+  fakeDb(t, { league: { current_season: 2027 }, runs: [...RUNS, RUN_2027_W1] });
+  const res = await request(app).get('/api/scoring/league/3/power-rankings').set('Authorization', authed());
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.season, 2027);
+  assert.equal(res.body.week, 1);
+  assert.deepEqual(res.body.data.rankings.map((r) => r.change), [null, null]);
+});
+
+test('a missing League row is a 404, not the newest stored run', async (t) => {
+  fakeDb(t, { league: null });
   const res = await request(app).get('/api/scoring/league/3/power-rankings').set('Authorization', authed());
   assert.equal(res.status, 404);
   assert.equal(res.body.error, 'no power rankings computed yet');

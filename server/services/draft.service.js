@@ -3,6 +3,7 @@ const { placeOnWaiversUndoable } = require('./waiver.service');
 const { logTransaction, notify } = require('./activity.service');
 const { requireMember } = require('./leagueMembership.service');
 const { teamIdentityOf } = require('./teamIdentity');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { assertFantasyLeagueRow } = require('./leagueType');
 const { rosterCapacity, interruptedStash } = require('./irPolicy.service');
 // #943: the acquire gate (roster capacity, the per-position cap, the waiver
@@ -205,8 +206,9 @@ async function dropPlayer({ leagueId, userId, playerId }) {
 }
 
 /**
- * How long an Undo drop stays open: two minutes, from the waiver hold's FIRST
- * write (#2546, spec #2540). Long enough for the 20-second Undo toast and for
+ * How long an Undo drop stays open: two minutes, from the latest drop's write
+ * on the waiver hold (#2546, spec #2540; #3260: a re-drop restarts it). Long
+ * enough for the 20-second Undo toast and for
  * the rollback of an add-with-drop, and no longer, because an undo withdraws
  * every other Team's pending Waiver claim on him (#2296).
  */
@@ -252,9 +254,10 @@ async function undoDrop({ leagueId, userId, playerId }) {
         bypass: [ROSTER_GATE.CAPACITY, ROSTER_GATE.POSITION_CAP, ROSTER_GATE.WAIVER_HOLD],
       });
 
-      // `created_at` is the hold's first write: a kickoff re-upsert of the same
-      // hold moves only `available_at`/`updated_at` (waiver.service's ON
-      // CONFLICT), so it cannot reopen an undo that has already expired.
+      // `created_at` is the latest drop's write (#3260): a drop restarts the window
+      // for the Team that dropped last, and a kickoff tick's re-upsert keeps it
+      // (waiver.service's ON CONFLICT, keepExistingDrop), so it cannot reopen an
+      // undo that has already expired.
       const holdResult = await client.query(
         `SELECT 1 FROM "waiver_players"
          WHERE "league_id" = $1 AND "player_id" = $2 AND "dropped_by_team_id" = $3
@@ -325,16 +328,17 @@ async function undoDrop({ leagueId, userId, playerId }) {
         `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
         [leagueId, playerId]
       );
-      // He is back on a roster, so every pending claim on him is now unwinnable
-      // and would hold him on waivers (the Availability module's waiver hold) until a later tick (#2296).
+      // He is back on a roster, so every pending claim on him or on a twin of him is now
+      // unwinnable and would hold him on waivers (the Availability module's waiver hold) until a later tick (#2296, #3342).
+      const identityIds = (await loadIdentityIdsFor([playerId], client)).get(Number(playerId));
       const withdrawn = await client.query(
         `UPDATE "waiver_claims" SET "status" = 'cancelled', "updated_at" = now()
          FROM "teams"
          WHERE "teams"."id" = "waiver_claims"."team_id"
-           AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = $2
+           AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = ANY($2)
            AND "waiver_claims"."status" = 'pending'
-         RETURNING "waiver_claims"."id", "teams"."owner_id"`,
-        [leagueId, playerId]
+         RETURNING "waiver_claims"."id", "waiver_claims"."player_id", "teams"."owner_id"`,
+        [leagueId, identityIds]
       );
       for (const claim of withdrawn.rows) {
         await notify(client, {
@@ -342,7 +346,7 @@ async function undoDrop({ leagueId, userId, playerId }) {
           leagueId,
           type: 'waiver_result',
           message: 'Your waiver claim was withdrawn: the player is no longer available because the drop was undone.',
-          data: { claimId: claim.id, playerId },
+          data: { claimId: claim.id, playerId: claim.player_id },
         });
       }
       // The one Roster move writer (#2535): the acquire gate, the roster row,

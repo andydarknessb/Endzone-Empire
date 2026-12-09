@@ -12,7 +12,10 @@ const {
   withRankChange,
   computeLeagueOdds,
 } = require('../services/montecarlo.service');
-const { createFakePool, select } = require('./helpers/fakePool');
+const { createFakePool, select, insert } = require('./helpers/fakePool');
+const projectionService = require('../services/projection.service');
+const { optimalLineup } = require('../services/lineupOptimizer');
+const { parseLineupSettings } = require('../services/lineup.service');
 
 test('mulberry32 is deterministic for a given seed and in [0, 1)', () => {
   const a = mulberry32(42);
@@ -330,4 +333,155 @@ test('computeLeagueOdds falls back to live standings when no playoff_seeds rows 
   // No Matchups: the standings tie breaks by team id, so Teams 1-4 seed.
   for (const id of [1, 2, 3, 4]) assert.equal(odds.get(id).playoffOdds, 1, `Team ${id} seeds from standings`);
   assert.equal(odds.get(5).playoffOdds, 0, 'Team 5 is out');
+  assert.equal(data.runs, 200, 'a playoffs season still runs its bracket simulation');
+});
+
+test('#3271 computeLeagueOdds on a complete season names the final winner champion, without simulating', async (t) => {
+  const league = {
+    id: 1, season_status: 'complete', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 2,
+  };
+  const teams = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
+  // Team 2 won the final 95-80. Team 1 ranks first on the tie-break, so the champion is not rankings[0].
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [
+      { week: 3, home_team_id: 1, away_team_id: 2, home_score: 80, away_score: 95, is_playoff: true, is_consolation: false, final: true },
+    ] })],
+    [/^/, () => ({ rows: [] })], // projections, rosters and the analytics write: nothing to model
+  ]);
+  fake.install(t);
+  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+  const odds = new Map(data.rankings.map((r) => [r.teamId, r]));
+  assert.equal(odds.get(2).titleOdds, 1, 'the final winner is the champion');
+  assert.equal(odds.get(1).titleOdds, 0, 'the losing finalist has no title odds');
+  assert.equal(odds.get(3).titleOdds, 0, 'a Team that never reached the final has no title odds');
+  assert.equal(odds.get(1).playoffOdds, 1, 'a finalist played a playoff Matchup');
+  assert.equal(odds.get(2).playoffOdds, 1, 'the champion played a playoff Matchup');
+  assert.equal(odds.get(3).playoffOdds, 0, 'a Team with no playoff Matchup is out');
+  assert.equal(data.runs, 0, 'a complete season simulated nothing');
+});
+
+test('#3271 a tied complete-season final gives the title to the home Team', async (t) => {
+  const league = {
+    id: 1, season_status: 'complete', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 2,
+  };
+  const teams = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [
+      { week: 3, home_team_id: 3, away_team_id: 1, home_score: 120, away_score: 120, is_playoff: true, is_consolation: false, final: true },
+    ] })],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+  const odds = new Map(data.rankings.map((r) => [r.teamId, r]));
+  assert.equal(odds.get(3).titleOdds, 1, 'the home Team takes a tied final');
+  assert.equal(odds.get(1).titleOdds, 0);
+});
+
+test('#3271 a complete season with no decided playoff final gives every Team zero title odds', async (t) => {
+  const league = {
+    id: 1, season_status: 'complete', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 2,
+  };
+  const teams = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [] })],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+  assert.deepEqual(data.rankings.map((r) => r.titleOdds), [0, 0, 0]);
+});
+
+test('#3271 a consolation final never makes a Team a playoff qualifier or the champion', async (t) => {
+  const league = {
+    id: 1, season_status: 'complete', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 2,
+  };
+  const teams = [1, 2, 3, 4].map((id) => ({ id, name: `Team ${id}` }));
+  // Same week: Team 2 wins the final 95-80; Team 3 wins the consolation game 100-90.
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [
+      { week: 3, home_team_id: 1, away_team_id: 2, home_score: 80, away_score: 95, is_playoff: true, is_consolation: false, final: true },
+      { week: 3, home_team_id: 3, away_team_id: 4, home_score: 100, away_score: 90, is_playoff: true, is_consolation: true, final: true },
+    ] })],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+  const odds = new Map(data.rankings.map((r) => [r.teamId, r]));
+  assert.equal(odds.get(1).playoffOdds, 1, 'a finalist played a playoff Matchup');
+  assert.equal(odds.get(2).playoffOdds, 1, 'the champion played a playoff Matchup');
+  assert.equal(odds.get(3).playoffOdds, 0, 'a consolation winner did not make the playoffs');
+  assert.equal(odds.get(4).playoffOdds, 0, 'a consolation loser did not make the playoffs');
+  assert.equal(odds.get(2).titleOdds, 1, 'the final winner is the champion');
+  assert.equal(odds.get(3).titleOdds, 0, 'the consolation winner is not the champion');
+});
+
+test('computeLeagueOdds prices each Team under the League scoring: one Weekly read for every rostered player, never the pool map', async (t) => {
+  const league = {
+    id: 1, season_status: 'regular', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 14, playoff_teams: 2,
+  };
+  const teams = [1, 2].map((id) => ({ id, name: `Team ${id}` }));
+  const roster = [
+    { team_id: 1, player_id: 101, position: 'QB' }, { team_id: 1, player_id: 102, position: 'RB' },
+    { team_id: 1, player_id: 103, position: 'RB' }, { team_id: 1, player_id: 104, position: 'WR' },
+    { team_id: 1, player_id: 105, position: 'WR' }, { team_id: 1, player_id: 106, position: 'TE' },
+    { team_id: 1, player_id: 107, position: 'K' }, { team_id: 1, player_id: 108, position: 'DEF' },
+    { team_id: 2, player_id: 201, position: 'QB' }, { team_id: 2, player_id: 202, position: 'RB' },
+    { team_id: 2, player_id: 203, position: 'WR' }, { team_id: 2, player_id: 204, position: 'WR' },
+    { team_id: 2, player_id: 205, position: 'TE' }, { team_id: 2, player_id: 206, position: 'K' },
+    { team_id: 2, player_id: 207, position: 'DEF' },
+  ];
+  const weekly = new Map(roster.map((r, i) => [r.player_id, 3 + i * 1.75]));
+  const calls = [];
+  t.mock.method(projectionService, 'getWeeklyProjections', async (args) => {
+    calls.push(args);
+    return { pointsFor: (playerId) => weekly.get(playerId) ?? null };
+  });
+  t.mock.method(projectionService, 'getWeekProjections', () => {
+    throw new Error('the pool projection must not price a League');
+  });
+  let stored = null;
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [] })],
+    [select('team_players'), () => ({ rows: roster })],
+    [insert('league_analytics'), (text, params) => {
+      stored = JSON.parse(params[3]);
+      return { rows: [] };
+    }],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+
+  assert.equal(calls.length, 1, 'one Weekly read prices the whole League');
+  assert.deepStrictEqual(calls[0].league, league);
+  assert.deepStrictEqual(new Set(calls[0].playerIds), new Set(roster.map((r) => r.player_id)));
+
+  // Expected: the real optimalLineup total over the League's own slots, filled, rounded as powerRankings rounds.
+  const { rosterSlots } = parseLineupSettings(league);
+  const expectedAvg = (teamId) => {
+    const candidates = roster
+      .filter((r) => r.team_id === teamId)
+      .map((r) => ({ playerId: r.player_id, position: r.position }));
+    const total = optimalLineup({ rosterSlots, candidates, pointsFor: weekly, fillEverySlot: true }).total;
+    return Math.round(total * 100) / 100;
+  };
+  const avg = new Map(stored.rankings.map((r) => [r.teamId, r.avgScore]));
+  assert.equal(avg.get(1), expectedAvg(1), 'Team 1 Avg Score is its League-scored lineup');
+  assert.equal(avg.get(2), expectedAvg(2), 'Team 2 Avg Score is its League-scored lineup');
 });

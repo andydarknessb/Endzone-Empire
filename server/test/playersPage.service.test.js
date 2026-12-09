@@ -1096,3 +1096,101 @@ test('list view: the labels take the kickoff hold, one kicked-off read for the p
   );
   assert.equal(fake.matching(KICKED_OFF_TEAMS_SQL).length, 1, 'attachAvailability is handed the hold, not a second read');
 });
+
+// #3292 (Ruling on #3275): the Waivers header counts the League's waiver pool, not the rows
+// the user's search, positions or Bye filter keep. poolTotal is answered for availability=waivers
+// only, and a count statement runs only when a user filter is set.
+const WAIVER_LEAGUE = {
+  id: 1, name: 'Sunday Ballers', roster_limit: 14, waiver_type: 'faab', current_season: 2026,
+  roster_slots: [
+    { key: 'QB', count: 1, eligiblePositions: ['QB'] },
+    { key: 'RB', count: 2, eligiblePositions: ['RB'] },
+    { key: 'WR', count: 2, eligiblePositions: ['WR'] },
+  ],
+};
+const ZED = { id: 1, name: 'Zed Waiver', position: 'RB', nfl_team: 'ATL', total_count: '1', identity_ids: [1] };
+
+function waiverPool({ rows = [ZED], poolCount = 8, league = WAIVER_LEAGUE, counts = [] } = {}) {
+  return createFakePool([
+    [select('teams'), () => ({ rows: [{ id: 17, league_id: 1, owner_id: 7, faab_remaining: 82, waiver_priority: 3 }] })],
+    [select('leagues'), () => ({ rows: [league] })],
+    // The pool count statement: COUNT(*) over the availability lock, no ILIKE. Listed before the
+    // main read, whose text carries the same identity CTE.
+    [/SELECT COUNT\(\*\)::int AS "pool_total"/, (text, params) => {
+      counts.push({ text, params });
+      return { rows: [{ pool_total: poolCount }] };
+    }],
+    [/FROM "players" AS "source"/, () => ({ rows })],
+    [/FROM "nfl_games"|FROM "player_season_stats"/, () => ({ rows: [] })],
+    [/COUNT\(\*\)::int AS "roster_count"/, () => ({ rows: [{ roster_count: 1 }] })],
+    [/FROM "team_players"/, () => ({ rows: [] })],
+    [/FROM "waiver_players"/, () => ({ rows: [] })],
+  ]);
+}
+
+test('poolTotal: a search on the waiver pool reads the pool size, not the matched rows (#3292)', async () => {
+  const counts = [];
+  const fake = waiverPool({ counts });
+
+  const result = await readPlayersPage(baseQuery({ leagueId: '1', availability: 'waivers', search: 'zz' }), { db: fake });
+
+  assert.equal(result.total, 1);
+  assert.equal(result.poolTotal, 8);
+  assert.equal(counts.length, 1, 'one count statement for the pool');
+  assert.doesNotMatch(counts[0].text, /ILIKE/, 'the pool count drops the search');
+  assert.match(counts[0].text, /"waiver_players"/);
+  assert.match(counts[0].text, /"team_players"/);
+  assert.ok(!counts[0].params.includes('%zz%'), 'the search is not bound on the pool count');
+});
+
+test('poolTotal binds the League rosterable set on the count, not the requested position (#3292)', async () => {
+  const counts = [];
+  const league = {
+    ...WAIVER_LEAGUE,
+    roster_slots: [
+      { key: 'RB', count: 1, eligiblePositions: ['RB'] },
+      { key: 'WR', count: 1, eligiblePositions: ['WR'] },
+    ],
+  };
+  const fake = waiverPool({ rows: [], league, counts });
+
+  const result = await readPlayersPage(
+    baseQuery({ leagueId: '1', availability: 'waivers', requestedPositions: ['QB'] }),
+    { db: fake },
+  );
+
+  assert.equal(result.total, 0);
+  assert.equal(result.poolTotal, 8);
+  assert.deepEqual(counts[0].params[0], ['RB', 'WR'], 'the rosterable set, not ["QB"] and not no clause');
+  assert.match(counts[0].text, /"position" = ANY\(\$1\)/);
+});
+
+test('poolTotal on a Bye-filtered waivers read is the pool count, not the settled length (#3292)', async () => {
+  const counts = [];
+  const fake = waiverPool({ counts });
+
+  const result = await readPlayersPage(baseQuery({ leagueId: '1', availability: 'waivers', byeWeeksRaw: '7' }), { db: fake });
+
+  assert.equal(result.total, 0, 'no fixture row has a Bye of 7, so the settled length is 0');
+  assert.equal(result.poolTotal, 8);
+  assert.equal(counts.length, 1);
+});
+
+test('poolTotal on a waivers read with no user filter is the total, and no count statement runs (#3292)', async () => {
+  const counts = [];
+  const fake = waiverPool({ rows: [{ ...ZED, total_count: '8' }], poolCount: 99, counts });
+
+  const result = await readPlayersPage(baseQuery({ leagueId: '1', availability: 'waivers' }), { db: fake });
+
+  assert.equal(result.total, 8);
+  assert.equal(result.poolTotal, 8);
+  assert.equal(counts.length, 0);
+});
+
+test('poolTotal is absent from every read that is not waivers (#3292)', async () => {
+  const fake = waiverPool();
+
+  const result = await readPlayersPage(baseQuery({ leagueId: '1', availability: 'free_agent', search: 'zz' }), { db: fake });
+
+  assert.equal('poolTotal' in result, false);
+});

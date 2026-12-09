@@ -194,6 +194,9 @@ test('a fantasy league in season carries phase, week, record, standing, matchup 
       my: { score: 87.4, expectedFinal: 118.6, playersRemaining: 4, yetToPlay: 2 },
       opp: { score: 71.2, expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1 },
       winProbability: null,
+      isPlayoff: false,
+      isConsolation: false,
+      viewerIsHome: false,
     },
     lineup: {
       emptySlots: ['FLEX'],

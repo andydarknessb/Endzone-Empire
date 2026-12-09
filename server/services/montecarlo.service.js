@@ -2,10 +2,10 @@ const pool = require('../modules/pool');
 const { computeStandings, pairBySeed } = require('./season.service');
 const { parseLineupSettings } = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
-const { getWeekProjections } = require('./projection.service');
-const { poolPointsMap } = require('./poolProjection');
+const projectionService = require('./projection.service');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { isPickemOnly } = require('./leagueType');
+const { decideChampion } = require('./seasonChampion');
 
 /**
  * Monte Carlo playoff odds + power rankings.
@@ -245,6 +245,25 @@ function powerRankings(standings, models, odds) {
 }
 
 /**
+ * Pure: a COMPLETE season's odds, read from its own playoff Matchups and never
+ * simulated (#3271). The champion (decideChampion) has titleOdds 1 and every
+ * other Team 0; a Team that played a non-consolation playoff Matchup has
+ * playoffOdds 1. With no decided final every titleOdds is 0.
+ */
+function completedSeasonOdds(teams, matchups) {
+  const champion = decideChampion(matchups);
+  const inPlayoffs = new Set(
+    matchups
+      .filter((m) => m.is_playoff && !m.is_consolation)
+      .flatMap((m) => [m.home_team_id, m.away_team_id])
+  );
+  return new Map(teams.map((t) => [t.id, {
+    playoffOdds: inPlayoffs.has(t.id) ? 1 : 0,
+    titleOdds: champion && champion.teamId === t.id ? 1 : 0,
+  }]));
+}
+
+/**
  * Orchestrator: build models from the league's real data, run the simulation,
  * and store the result in league_analytics (type 'power_rankings') for the
  * current week. Runs automatically after weekly scoring; safe to re-run.
@@ -284,16 +303,24 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
     if (history.has(m.away_team_id)) history.get(m.away_team_id).push(Number(m.away_score));
   }
 
-  // Roster-strength projection: optimal projected lineup per team
-  const projections = await getWeekProjections({ season, week });
-  const pointsFor = poolPointsMap(projections);
-  const { rosterSlots } = parseLineupSettings(league);
+  // Roster strength: every rostered player priced under THIS League's scoring
+  // (ADR 0024). The Pool projection is default-scoring, so it never reaches a model.
   const rosterResult = await pool.query(
     `SELECT "team_players"."team_id", "team_players"."player_id", "players"."position"
      FROM "team_players" JOIN "players" ON "players"."id" = "team_players"."player_id"
      WHERE "team_players"."league_id" = $1`,
     [leagueId]
   );
+  const weekly = await projectionService.getWeeklyProjections({
+    season, week, league, playerIds: rosterResult.rows.map((row) => row.player_id),
+  });
+  const pointsFor = new Map();
+  for (const row of rosterResult.rows) {
+    const points = weekly.pointsFor(row.player_id);
+    if (points != null) pointsFor.set(row.player_id, points);
+  }
+  const { rosterSlots } = parseLineupSettings(league);
+  // Optimal projected lineup per team
   const rosters = new Map(teams.map((t) => [t.id, []]));
   for (const row of rosterResult.rows) {
     if (rosters.has(row.team_id)) {
@@ -346,6 +373,9 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
         },
       ])
     );
+  } else if (phase === LEAGUE_PHASE.COMPLETE) {
+    // The season is decided: its odds are its own results, never a simulation (#3271).
+    odds = completedSeasonOdds(teams, matchupsResult.rows);
   } else {
     odds = runSimulation({
       teams,
@@ -359,7 +389,12 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
   }
   const rankings = powerRankings(standings, models, odds);
 
-  const data = { computedAt: new Date().toISOString(), runs, rankings };
+  // A COMPLETE season ran no simulation, so it has no runs (#3300).
+  const data = {
+    computedAt: new Date().toISOString(),
+    runs: phase === LEAGUE_PHASE.COMPLETE ? 0 : runs,
+    rankings,
+  };
   await pool.query(
     `INSERT INTO "league_analytics" ("league_id", "season", "week", "type", "data")
      VALUES ($1, $2, $3, 'power_rankings', $4)
@@ -389,11 +424,17 @@ function withRankChange(rankings, previousRankings) {
  * row, so history is already there — see league_analytics unique constraint).
  */
 async function getLatestPowerRankings({ leagueId }) {
+  const leagueResult = await pool.query(
+    `SELECT "current_season" FROM "leagues" WHERE "id" = $1`,
+    [leagueId]
+  );
+  const season = leagueResult.rows[0]?.current_season;
+  if (season == null) return null;
   const result = await pool.query(
     `SELECT "season", "week", "data" FROM "league_analytics"
-     WHERE "league_id" = $1 AND "type" = 'power_rankings'
+     WHERE "league_id" = $1 AND "type" = 'power_rankings' AND "season" = $2
      ORDER BY "season" DESC, "week" DESC LIMIT 2`,
-    [leagueId]
+    [leagueId, season]
   );
   const latest = result.rows[0];
   if (!latest) return null;

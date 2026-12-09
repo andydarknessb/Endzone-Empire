@@ -113,12 +113,15 @@ function validateAuctionSettings(settings) {
 
 /**
  * Pure: validate a full replace-all keeper list. rosterByTeam is a
- * Map<teamId, Set<playerId>> of each team's *current* roster — a team with
- * an empty (or absent) roster is treated leniently (pre-first-draft leagues
- * have no rosters yet), otherwise the kept player must already be on that
- * team. Returns an array of error strings (empty when valid).
+ * Map<teamId, Set<playerId>> of each team's *current* roster. A team with a
+ * current roster keeps only players on it. A team with none is judged by
+ * archivedRosters, the league_history rows of the season just finished
+ * ({ team_id, player_id }), and a team with no archived entry keeps nobody.
+ * With no archive (a League's first season) an empty roster stays lenient:
+ * pre-first-draft leagues have no rosters yet. Returns an array of error
+ * strings (empty when valid).
  */
-function validateKeepers(keepers, { teams = [], rosterByTeam = new Map(), keeperCount = 0, draftRosterSize: rounds = 0 }) {
+function validateKeepers(keepers, { teams = [], rosterByTeam = new Map(), keeperCount = 0, draftRosterSize: rounds = 0, archivedRosters = null }) {
   if (!Array.isArray(keepers)) return ['keepers must be an array'];
   const errors = [];
   const teamIds = new Set(teams.map((t) => t.id));
@@ -153,9 +156,10 @@ function validateKeepers(keepers, { teams = [], rosterByTeam = new Map(), keeper
     seenTeamRound.add(teamRoundKey);
 
     const roster = rosterByTeam.get(k.teamId);
-    if (roster && roster.size > 0 && !roster.has(k.playerId)) {
-      errors.push(`player ${k.playerId} is not on team ${k.teamId}'s roster`);
-    }
+    const onRoster = roster && roster.size > 0
+      ? roster.has(k.playerId)
+      : archivedRosters === null || archivedRosters.some((r) => r.team_id === k.teamId && r.player_id === k.playerId);
+    if (!onRoster) errors.push(`player ${k.playerId} is not on team ${k.teamId}'s roster`);
 
     perTeamCount.set(k.teamId, (perTeamCount.get(k.teamId) || 0) + 1);
   }

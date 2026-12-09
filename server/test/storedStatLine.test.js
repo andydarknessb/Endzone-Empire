@@ -5,7 +5,8 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { storedStatLine, STAT_KEY_OWNERSHIP } = require('../services/playerStatsWrite.service');
+const { storedStatLine, STAT_KEY_OWNERSHIP, planPlayerStatsWrite } = require('../services/playerStatsWrite.service');
+const { SCORING_RULES, calculateFantasyPoints } = require('../services/scoringRules');
 
 const BOX_ONLY_PRIOR = { passingYards: 100, passingTDs: 1, passingTDLengths: [40], fumbles: 1 };
 const NFLVERSE_ONLY_PRIOR = {
@@ -136,7 +137,8 @@ test('correction, no prior: creates the line from the fresh keys', () => {
 
 test('correction carries touchdown-length lists and snap keys forward', () => {
   const prior = { ...MIXED_PRIOR, rushingTDLengths: [3] };
-  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: CORRECTION_FRESH, prior }));
+  const fresh = { ...CORRECTION_FRESH, rushingTDs: 1, receivingTDs: 1 };
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh, prior }));
   assert.deepEqual(out.passingTDLengths, [40]);
   assert.deepEqual(out.receivingTDLengths, [22]);
   assert.deepEqual(out.rushingTDLengths, [3]);
@@ -158,7 +160,7 @@ test('correction removes a scoring key the prior held', () => {
   }));
   assert.equal('passingTDs' in out, false);
   assert.equal('fumbles' in out, false);
-  assert.deepEqual(out.passingTDLengths, [40], 'the length list is not the correction\'s to remove');
+  assert.equal('passingTDLengths' in out, false, 'a list whose count the correction removed goes with it');
 });
 
 test('correction against an nflverse-only prior replaces the nflverse keys it owns', () => {
@@ -168,6 +170,56 @@ test('correction against an nflverse-only prior replaces the nflverse keys it ow
   assert.equal(out.usageTargets, 2);
   assert.equal('usageTargetShare' in out, false);
   assert.equal(out.usageOffenseSnaps, 60);
+});
+
+// --- nflverse-correction: a length list is dropped when its count falls below it (#3272)
+
+test('correction drops a length list whose count the correction wiped', () => {
+  const prior = { rushingTDs: 1, rushingTDLengths: [65] };
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: { rushingYards: 100 }, prior }));
+  assert.equal('rushingTDLengths' in out, false);
+});
+
+test('a wiped touchdown prices without its length bonus', () => {
+  const league = { ...SCORING_RULES, rushing: { ...SCORING_RULES.rushing, tdLengthBonus: [
+    { min: 0, max: 39, points: 0 }, { min: 40, max: 49, points: 1 }, { min: 50, max: null, points: 2 },
+  ] } };
+  const plan = planPlayerStatsWrite({
+    source: 'nflverse-correction', fresh: { rushingYards: 100 }, prior: { rushingTDs: 1, rushingTDLengths: [65] }, position: 'RB',
+  });
+  assert.equal(calculateFantasyPoints(plan.stats, league), 10);
+});
+
+test('correction drops a length list longer than its lowered count', () => {
+  const prior = { receivingTDs: 2, receivingTDLengths: [64, 14] };
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: { receivingTDs: 1 }, prior }));
+  assert.equal('receivingTDLengths' in out, false);
+});
+
+test('correction keeps a length list no longer than its count', () => {
+  const prior = { receivingTDs: 2, receivingTDLengths: [64, 14] };
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: { receivingTDs: 2 }, prior }));
+  assert.deepEqual(out.receivingTDLengths, [64, 14]);
+});
+
+test('correction drops a length list when its count is corrected to zero', () => {
+  const prior = { receivingTDs: 2, receivingTDLengths: [64, 14] };
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: { receivingTDs: 0 }, prior }));
+  assert.equal('receivingTDLengths' in out, false);
+});
+
+test('correction drops only the list whose count fell', () => {
+  const prior = { rushingTDs: 1, rushingTDLengths: [65], receivingTDs: 2, receivingTDLengths: [64, 14] };
+  const out = stats(storedStatLine({
+    source: 'nflverse-correction', fresh: { rushingTDs: 0, receivingTDs: 2 }, prior,
+  }));
+  assert.equal('rushingTDLengths' in out, false);
+  assert.deepEqual(out.receivingTDLengths, [64, 14]);
+});
+
+test('correction writes no empty length list when there is no prior list', () => {
+  const out = stats(storedStatLine({ source: 'nflverse-correction', fresh: { rushingYards: 100 }, prior: null }));
+  for (const key of ['passingTDLengths', 'rushingTDLengths', 'receivingTDLengths']) assert.equal(key in out, false);
 });
 
 // --- nflverse-week: patch, may create only from per-defender yardage --------

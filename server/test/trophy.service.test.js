@@ -33,17 +33,22 @@ function awardWorld({
   bestBall = false, hindsight = {}, newInserts = true, calls: hindsightCalls = [], rosterSlots,
   // #1860: the pending lineup_overrides rows the judge reads, and whether its
   // UPDATE still finds each one pending (false = someone resolved it first).
-  overrides = [], shotStillPending = true, seasonStatus = 'in_season',
+  overrides = [], shotStillPending = true, seasonStatus = 'in_season', draftStatus = 'complete',
+  // #3257: the season-level set's own reads: matchups, teams, the champion's
+  // league_history row and the draft grades. Empty unless a test asks.
+  seasonMatchups = [], seasonTeams = [], championTeamId = null, draftGrades = null,
   // #1861: the stored points-left rows (every week of the season, the advanced
   // week included) the season total and the season trophy read.
   pointsLeftRows = [],
   // #1864: backfill dry-run probes and whether the points-left insert is new.
   trophyExists = false, analyticsExists = false, analyticsInsertsNew = true,
+  // #3274: the final Matchup's columns beyond its scores (is_playoff, is_consolation).
+  matchupExtra = {},
 }) {
   const fake = createFakePool([
     [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({
       rows: [{
-        id: leagueId, draft_status: 'complete', season_status: seasonStatus, regular_season_weeks: 14,
+        id: leagueId, draft_status: draftStatus, season_status: seasonStatus, regular_season_weeks: 14,
         best_ball: bestBall,
         ...(rosterSlots ? { roster_slots: rosterSlots } : {}),
       }],
@@ -55,12 +60,16 @@ function awardWorld({
     // "unexpected query" instead of silently satisfying the assertions below.
     [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [] }), 'client'],
     // The season-level set (a complete league) reads these; empty is enough here.
-    [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND "season" = \$2$/, () => ({ rows: [] }), 'client'],
-    [/^SELECT "id", "name" FROM "teams"/, () => ({ rows: [] }), 'client'],
-    [/^SELECT "champion_team_id" FROM "league_history"/, () => ({ rows: [] }), 'client'],
-    [/^SELECT "data" FROM "league_analytics"/, () => ({ rows: [] }), 'client'],
+    [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND "season" = \$2$/, () => ({ rows: seasonMatchups }), 'client'],
+    [/^SELECT "id", "name" FROM "teams"/, () => ({ rows: seasonTeams }), 'client'],
+    [/^SELECT "champion_team_id" FROM "league_history"/, () => ({
+      rows: championTeamId ? [{ champion_team_id: championTeamId }] : [],
+    }), 'client'],
+    [/^SELECT "data" FROM "league_analytics"/, () => ({
+      rows: draftGrades ? [{ data: { grades: draftGrades } }] : [],
+    }), 'client'],
     [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND "season" = \$2 AND "week" = \$3 AND "final" = true/, () => ({
-      rows: [{ id: 1, home_team_id: homeTeamId, away_team_id: awayTeamId, home_score: homeScore, away_score: awayScore }],
+      rows: [{ id: 1, home_team_id: homeTeamId, away_team_id: awayTeamId, home_score: homeScore, away_score: awayScore, ...matchupExtra }],
     })],
     // #1467: awardWeeklyTrophies now resolves the weekly high score through
     // the same helper reconcileWeeklyHighScoreTrophy uses, so a first award
@@ -392,6 +401,47 @@ test('#1854: a tied Matchup counts: any positive gain wins it, and the margin is
   assert.equal(captain.length, 1);
   assert.equal(JSON.parse(captain[0].params[6]).margin, 0);
   assert.equal(JSON.parse(captain[0].params[6]).gain, 1);
+});
+
+// #3274: a level non-consolation playoff Matchup advances its home Team, so that
+// Team did not lose: it earns no Captain Hindsight, and the other finalist does.
+const tiedCounted = () => [...startersFor(5), row(21, 'Ben Bench', 'WR', 'BENCH', 6)]; // +1
+
+test('#3274: a tied playoff Matchup gives Captain Hindsight to the non-advancing side only', async (t) => {
+  const fake = awardWorld({
+    leagueId: L, homeScore: 120, awayScore: 120, homeTeamId: 11, awayTeamId: 12,
+    matchupExtra: { is_playoff: true, is_consolation: false },
+    hindsight: {
+      11: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+      12: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+    },
+  });
+  fake.install(t);
+
+  await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+  const captain = trophyInserts(fake, 'captain_hindsight');
+  assert.deepEqual(captain.map((c) => c.params[1]), [12]);
+  assert.equal(JSON.parse(captain[0].params[6]).margin, 0);
+});
+
+test('#3274: a tied regular-season or consolation Matchup still awards Captain Hindsight to both sides', async (t) => {
+  for (const matchupExtra of [{ is_playoff: false, is_consolation: false }, { is_playoff: true, is_consolation: true }]) {
+    await t.test(JSON.stringify(matchupExtra), async (t) => {
+      const fake = awardWorld({
+        leagueId: L, homeScore: 120, awayScore: 120, homeTeamId: 11, awayTeamId: 12, matchupExtra,
+        hindsight: {
+          11: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+          12: { actualPoints: 120, optimalPoints: 121, pointsLeftOnBench: 1, counted: tiedCounted() },
+        },
+      });
+      fake.install(t);
+
+      await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+      assert.deepEqual(trophyInserts(fake, 'captain_hindsight').map((c) => c.params[1]).sort((a, b) => a - b), [11, 12]);
+    });
+  }
 });
 
 test('#1854: a bench player filling an empty slot qualifies, with no starter named', async (t) => {
@@ -881,6 +931,75 @@ test('#1861: the season total is the sum of the stored rows, rounded to two plac
   const totals = await seasonPointsLeft(require('../modules/pool'), { leagueId: L, season: S, throughWeek: 14 });
 
   assert.deepEqual([...totals], [[10, 0.3], [20, 7]]);
+});
+
+// ---- #3257: a rollover that commits during the follow-up keeps the season set ----
+//
+// rolloverSeason commits draft_status 'pending' and season_status 'regular' for
+// the next season, and the follow-up that awards these trophies runs after the
+// Advance week commit. The League row read before the lock can already be the
+// rolled-over one, which reads PRE_DRAFT, so both season gates would skip the set.
+// The caller's seasonComplete is the season's end (settle.service, ADR 0054).
+
+const SEASON_SET_TEAM = { champion: 10, win_streak: 10, comeback: 20, draft_grade: 30, fewest_left_on_bench: 10 };
+const regularGame = (week, homeTeamId, awayTeamId, homeScore, awayScore) => ({
+  week, home_team_id: homeTeamId, away_team_id: awayTeamId, home_score: homeScore, away_score: awayScore,
+  final: true, is_playoff: false, is_consolation: false,
+});
+const SEASON_SET_WORLD = {
+  leagueId: L, homeScore: 98, awayScore: 110,
+  // Team 10 wins three in a row then loses; team 20 is 1-3 at the midpoint.
+  seasonMatchups: [
+    regularGame(1, 10, 20, 100, 80), regularGame(2, 10, 20, 100, 80),
+    regularGame(3, 10, 20, 100, 80), regularGame(4, 20, 10, 100, 80),
+    // A playoff game makes both qualifiers, so 20's midpoint record is the comeback.
+    { week: 15, home_team_id: 10, away_team_id: 20, home_score: 100, away_score: 90, final: true, is_playoff: true, is_consolation: false },
+  ],
+  seasonTeams: [{ id: 10, name: 'Ten' }, { id: 20, name: 'Twenty' }, { id: 30, name: 'Thirty' }],
+  championTeamId: 10,
+  draftGrades: [{ teamId: 30, grade: 'A', rank: 1 }],
+  pointsLeftRows: [weekRow(1, { 10: 1, 20: 5, 30: 9 }), weekRow(W, { 10: 2, 20: 5, 30: 9 })],
+};
+const ROLLED_OVER = { draftStatus: 'pending', seasonStatus: 'regular' };
+
+function assertSeasonSetAwarded(fake) {
+  for (const [type, teamId] of Object.entries(SEASON_SET_TEAM)) {
+    const inserts = trophyInserts(fake, type);
+    assert.equal(inserts.length, 1, `${type} is awarded once`);
+    assert.equal(inserts[0].params[1], teamId, `${type} goes to team ${teamId}`);
+  }
+}
+
+test('#3257: a rolled-over League still gets the whole season set when the caller says the season ended', async (t) => {
+  const fake = awardWorld({ ...SEASON_SET_WORLD, ...ROLLED_OVER });
+  fake.install(t);
+
+  await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W, seasonComplete: true });
+
+  assertSeasonSetAwarded(fake);
+  fake.assertClean();
+});
+
+test('#3257: a rolled-over League with no seasonComplete from the caller awards none of the season set', async (t) => {
+  const fake = awardWorld({ ...SEASON_SET_WORLD, ...ROLLED_OVER });
+  fake.install(t);
+
+  await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+  for (const type of Object.keys(SEASON_SET_TEAM)) {
+    assert.equal(trophyInserts(fake, type).length, 0, `${type} is not awarded`);
+  }
+  fake.assertClean();
+});
+
+test('#3257: a League still reading complete gets the season set without seasonComplete', async (t) => {
+  const fake = awardWorld({ ...SEASON_SET_WORLD, draftStatus: 'complete', seasonStatus: 'complete' });
+  fake.install(t);
+
+  await trophySvc.awardWeeklyTrophies({ leagueId: L, season: S, week: W });
+
+  assertSeasonSetAwarded(fake);
+  fake.assertClean();
 });
 
 // ---- #1864: the backfill drives the same lineup pass, weekly only ----------

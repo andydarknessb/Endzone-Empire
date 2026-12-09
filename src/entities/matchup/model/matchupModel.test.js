@@ -4,6 +4,7 @@ import {
   applyScoreEvent,
   applyIdentityPatch,
   matchupResultLine,
+  tiebreakWinner,
   viewerMatchupOf,
   playerFromDetailRow,
   listRowWithScoreEntry,
@@ -63,6 +64,8 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
       week: 3,
       final: false,
       status: 'live',
+      isPlayoff: false,
+      isConsolation: false,
       nflGameIds: ['20250911_DAL@PHI', '20250914_SF@LAR'],
       firstKickoffAt: null,
       syncedAt: null,
@@ -98,6 +101,8 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
       week: 3,
       final: false,
       status: 'played',
+      isPlayoff: false,
+      isConsolation: false,
       firstKickoffAt: null,
       syncedAt: null,
       home: {
@@ -291,6 +296,63 @@ describe('viewerMatchupOf (#1872)', () => {
     expect(viewerMatchupOf([other], 3)).toBeNull();
     expect(viewerMatchupOf(null, 3)).toBeNull();
     expect(viewerMatchupOf([null, other], 3)).toBeNull();
+  });
+});
+
+describe('a level playoff Matchup decided for its home Team (#3315)', () => {
+  const flags = (isPlayoff, isConsolation) => ({ isPlayoff, isConsolation });
+  const po = (status, homeScore, awayScore, f = flags(true, false)) => ({
+    status,
+    ...f,
+    home: { teamId: 12, name: 'Duluth Dockworkers', score: homeScore },
+    away: { teamId: 34, name: 'Fargo Frostbite', score: awayScore },
+  });
+
+  test('the list row and the detail body carry the playoff flags, false when absent', () => {
+    expect(matchupFromListRow({ is_playoff: true, is_consolation: false })).toMatchObject({ isPlayoff: true, isConsolation: false });
+    expect(matchupFromDetailBody({ matchup: { is_playoff: true, is_consolation: false } })).toMatchObject({ isPlayoff: true, isConsolation: false });
+    expect(matchupFromListRow({})).toMatchObject({ isPlayoff: false, isConsolation: false });
+  });
+
+  test('a wire consolation carries isConsolation true from both builders, false when absent', () => {
+    expect(matchupFromListRow({ is_playoff: true, is_consolation: true })).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromDetailBody({ matchup: { is_playoff: true, is_consolation: true } })).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromDetailBody({ matchup: {} })).toMatchObject({ isPlayoff: false, isConsolation: false });
+  });
+
+  test('a score entry keeps the playoff flags on the model and in the list row', () => {
+    const row = { id: 55, status: 'live', is_playoff: true, is_consolation: true, home_score: 0, away_score: 0 };
+    const entry = { matchupId: 55, homeScore: 14, awayScore: 7 };
+    expect(applyScoreEvent(matchupFromListRow(row), entry)).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromListRow(listRowWithScoreEntry(row, entry))).toMatchObject({ isPlayoff: true, isConsolation: true });
+  });
+
+  test.each([
+    ['final', 12, 'You advanced as the home Team'],
+    ['final', 34, 'You lost on the home Team tiebreak'],
+    ['final', 99, 'Duluth Dockworkers advanced as the home Team'],
+    ['played', 12, 'Unofficial: You advanced as the home Team'],
+    ['played', 34, 'Unofficial: You lost on the home Team tiebreak'],
+    ['played', 99, 'Unofficial: Duluth Dockworkers advanced as the home Team'],
+  ])('a level playoff %s reads the home tiebreak for viewer %s: "%s"', (status, viewer, line) => {
+    expect(matchupResultLine(po(status, 100, 100), viewer)).toBe(line);
+  });
+
+  test.each([
+    ['a consolation', po('final', 100, 100, flags(true, true)), 12, 'Tied'],
+    ['a regular-season', po('final', 100, 100, flags(false, false)), 12, 'Tied'],
+    ['a live playoff', po('live', 100, 100), 12, null],
+    ['a playoff decided by 0.08', po('final', 100.04, 99.96), 12, 'You won by 0.08'],
+  ])('%s Matchup keeps its result line', (_, matchup, viewer, line) => {
+    expect(matchupResultLine(matchup, viewer)).toBe(line);
+  });
+
+  test('tiebreakWinner names the home side only for an exact level settled non-consolation playoff', () => {
+    expect(tiebreakWinner(po('final', 100, 100))).toBe('home');
+    expect(tiebreakWinner(po('final', 100, 100, flags(true, true)))).toBeNull();
+    expect(tiebreakWinner(po('final', 100, 100, flags(false, false)))).toBeNull();
+    expect(tiebreakWinner(po('live', 100, 100))).toBeNull();
+    expect(tiebreakWinner(po('final', 100.04, 99.96))).toBeNull();
   });
 });
 

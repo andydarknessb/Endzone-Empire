@@ -206,10 +206,13 @@ const COMMISSIONER_LEAGUE_LOCK = [
   /FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE|UPDATE "leagues" SET "board_version"/,
   () => ({ rows: [{ id: 1, name: 'Harbor League', owner_id: 7 }] }),
 ];
+// The owner read the grant and revoke check makes before the lock (#3262).
+const OWNER_READ = [/^SELECT "owner_id" FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [{ owner_id: 7 }] })];
 
 test('grantCoCommissioner logs the grant with no account id or username', async (t) => {
   const fake = createFakePool([
     COMMISSIONER_LEAGUE_LOCK,
+    OWNER_READ,
     [/FROM "teams" JOIN "users"/, () => ({ rows: [{ owner_id: 42, username: 'alice' }] })],
     [/^INSERT INTO "league_commissioners"/, () => ({ rows: [{ user_id: 42 }] })],
     [/FROM "league_commissioners" JOIN "users"/, () => ({ rows: [] })],
@@ -232,6 +235,7 @@ test('grantCoCommissioner logs the grant with no account id or username', async 
 test('revokeCoCommissioner logs the revoke with no account id', async (t) => {
   const fake = createFakePool([
     COMMISSIONER_LEAGUE_LOCK,
+    OWNER_READ,
     [/^DELETE FROM "league_commissioners"/, () => ({ rows: [{ user_id: 42 }] })],
     [/^SELECT \* FROM "teams" WHERE "league_id"/, () => ({ rows: [{ id: 11, league_id: 1, owner_id: 42 }] })],
     [/FROM "league_commissioners" JOIN "users"/, () => ({ rows: [] })],
@@ -249,3 +253,40 @@ test('revokeCoCommissioner logs the revoke with no account id', async (t) => {
   assert.deepEqual(JSON.parse(log.params[3]), { action: 'revoke_co_commissioner' });
   fake.assertClean();
 });
+
+// #3262: the owner test runs before the League lock, so a refused caller takes no
+// lock and moves no board version, whether the caller is a member or the League
+// does not exist.
+function ownerGateWorld(leagueRow) {
+  const rows = leagueRow ? [leagueRow] : [];
+  return createFakePool([
+    [/^SELECT "owner_id" FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: rows.map((r) => ({ owner_id: r.owner_id })) })],
+    [/FROM "leagues" WHERE "id" = \$1 FOR NO KEY UPDATE|UPDATE "leagues" SET "board_version"/, () => ({ rows })],
+  ]);
+}
+
+const ownerGated = () => {
+  const { grantCoCommissioner, revokeCoCommissioner } = require('../services/leagueRole.service');
+  return [
+    ['grantCoCommissioner', (userId) => grantCoCommissioner({ leagueId: 1, userId, targetTeamId: 11 })],
+    ['revokeCoCommissioner', (userId) => revokeCoCommissioner({ leagueId: 1, userId, targetUserId: 42 })],
+  ];
+};
+
+for (const [name, run] of ownerGated()) {
+  test(`${name}: a member who is not the League owner is refused 403 before the League lock (#3262)`, async (t) => {
+    const fake = ownerGateWorld({ id: 1, owner_id: 7, name: 'Harbor League' }).install(t);
+
+    await assert.rejects(run(55), { statusCode: 403, message: 'only the league owner can manage co-commissioners' });
+    assert.equal(fake.matching(/^UPDATE "leagues" SET "board_version"/).length, 0, 'the League lock was never taken');
+    fake.assertClean();
+  });
+
+  test(`${name}: an unknown League is refused 404 before the League lock (#3262)`, async (t) => {
+    const fake = ownerGateWorld(null).install(t);
+
+    await assert.rejects(run(7), { statusCode: 404, message: 'league not found' });
+    assert.equal(fake.matching(/^UPDATE "leagues" SET "board_version"/).length, 0, 'the League lock was never taken');
+    fake.assertClean();
+  });
+}

@@ -7,6 +7,7 @@ import { useLiveGameStates, useLiveScores, useWeekMatchups, viewerMatchupOf, mat
 import {
   deriveLeaguePhase, LEAGUE_PHASE, computeByeClusters, worstByeCluster, formatInstant, useNow, useFocusHandOff,
 } from '../../shared/lib';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import LineupLedger, { gameStatusKind } from '../../widgets/lineup-ledger';
 import TeamSummaryStrip from '../../widgets/team-summary-strip';
 import MatchupPreview from '../../widgets/matchup-preview';
@@ -331,9 +332,39 @@ export default function LineupPage() {
     }
     swap.onRowClick(entry, slotType, event);
   };
+  // #3326: a Ledger row's Drop asks for the focus hand-off once its drop lands or its 404 re-read lands (CONTEXT.md, Focus
+  // hand-off). The ask records the control that opened the dialog and the section the row was drawn in, the fallback once the
+  // row is gone. #3339: the Decision card's Drop asks the same way, its ask recording the card's Drop button as the opener. The re-read is checked when the lineup next changes: the hand-off is requested only if that lineup lacks the
+  // dropped Player, so an Undo's re-read (which lists him again) and a stale ask move nothing. A refusal re-reads nothing.
+  const dropAskRef = useRef(null);
+  const dropReadRef = useRef(null);
+  const dropRefresh = () => {
+    const ask = dropAskRef.current;
+    dropAskRef.current = null;
+    if (ask) dropReadRef.current = { ...ask, week: lineup?.week ?? null };
+    return refetch();
+  };
+  useEffect(() => {
+    const read = dropReadRef.current;
+    if (!read || !lineup) return;
+    dropReadRef.current = null;
+    if (lineup.week === read.week && !lineup.entries.some((e) => e.playerId === read.playerId)) {
+      handOff.request({ key: { playerId: read.playerId, section: read.section }, from: read.from, preventScroll: false });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- handOff is a fresh object each render; the read is checked when the lineup changes
+  }, [lineup]);
   // A landed drop or undo re-reads the advice too (#2267), since a suggestion
   // may name the dropped player.
-  const drop = useDropPlayer({ leagueId: selectedLeagueId, refresh: refetch, onLanded: advice.reload });
+  const drop = useDropPlayer({ leagueId: selectedLeagueId, refresh: dropRefresh, onLanded: advice.reload });
+  const requestDropHandOff = (entry) => {
+    const opener = document.activeElement;
+    dropAskRef.current = {
+      playerId: entry.playerId,
+      section: ledgerRef.current?.rowFor(entry.playerId)?.section ?? null,
+      from: opener === document.body ? null : opener,
+    };
+    drop.requestDrop(entry);
+  };
 
   const decisionCardEntry = (lineup?.entries || []).find((e) => e.playerId === decisionCardEntryId) || null;
   // Called shots (#1856): the actions re-read the advice when they land, since
@@ -399,6 +430,8 @@ export default function LineupPage() {
   const phase = deriveLeaguePhase(leagueRow);
   const draftInProgress = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;
   const canDropEntry = () => Boolean(lineup && lineup.week != null && lineup.week === lineup.currentWeek);
+  // The commissioner's Roster lock (#3328): refuses every drop on the League, so the Ledger's Drop and the card's read it.
+  const transactionsLocked = Boolean(leagueRow?.transactions_locked);
   const emptyRoster = !lineupLoading && lineup != null && lineup.entries.length === 0;
 
   // The Bye cluster grid (#1239, AC5): "past weeks show no grid (the week as
@@ -523,12 +556,15 @@ export default function LineupPage() {
     // An opener still in place kept focus through its overlay's close, and focus stays where it is (#2897). A phone switch
     // since the overlay opened may have hidden the opener's section, so the opener then counts as gone (#2967).
     if (key.opener?.isConnected && key.view === phoneView) return null;
-    const holder = ledgerRef.current?.rowFor(key.playerId);
+    // A dropped Player's row is gone: the first row of the section it was drawn in, else of the other section.
+    const ledger = ledgerRef.current;
+    const holder = ledger?.rowFor(key.playerId)
+      ?? (key.section ? (ledger?.firstRowIn(key.section) ?? ledger?.firstRowIn(key.section === 'starters' ? 'bench' : 'starters')) : null);
     if (!holder) return null;
     if (compact && holder.section !== phoneView) return phoneBarButtonRefs.current[phoneView];
     return holder.select;
   };
-  const handOff = useFocusHandOff({ overlays: [quickPickOpen, decisionCardOpen], resolve: resolveFocusTarget });
+  const handOff = useFocusHandOff({ overlays: [quickPickOpen, decisionCardOpen, drop.dropCandidate != null], resolve: resolveFocusTarget });
   // These submit at once (a quick pick closes its menu, the card stays open), so each records what the hand-off needs first.
   // #2950: a pointer pick (detail > 0) must not scroll the page to the holder row, and a refused save's rollback keeps that.
   // The overlay holds focus until it closes (its exit transition keeps the focused item in the page), so these hand-offs take
@@ -675,6 +711,12 @@ export default function LineupPage() {
                       openSlot={openSlot}
                     />
 
+                    {transactionsLocked && (
+                      <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}>
+                        {TRANSACTIONS_LOCKED_COPY}
+                      </Box>
+                    )}
+
                     {(lineupLoading && !lineup) ? (
                       <Box sx={{ display: 'grid', gap: '16px' }} data-testid="lineup-skeleton">
                         <Skel width="100%" height={220} />
@@ -693,7 +735,8 @@ export default function LineupPage() {
                         selectedEntryId={swap.selectedEntry?.playerId ?? null}
                         onRowClick={onLedgerRowClick}
                         canDropEntry={canDropEntry}
-                        onRequestDrop={drop.requestDrop}
+                        dropLockedReason={transactionsLocked ? TRANSACTIONS_LOCKED_COPY : null}
+                        onRequestDrop={requestDropHandOff}
                         onOpenDecisionCard={openDecisionCard}
                         mobileTab={phoneView}
                         onMobileTabChange={onLedgerTabChange}
@@ -841,16 +884,24 @@ export default function LineupPage() {
           setDecisionCardCompareId(null);
         }}
         entry={decisionCardEntry}
+        // #3339: once the card has left (a Drop's entry gone, or a close), release the overlay its id held.
+        onExited={() => {
+          if (!decisionCardEntry) {
+            setDecisionCardEntryId(null);
+            setDecisionCardCompareId(null);
+          }
+        }}
         leagueId={selectedLeagueId}
         week={lineup?.week}
         context={myTeam({
           managed: true,
           onSwap: onCardSwap,
-          onRequestDrop: drop.requestDrop,
+          onRequestDrop: requestDropHandOff,
           canDropEntry,
           entries: lineup?.entries || [],
           bestBall,
           leagueUnsettled,
+          transactionsLocked,
           compareWith: decisionCardCompareId,
         })}
       />

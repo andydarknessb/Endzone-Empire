@@ -24,6 +24,10 @@ import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
  * failure is swallowed (best-effort - the original add error is what the
  * manager needs to see, not a second one about the recovery attempt).
  *
+ * #3320: a 409 refusal of the add or of the chosen drop also calls `onDone`,
+ * so the list re-reads what another Team just took. Its failure is swallowed
+ * and the refusal message still wins.
+ *
  * BELOW-ISLAND EDGES (ADR 0031 amendment): `api/apiClient` (the app's HTTP
  * client, not a domain concept), `lib/httpFailure` (the shared refusal-
  * envelope reader, #970's shape (b): a machine code and a manager-facing
@@ -40,6 +44,7 @@ export function useAddPlayer({ leagueId, onDone, lineupPath }) {
 
   const addPlayer = async ({ playerId, playerName, dropPlayerId }) => {
     setPending(true);
+    let landed = false; // a failure after the add lands is onDone's, not a refusal
     try {
       if (dropPlayerId != null) {
         await apiClient.delete(`/api/team/roster/${dropPlayerId}?leagueId=${leagueId}`);
@@ -54,6 +59,7 @@ export function useAddPlayer({ leagueId, onDone, lineupPath }) {
         }
         throw addErr;
       }
+      landed = true;
       notify(
         playerName ? `Added ${playerName} to your roster` : 'Added to your roster',
         lineupPath ? { actionLabel: 'Set lineup', onAction: () => navigate(lineupPath) } : undefined,
@@ -61,8 +67,16 @@ export function useAddPlayer({ leagueId, onDone, lineupPath }) {
       await onDone?.();
       return { ok: true };
     } catch (err) {
-      const message = readHttpFailure(err).message || err.message;
+      const { message: refusal, status } = readHttpFailure(err);
+      const message = refusal || err.message;
       notify(message, { severity: 'error' });
+      if (!landed && status === 409) {
+        try {
+          await onDone?.(); // the list is stale; a failed re-read never replaces the refusal
+        } catch {
+          // swallowed on purpose
+        }
+      }
       return { ok: false, message };
     } finally {
       setPending(false);

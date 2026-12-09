@@ -52,7 +52,8 @@ function AddDropSheetBody({ player, leagueId, roster, dropSuggestion, onClose, o
  * if the add fails) the Decision card's add bar also uses. `roster` is the
  * caller's own roster read; `dropSuggestion` is the players read's
  * `context.dropSuggestion` (`{ id, name } | null`), the one drop preselected.
- * `onAdded` runs after a successful add; the sheet then closes.
+ * `onAdded` runs after a successful add and after a 409 refusal (so the list
+ * re-reads what another Team just took); the sheet closes only on success.
  * ADR 0067, spec #2453: the sheet is on `ps-*` tokens (`AddDropSheetPlayselect`), its dialog a
  * `ps-root` so the kit's focus ring and buttons apply.
  */

@@ -13,7 +13,7 @@ import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-playe
 import { useClaimPlayer } from "../../features/claim-player";
 import { useWatchPlayer } from "../../features/watch-player";
 import { proposeTradeHref } from "../../features/propose-trade";
-import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
+import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase, TRANSACTIONS_LOCKED_COPY } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
 import { isPickemOnly } from "../../shared/lib/leagueType";
 import { useFocusHandOff } from "../../shared/lib/focusHandOff";
@@ -54,6 +54,8 @@ function PlayerManagement() {
     (league) => String(league.id) === selectedLeague,
   );
   const rosterAction = rosterActionForPhase(activeLeague);
+  // #3295: the lock is the answer only when no phase answers first, so a phase's own reason keeps its controls and its note.
+  const transactionsLocked = rosterAction.helper === TRANSACTIONS_LOCKED_COPY;
   const phase = deriveLeaguePhase(activeLeague);
   const draftingNow = phase === LEAGUE_PHASE.DRAFTING;
   const bestBall = !!activeLeague?.best_ball;
@@ -177,6 +179,25 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
+  // #3326: a My team row's Drop asks for the list-heading hand-off once its drop lands or its 404 re-read lands. The ask is
+  // carried into the list read it starts, and that read hands it on only if the dropped Player has left the list.
+  const dropAskRef = useRef(null);
+  const dropReadRef = useRef(null);
+  const dropRefresh = () => {
+    const ask = dropAskRef.current;
+    dropAskRef.current = null;
+    if (ask) dropReadRef.current = ask;
+    return refreshAfterAction().finally(() => { if (dropReadRef.current === ask) dropReadRef.current = null; });
+  };
+  const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
+    leagueId: selectedLeague,
+    refresh: dropRefresh,
+  });
+  const requestRowDrop = useCallback((player) => {
+    const opener = document.activeElement;
+    dropAskRef.current = { playerId: player.id, from: opener === document.body ? null : opener };
+    requestDrop({ playerId: player.id, name: player.name });
+  }, [requestDrop]);
   // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One pending id, as Add and
   // Claim track theirs: a second press takes over the disabled state and each request clears only its own id. Once the list is
   // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
@@ -192,7 +213,7 @@ function PlayerManagement() {
     return key.opener?.isConnected ? key.opener : poolRef.current?.top() ?? null;
   };
   // The Watch hand-off waits while its PUT is in flight (the overlay hold), then acts after the list is read again.
-  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null], resolve: resolveFocusTarget });
+  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null, dropCandidate != null], resolve: resolveFocusTarget });
   const watchFromRow = async (player, event) => {
     handOff.request({ key: { opener: event.target }, from: null, preventScroll: true });
     setPendingWatchId(player.id);
@@ -216,10 +237,6 @@ function PlayerManagement() {
   // for that player, and a My team row's Drop confirms through the
   // drop-player feature (its Undo toast included).
   const [addDropPlayer, setAddDropPlayer] = useState(null);
-  const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
-    leagueId: selectedLeague,
-    refresh: refreshAfterAction,
-  });
   const { submitClaim } = useClaimPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
   const claimFromRow = useCallback(
     async (player) => {
@@ -269,19 +286,21 @@ function PlayerManagement() {
           label: rowPending ? "Claiming…" : "Claim",
           ariaLabel: rowPending ? `Claiming ${player.name}` : `Claim ${player.name}`,
           onClick: opensClaimCard ? () => setQuickViewId(player.id) : () => claimFromRow(player),
-          disabled: rowPending,
-          helper: rosterAtCapacity
-            ? "Your roster is full. Choose a player to drop in the claim card."
-            : faabLeague
-              ? "Place a FAAB bid for this player in the claim card."
-              : "Submit a waiver claim for this player.",
+          disabled: rowPending || transactionsLocked,
+          helper: transactionsLocked
+            ? TRANSACTIONS_LOCKED_COPY
+            : rosterAtCapacity
+              ? "Your roster is full. Choose a player to drop in the claim card."
+              : faabLeague
+                ? "Place a FAAB bid for this player in the claim card."
+                : "Submit a waiver claim for this player.",
         };
       if (state === "my_team")
         return {
           kind: "button",
           label: "Drop",
           ariaLabel: `Drop ${player.name}`,
-          onClick: () => requestDrop({ playerId: player.id, name: player.name }),
+          onClick: () => requestRowDrop(player),
           disabled: rosterAction.disabled,
           helper: rosterAction.disabled ? rosterAction.helper : undefined,
         };
@@ -317,7 +336,7 @@ function PlayerManagement() {
             : rosterAction.helper,
       };
     },
-    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestDrop, rosterAction, rosterAtCapacity, selectedLeague],
+    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, transactionsLocked],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
   const marketContext =
@@ -368,9 +387,9 @@ function PlayerManagement() {
     !quickViewPlayer
       ? myTeam({ managed: false, ...quickViewShared })
       : quickViewContext === "free_agent"
-      ? freeAgent({ availability: quickViewAvailability, roster, ...quickViewShared })
+      ? freeAgent({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
       : quickViewContext === "waivers"
-      ? waivers({ availability: quickViewAvailability, roster, ...quickViewShared })
+      ? waivers({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
       : quickViewContext === "rostered"
       ? rostered({ availability: quickViewPlayer.availability || {}, ...quickViewShared })
       : myTeam({ managed: false, ...quickViewShared });
@@ -400,7 +419,7 @@ function PlayerManagement() {
         sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "12px", rowGap: "8px" }}
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: 1 }}>
-          <Box ref={listHeadingRef} tabIndex={-1}>
+          <Box ref={listHeadingRef} tabIndex={-1} data-testid="player-list-heading">
             <PixelHeading level={1}>Players</PixelHeading>
           </Box>
           {/* Below md the League select lives in the Filters drawer, so the
@@ -415,7 +434,7 @@ function PlayerManagement() {
               {contextLine}
             </Box>
           )}
-          {rosterAction.disabled && (
+          {rosterAction.disabled && !transactionsLocked && (
             <Box component="p" data-testid="players-phase-note" sx={{ m: 0, fontSize: { xs: "16px", sm: "17px" }, color: "var(--ps-dim)" }}>
               {rosterAction.helper}
               {draftingNow && (
@@ -429,6 +448,11 @@ function PlayerManagement() {
         </Box>
         {lineupPath && <PsButton to={lineupPath}>Set lineup</PsButton>}
       </Box>
+      {transactionsLocked && (
+        <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: "8px 12px", border: "2px solid currentColor", fontSize: { xs: "16px", sm: "17px" } }}>
+          {TRANSACTIONS_LOCKED_COPY}
+        </Box>
+      )}
       {error && (
         <ErrorPanel title="Something went wrong" body={error} />
       )}
@@ -476,6 +500,12 @@ function PlayerManagement() {
         onLoaded={({ players: nextPlayers, context: nextContext }) => {
           setPlayers(nextPlayers);
           setContext(nextContext);
+          // #3326: a drop's list read hands focus to the heading only once the dropped Player has left the list.
+          const dropAsk = dropReadRef.current;
+          dropReadRef.current = null;
+          if (dropAsk && !nextPlayers.some((p) => p.id === dropAsk.playerId)) {
+            handOff.request({ key: "list-heading", from: dropAsk.from, preventScroll: true });
+          }
           // Focus in the panel goes to the page heading; focus elsewhere (a search field) stays put (#3067).
           if (listErrorRef.current?.contains(document.activeElement)) {
             handOff.request({ key: "list-heading", from: document.activeElement, preventScroll: true });

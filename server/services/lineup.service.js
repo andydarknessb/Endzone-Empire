@@ -226,6 +226,19 @@ async function teamRosterForLineup(client, teamId) {
   return result.rows;
 }
 
+// The team's roster and lineup rows for (season, week), with the rostered Players that have no row.
+async function readLineupGap(client, { teamId, season, week }) {
+  const roster = await teamRosterForLineup(client, teamId);
+  if (roster.length === 0) return { roster, existing: null, missing: [] };
+  const existing = await client.query(
+    `SELECT "player_id" FROM "lineup_entries"
+     WHERE "team_id" = $1 AND "season" = $2 AND "week" = $3`,
+    [teamId, season, week]
+  );
+  const have = new Set(existing.rows.map((r) => r.player_id));
+  return { roster, existing, missing: roster.filter((r) => !have.has(r.player_id)) };
+}
+
 /**
  * Ensure every player currently on the team's roster has a lineup_entries row
  * for (season, week). First touch of a week copies slots forward from the
@@ -256,20 +269,23 @@ async function teamRosterForLineup(client, teamId) {
  * no standing lineup for that seed to disrupt, and every live draft pick
  * arrives through this path (the keeper pre-fill writes no lineup rows, so
  * it neither needs nor gets the flag).
+ *
+ * A read that can be asked for a week after the League's current one keeps
+ * nothing for it (#3377): `getLineup` and `upgradesFor` reach this through
+ * `materializeLineupForRead`, and `getMatchupDetail` rolls its own transaction
+ * back. The rows persist when the week is current or a save touches it.
  */
 async function materializeLineup(client, { leagueId, teamId, season, week, league, acquiredPlayerId }) {
   if (await isFinalWeekForTeam(client, { leagueId, teamId, season, week })) return;
 
-  const roster = await teamRosterForLineup(client, teamId);
-  if (roster.length === 0) return;
+  const unlocked = await readLineupGap(client, { teamId, season, week });
+  if (unlocked.missing.length === 0) return;
 
-  const existing = await client.query(
-    `SELECT "player_id" FROM "lineup_entries"
-     WHERE "team_id" = $1 AND "season" = $2 AND "week" = $3`,
-    [teamId, season, week]
-  );
-  const have = new Set(existing.rows.map((r) => r.player_id));
-  const missing = roster.filter((r) => !have.has(r.player_id));
+  // #3291: a drop not yet committed when the reads ran still shows its Player.
+  // FOR KEY SHARE waits for that drop's FOR UPDATE on this Team row; the reads run again under it.
+  const team = await client.query('SELECT "id" FROM "teams" WHERE "id" = $1 FOR KEY SHARE', [teamId]);
+  if (team.rows.length === 0) return;
+  const { roster, existing, missing } = await readLineupGap(client, { teamId, season, week });
   if (missing.length === 0) return;
 
   // Copy-forward source: the team's latest earlier week this season (if any).
@@ -318,15 +334,56 @@ async function materializeLineup(client, { leagueId, teamId, season, week, leagu
       if (seatsLeft.get(prev.slot) > 0) seatsLeft.set(prev.slot, seatsLeft.get(prev.slot) - 1);
       else prev = undefined;
     }
+    // Joins team_players at insert time: a drop committed after the roster read must leave no row (#3259).
     await client.query(
       `INSERT INTO "lineup_entries" ("league_id", "team_id", "player_id", "season", "week", "slot", "ir_attested")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       SELECT $1::integer, $2::integer, $3::integer, $4::integer, $5::integer, $6::text, $7::boolean
+       FROM "team_players"
+       WHERE "team_id" = $2 AND "player_id" = $3
        ON CONFLICT ("team_id", "season", "week", "player_id") DO NOTHING`,
       [leagueId, teamId, row.player_id, season, week,
         initialStarterSlots.get(row.player_id) || prev?.slot || BENCH,
         Boolean(prev?.ir_attested)]
     );
   }
+}
+
+/**
+ * `materializeLineup` for a READ (#3377). A week after the League's current
+ * one is only previewed: the rows this inserts roll back when the returned
+ * function is called, which the caller does once its reads of the week are
+ * done. A read that kept them froze that day's lineup into the later week:
+ * a save writes one week, and the advance copies nothing into a week that
+ * already holds a row for every Player, so a recovered Player was back in IR
+ * and benched starters started again. A save (`setLineup`, the commissioner's
+ * force-set) calls `materializeLineup` itself and keeps the rows.
+ */
+async function materializeLineupForRead(client, args) {
+  const preview = args.week > args.league.current_week;
+  if (preview) await client.query('SAVEPOINT lineup_preview');
+  // Through the module's own export, so a suite that stubs materializeLineup still stubs it here.
+  await module.exports.materializeLineup(client, args);
+  return async () => {
+    if (!preview) return;
+    await client.query('ROLLBACK TO SAVEPOINT lineup_preview');
+    await client.query('RELEASE SAVEPOINT lineup_preview');
+  };
+}
+
+/**
+ * A Player who left IR in `week` leaves it in every later week already
+ * materialized too (#3377), landing on that week's bench the way an acquired
+ * Player's surviving stash does (`benchAcquiredPlayer`). Earlier weeks keep
+ * their history. Must run inside the caller's transaction.
+ */
+async function benchLaterIrStashes(client, { teamId, season, week, playerIds }) {
+  if (playerIds.length === 0) return;
+  await client.query(
+    `UPDATE "lineup_entries" SET "slot" = $5, "ir_attested" = false, "updated_at" = now()
+     WHERE "team_id" = $1 AND "season" = $2 AND "week" > $3
+       AND "player_id" = ANY($4::int[]) AND "slot" = $6`,
+    [teamId, season, week, playerIds, BENCH, IR]
+  );
 }
 
 /**
@@ -1311,8 +1368,10 @@ function computeEdgeLine(entry, { entries, rosterSlots, wontStart, factors, live
 }
 
 /**
- * Fetch (materializing if needed) the caller's lineup for a week, annotated
- * with per-player locked, bye_week, and onBye metadata.
+ * Fetch the caller's lineup for a week, annotated with per-player locked,
+ * bye_week, and onBye metadata. The current or a past week is materialized and
+ * kept; a week after the League's current one is shown carried forward from the
+ * latest earlier week, and its rows are not kept (#3377).
  */
 async function getLineup({ leagueId, userId, week, now = new Date(), league: heldLeague = null }) {
   // `now` is the time the lock is read at (#1862): the override capture asks
@@ -1325,7 +1384,7 @@ async function getLineup({ leagueId, userId, week, now = new Date(), league: hel
       const season = league.current_season;
       const targetWeek = week || league.current_week;
 
-      await materializeLineup(client, { leagueId, teamId: team.id, season, week: targetWeek, league });
+      const endPreview = await materializeLineupForRead(client, { leagueId, teamId: team.id, season, week: targetWeek, league });
 
       // A SETTLED week is read AS PLAYED, never through the current roster
       // (CONTEXT.md, Settle pass, and #982). The roster join is right for a live
@@ -1374,6 +1433,10 @@ async function getLineup({ leagueId, userId, week, now = new Date(), league: hel
       const spent = asPlayed || league.best_ball
         ? []
         : await spentStartingSlots(client, { teamId: team.id, season, week: targetWeek });
+
+      // The week's rows are read. Ended here, before the projection read: that read can write a
+      // run on this connection, and a rollback after it would take the run with it (#3377).
+      await endPreview();
 
       // Entries and spent rows share one player id list (#1235, f2): a spent
       // row is a settled week's record of a departed starter (CONTEXT.md,
@@ -1514,8 +1577,10 @@ async function getLineup({ leagueId, userId, week, now = new Date(), league: hel
         // `projection`/`floor`/`ceiling` as the server's own numbers.
       }
 
-      // Returning COMMITs (ADR 0033). Every read above materialized the week
-      // and its reads happen in one transaction; the assembly below is pure.
+      // Returning COMMITs (ADR 0033). The reads above happen in one transaction.
+      // Only a current or past week keeps the rows they materialized (a later
+      // week's roll back once its entries are read, #3377). The assembly below
+      // is pure.
       return {
         leagueId: league.id,
         teamId: team.id,
@@ -1765,6 +1830,18 @@ async function setLineup({ leagueId, userId, week, moves }) {
           [team.id, season, targetWeek, movedPlayerIds]
         );
       }
+      // Leaving IR governs this week forward as well (#3377): a later week
+      // saved ahead of time still holds the stash and would put him back in
+      // IR when it arrives.
+      await benchLaterIrStashes(client, {
+        teamId: team.id,
+        season,
+        week: targetWeek,
+        playerIds: rows
+          .filter((row) => row.slot === IR
+            && plan.changed.some((entry) => entry.player_id === row.player_id && entry.slot !== IR))
+          .map((row) => row.player_id),
+      });
       // The contradicted Called shot is voided in this same transaction (ADR
       // 0058): a failing void rolls the lineup UPDATEs back with it.
       if (plan.voidCalledShot) await voidShot(client, calledShot.id);
@@ -1899,6 +1976,8 @@ module.exports = {
   validateLineup,
   entriesForLineupValidation,
   materializeLineup,
+  materializeLineupForRead,
+  benchLaterIrStashes,
   benchAcquiredPlayer,
   seedDraftedLineups,
   removeLineupEntries,

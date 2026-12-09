@@ -57,6 +57,10 @@ function gateWorld({
   rosterCount = 0,
   positionCount = 0,
   onWaivers = false,
+  waiverIds = null,
+  claimIds = [],
+  identityIds = [],
+  rostered = [],
   playerTeam = null,
   kickedOffTeams = [],
   kickoffAt = new Date(),
@@ -68,11 +72,23 @@ function gateWorld({
     [/^SELECT .* FROM "teams" WHERE "id" = \$1 FOR UPDATE/, () => ({ rows: teamRow ? [teamRow] : [] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" WHERE "team_id"/, () => ({ rows: [{ n: rosterCount }] })],
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: positionCount }] })],
-    // The Availability module's reads (availability.service.js) for the one player the gate asks.
-    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, [pid]]) => ({
-      rows: onWaivers ? [{ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false }] : [],
+    // The Availability module's reads (availability.service.js) over the ids they are sent (params[1]).
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, ids]) => ({
+      rows: [
+        ...(waiverIds || (onWaivers ? [ids[0]] : []))
+          .filter((pid) => ids.includes(pid))
+          .map((pid) => ({ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false })),
+        // The pending waiver_claims half of the same UNION ALL statement.
+        ...claimIds
+          .filter((pid) => ids.includes(pid))
+          .map((pid) => ({ player_id: pid, available_at: null, claim: true })),
+      ],
     })],
-    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
+      rows: rostered.filter((row) => ids.includes(row.player_id)),
+    })],
+    // loadIdentityIdsFor's single-id read (#3255): the Player's identity set; empty means no twin.
+    [/^WITH "target" AS \(/, () => ({ rows: identityIds.map((id) => ({ id })) })],
     [/^SELECT "id", "nfl_team" FROM "players"/, (text, [[pid]]) => ({ rows: [{ id: pid, nfl_team: playerTeam }] })],
     [/^SELECT "nfl_team" FROM "nfl_games"/, () => ({ rows: kickedOffTeams.map((nflTeam) => ({ nfl_team: nflTeam })) })],
     // The week's kickoffs, for the week clear (weekLastKickoff): each kicked-off team at kickoffAt.
@@ -148,6 +164,77 @@ test('acquire: a player on waivers is refused; release ignores the hold', async 
   await assert.doesNotReject(
     assertRosterWriteAllowed(await gateWorld({ onWaivers: true }).connect(), { ...RELEASE })
   );
+});
+
+// --- two ids for one Player (#3255): the gate's waiver hold reads the identity set ---
+
+test('acquire: a Player whose twin holds the waiver row is refused, with the identity set read on the client (#3255)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [1] });
+  const client = await fake.connect();
+  await assert.rejects(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 2 }),
+    { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' }
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/)[0].via, 'client');
+});
+
+test('acquire: a waiver row on the Player refuses him though his twin is rostered in another Team (control, #3255)', async () => {
+  const client = await gateWorld({
+    identityIds: [1, 2], waiverIds: [2], rostered: [{ team_id: 99, player_id: 1 }],
+  }).connect();
+  await assert.rejects(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 2 }),
+    { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' }
+  );
+});
+
+test('acquire: a WAIVER_HOLD bypass sends no identity read (control, #3255)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [1] });
+  const client = await fake.connect();
+  await assert.doesNotReject(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 2, bypass: [ROSTER_GATE.WAIVER_HOLD] })
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 0);
+});
+
+// --- the IDENTITY token (#3331): a trade moves the one id its Team holds -----
+
+const TWIN_REFUSED = { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' };
+const TRADE_BYPASS = [ROSTER_GATE.KICKOFF_HOLD, ROSTER_GATE.IDENTITY];
+
+test('acquire: IDENTITY reads the traded id alone, so a waiver row on his unrostered twin does not refuse him (#3331)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [2] });
+  const client = await fake.connect();
+  await assert.doesNotReject(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS })
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 0, 'the identity set is never read');
+  assert.deepEqual(
+    fake.matching(/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/).map((c) => c.params[1]),
+    [[1]],
+    'the waiver read names the traded id alone'
+  );
+});
+
+test('acquire: IDENTITY does not skip the waiver row or pending claim on the Player himself (#3331)', async () => {
+  await assert.rejects(
+    assertRosterWriteAllowed(await gateWorld({ identityIds: [1, 2], waiverIds: [1] }).connect(), { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS }),
+    TWIN_REFUSED
+  );
+  await assert.rejects(
+    assertRosterWriteAllowed(await gateWorld({ identityIds: [1, 2], claimIds: [1] }).connect(), { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS }),
+    TWIN_REFUSED
+  );
+});
+
+test('acquire: without IDENTITY, a waiver row on the twin still refuses the Player (control, #3331)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [2] });
+  const client = await fake.connect();
+  await assert.rejects(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 1, bypass: [ROSTER_GATE.KICKOFF_HOLD] }),
+    TWIN_REFUSED
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 1, 'the identity set is read once');
 });
 
 // --- the kicked-off hold (#1376, ADR 0043) ----------------------------------

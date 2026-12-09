@@ -2,7 +2,7 @@ const { injuryDesignationName, isValidStash } = require('./irPolicy.service');
 const { normalizeNflTeam } = require('./nflTeam');
 const { deriveLeaguePhase, LEAGUE_PHASE } = require('./leaguePhase');
 const { isPickemOnly } = require('./leagueType');
-const { CLEAR_TIME_SQL } = require('./availability.service');
+const { availabilityFor } = require('./availability.service');
 
 /**
  * Home status: the answers the pre-lockout digests, the Home to-do list
@@ -256,7 +256,8 @@ function pickemStatus({ slate, made = new Set(), picks = [], mode = 'straight', 
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
  * computed). winProbability stays null in this pass: v2 is in shadow, and the
- * client runs v1 on the two expected finals meanwhile.
+ * client runs v1 on the two expected finals meanwhile. isPlayoff, isConsolation
+ * and viewerIsHome let the card read a level playoff's home Team tiebreak (#3343).
  */
 function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
   const home = Number(matchup.home_team_id) === Number(myTeamId);
@@ -277,6 +278,9 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
     my: side(home),
     opp: side(!home),
     winProbability: null,
+    isPlayoff: !!matchup.is_playoff,
+    isConsolation: !!matchup.is_consolation,
+    viewerIsHome: home,
   };
 }
 
@@ -550,7 +554,8 @@ async function loadSeasonMatchups(db, { userId, leagueIds }) {
   const result = await db.query(
     `SELECT "matchups"."id", "matchups"."league_id", "matchups"."season", "matchups"."week",
             "matchups"."home_team_id", "matchups"."away_team_id",
-            "matchups"."home_score", "matchups"."away_score", "matchups"."final", "matchups"."is_playoff"
+            "matchups"."home_score", "matchups"."away_score", "matchups"."final", "matchups"."is_playoff",
+            "matchups"."is_consolation"
      FROM "matchups"
      JOIN "leagues" ON "leagues"."id" = "matchups"."league_id"
        AND "matchups"."season" = "leagues"."current_season"
@@ -1065,35 +1070,43 @@ const ACTION_ITEM_BUILDERS = {
     }));
   },
 
-  // The caller's pending waiver claims, by the earliest Clear time
-  // (CLEAR_TIME_SQL, the same one the Waivers route reads).
+  // The caller's pending waiver claims, by the earliest Clear time: each League's is the
+  // Availability answer for its claims' Players, kickoff hold included, as the Waivers route reads it.
   async waiver_claims(ctx) {
     const fantasy = ctx.leagues.filter((l) => !isPickemOnly(l));
     if (fantasy.length === 0) return [];
     const result = await ctx.db.query(
       `SELECT "waiver_claims"."league_id", COUNT(*)::int AS "pending",
-              MIN(${CLEAR_TIME_SQL}) AS "next_clear_at",
+              ARRAY_AGG("waiver_claims"."player_id") AS "player_ids",
               MAX("waiver_claims"."created_at") AS "newest_at"
        FROM "waiver_claims"
        JOIN "teams" ON "teams"."id" = "waiver_claims"."team_id"
-       JOIN "leagues" ON "leagues"."id" = "waiver_claims"."league_id"
-       LEFT JOIN "waiver_players" ON "waiver_players"."league_id" = "waiver_claims"."league_id"
-         AND "waiver_players"."player_id" = "waiver_claims"."player_id"
-       LEFT JOIN "team_players" ON "team_players"."league_id" = "waiver_claims"."league_id"
-         AND "team_players"."player_id" = "waiver_claims"."player_id"
        WHERE "teams"."owner_id" = $1 AND "waiver_claims"."league_id" = ANY($2)
          AND "waiver_claims"."status" = 'pending'
        GROUP BY "waiver_claims"."league_id"`,
       [ctx.userId, fantasy.map((l) => l.id)]
     );
     const byId = new Map(fantasy.map((l) => [l.id, l]));
-    return result.rows.filter((row) => byId.has(row.league_id) && row.pending > 0).map((row) => actionItem({
+    const rows = result.rows.filter((row) => byId.has(row.league_id) && row.pending > 0);
+    // The earliest non-null Clear time of the League's claims (a rostered Player and a claim alone have none).
+    const deadlines = await Promise.all(rows.map(async (row) => {
+      const league = byId.get(row.league_id);
+      const answers = await availabilityFor(ctx.db, {
+        league,
+        teamId: league.my_team_id,
+        players: row.player_ids.map((id) => ({ id })),
+        now: ctx.now,
+      });
+      const clears = [...answers.values()].map((answer) => answer.clearAt).filter((at) => at != null);
+      return clears.length === 0 ? null : clears.reduce((min, at) => (new Date(at) < new Date(min) ? at : min));
+    }));
+    return rows.map((row, i) => actionItem({
       type: 'waiver_claims',
       league: byId.get(row.league_id),
       title: `${plural(row.pending, 'waiver claim')} pending`,
       detail: 'Claims process at their clear time',
       severity: 'info',
-      deadlineAt: row.next_clear_at,
+      deadlineAt: deadlines[i],
       cta: { label: 'View claims', to: `/league/${row.league_id}/waivers` },
       createdAt: row.newest_at,
     }));

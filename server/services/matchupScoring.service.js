@@ -84,10 +84,10 @@ async function generateMatchups({ leagueId, season, week }) {
  * caller but the live tick, which passes `live` (#2750).
  *
  * Materializing first - so a team that never touched its lineup still gets a
- * carried-forward or default-bench one - is the LIVE population's behaviour
- * and only its own. Do not read it as a property of this function: the other
- * two populations exist precisely because re-materializing a closed week is
- * what hands a post-game acquisition a row.
+ * carried-forward or default-bench one - is the LIVE population's behaviour,
+ * and the best ball SETTLE's (#3310). Do not read it as a property of this
+ * function: the other two populations exist precisely because re-materializing
+ * a closed week is what hands a post-game acquisition a row.
  *
  * THREE populations, not two. Which one a call gets is decided by the week's
  * finality and by the `settle` option, never inferred from anything else:
@@ -97,20 +97,25 @@ async function generateMatchups({ leagueId, season, week }) {
  *   scoring immediately. This is the scheduler's in-flight path, the manual
  *   POST /league/:id/score route, and any re-score of a week still open.
  * - SETTLE (an open week, `settle: true`): the week AS PLAYED. No
- *   materialize and no roster join - the population is the week's existing
- *   lineup_entries rows - minus any row no tenure of this team covered at
- *   its player's kickoff (#228's `playersNotHeldAtKickoff`). Only
- *   advance-week asks for this, to compute the score of record before
- *   finalizing (#190).
- *   Consequence worth knowing: a team with NO rows for the week scores 0
- *   here, where the live path would have materialized a carried-forward
- *   lineup for it first. That is the price of not re-materializing, and
- *   re-materializing is the whole bug - it is what hands a post-game
- *   acquisition a row. In practice the week is already materialized by
- *   then: the scheduler live-scores every league whose week has had a
- *   kickoff in the last 8 hours, and that path does materialize. A week
- *   with no synced schedule and no manager who ever opened his lineup is
- *   the case that reaches 0.
+ *   roster join - the population is the week's existing lineup_entries rows
+ *   - minus any row no tenure of this team covered at its player's kickoff
+ *   (#228's `playersNotHeldAtKickoff`). Only advance-week asks for this, to
+ *   compute the score of record before finalizing (#190). One exception: a
+ *   best ball league materializes each Team's lineup first (#3310). Draft
+ *   completion's seed writes no best ball row, so a week nothing else touched
+ *   has none. The rows
+ *   that materialize (a carried-forward slot, or the bench) then go through the
+ *   same tenure rule, under which a player with no game row that week is never
+ *   excluded (#190).
+ *   Consequence worth knowing: a standard team with NO rows for the week
+ *   scores 0 here, where the live path would have materialized a
+ *   carried-forward lineup for it first. That is the price of not
+ *   re-materializing, and re-materializing is the whole bug - it is what
+ *   hands a post-game acquisition a row. In practice the week is already
+ *   materialized by then: the scheduler live-scores every league whose week
+ *   has had a kickoff in the last 8 hours, and that path does materialize. A
+ *   standard week with no synced schedule and no manager who ever opened his
+ *   lineup is the case that reaches 0.
  * - FINAL (`matchups.final`): the SAME population and the SAME exclusion as
  *   SETTLE. A player traded or dropped SINCE then still counts, and the
  *   lineup is never re-materialized against today's roster (#106).
@@ -220,7 +225,8 @@ async function scoreMatchupsInTransaction(client, { leagueId, season, week, sett
   };
 
   const teamScore = async (teamId, asPlayed) => {
-    if (!asPlayed) {
+    // Best ball settle: draft completion's seed never wrote this week's rows for a best ball league (#3310).
+    if (!asPlayed || (settle && league.best_ball)) {
       await materializeLineup(client, { leagueId, teamId, season, week, league });
     }
     const currentRosterJoin = asPlayed

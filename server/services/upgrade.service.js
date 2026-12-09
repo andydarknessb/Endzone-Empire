@@ -134,8 +134,7 @@ function upgradeOver({ roster, candidate, run, rosterSlots, dropPlayerId = null 
  * skipped; none left means `null`. Clear times are compared with `now` here
  * rather than in SQL, so a test injects the clock. Another team's player (#2167)
  * joins when a trade could first complete: now, or now plus `trade_review_hours`
- * when the league reviews trades (`trade_veto_votes > 0` and
- * `trade_review_hours > 0`), an immediate accept being the only fair upper
+ * when the league reviews trades (`trade_review_hours > 0`), an immediate accept being the only fair upper
  * bound. A team with no game row anywhere in the window (an unsynced schedule,
  * which locks nobody either) keeps the current week. `kickoff` is the League's
  * kickoff hold when the caller already read it (the Players page), else null.
@@ -180,7 +179,7 @@ async function firstPlayableWeeks({ league, season, week, now, teamId, candidate
       // complete, assuming an immediate accept: now, or now plus the review
       // window when the league reviews trades (same predicate as
       // `respondToTrade`).
-      const reviewed = league.trade_veto_votes > 0 && league.trade_review_hours > 0;
+      const reviewed = league.trade_review_hours > 0;
       joinAt = reviewed ? new Date(now.getTime() + league.trade_review_hours * 3600 * 1000) : now;
     } else {
       // The Availability module's Clear time: the later of his holds (a waiver
@@ -251,7 +250,8 @@ async function thinHistoryIds({ season, week, currentWeek, candidateIds, identit
  * producer call. `now` (default the current time) is the clock Clear times and
  * kickoffs are compared with.
  *
- * Materializes the caller's lineup inside a transaction, reading every entry
+ * Materializes the caller's lineup inside a transaction (a later week is only
+ * previewed: its rows are rolled back before the return, #3377), reading every entry
  * but a valid IR stash (an invalid one reads as a bench player) with whether
  * his game has kicked off (ADR 0055), then makes ONE
  * `getWeeklyProjections` call for the current week over those players and
@@ -275,7 +275,7 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
   const { rosterRows, kickedOffIds } = await withTransaction(
     pool,
     async (client) => {
-      await lineupService.materializeLineup(client, {
+      const endPreview = await lineupService.materializeLineupForRead(client, {
         leagueId: league.id, teamId: team.id, season, week, league,
       });
       const result = await client.query(
@@ -294,6 +294,8 @@ async function upgradesFor({ league, team, week, candidateIds, dropPlayerId = nu
       const kicked = await lineupService.lockedPlayerIds(client, {
         season, week, now, players: rows.map((r) => ({ id: r.player_id, nflTeam: r.nfl_team })),
       });
+      // A later week was only previewed: its rows are not kept (#3377).
+      await endPreview();
       return { rosterRows: rows, kickedOffIds: kicked };
     },
     // A unique label - the guard (scripts/handRolledTransactionGuard.test.js)

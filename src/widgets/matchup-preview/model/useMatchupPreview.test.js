@@ -77,3 +77,49 @@ describe('useMatchupPreview viewer first', () => {
     expect(model.game.winProbability.viewerPct).toBeGreaterThan(50);
   });
 });
+
+describe('useMatchupPreview tiebreakWinner (#3315)', () => {
+  const level = (over = {}) => row(3, {
+    status: 'final',
+    final: true,
+    isPlayoff: true,
+    isConsolation: false,
+    home: { teamId: 3, score: 80, expectedFinal: null },
+    away: { teamId: 7, score: 80, expectedFinal: null },
+    ...over,
+  });
+
+  test('a final level playoff Matchup names the home side, the viewer, first', () => {
+    expect(setup(3, { 3: [level()] }).game.tiebreakWinner).toBe('first');
+  });
+
+  test('a regular-season level Matchup has no tiebreak winner', () => {
+    expect(setup(3, { 3: [level({ isPlayoff: false })] }).game.tiebreakWinner).toBeNull();
+  });
+
+  test('a live level playoff has no tiebreak winner yet', () => {
+    expect(setup(3, { 3: [level({ status: 'live', final: false })] }).game.tiebreakWinner).toBeNull();
+  });
+
+  test('a final playoff decided by 0.08 has no tiebreak winner', () => {
+    const near = level({ home: { teamId: 3, score: 100.04, expectedFinal: null }, away: { teamId: 7, score: 99.96, expectedFinal: null } });
+    expect(setup(3, { 3: [near] }).game.tiebreakWinner).toBeNull();
+  });
+});
+
+describe('useMatchupPreview isFinal', () => {
+  const scored = (status, final) => row(3, {
+    status,
+    final,
+    home: { teamId: 3, score: 80, expectedFinal: null },
+    away: { teamId: 7, score: 80, expectedFinal: null },
+  });
+
+  test('a final Matchup reads isFinal true', () => {
+    expect(setup(3, { 3: [scored('final', true)] }).game.isFinal).toBe(true);
+  });
+
+  test('a played Matchup awaiting its final reads isFinal false', () => {
+    expect(setup(3, { 3: [scored('played', false)] }).game.isFinal).toBe(false);
+  });
+});

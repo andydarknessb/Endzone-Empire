@@ -11,6 +11,7 @@ const { openingWeek } = require('./openingWeek.service');
 // like any other and asks the same module, with the bypasses that reproduce
 // what it has always done stated as an exact set (#965).
 const { assertRosterWriteAllowed, ROSTER_GATE } = require('./rosterGate.service');
+const { rosteredTwinId } = require('./playerIdentity.service');
 // The one Draft room adapter (#745), injected the same way the Pick clock reads
 // it: in the WORKER (scheduled autostart) its transport is the Redis emitter, so
 // the draft_start activity and the state refresh below are published rather than
@@ -155,6 +156,11 @@ async function startDraft({ leagueId, userId = null, within }) {
           ROSTER_GATE.WAIVER_HOLD,
         ],
       });
+      // The second-id guard (#3203). This loop writes the roster itself, not through
+      // rosterMove.add, so it asks the guard here, before either insert (#3304).
+      if ((await rosteredTwinId(client, { leagueId, playerId: keeperPick.playerId })) !== null) {
+        throw new DraftError(409, 'player is already rostered in this league');
+      }
       await client.query(
         `INSERT INTO "draft_picks" ("league_id", "team_id", "player_id", "pick_number", "is_keeper")
          VALUES ($1, $2, $3, $4, true)`,

@@ -510,9 +510,9 @@ test('undoDrop: past the two-minute window it refuses and leaves pending claims 
   fake.assertClean();
 });
 
-test('undoDrop: a kickoff re-upsert of the same hold cannot reopen the window (#2546)', async (t) => {
-  // The window reads created_at; the hold write's ON CONFLICT moves only the
-  // clear time, so a re-upsert leaves the first write - and the window - alone.
+test('undoDrop: a re-drop restarts the window from its own write; a kickoff re-upsert keeps it (#2546, #3260)', async (t) => {
+  // The window reads created_at. A drop's write rewrites it (#3260); the kickoff tick's
+  // re-upsert keeps it (keepExistingDrop), so it cannot reopen an expired window.
   const fake = createFakePool([
     [insert('waiver_players'), () => ({ rows: [] })],
   ]).install(t);
@@ -528,7 +528,8 @@ test('undoDrop: a kickoff re-upsert of the same hold cannot reopen the window (#
 
   const conflict = fake.calls[0].text.slice(fake.calls[0].text.indexOf('ON CONFLICT'));
   assert.match(conflict, /DO UPDATE SET "available_at" = GREATEST/);
-  assert.doesNotMatch(conflict, /"created_at"|"dropped_by_team_id"/);
+  assert.match(conflict, /CASE WHEN \$8::boolean THEN "waiver_players"\."created_at"/);
+  assert.equal(fake.calls[0].params[7], false, 'a drop rewrites the clock');
   // The first write is the write instant, not the transaction's start (#2546
   // review f1): a drop that waited on the league lock must not arrive expired.
   assert.match(fake.calls[0].text, /"interrupted_ir_attested", "created_at"\)/);
@@ -691,21 +692,22 @@ test('undoDrop: withdraws every pending claim on the player in this league, noti
     { id: 3, league_id: 1, player_id: 600, owner_id: 23, status: 'pending' },
     { id: 4, league_id: 2, player_id: 500, owner_id: 24, status: 'pending' },
   ];
-  const pendingOn = (leagueId, playerId) => claims.filter(
-    (c) => c.league_id === leagueId && c.player_id === playerId && c.status === 'pending'
+  const pendingOn = (leagueId, playerIds) => claims.filter(
+    (c) => c.league_id === leagueId && playerIds.includes(c.player_id) && c.status === 'pending'
   );
   const fake = undoWorld({
     rostered: 1,
     stashed: 0,
     extra: [
-      [/^UPDATE "waiver_claims" SET "status" = 'cancelled'/, (text, [leagueId, playerId]) => {
-        const hit = pendingOn(leagueId, playerId);
+      // Takes the scalar the cancel sent before #3342 and the identity-set array after it.
+      [/^UPDATE "waiver_claims" SET "status" = 'cancelled'/, (text, [leagueId, playerIds]) => {
+        const hit = pendingOn(leagueId, [].concat(playerIds));
         hit.forEach((c) => { c.status = 'cancelled'; });
-        return { rows: hit.map((c) => ({ id: c.id, owner_id: c.owner_id })) };
+        return { rows: hit.map((c) => ({ id: c.id, player_id: c.player_id, owner_id: c.owner_id })) };
       }],
       [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
       [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [leagueId, [playerId]]) => ({
-        rows: pendingOn(leagueId, playerId).slice(0, 1).map(() => ({ player_id: playerId, available_at: null, claim: true })),
+        rows: pendingOn(leagueId, [playerId]).slice(0, 1).map(() => ({ player_id: playerId, available_at: null, claim: true })),
       })],
       [insert('notifications'), () => ({ rows: [] })],
     ],
@@ -723,5 +725,44 @@ test('undoDrop: withdraws every pending claim on the player in this league, noti
   assert.match(notes[0].params[3], /no longer available.*drop was undone/);
   assert.deepEqual(JSON.parse(notes[0].params[4]), { claimId: 1, playerId: 500 });
   assert.equal(await onWaivers(fake, { league: { id: 1 }, playerId: 500 }), false, 'the waiver gate is clear once the undo commits');
+  fake.assertClean();
+});
+
+test('undoDrop: a pending claim on a twin of the player is withdrawn too, and each claimant is told his own player id (#3342)', async (t) => {
+  // Player 501 is 500's twin: the identity read answers both ids for either one.
+  const claims = [
+    { id: 1, league_id: 1, player_id: 500, owner_id: 21, status: 'pending' },
+    { id: 2, league_id: 1, player_id: 501, owner_id: 22, status: 'pending' },
+    { id: 3, league_id: 1, player_id: 600, owner_id: 23, status: 'pending' },
+    { id: 4, league_id: 2, player_id: 501, owner_id: 24, status: 'pending' },
+  ];
+  const fake = undoWorld({
+    rostered: 1,
+    stashed: 0,
+    extra: [
+      [/^WITH "target" AS \(/, () => ({ rows: [{ id: 500 }, { id: 501 }] })],
+      [update('waiver_claims'), (text, [leagueId, playerIds]) => {
+        const hit = claims.filter((c) => c.league_id === leagueId && [].concat(playerIds).includes(c.player_id) && c.status === 'pending');
+        hit.forEach((c) => { c.status = 'cancelled'; });
+        return { rows: hit.map((c) => ({ id: c.id, player_id: c.player_id, owner_id: c.owner_id })) };
+      }],
+      [insert('notifications'), () => ({ rows: [] })],
+    ],
+  }).install(t);
+  recordBenching(t, fake);
+  recordRestoring(t);
+
+  await undoDrop({ leagueId: 1, userId: 7, playerId: 500 });
+
+  assert.deepEqual(claims.map((c) => c.status), ['cancelled', 'cancelled', 'pending', 'pending']);
+  const [cancel] = fake.matching(update('waiver_claims'));
+  assert.deepEqual(cancel.params, [1, [500, 501]], 'scoped to this league and the identity set');
+  assert.match(cancel.text, /"waiver_claims"\."player_id" = ANY\(\$2\)/);
+  assert.match(cancel.text, /RETURNING "waiver_claims"\."id", "waiver_claims"\."player_id", "teams"\."owner_id"/);
+  const notes = fake.matching(insert('notifications'));
+  assert.deepEqual(notes.map((n) => [n.params[0], JSON.parse(n.params[4])]), [
+    [21, { claimId: 1, playerId: 500 }],
+    [22, { claimId: 2, playerId: 501 }],
+  ]);
   fake.assertClean();
 });

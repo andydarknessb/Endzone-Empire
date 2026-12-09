@@ -56,6 +56,7 @@ const LineupLedger = forwardRef(function LineupLedger({
   selectedEntryId,
   onRowClick,
   canDropEntry,
+  dropLockedReason = null,
   onRequestDrop,
   onOpenDecisionCard,
   mobileTab,
@@ -138,6 +139,7 @@ const LineupLedger = forwardRef(function LineupLedger({
       // a genuinely eligible target stay clickable during a swap.
       disabled: Boolean(disabled) || spent(entry) || (rowShowsEligibility && !eligible),
       canDrop: Boolean(entry && !spent(entry) && canDropEntry?.(entry)),
+      dropLockedReason,
       reserveDropTrack,
       onRowClick: handleRowClick,
       slotType: row.slotType,
@@ -165,6 +167,15 @@ const LineupLedger = forwardRef(function LineupLedger({
         section: inStarters ? 'starters' : 'bench',
         select: rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`) ?? null,
       };
+    },
+    // The first row drawn in a section that can take focus, empty rows included. A disabled select
+    // (a spent row, or a row no open swap reaches) cannot take focus, so it is passed over. Bench draws its IR rows first.
+    firstRowIn(section) {
+      for (const row of section === 'starters' ? starters : [...ir, ...bench]) {
+        const select = rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`);
+        if (select && !select.disabled) return { section, select };
+      }
+      return null;
     },
     // The Starter row a move from Bench changed (#2967): by Player id, or for a Slot left empty by its type.
     scrollStarterIntoView(target) {

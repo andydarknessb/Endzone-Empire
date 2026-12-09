@@ -12,21 +12,22 @@
  *   1. Two writes to the SAME (league, player) row, in EITHER order, leave
  *      `available_at` at the LATER of the two instants - never the more
  *      recent WRITE, the greater VALUE.
- *   2. A second write with no dropping team, conflicting with a row a first
- *      write already gave a dropping team and an interrupted stash, leaves
- *      those three columns exactly as the first write set them - the second
- *      caller's null/default values are never applied on conflict.
+ *   2. A kickoff tick's write (`keepExistingDrop`), conflicting with a row a
+ *      drop already wrote, leaves the dropping team, `created_at` and the
+ *      interrupted stash exactly as the drop set them.
+ *   3. A drop on a row another drop wrote rewrites all of them: the second
+ *      Team names the row, its `created_at` moves forward, and the first
+ *      drop's stash does not survive (#3260).
+ *   4. A re-drop by another Team takes the undo through the real `undoDrop`:
+ *      the first Team is refused, the second Team's undo succeeds, and a
+ *      kickoff tick between the two leaves the second Team's row alone (#3260).
  *
  * Red-tell (verified by hand while writing this file, not automated here):
- * reverting placeOnWaivers' ON CONFLICT clause to
- *   DO UPDATE SET "available_at" = EXCLUDED."available_at", "updated_at" = now(),
- *                 "dropped_by_team_id" = EXCLUDED."dropped_by_team_id",
- *                 "interrupted_slot" = EXCLUDED."interrupted_slot",
- *                 "interrupted_ir_attested" = EXCLUDED."interrupted_ir_attested"
- * (the pre-#1375 base) turns both tests below red: test 1's "later write
- * moves it backward" case fails because the base clause always takes
- * EXCLUDED, and test 2 fails because the second write's null dropping team
- * blanks the first write's real one.
+ * making the tick's write take EXCLUDED for the drop columns (the flag ignored)
+ * turns test 2 red; making a drop keep the existing row (the flag always true)
+ * turns tests 3 and 4 red. The pre-#1375 base (`"dropped_by_team_id" =
+ * EXCLUDED."dropped_by_team_id"`, no CASE) also turns test 1 red, since it
+ * always takes EXCLUDED.
  *
  * Runs ONLY where a disposable Postgres is available, gated twice: PG_TESTS=1
  * (or its own PLACE_ON_WAIVERS_PG_TESTS=1) must be set to exactly '1', and
@@ -67,12 +68,13 @@ if (!ENABLED) {
   });
   // The real code under test, connecting through server/modules/pool, which
   // reads the same PG* variables when no DATABASE_URL is present.
-  const { placeOnWaivers } = require('../services/waiver.service');
+  const { placeOnWaivers, placeOnWaiversForPlayers } = require('../services/waiver.service');
+  const { undoDrop } = require('../services/draft.service');
   const modulePool = require('../modules/pool');
 
-  // A season of its own; nothing here reads or writes nfl_games or any other
-  // season-keyed table, so collision with another suite's seed data is not a
-  // concern, but a distinct value keeps a human scanning `leagues` honest.
+  // A season of its own: nothing here reads nfl_games, but the undo's bench
+  // writes lineup entries for this season, so the value must not collide with
+  // another suite's seed rows.
   const SEASON = 2096;
   const CURRENT_WEEK = 2;
 
@@ -80,10 +82,12 @@ if (!ENABLED) {
   let leagueId = null;
   let teamId = null;
   let playerId = null;
+  let secondOwnerId = null;
 
+  // node-pg hands back created_at as a millisecond Date; the ordering checks compare microsecond text.
   async function currentRow() {
     const result = await pool.query(
-      `SELECT "available_at", "dropped_by_team_id", "interrupted_slot", "interrupted_ir_attested"
+      `SELECT "available_at", "dropped_by_team_id", "created_at", "interrupted_slot", "interrupted_ir_attested", to_char("created_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "created_at_us"
        FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
       [leagueId, playerId]
     );
@@ -133,6 +137,7 @@ if (!ENABLED) {
     if (leagueId != null) await pool.query(`DELETE FROM "leagues" WHERE "id" = $1`, [leagueId]);
     if (playerId != null) await pool.query(`DELETE FROM "players" WHERE "id" = $1`, [playerId]);
     if (ownerId != null) await pool.query(`DELETE FROM "users" WHERE "id" = $1`, [ownerId]);
+    if (secondOwnerId != null) await pool.query(`DELETE FROM "users" WHERE "id" = $1`, [secondOwnerId]);
     await pool.end();
     await modulePool.end();
   });
@@ -158,7 +163,7 @@ if (!ENABLED) {
     assert.equal(row.available_at.toISOString(), later.toISOString(), 'a later write moves the clear forward');
   });
 
-  test('ON CONFLICT never applies a second write\'s dropping team or interrupted-stash columns', async () => {
+  test('ON CONFLICT: a kickoff tick keeps a drop\'s dropping team, clock and interrupted stash', async () => {
     const dropClear = new Date('2026-09-14T18:00:00Z');
     const weekClear = new Date('2026-09-16T23:15:00Z');
 
@@ -168,14 +173,86 @@ if (!ENABLED) {
       leagueId, playerId, waiverPeriodHours: 24, availableAt: dropClear,
       droppedByTeamId: teamId, interruptedSlot: 'IR', interruptedIrAttested: true,
     });
+    const dropped = await currentRow();
     // The kickoff hold job's own call conflicts: no dropping team, a later
-    // clear.
-    await placeOnWaivers(pool, { leagueId, playerId, waiverPeriodHours: 24, availableAt: weekClear });
+    // clear, and it keeps the drop's record.
+    await placeOnWaivers(pool, { leagueId, playerId, waiverPeriodHours: 24, availableAt: weekClear, keepExistingDrop: true });
 
     const row = await currentRow();
     assert.equal(row.available_at.toISOString(), weekClear.toISOString(), 'the clear time moved to the later write');
-    assert.equal(row.dropped_by_team_id, teamId, 'the dropping team survives a conflicting write that named none');
-    assert.equal(row.interrupted_slot, 'IR', 'the interrupted slot survives a conflicting write that named none');
-    assert.equal(row.interrupted_ir_attested, true, 'the IR attestation survives a conflicting write that named none');
+    assert.equal(row.dropped_by_team_id, teamId, 'the dropping team survives the tick');
+    assert.equal(row.created_at.getTime(), dropped.created_at.getTime(), 'the undo clock survives the tick');
+    assert.equal(row.interrupted_slot, 'IR', 'the interrupted slot survives the tick');
+    assert.equal(row.interrupted_ir_attested, true, 'the IR attestation survives the tick');
+  });
+
+  test('ON CONFLICT: a re-drop by another Team names that Team, restarts the undo clock and takes its own stash (#3260)', async () => {
+    const clear = new Date('2026-09-14T18:00:00Z');
+    // A CPU-managed Team (no owner): one owner may hold one Team per League.
+    const second = await pool.query(
+      `INSERT INTO "teams" ("league_id", "owner_id", "name")
+       VALUES ($1, NULL, 'PG Second Dropper') RETURNING "id"`,
+      [leagueId]
+    );
+    const secondTeamId = second.rows[0].id;
+
+    await placeOnWaivers(pool, {
+      leagueId, playerId, waiverPeriodHours: 24, availableAt: clear,
+      droppedByTeamId: teamId, interruptedSlot: 'IR', interruptedIrAttested: true,
+    });
+    const first = await currentRow();
+    await placeOnWaivers(pool, { leagueId, playerId, waiverPeriodHours: 24, availableAt: clear, droppedByTeamId: secondTeamId });
+
+    const row = await currentRow();
+    assert.equal(row.dropped_by_team_id, secondTeamId, 'the row names the Team that dropped him last');
+    assert.ok(row.created_at_us > first.created_at_us, 'the undo window runs from the re-drop');
+    assert.equal(row.interrupted_slot, null, 'the first drop\'s stash does not survive the re-drop');
+    assert.equal(row.interrupted_ir_attested, false, 'nor its attestation');
+    assert.equal(row.available_at.toISOString(), clear.toISOString(), 'the clear time is still greater-of');
+  });
+
+  test('a re-drop by another Team takes the undo: t2 is refused, t3 undoes it, and a tick between leaves t3\'s row alone (#3260)', async () => {
+    const second = await pool.query(
+      `INSERT INTO "users" ("username", "email", "password")
+       VALUES ('pow_owner2', 'pow-owner2@example.invalid', 'x') RETURNING "id"`
+    );
+    secondOwnerId = second.rows[0].id;
+    const t3 = await pool.query(
+      `INSERT INTO "teams" ("league_id", "owner_id", "name")
+       VALUES ($1, $2, 'PG Second Dropper') RETURNING "id"`,
+      [leagueId, secondOwnerId]
+    );
+    const t3Id = t3.rows[0].id;
+    const weekClear = new Date('2026-09-16T23:15:00Z');
+
+    // t2 drops him, interrupting an IR stash; t3 then drops him again.
+    await placeOnWaivers(pool, {
+      leagueId, playerId, waiverPeriodHours: 24,
+      droppedByTeamId: teamId, interruptedSlot: 'IR', interruptedIrAttested: true,
+    });
+    const firstDrop = await currentRow();
+    await placeOnWaivers(pool, {
+      leagueId, playerId, waiverPeriodHours: 24,
+      droppedByTeamId: t3Id,
+    });
+    const reDrop = await currentRow();
+    assert.equal(reDrop.dropped_by_team_id, t3Id, 'the row names t3');
+    assert.ok(reDrop.created_at_us > firstDrop.created_at_us, 't3\'s drop restarts the undo clock');
+
+    // The kickoff tick runs after the re-drop and leaves t3's row alone.
+    await placeOnWaiversForPlayers(pool, {
+      leagueId, playerIds: [playerId], waiverPeriodHours: 24, availableAt: weekClear, keepExistingDrop: true,
+    });
+    const afterTick = await currentRow();
+    assert.equal(afterTick.dropped_by_team_id, t3Id, 'a tick leaves t3\'s row alone');
+    assert.equal(afterTick.created_at.getTime(), reDrop.created_at.getTime(), 'and its undo clock');
+
+    // t2's undo is refused; t3's undo of its own drop goes through.
+    await assert.rejects(
+      undoDrop({ leagueId, userId: ownerId, playerId }),
+      { statusCode: 409, message: /too late to undo/ }
+    );
+    await undoDrop({ leagueId, userId: secondOwnerId, playerId });
+    assert.equal(await currentRow(), null, 't3\'s undo takes the hold');
   });
 }

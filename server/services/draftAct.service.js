@@ -323,6 +323,22 @@ async function setOrder({ leagueId, userId, order, randomize }) {
 }
 
 /**
+ * The rosters a League's rollover archived for the season before its current one,
+ * or null when there is none (its first season). Keeper rules read it for a Team
+ * whose current roster is empty (#3256).
+ */
+async function archivedRosters(db, leagueId) {
+  const result = await db.query(
+    `SELECT "league_history"."rosters" FROM "league_history"
+       JOIN "leagues" ON "leagues"."id" = "league_history"."league_id"
+      WHERE "league_history"."league_id" = $1
+        AND "league_history"."season" = "leagues"."current_season" - 1`,
+    [leagueId]
+  );
+  return result.rows[0] ? result.rows[0].rosters : null;
+}
+
+/**
  * Replace the whole keeper list. Commissioner only, while the Draft is pending and
  * before the keeper deadline. Its refusals are DraftErrors; a foreign-key fault
  * (23503) on the INSERT rolls back and reaches the route, which maps it.
@@ -354,6 +370,7 @@ async function saveKeepers({ leagueId, userId, keepers }) {
       rosterByTeam,
       keeperCount: league.keeper_count,
       draftRosterSize: draftRosterSize(league),
+      archivedRosters: await archivedRosters(client, leagueId),
     });
     if (errors.length > 0) {
       throw new DraftError(400, errors.join('; '));
@@ -526,5 +543,6 @@ module.exports = {
   setReady,
   setOrder,
   saveKeepers,
+  archivedRosters,
   correctLatestPick,
 };
