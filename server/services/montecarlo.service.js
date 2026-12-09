@@ -2,8 +2,7 @@ const pool = require('../modules/pool');
 const { computeStandings, pairBySeed } = require('./season.service');
 const { parseLineupSettings } = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
-const { getWeekProjections } = require('./projection.service');
-const { poolPointsMap } = require('./poolProjection');
+const projectionService = require('./projection.service');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { isPickemOnly } = require('./leagueType');
 const { decideChampion } = require('./seasonChampion');
@@ -304,16 +303,24 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
     if (history.has(m.away_team_id)) history.get(m.away_team_id).push(Number(m.away_score));
   }
 
-  // Roster-strength projection: optimal projected lineup per team
-  const projections = await getWeekProjections({ season, week });
-  const pointsFor = poolPointsMap(projections);
-  const { rosterSlots } = parseLineupSettings(league);
+  // Roster strength: every rostered player priced under THIS League's scoring
+  // (ADR 0024). The Pool projection is default-scoring, so it never reaches a model.
   const rosterResult = await pool.query(
     `SELECT "team_players"."team_id", "team_players"."player_id", "players"."position"
      FROM "team_players" JOIN "players" ON "players"."id" = "team_players"."player_id"
      WHERE "team_players"."league_id" = $1`,
     [leagueId]
   );
+  const weekly = await projectionService.getWeeklyProjections({
+    season, week, league, playerIds: rosterResult.rows.map((row) => row.player_id),
+  });
+  const pointsFor = new Map();
+  for (const row of rosterResult.rows) {
+    const points = weekly.pointsFor(row.player_id);
+    if (points != null) pointsFor.set(row.player_id, points);
+  }
+  const { rosterSlots } = parseLineupSettings(league);
+  // Optimal projected lineup per team
   const rosters = new Map(teams.map((t) => [t.id, []]));
   for (const row of rosterResult.rows) {
     if (rosters.has(row.team_id)) {

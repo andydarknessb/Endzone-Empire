@@ -12,7 +12,10 @@ const {
   withRankChange,
   computeLeagueOdds,
 } = require('../services/montecarlo.service');
-const { createFakePool, select } = require('./helpers/fakePool');
+const { createFakePool, select, insert } = require('./helpers/fakePool');
+const projectionService = require('../services/projection.service');
+const { optimalLineup } = require('../services/lineupOptimizer');
+const { parseLineupSettings } = require('../services/lineup.service');
 
 test('mulberry32 is deterministic for a given seed and in [0, 1)', () => {
   const a = mulberry32(42);
@@ -423,4 +426,62 @@ test('#3271 a consolation final never makes a Team a playoff qualifier or the ch
   assert.equal(odds.get(4).playoffOdds, 0, 'a consolation loser did not make the playoffs');
   assert.equal(odds.get(2).titleOdds, 1, 'the final winner is the champion');
   assert.equal(odds.get(3).titleOdds, 0, 'the consolation winner is not the champion');
+});
+
+test('computeLeagueOdds prices each Team under the League scoring: one Weekly read for every rostered player, never the pool map', async (t) => {
+  const league = {
+    id: 1, season_status: 'regular', draft_status: 'complete', pickem_only: false,
+    current_season: 2026, current_week: 3, regular_season_weeks: 14, playoff_teams: 2,
+  };
+  const teams = [1, 2].map((id) => ({ id, name: `Team ${id}` }));
+  const roster = [
+    { team_id: 1, player_id: 101, position: 'QB' }, { team_id: 1, player_id: 102, position: 'RB' },
+    { team_id: 1, player_id: 103, position: 'RB' }, { team_id: 1, player_id: 104, position: 'WR' },
+    { team_id: 1, player_id: 105, position: 'WR' }, { team_id: 1, player_id: 106, position: 'TE' },
+    { team_id: 1, player_id: 107, position: 'K' }, { team_id: 1, player_id: 108, position: 'DEF' },
+    { team_id: 2, player_id: 201, position: 'QB' }, { team_id: 2, player_id: 202, position: 'RB' },
+    { team_id: 2, player_id: 203, position: 'WR' }, { team_id: 2, player_id: 204, position: 'WR' },
+    { team_id: 2, player_id: 205, position: 'TE' }, { team_id: 2, player_id: 206, position: 'K' },
+    { team_id: 2, player_id: 207, position: 'DEF' },
+  ];
+  const weekly = new Map(roster.map((r, i) => [r.player_id, 3 + i * 1.75]));
+  const calls = [];
+  t.mock.method(projectionService, 'getWeeklyProjections', async (args) => {
+    calls.push(args);
+    return { pointsFor: (playerId) => weekly.get(playerId) ?? null };
+  });
+  t.mock.method(projectionService, 'getWeekProjections', () => {
+    throw new Error('the pool projection must not price a League');
+  });
+  let stored = null;
+  const fake = createFakePool([
+    [select('leagues'), () => ({ rows: [league] })],
+    [select('teams'), () => ({ rows: teams })],
+    [select('matchups'), () => ({ rows: [] })],
+    [select('team_players'), () => ({ rows: roster })],
+    [insert('league_analytics'), (text, params) => {
+      stored = JSON.parse(params[3]);
+      return { rows: [] };
+    }],
+    [/^/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
+
+  assert.equal(calls.length, 1, 'one Weekly read prices the whole League');
+  assert.deepStrictEqual(calls[0].league, league);
+  assert.deepStrictEqual(new Set(calls[0].playerIds), new Set(roster.map((r) => r.player_id)));
+
+  // Expected: the real optimalLineup total over the League's own slots, filled, rounded as powerRankings rounds.
+  const { rosterSlots } = parseLineupSettings(league);
+  const expectedAvg = (teamId) => {
+    const candidates = roster
+      .filter((r) => r.team_id === teamId)
+      .map((r) => ({ playerId: r.player_id, position: r.position }));
+    const total = optimalLineup({ rosterSlots, candidates, pointsFor: weekly, fillEverySlot: true }).total;
+    return Math.round(total * 100) / 100;
+  };
+  const avg = new Map(stored.rankings.map((r) => [r.teamId, r.avgScore]));
+  assert.equal(avg.get(1), expectedAvg(1), 'Team 1 Avg Score is its League-scored lineup');
+  assert.equal(avg.get(2), expectedAvg(2), 'Team 2 Avg Score is its League-scored lineup');
 });

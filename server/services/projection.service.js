@@ -58,10 +58,9 @@ const PUBLIC = Symbol('PUBLIC');
  * 1. `getWeekProjections` — the ORIGINAL pool-wide extrapolator: a player's
  *    projection is the average of his played weeks' stored `fantasy_points`,
  *    under DEFAULT scoring, cached in `player_projections`. Trade, waiver,
- *    matchup, public-ranking and Monte Carlo consumers all read it, they read
- *    it for the whole NFL player pool at once, and none of them passes a
- *    league. It is preserved verbatim so this change moves none of their
- *    numbers.
+ *    matchup and public-ranking consumers all read it, they read it for the
+ *    whole NFL player pool at once, and none of them passes a league. It is
+ *    preserved verbatim so this change moves none of their numbers.
  *
  * 2. `getWeeklyProjections` — `free_baseline_v2`: a league-scoring-aware,
  *    explainable, distributional projection for a SPECIFIC set of players
