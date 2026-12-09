@@ -1,5 +1,5 @@
 import React from "react";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, useLocation } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
@@ -1830,6 +1830,23 @@ describe("roster moves from the row (#1974)", () => {
 
     await waitFor(() => expect(apiClient.delete).toHaveBeenCalled());
     await waitFor(() => expect(drop).toHaveFocus());
+  });
+
+  // #3326: a press that does not focus its button (a tap in Safari) still moves no focus when the dropped row stays in the list.
+  test("a drop whose row stays in the list moves no focus, even from a press that did not focus its button (#3326)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    // The dropped Player is still listed, now a free agent: his row keeps its button.
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [player({ id: 3, name: "My Starter" }), other] }); return Promise.resolve({}); });
+    renderWithProviders(<PlayerManagement />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Drop My Starter" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Drop My Starter?" })).getByRole("button", { name: "Drop" }));
+
+    await waitFor(() => expect(apiClient.delete).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Add My Starter" })).toBeInTheDocument();
+    expect(screen.getByTestId("player-list-heading")).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
   });
 
   test("a My team row's Drop is disabled while the phase blocks roster moves", async () => {

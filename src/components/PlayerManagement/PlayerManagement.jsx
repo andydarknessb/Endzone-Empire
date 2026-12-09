@@ -179,14 +179,14 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
-  // #3326: a My team row's Drop asks for the list-heading hand-off once its drop lands or its 404 re-read lands; a refusal re-reads
-  // nothing. The control that opened the dialog is what the hand-off holds, so focus stays on it until its row leaves the list.
+  // #3326: a My team row's Drop asks for the list-heading hand-off once its drop lands or its 404 re-read lands. The ask is
+  // carried into the list read it starts, and that read hands it on only if the dropped Player has left the list.
   const dropAskRef = useRef(null);
+  const dropReadRef = useRef(null);
   const dropRefresh = () => {
-    const ask = dropAskRef.current;
+    dropReadRef.current = dropAskRef.current;
     dropAskRef.current = null;
-    if (ask) handOff.request({ key: "list-heading", from: ask.from, preventScroll: true });
-    return refreshAfterAction();
+    return refreshAfterAction().finally(() => { dropReadRef.current = null; });
   };
   const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
     leagueId: selectedLeague,
@@ -194,13 +194,9 @@ function PlayerManagement() {
   });
   const requestRowDrop = useCallback((player) => {
     const opener = document.activeElement;
-    dropAskRef.current = { from: opener === document.body ? null : opener };
+    dropAskRef.current = { playerId: player.id, from: opener === document.body ? null : opener };
     requestDrop({ playerId: player.id, name: player.name });
   }, [requestDrop]);
-  const cancelDrop = () => {
-    dropAskRef.current = null;
-    closeDropConfirmation();
-  };
   // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One pending id, as Add and
   // Claim track theirs: a second press takes over the disabled state and each request clears only its own id. Once the list is
   // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
@@ -503,6 +499,12 @@ function PlayerManagement() {
         onLoaded={({ players: nextPlayers, context: nextContext }) => {
           setPlayers(nextPlayers);
           setContext(nextContext);
+          // #3326: a drop's list read hands focus to the heading only once the dropped Player has left the list.
+          const dropAsk = dropReadRef.current;
+          dropReadRef.current = null;
+          if (dropAsk && !nextPlayers.some((p) => p.id === dropAsk.playerId)) {
+            handOff.request({ key: "list-heading", from: dropAsk.from, preventScroll: true });
+          }
           // Focus in the panel goes to the page heading; focus elsewhere (a search field) stays put (#3067).
           if (listErrorRef.current?.contains(document.activeElement)) {
             handOff.request({ key: "list-heading", from: document.activeElement, preventScroll: true });
@@ -563,7 +565,7 @@ function PlayerManagement() {
         onClose={() => setAddDropPlayer(null)}
         onAdded={refreshAfterAction}
       />
-      <DropConfirmationDialog entry={dropCandidate} onClose={cancelDrop} onConfirm={confirmDrop} />
+      <DropConfirmationDialog entry={dropCandidate} onClose={closeDropConfirmation} onConfirm={confirmDrop} />
       </Box>
     </Box>
   );

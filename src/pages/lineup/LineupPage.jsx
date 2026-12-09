@@ -358,10 +358,6 @@ export default function LineupPage() {
     dropAskRef.current = null;
     drop.requestDrop(entry);
   };
-  const cancelDrop = () => {
-    dropAskRef.current = null;
-    drop.closeDropConfirmation();
-  };
 
   const decisionCardEntry = (lineup?.entries || []).find((e) => e.playerId === decisionCardEntryId) || null;
   // Called shots (#1856): the actions re-read the advice when they land, since
@@ -857,7 +853,7 @@ export default function LineupPage() {
       />
       <DropConfirmationDialog
         entry={drop.dropCandidate}
-        onClose={cancelDrop}
+        onClose={drop.closeDropConfirmation}
         onConfirm={drop.confirmDrop}
       />
       {/* #1515 (T19): the managed set (entries/onSwap/onRequestDrop/

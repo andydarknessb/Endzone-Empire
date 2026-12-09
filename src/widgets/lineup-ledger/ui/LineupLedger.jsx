@@ -166,11 +166,14 @@ const LineupLedger = forwardRef(function LineupLedger({
         select: rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`) ?? null,
       };
     },
-    // The first row drawn in a section, empty rows included (CONTEXT.md, Focus hand-off): Bench draws its IR rows first.
+    // The first row drawn in a section that can take focus, empty rows included (CONTEXT.md, Focus hand-off). A disabled select
+    // (a spent row, or a row no open swap reaches) cannot take focus, so it is passed over. Bench draws its IR rows first.
     firstRowIn(section) {
-      const row = (section === 'starters' ? starters : [...ir, ...bench])[0];
-      if (!row) return null;
-      return { section, select: rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`) ?? null };
+      for (const row of section === 'starters' ? starters : [...ir, ...bench]) {
+        const select = rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`);
+        if (select && !select.disabled) return { section, select };
+      }
+      return null;
     },
     // The Starter row a move from Bench changed (#2967): by Player id, or for a Slot left empty by its type.
     scrollStarterIntoView(target) {

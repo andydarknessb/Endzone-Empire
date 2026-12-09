@@ -1773,6 +1773,23 @@ test('a refused drop returns focus to its Drop button and moves nothing (#3326 c
   expect(document.activeElement).toBe(drop);
 });
 
+test('a dropped row whose first section row cannot take focus hands it to the next row that can (#3326)', async () => {
+  const user = userEvent.setup();
+  // The first IR row is spent, so its select is disabled and cannot take focus.
+  const spentIr = lineupBody().entries.map((e) => (e.id === 20 ? { ...e, spent: true } : e));
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ body: { entries: [...spentIr, BENCH_TWO] } }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), lineupBody({ body: { entries: spentIr } }));
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+
+  await waitFor(() => expect(screen.getByTestId('ledger-bench-section')).toContainElement(document.activeElement));
+  expect(document.activeElement).toBeEnabled();
+  expect(document.activeElement).not.toBe(screen.getByTestId('slot-row-IR-0-select'));
+});
+
 test('a refused apply rolls the optimistic move back', async () => {
   const user = userEvent.setup();
   apiClient.put.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });
