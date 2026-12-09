@@ -320,6 +320,24 @@ test.each([
   expect(screen.queryByTestId('transactions-locked-banner')).not.toBeInTheDocument();
 });
 
+test('a locked League disables Accept Trade, described by the lock reason, and posts nothing; Decline and Counter stay enabled', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreen();
+  const c = await findCard();
+  await screen.findByTestId('transactions-locked-banner');
+
+  const accept = c.getByRole('button', { name: 'Accept Trade' });
+  expect(accept).toBeDisabled();
+  expect(accept).toHaveAccessibleDescription(LOCK_COPY);
+  await userEvent.click(accept);
+  expect(apiClient.post).not.toHaveBeenCalled();
+
+  expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
+  expect(c.getByRole('button', { name: 'Counter' })).toBeEnabled();
+});
+
 test('propose trade dialog flow posts the correct body, toasts, and refetches', async () => {
   mockGetSequence({ trades: [] });
   apiClient.post.mockResolvedValue({});

@@ -485,7 +485,13 @@ function TradeCenter() {
 
     const actions = [];
     if (isReceivingTeam && trade.status === 'pending') {
-      actions.push({ key: 'accept', label: 'Accept Trade', onClick: () => handleAccept(trade) });
+      actions.push({
+        key: 'accept',
+        label: 'Accept Trade',
+        onClick: () => handleAccept(trade),
+        disabled: transactionsLocked,
+        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+      });
       actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
       actions.push({ key: 'counter', label: 'Counter', onClick: () => handleOpenCounter(trade) });
     }
