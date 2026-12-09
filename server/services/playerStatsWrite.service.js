@@ -24,7 +24,8 @@
  *
  * A replace-kind source is authoritative for the keys it owns (an owned key the
  * fresh line does not carry is removed) and carries every key it does not own
- * from the prior line. A patch-kind source writes its owned keys onto the prior
+ * from the prior line, except a TD-length list longer than its TD count, which a
+ * correction drops (TD_LENGTH_COUNTS). A patch-kind source writes its owned keys onto the prior
  * line and leaves the rest alone. Fresh keys a source does not own are ignored;
  * the cross-check tests (server/test/statKeyOwnership.test.js) fail when a
  * builder emits one, so a new key has to be added here on purpose.
@@ -98,7 +99,8 @@ const WEEK_KEYS = [...WEEK_YARDAGE_KEYS, ...WEEK_SHARE_EPA_KEYS];
 
 // Everything the wholesale nflverse rewrite emits (normalizeNflversePlayerStats
 // and buildDstStatUpdates). Not the TD-length lists (play-by-play only) and not
-// the snap keys (their own feed): a correction carries those from the prior line.
+// the snap keys (their own feed): a correction carries those from the prior line,
+// bounded by their counts (TD_LENGTH_COUNTS).
 const CORRECTION_KEYS = [
   'gameTeam', 'gameOpponent',
   'usagePassAttempts', 'usageCompletions', 'usageCarries', 'usageTargets', 'usageAirYards',
@@ -113,6 +115,12 @@ const CORRECTION_KEYS = [
   ...WEEK_SHARE_EPA_KEYS,
   ...BOX_TEAM_DEFENSE_KEYS,
 ];
+
+// A length list follows its count (#3272). A correction cannot say which touchdown
+// each length belonged to, so a list longer than its count (absent counts as 0) goes whole.
+const TD_LENGTH_COUNTS = {
+  passingTDLengths: 'passingTDs', rushingTDLengths: 'rushingTDs', receivingTDLengths: 'receivingTDs',
+};
 
 const unique = (list) => [...new Set(list)];
 
@@ -129,7 +137,7 @@ const STAT_KEY_OWNERSHIP = {
     creates: 'always',
     keepIfAbsent: BOX_KEEP_IF_ABSENT,
   },
-  'nflverse-correction': { kind: 'replace', keys: unique(CORRECTION_KEYS), creates: 'always' },
+  'nflverse-correction': { kind: 'replace', keys: unique(CORRECTION_KEYS), creates: 'always', lengthCounts: TD_LENGTH_COUNTS },
   'nflverse-week': {
     kind: 'patch',
     keys: WEEK_KEYS,
@@ -174,6 +182,9 @@ function storedStatLine({ source, fresh, prior }) {
     // Owned keys the source may leave out without removing them (keepIfAbsent).
     for (const key of rule.keepIfAbsent || []) {
       if (stats[key] === undefined && hasPrior && prior[key] !== undefined) stats[key] = prior[key];
+    }
+    for (const [list, count] of Object.entries(rule.lengthCounts || {})) {
+      if (Array.isArray(stats[list]) && stats[list].length > (stats[count] || 0)) delete stats[list];
     }
     return { stats };
   }
