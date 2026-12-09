@@ -16,6 +16,10 @@
  * payload - #1514 moved this off the earlier loose `contextFromCard` prop
  * onto `context.fromCard`, which `ui/PlayerDecisionCard.jsx` reads instead).
  *
+ * `transactionsLocked` (#3330): the commissioner's Roster lock, carried on
+ * `myTeam`, `freeAgent` and `waivers` as a boolean (absent reads false). The card
+ * disables its Drop, Add and Claim on it; Bench, Start and swap are never locked.
+ *
  * `playerIds`/`onNavigate` (#1515, restated from the card's own prev/next
  * contract, f5): optional on every builder a caller that opens the card from
  * a LIST uses - `myTeam` (PlayerManagement's read-only own-player open),
@@ -85,6 +89,7 @@ export function myTeam({
   onNavigate,
   onActionDone,
   compareWith,
+  transactionsLocked,
 } = {}) {
   if (typeof managed !== 'boolean') {
     throw new Error('myTeam(...): managed must be a boolean');
@@ -112,6 +117,7 @@ export function myTeam({
     onNavigate,
     onActionDone,
     compareWith: managed ? compareWith : undefined,
+    transactionsLocked: Boolean(transactionsLocked),
   };
 }
 
@@ -125,10 +131,20 @@ export function myTeam({
  * `onDone` both read it. `playerIds`/`onNavigate`: PlayerManagement's own
  * prev/next over the page it opened the card from.
  */
-export function freeAgent({ availability, roster, onActionDone, playerIds, onNavigate } = {}) {
+export function freeAgent({
+  availability, roster, onActionDone, playerIds, onNavigate, transactionsLocked,
+} = {}) {
   requirePlainObject(availability, 'freeAgent(...): availability');
   if (!Array.isArray(roster)) throw new Error('freeAgent(...): roster must be an array');
-  return { kind: 'free_agent', availability, roster, onActionDone, playerIds, onNavigate };
+  return {
+    kind: 'free_agent',
+    availability,
+    roster,
+    onActionDone,
+    playerIds,
+    onNavigate,
+    transactionsLocked: Boolean(transactionsLocked),
+  };
 }
 
 /**
@@ -139,10 +155,20 @@ export function freeAgent({ availability, roster, onActionDone, playerIds, onNav
  * carries, for the same reasons - PlayerManagement and WaiverWire both open
  * this context from a list and both refresh after a claim.
  */
-export function waivers({ availability, roster, onActionDone, playerIds, onNavigate } = {}) {
+export function waivers({
+  availability, roster, onActionDone, playerIds, onNavigate, transactionsLocked,
+} = {}) {
   requirePlainObject(availability, 'waivers(...): availability');
   if (!Array.isArray(roster)) throw new Error('waivers(...): roster must be an array');
-  return { kind: 'waivers', availability, roster, onActionDone, playerIds, onNavigate };
+  return {
+    kind: 'waivers',
+    availability,
+    roster,
+    onActionDone,
+    playerIds,
+    onNavigate,
+    transactionsLocked: Boolean(transactionsLocked),
+  };
 }
 
 /**

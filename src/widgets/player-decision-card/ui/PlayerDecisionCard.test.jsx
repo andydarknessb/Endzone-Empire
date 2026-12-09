@@ -373,6 +373,69 @@ describe('compare', () => {
   });
 });
 
+// #3330: a commissioner Roster lock disables the card's own Drop, Add and Claim, each described by the lock copy.
+describe('commissioner Roster lock (#3330)', () => {
+  const LOCK_COPY = 'Transactions locked by your commissioner';
+
+  test('a free agent with the lock: Add is disabled with the lock copy as its description, and a click posts nothing', async () => {
+    mockCardRoute({ ...RICH_CARD });
+    renderCard({
+      entry: availabilityEntry(),
+      context: freeAgent({ availability: { rosterCount: 10, rosterCapacity: 16 }, roster: [], transactionsLocked: true }),
+    });
+    const add = await screen.findByTestId('add-player-submit');
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(LOCK_COPY);
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test('a waiver claim with the lock: Claim is disabled with the lock copy as its description, and a click posts nothing', async () => {
+    mockCardRoute({ ...RICH_CARD });
+    renderCard({
+      entry: availabilityEntry({ name: 'Michael Wilson', position: 'WR', slot: 'WR', nflTeam: 'ARI' }),
+      context: waivers({ availability: { waiverPriority: 5 }, roster: [], transactionsLocked: true }),
+    });
+    const claim = await screen.findByTestId('claim-player-submit');
+    expect(claim).toBeDisabled();
+    expect(claim).toHaveAccessibleDescription(LOCK_COPY);
+    await userEvent.click(claim);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test('a managed my_team with the lock: Drop is disabled with the lock copy, a click does not drop, and Bench stays enabled', async () => {
+    mockCardRoute({ ...RICH_CARD });
+    const onRequestDrop = jest.fn();
+    renderCard({
+      context: myTeam({
+        managed: true,
+        onSwap: jest.fn(),
+        onRequestDrop,
+        canDropEntry: () => true,
+        entries: [lineupEntry(), bench],
+        transactionsLocked: true,
+      }),
+    });
+    const drop = await screen.findByTestId('decision-card-drop');
+    expect(drop).toBeDisabled();
+    expect(drop).toHaveAccessibleDescription(LOCK_COPY);
+    await userEvent.click(drop);
+    expect(onRequestDrop).not.toHaveBeenCalled();
+    expect(screen.getByTestId('decision-card-bench-action')).toBeEnabled();
+  });
+
+  test.each([
+    ['a free agent', () => availabilityEntry(), () => freeAgent({ availability: { rosterCount: 10, rosterCapacity: 16 }, roster: [] }), 'add-player-submit'],
+    ['a waiver claim', () => availabilityEntry({ name: 'Michael Wilson', position: 'WR', slot: 'WR', nflTeam: 'ARI' }), () => waivers({ availability: { waiverPriority: 5 }, roster: [] }), 'claim-player-submit'],
+    ['a managed my_team', () => lineupEntry(), () => lineupContext(), 'decision-card-drop'],
+  ])('%s without the lock keeps its button enabled and shows no lock copy', async (_case, entryOf, contextOf, testId) => {
+    mockCardRoute({ ...RICH_CARD });
+    renderCard({ entry: entryOf(), context: contextOf() });
+    expect(await screen.findByTestId(testId)).toBeEnabled();
+    expect(screen.queryByText(LOCK_COPY)).not.toBeInTheDocument();
+  });
+});
+
 describe('type', () => {
   test('body lines take the page font (Archivo), not the theme font MUI Typography would apply', async () => {
     mockCardRoute({ ...RICH_CARD });

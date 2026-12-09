@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Box, MenuItem, Select, TextField, Typography } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { isRosterAtCapacity, sortRosterForDrop } from '../../../shared/lib';
 import { useClaimPlayer } from '../model/useClaimPlayer';
 import { bidHelperText, isValidBid } from '../model/bidValidity';
@@ -7,6 +8,7 @@ import { PsButton } from '../../../shared/ui/playselect';
 import {
   FIELD_SX, FieldLabel, HINT_SX, MENU_PAPER,
 } from '../../../shared/ui/playselect/CardControls';
+import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
 
 /**
  * ADR 0067, spec #2347 ruling 7: the bar on `ps-*` tokens, square 44px controls. Its Claim is a ghost button unless `filled`, which
@@ -21,7 +23,7 @@ import {
  * `AddPlayerAction` already applies to a free-agent add.
  */
 export default function ClaimPlayerAction({
-  player, leagueId, availability, roster, onClaimed, filled = false,
+  player, leagueId, availability, roster, onClaimed, filled = false, transactionsLocked = false,
 }) {
   const [dropPlayerId, setDropPlayerId] = useState('');
   const [bid, setBid] = useState('');
@@ -107,7 +109,8 @@ export default function ClaimPlayerAction({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         <PsButton
           variant={filled ? 'fill' : 'ghost'}
-          disabled={pending || bidInvalid || dropMissing}
+          disabled={pending || bidInvalid || dropMissing || transactionsLocked}
+          describedBy={transactionsLocked ? 'claim-player-transactions-locked' : undefined}
           onClick={handleClaim}
           data-testid="claim-player-submit"
         >
@@ -115,6 +118,9 @@ export default function ClaimPlayerAction({
         </PsButton>
         {availability?.waiverPriority != null && (
           <Typography sx={{ fontFamily: 'inherit', fontSize: '14px', color: 'var(--ps-dim)' }}>{`Priority #${availability.waiverPriority}`}</Typography>
+        )}
+        {transactionsLocked && (
+          <Box id="claim-player-transactions-locked" sx={visuallyHidden}>{TRANSACTIONS_LOCKED_COPY}</Box>
         )}
       </Box>
     </Box>

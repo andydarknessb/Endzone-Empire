@@ -1991,6 +1991,36 @@ describe("commissioner Roster lock on the Players rows (#3295)", () => {
   });
 });
 
+// #3330: a row tap on a locked League opens the Decision card, whose own Add carries the same commissioner lock.
+describe("commissioner Roster lock on the Decision card (#3330)", () => {
+  const lockCopy = "Transactions locked by your commissioner";
+  const rowPlayers = [player({ id: 8, name: "Free Agent" })];
+
+  test("on a locked League a free agent's card Add is disabled with the lock copy, and nothing posts", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: true }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Free Agent" }));
+    const dialog = await screen.findByRole("dialog");
+    const add = await within(dialog).findByTestId("add-player-submit");
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(lockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  test("on an unlocked League the same card's Add stays enabled, with no lock copy", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false }], players: rowPlayers });
+    renderWithProviders(<PlayerManagement />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Free Agent" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByTestId("add-player-submit")).toBeEnabled();
+    expect(within(dialog).queryByText(lockCopy)).not.toBeInTheDocument();
+  });
+});
+
 // ADR 0067 / spec #2453: the Players page is on Play-select. No cursor, no filled action outside a modal.
 /* eslint-disable testing-library/no-container, testing-library/no-node-access -- the Play-select look is asserted by its class and data-variant markup, which have no role */
 describe("Play-select look (spec #2453)", () => {

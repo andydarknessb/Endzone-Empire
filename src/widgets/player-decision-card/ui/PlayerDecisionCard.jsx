@@ -46,6 +46,7 @@ import {
 import { isEligibleMove } from '../../../features/lineup-write';
 import { AddPlayerAction } from '../../../features/add-player';
 import { ClaimPlayerAction } from '../../../features/claim-player';
+import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
 import { WatchPlayerAction } from '../../../features/watch-player';
 import { injuryTileView } from '../lib/injuryTile';
 import { gameLogTone } from '../lib/gameLogTone';
@@ -250,6 +251,8 @@ export default function PlayerDecisionCard(props) {
   const onSwap = context?.onSwap;
   const onRequestDrop = context?.onRequestDrop;
   const canDropEntry = context?.canDropEntry;
+  // #3330: the commissioner's Roster lock, read off the builder's context; it disables Drop, Add and Claim.
+  const transactionsLocked = Boolean(context?.transactionsLocked);
   const availability = context?.availability;
   const roster = context?.roster;
   const onActionDone = context?.onActionDone;
@@ -504,7 +507,7 @@ export default function PlayerDecisionCard(props) {
     const moves = movesToStart(entry, slot, list, { bestBall, leagueUnsettled });
     if (moves.length > 0) onSwap?.(moves);
   };
-  const dropAllowed = entry ? Boolean(!isSpent && canDropEntry?.(entry)) : false;
+  const dropAllowed = entry ? Boolean(!isSpent && !transactionsLocked && canDropEntry?.(entry)) : false;
   const compareCandidates = entry ? list.filter((e) => e && e.playerId !== entry.playerId) : [];
   // Best ball still hides bench options entirely (a best-ball lineup isn't
   // manually managed at all, matching how the page hides the Start/sit
@@ -739,11 +742,15 @@ export default function PlayerDecisionCard(props) {
 
             <CardButton
               disabled={!dropAllowed}
+              describedBy={transactionsLocked ? 'decision-card-drop-transactions-locked' : undefined}
               onClick={() => onRequestDrop?.(entry)}
               data-testid="decision-card-drop"
             >
               Drop
             </CardButton>
+            {transactionsLocked && (
+              <Box id="decision-card-drop-transactions-locked" sx={visuallyHidden}>{TRANSACTIONS_LOCKED_COPY}</Box>
+            )}
             {watchInRow && watchSlot}
           </Box>
           )}
@@ -760,6 +767,7 @@ export default function PlayerDecisionCard(props) {
               availability={availability}
               roster={roster}
               onAdded={onActionDone}
+              transactionsLocked={transactionsLocked}
               {...psActionProps}
             />
           )}
@@ -770,6 +778,7 @@ export default function PlayerDecisionCard(props) {
               availability={availability}
               roster={roster}
               onClaimed={onActionDone}
+              transactionsLocked={transactionsLocked}
               {...psActionProps}
             />
           )}

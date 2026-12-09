@@ -387,9 +387,9 @@ function PlayerManagement() {
     !quickViewPlayer
       ? myTeam({ managed: false, ...quickViewShared })
       : quickViewContext === "free_agent"
-      ? freeAgent({ availability: quickViewAvailability, roster, ...quickViewShared })
+      ? freeAgent({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
       : quickViewContext === "waivers"
-      ? waivers({ availability: quickViewAvailability, roster, ...quickViewShared })
+      ? waivers({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
       : quickViewContext === "rostered"
       ? rostered({ availability: quickViewPlayer.availability || {}, ...quickViewShared })
       : myTeam({ managed: false, ...quickViewShared });

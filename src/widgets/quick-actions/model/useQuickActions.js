@@ -8,6 +8,7 @@ import {
 } from '../../../shared/lib';
 import { useLeague } from '../../../hooks/useLeague';
 import { useTeamLineup } from '../../../entities/roster';
+import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
 
 /**
  * Data model for the quick-actions widget (League Dashboard, ticket #643): the
@@ -138,7 +139,6 @@ function lineupRecommendationCopy({ emptyStarterSlots, startersOnBye }) {
 //
 // Neither card is ever `recommended`: pointing at a refused move is exactly
 // what this change exists to stop.
-const TRANSACTIONS_LOCKED_COPY = 'Transactions locked by your commissioner';
 
 // `trade_deadline_week` is nullable and null means "no deadline at all", so
 // both sides are guarded rather than leaning on `3 > null` being false by

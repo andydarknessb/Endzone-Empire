@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Box, MenuItem, Select, Typography } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { isRosterAtCapacity, sortRosterForDrop } from '../../../shared/lib';
 import { useAddPlayer } from '../model/useAddPlayer';
 import { PsButton } from '../../../shared/ui/playselect';
 import {
   FIELD_SX, FieldLabel, MENU_PAPER,
 } from '../../../shared/ui/playselect/CardControls';
+import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
 
 /**
  * ADR 0067, spec #2347 ruling 7: the bar on `ps-*` tokens. Its Add is a ghost button unless `filled`, which only the modal phone
@@ -18,7 +20,7 @@ import {
  * the same order WaiverWire's own claim dialog already uses.
  */
 export default function AddPlayerAction({
-  player, leagueId, availability, roster, onAdded, filled = false,
+  player, leagueId, availability, roster, onAdded, filled = false, transactionsLocked = false,
 }) {
   const [dropPlayerId, setDropPlayerId] = useState('');
   const { addPlayer, pending } = useAddPlayer({ leagueId, onDone: onAdded });
@@ -71,7 +73,8 @@ export default function AddPlayerAction({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         <PsButton
           variant={filled ? 'fill' : 'ghost'}
-          disabled={pending || (atCapacity && dropPlayerId === '')}
+          disabled={pending || transactionsLocked || (atCapacity && dropPlayerId === '')}
+          describedBy={transactionsLocked ? 'add-player-transactions-locked' : undefined}
           onClick={handleAdd}
           data-testid="add-player-submit"
         >
@@ -81,6 +84,9 @@ export default function AddPlayerAction({
           <Typography sx={{ fontFamily: 'inherit', fontSize: '14px', color: 'var(--ps-dim)' }}>
             {`Roster ${availability.rosterCount} of ${availability.rosterCapacity}`}
           </Typography>
+        )}
+        {transactionsLocked && (
+          <Box id="add-player-transactions-locked" sx={visuallyHidden}>{TRANSACTIONS_LOCKED_COPY}</Box>
         )}
       </Box>
     </Box>
