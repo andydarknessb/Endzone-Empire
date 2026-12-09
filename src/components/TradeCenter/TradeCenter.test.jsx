@@ -283,6 +283,43 @@ test('shows empty state when there are no trades', async () => {
   expect(await screen.findByText('No Pending Trades')).toBeInTheDocument();
 });
 
+// #3329: the commissioner's Roster lock (transactions_locked) freezes propose and accept on the server.
+const LOCK_COPY = 'Transactions locked by your commissioner';
+
+test('a locked League disables Propose Trade, described by the lock reason, and opens no dialog', async () => {
+  mockGetSequence({ trades: [], league: leagueResponse({ transactions_locked: true }) });
+  renderScreen();
+
+  await screen.findByTestId('transactions-locked-banner');
+  const propose = screen.getByRole('button', { name: 'Propose Trade' });
+  expect(propose).toBeDisabled();
+  expect(propose).toHaveAccessibleDescription(LOCK_COPY);
+
+  await userEvent.click(propose);
+  expect(screen.queryByRole('dialog', { name: 'Propose Trade' })).not.toBeInTheDocument();
+});
+
+test('a locked League shows the lock reason in a status banner under the title', async () => {
+  mockGetSequence({ trades: [], league: leagueResponse({ transactions_locked: true }) });
+  renderScreen();
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner).toHaveAttribute('role', 'status');
+  expect(banner.textContent).toBe(LOCK_COPY);
+});
+
+test.each([
+  ['an unlocked League', { transactions_locked: false }],
+  ['a League without the field', {}],
+])('%s keeps Propose Trade enabled and shows no lock banner', async (_name, overrides) => {
+  mockGetSequence({ trades: [], league: leagueResponse(overrides) });
+  renderScreen();
+
+  await screen.findByRole('link', { name: /Test League/ });
+  expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeEnabled();
+  expect(screen.queryByTestId('transactions-locked-banner')).not.toBeInTheDocument();
+});
+
 test('propose trade dialog flow posts the correct body, toasts, and refetches', async () => {
   mockGetSequence({ trades: [] });
   apiClient.post.mockResolvedValue({});
