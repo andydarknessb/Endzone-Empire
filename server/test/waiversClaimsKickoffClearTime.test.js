@@ -44,9 +44,9 @@ const PLAYERS = [
   { id: 504, nfl_team: 'KC' },
 ];
 
-// Team 31 holds one pending claim on `playerId`. `storedClearAt` is what the claims
-// select returns for it: CLEAR_TIME_SQL's stored-row read, null with no row.
-async function pendingClaimClearAt(t, { playerId, storedClearAt = null, waiverRows = [], teamRows = [] }) {
+// Team 31 holds one pending claim on `playerId`. The claims select's own clear_at is
+// not read by the route, so the fixture leaves it out.
+async function pendingClaimClearAt(t, { playerId, waiverRows = [], teamRows = [] }) {
   createFakePool([
     [/^SELECT \* FROM "teams" WHERE "league_id"/, () => ({ rows: [{ id: 31, league_id: 1, owner_id: 7 }] })],
     [select('leagues'), () => ({ rows: [LEAGUE] })],
@@ -60,7 +60,7 @@ async function pendingClaimClearAt(t, { playerId, storedClearAt = null, waiverRo
     [select('team_players'), (text, params) => ({ rows: teamRows.filter((r) => params[1].includes(r.player_id)) })],
     [select('waiver_players'), (text, params) => ({ rows: waiverRows.filter((r) => params[1].includes(r.player_id)) })],
     [select('waiver_claims'), () => ({
-      rows: [{ id: 1, team_id: 31, player_id: playerId, status: 'pending', processed_at: null, clear_at: storedClearAt }],
+      rows: [{ id: 1, team_id: 31, player_id: playerId, status: 'pending', processed_at: null }],
     })],
   ]).install(t);
 
@@ -87,7 +87,6 @@ test('a pending claim on a Player whose team has not kicked off carries no Clear
 test('a kicked-off Player with a later stored waiver row carries the row time, not the week clear (#3362 c)', async (t) => {
   const clearAt = await pendingClaimClearAt(t, {
     playerId: 503,
-    storedClearAt: ROW_AT,
     waiverRows: [{ player_id: 503, available_at: ROW_AT, claim: false }],
   });
   assert.equal(clearAt, ROW_AT.toISOString(), 'the greater of the row and the week clear');
