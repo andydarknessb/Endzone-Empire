@@ -93,6 +93,17 @@ function settledWorld({ bestBall, players, lineupEntries, tenures }) {
         return { rows: [{ n: rows.length, all_final: rows.length > 0 && rows.every((m) => m.final) }] };
       }],
     ...tenureHandlers({ schedule: SCHEDULE, tenures, heldSince: null }),
+    // The settle pass's materialize reads (#3310). The settle reads before it
+    // sets final, so no matchup is final yet; and every rostered player already
+    // holds a row, so no INSERT is issued.
+    [/^SELECT 1 FROM "matchups"/, () => ({ rows: [] })],
+    [/^SELECT "team_players"\."player_id"/, (text, [teamId]) => ({
+      rows: [...new Set(rowsFor(teamId).map((e) => e.player_id))]
+        .map((playerId) => ({ player_id: playerId, position: players.get(playerId).position })),
+    })],
+    [/^SELECT "player_id" FROM "lineup_entries"/, (text, [teamId]) => ({
+      rows: rowsFor(teamId).map((e) => ({ player_id: e.player_id })),
+    })],
     // weekHindsight's read: every slot, LEFT JOIN, carries name + position.
     [/^SELECT "lineup_entries"\."player_id", "players"\."name", "players"\."position"/,
       (text, [teamId]) => {
