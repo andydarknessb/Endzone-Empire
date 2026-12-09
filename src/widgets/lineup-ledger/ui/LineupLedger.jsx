@@ -56,6 +56,7 @@ const LineupLedger = forwardRef(function LineupLedger({
   selectedEntryId,
   onRowClick,
   canDropEntry,
+  dropLockedReason = null,
   onRequestDrop,
   onOpenDecisionCard,
   mobileTab,
@@ -138,6 +139,7 @@ const LineupLedger = forwardRef(function LineupLedger({
       // a genuinely eligible target stay clickable during a swap.
       disabled: Boolean(disabled) || spent(entry) || (rowShowsEligibility && !eligible),
       canDrop: Boolean(entry && !spent(entry) && canDropEntry?.(entry)),
+      dropLockedReason,
       reserveDropTrack,
       onRowClick: handleRowClick,
       slotType: row.slotType,

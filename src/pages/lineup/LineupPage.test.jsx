@@ -2860,3 +2860,55 @@ describe('QA round 2 (wave 3)', () => {
     mockLedgerProps.forEach((props) => expect(Object.keys(props)).not.toContain('lineup'));
   });
 });
+
+// #3328: a locked League (the commissioner's Roster lock) disables every Ledger Drop and the card's Drop,
+// banners the lock above the Ledger, and leaves swaps open.
+const LOCKED_COPY = 'Transactions locked by your commissioner';
+const lockedUrls = () => ({
+  [LEAGUES_URL]: leaguesListResponse({ transactions_locked: true }),
+  [LEAGUE_URL]: leagueResponse({ transactions_locked: true }),
+});
+
+test('a locked League disables every shown Drop with the lock copy, banners it, and a swap still saves (#3328 case D)', async () => {
+  const user = userEvent.setup();
+  apiClient.put.mockResolvedValue({ data: {} });
+  renderPage(lockedUrls());
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner).toHaveAttribute('role', 'status');
+  expect(banner).toHaveTextContent(LOCKED_COPY);
+  expect(banner.textContent).toBe(LOCKED_COPY);
+
+  const drops = await screen.findAllByRole('button', { name: /^Drop / });
+  expect(drops.length).toBeGreaterThan(0);
+  drops.forEach((drop) => {
+    expect(drop).toBeDisabled();
+    expect(drop).toHaveAccessibleDescription(LOCKED_COPY);
+  });
+
+  await user.click(await screen.findByTestId('slot-row-BENCH-10-select'));
+  await user.click(screen.getByTestId('slot-row-WR-0-select'));
+  await waitFor(() =>
+    expect(apiClient.put).toHaveBeenCalledWith('/api/team/lineup', {
+      leagueId: 1,
+      week: 4,
+      moves: [{ playerId: 10, slot: 'WR' }],
+    })
+  );
+});
+
+test('an unlocked League keeps every Ledger Drop live and shows no lock banner (#3328 case E)', async () => {
+  renderPage();
+  const drops = await screen.findAllByRole('button', { name: /^Drop / });
+  expect(drops.length).toBeGreaterThan(0);
+  drops.forEach((drop) => expect(drop).toBeEnabled());
+  expect(screen.queryByTestId('transactions-locked-banner')).toBeNull();
+});
+
+test('the Decision card opened from a row on a locked League has its Drop disabled (#3328 case F)', async () => {
+  const user = userEvent.setup();
+  renderPage(lockedUrls());
+  await user.click(await screen.findByRole('button', { name: 'Josh Allen' }));
+  const card = await screen.findByTestId('decision-card');
+  expect(await within(card).findByTestId('decision-card-drop')).toBeDisabled();
+});
