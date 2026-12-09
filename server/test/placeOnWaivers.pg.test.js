@@ -84,9 +84,10 @@ if (!ENABLED) {
   let playerId = null;
   let secondOwnerId = null;
 
+  // node-pg hands back created_at as a millisecond Date; the ordering checks compare microsecond text.
   async function currentRow() {
     const result = await pool.query(
-      `SELECT "available_at", "dropped_by_team_id", "created_at", "interrupted_slot", "interrupted_ir_attested"
+      `SELECT "available_at", "dropped_by_team_id", "created_at", "interrupted_slot", "interrupted_ir_attested", to_char("created_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "created_at_us"
        FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
       [leagueId, playerId]
     );
@@ -204,7 +205,7 @@ if (!ENABLED) {
 
     const row = await currentRow();
     assert.equal(row.dropped_by_team_id, secondTeamId, 'the row names the Team that dropped him last');
-    assert.ok(row.created_at > first.created_at, 'the undo window runs from the re-drop');
+    assert.ok(row.created_at_us > first.created_at_us, 'the undo window runs from the re-drop');
     assert.equal(row.interrupted_slot, null, 'the first drop\'s stash does not survive the re-drop');
     assert.equal(row.interrupted_ir_attested, false, 'nor its attestation');
     assert.equal(row.available_at.toISOString(), clear.toISOString(), 'the clear time is still greater-of');
@@ -236,7 +237,7 @@ if (!ENABLED) {
     });
     const reDrop = await currentRow();
     assert.equal(reDrop.dropped_by_team_id, t3Id, 'the row names t3');
-    assert.ok(reDrop.created_at > firstDrop.created_at, 't3\'s drop restarts the undo clock');
+    assert.ok(reDrop.created_at_us > firstDrop.created_at_us, 't3\'s drop restarts the undo clock');
 
     // The kickoff tick runs after the re-drop and leaves t3's row alone.
     await placeOnWaiversForPlayers(pool, {
