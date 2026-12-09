@@ -78,12 +78,31 @@ const JOIN_ROWS = [
   { league_id: 73, pending: 2, newest_at: '2026-10-04T09:00:00.000Z', team_names: ['Late Arrivals', 'Walk Ons'] },
 ];
 const WAIVER_ROWS = [
-  { league_id: 71, pending: 2, next_clear_at: '2026-10-07T08:00:00.000Z', newest_at: '2026-10-04T14:00:00.000Z' },
+  { league_id: 71, pending: 2, player_ids: [901], newest_at: '2026-10-04T14:00:00.000Z' },
 ];
+// The stored waiver rows (a drop's, or the kickoff tick's) that the Availability hold read answers.
+const WAIVER_PLAYERS = [{ player_id: 901, available_at: '2026-10-07T08:00:00.000Z' }];
+const PICKEM_ON = [/FROM "pickem_settings"/, (text, params) => ({
+  rows: params[1].map((id) => ({ league_id: id, enabled: true })),
+})];
 
-function world(t, { leagues = Object.values(LEAGUES), overrides = [], lineupRows = LINEUP_ROWS, trades = TRADE_ROWS } = {}) {
+function world(t, {
+  leagues = Object.values(LEAGUES), overrides = [], lineupRows = LINEUP_ROWS, trades = TRADE_ROWS,
+  claims = WAIVER_ROWS, waiverPlayers = WAIVER_PLAYERS,
+} = {}) {
   t.mock.method(clock, 'now', () => new Date(NOW));
   const fake = createFakePool([
+    // The Availability reads a pending claim's Clear time makes, once per League with a claim:
+    // no roster row, no NFL team kicked off, and the hold read answers the stored waiver rows
+    // and the League's own claims. Ahead of the overrides, whose claims matcher would catch it too.
+    [/^SELECT "team_id", "player_id" FROM "team_players"/, () => ({ rows: [] })],
+    [/^SELECT "nfl_team" FROM "nfl_games" WHERE/, () => ({ rows: [] })],
+    [/FROM "waiver_players"/, (text, [leagueId, ids]) => ({ rows: [
+      ...waiverPlayers.filter((row) => ids.includes(row.player_id))
+        .map((row) => ({ player_id: row.player_id, available_at: row.available_at, claim: false })),
+      ...claims.filter((c) => c.league_id === leagueId).flatMap((c) => c.player_ids)
+        .filter((id) => ids.includes(id)).map((id) => ({ player_id: id, available_at: null, claim: true })),
+    ] })],
     ...overrides,
     [/AS "is_commissioner" FROM "leagues"/, () => ({ rows: leagues.map((l) => ({ ...l })) })],
     [/FROM "source"/, () => ({ rows: lineupRows })],
@@ -94,7 +113,7 @@ function world(t, { leagues = Object.values(LEAGUES), overrides = [], lineupRows
     [/FROM "pickem_picks"/, () => ({ rows: [{ league_id: 72, team_pair: 'KC|LV' }] })],
     [/FROM "trades"/, () => ({ rows: trades })],
     [/FROM "join_requests"/, () => ({ rows: JOIN_ROWS })],
-    [/FROM "waiver_claims"/, () => ({ rows: WAIVER_ROWS })],
+    [/FROM "waiver_claims"/, () => ({ rows: claims })],
   ]);
   fake.install(t);
   return fake;
@@ -179,9 +198,7 @@ test('dueToday counts deadlines on today\'s date in the caller\'s zone', async (
 });
 
 test('an info item due today is listed but leaves out of total and dueToday', async (t) => {
-  world(t, {
-    overrides: [[/FROM "waiver_claims"/, () => ({ rows: [{ ...WAIVER_ROWS[0], next_clear_at: '2026-10-04T18:00:00.000Z' }] })]],
-  });
+  world(t, { waiverPlayers: [{ player_id: 901, available_at: '2026-10-04T18:00:00.000Z' }] });
   const { body } = await get('America/Chicago');
   const waiver = body.items.find((i) => i.type === 'waiver_claims');
   assert.equal(waiver.severity, 'info');
@@ -237,27 +254,53 @@ test('tz is required and must be a real IANA zone', async (t) => {
   }
 });
 
+// Every read of the caller's data carries USER_ID. A hold read is scoped by its League and by
+// the Player ids the claims read returned for that League, so it is checked against those.
+function assertScoped(fake, { leagues, claims }) {
+  const claimIds = new Map(claims.map((c) => [c.league_id, c.player_ids]));
+  const scoped = fake.calls.filter((c) => /"(teams|trades|join_requests|waiver_claims|lineup_entries|pickem_picks|pickem_settings)"/.test(c.text));
+  for (const call of scoped) {
+    if (/FROM "waiver_players"/.test(call.text)) {
+      assert.ok(leagues.some((l) => l.id === call.params[0]), call.text);
+      assert.deepEqual(call.params[1], claimIds.get(call.params[0]), call.text);
+    } else {
+      assert.ok(call.params.includes(USER_ID), call.text);
+    }
+  }
+}
+
 test('reads are batched and scoped: the query count is the same for 1 league and 10', async (t) => {
   // A commissioner league with join approval and pick'em on, so every read
-  // runs (the slate included).
+  // runs (the slate included). No pending claim here: the next test adds one.
   const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true };
-  const pickemOn = [/FROM "pickem_settings"/, (text, params) => ({
-    rows: params[1].map((id) => ({ league_id: id, enabled: true })),
-  })];
   const many = Array.from({ length: 10 }, (_, i) => ({ ...run, id: 100 + i, my_team_id: 200 + i }));
-  const one = world(t, { leagues: [run], overrides: [pickemOn] });
+  const one = world(t, { leagues: [run], overrides: [PICKEM_ON], claims: [] });
   await get();
   const oneCount = one.calls.length;
   t.mock.restoreAll();
-  const ten = world(t, { leagues: many, overrides: [pickemOn] });
+  const ten = world(t, { leagues: many, overrides: [PICKEM_ON], claims: [] });
   await get();
   assert.equal(ten.calls.length, oneCount);
   // leagues, lineups, kickoffs, pick'em settings, the slate (games + live),
   // picks, trades, join requests, waiver claims.
   assert.equal(oneCount, 10);
-  for (const call of ten.calls.filter((c) => /"(teams|trades|join_requests|waiver_claims|lineup_entries|pickem_picks|pickem_settings)"/.test(c.text))) {
-    assert.ok(call.params.includes(USER_ID), call.text);
-  }
+  assertScoped(ten, { leagues: many, claims: [] });
   // Join requests only for leagues the caller runs.
   assert.match(ten.matching(/FROM "join_requests"/)[0].text, /"league_commissioners"/);
+});
+
+test('a pending claim costs three statements in its League, and none in the others', async (t) => {
+  const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true };
+  const many = Array.from({ length: 10 }, (_, i) => ({ ...run, id: 100 + i, my_team_id: 200 + i }));
+  // One claim per League, on its own Player, with the draft complete and no NFL team kicked off.
+  const claimsFor = (leagues) => leagues.map((l, i) => ({ league_id: l.id, pending: 1, player_ids: [900 + i], newest_at: NOW }));
+  const one = world(t, { leagues: [run], overrides: [PICKEM_ON], claims: claimsFor([run]), waiverPlayers: [] });
+  await get();
+  t.mock.restoreAll();
+  const ten = world(t, { leagues: many, overrides: [PICKEM_ON], claims: claimsFor(many), waiverPlayers: [] });
+  await get();
+  assert.equal(one.calls.length, 10 + 3 * 1);
+  assert.equal(ten.calls.length, 10 + 3 * 10);
+  assert.equal(ten.matching(/FROM "waiver_players"/).length, 10, 'one hold read per League with a claim');
+  assertScoped(ten, { leagues: many, claims: claimsFor(many) });
 });
