@@ -223,6 +223,25 @@ test('a forced move that does not leave IR sweeps no later slot (#3377)', async 
   fake.assertClean();
 });
 
+test('a same-slot force-set that only changes the attestation sweeps no later slot (#3377)', async (t) => {
+  // Already in IR, so forcing him there again only attests him: nobody leaves
+  // IR and the bench sweep has nothing to move.
+  const { fake } = forceSetWorld(t, {
+    entries: [
+      { player_id: 1, slot: 'IR', ir_attested: false, position: 'RB', injury_status: 'Q' },
+    ],
+  });
+
+  const result = await forceSetLineup({
+    leagueId: 5, userId: 100, teamId: 10, week: 8,
+    moves: [{ playerId: 1, slot: 'IR' }],
+  });
+
+  assert.equal(result.updated, 1);
+  assert.equal(fake.calls.some((c) => /"slot" = \$6/.test(c.text)), false);
+  fake.assertClean();
+});
+
 // --- a spent starting slot stays spent on the force path too (#627) ---------
 // The dense statement of the rule lives at the manager seam
 // (lineup.service.test.js); this pins that the commissioner's validation

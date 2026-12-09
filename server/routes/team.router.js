@@ -159,7 +159,9 @@ router.post('/roster/:playerId/undo-drop', async (req, res) => {
 });
 
 // GET /api/team/lineup?leagueId=N&week=W — the caller's weekly lineup
-// (materialized on first view; carries forward from the previous week)
+// (the current or a past week is materialized and kept on first view, carrying
+// forward from the previous week; a later week is shown carried forward and kept
+// only once it is saved or becomes current, #3377)
 router.get('/lineup', async (req, res) => {
   const leagueId = req.query.leagueId;
   if (!/^\d+$/.test(String(leagueId))) {

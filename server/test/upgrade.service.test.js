@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createFakePool } = require('./helpers/fakePool');
 const projectionService = require('../services/projection.service');
+const lineupService = require('../services/lineup.service');
 const { upgradesFor, upgradeOver } = require('../services/upgrade.service');
 
 const slots = (...specs) => specs.map(([key, count, eligiblePositions]) => ({ key, label: key, count, eligiblePositions }));
@@ -165,9 +166,6 @@ const WEAK_STARTER = { player_id: 999, slot: 'WR', name: 'Weak Starter', positio
 // `position`, `lineup`, `numbers`, `availability` and `kickedTeams` default to the WR world; the RB cases below set them.
 function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = [], identitiesById = {}, nflTeam = 'BUF', candidates = [CANDIDATE], position = 'WR', lineup = [WEAK_STARTER], numbers = {}, availability = {}, kickedTeams = [], weekKickoffRows = [], playerStats = [] }) {
   const fake = createFakePool([
-    // materializeLineupForRead calls the module's own materializeLineup, which no module mock reaches (#3377): an empty roster is a no-op.
-    [/^SELECT 1 FROM "matchups"/, () => ({ rows: [] })],
-    [/^SELECT "team_players"\."player_id", "players"\."position"/, () => ({ rows: [] })],
     [/^(SAVEPOINT|ROLLBACK TO SAVEPOINT|RELEASE SAVEPOINT) lineup_preview$/, () => ({ rows: [] })],
     [/^SELECT "player_id", "week", "stats"->>/, () => ({ rows: playerStats })],
     [/^SELECT "nfl_team", "week", "kickoff_at" FROM "nfl_games"/, () => ({ rows: schedule })],
@@ -192,6 +190,7 @@ function world(t, { league = LEAGUE, schedule, waiverRows = [], ownRosterRows = 
     })],
   ]);
   fake.install(t);
+  t.mock.method(lineupService, 'materializeLineup', async () => {});
   const calls = [];
   t.mock.method(projectionService, 'getWeeklyProjections', async (options) => {
     calls.push(options);

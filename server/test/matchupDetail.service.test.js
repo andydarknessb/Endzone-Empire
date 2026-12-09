@@ -128,7 +128,8 @@ function fakeWeeklyResult(projections) {
 // joins the current roster returns him, as the table would.
 // `notHeld` is what playersNotHeldAtKickoff's tenure read reports: the ids settle excludes.
 // `matchupWeek` and `currentWeek` set the Matchup's week and the League's current week (#3377).
-function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHeld = [], matchupWeek = WEEK, currentWeek = WEEK } = {}) {
+// `nflGamesFail` and `rollbackFail` make the games read and the final ROLLBACK throw (#3377).
+function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHeld = [], matchupWeek = WEEK, currentWeek = WEEK, nflGamesFail = false, rollbackFail = false } = {}) {
   t.mock.method(clock, 'now', () => new Date(NOW));
   t.mock.method(projectionService, 'getWeeklyProjections', async () => fakeWeeklyResult(PROJECTIONS));
   t.mock.method(lineupService, 'materializeLineup', async () => {});
@@ -141,9 +142,10 @@ function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHel
     [/FROM "nfl_games" "ng"/, () => ({ rows: BYE_ROWS })],
     [/FROM "nfl_games"/, () => ({ rows: SCHEDULE })],
     [/FROM "live_game_states"/, () => ({ rows: LIVE })],
-    [/FROM "view_matchup_nfl_games"/, () => ({
-      rows: [{ tank01_game_id: '20261025_LV@KC' }, { tank01_game_id: '20261025_SF@DAL' }, { tank01_game_id: '20261025_LV@KC' }],
-    })],
+    [/FROM "view_matchup_nfl_games"/, () => {
+      if (nflGamesFail) throw new Error('games read failed');
+      return { rows: [{ tank01_game_id: '20261025_LV@KC' }, { tank01_game_id: '20261025_SF@DAL' }, { tank01_game_id: '20261025_LV@KC' }] };
+    }],
     // Off-roster rows come back only from a statement with no team_players join, as the table would.
     [/"lineup_entries"\."slot" = \$4/, (text, params) => ({
       rows: params[0] === HOME
@@ -157,6 +159,13 @@ function seed(t, { dropped = null, droppedBench = null, bestBall = false, notHel
     })],
     [/FROM unnest/, () => ({ rows: notHeld.map((player_id) => ({ player_id })) })],
     [/"lineup_entries"\."team_id", "lineup_entries"\."player_id"/, () => ({ rows: PRODUCER_ROWS })],
+    // A later week's own statements: the preview warm-up's rostered read, its games-read savepoint, and its final ROLLBACK (#3377).
+    [/^SELECT "player_id" FROM "team_players" WHERE "team_id" = ANY/, () => ({ rows: [{ player_id: 101 }] })],
+    [/^(SAVEPOINT|ROLLBACK TO SAVEPOINT) matchup_games$/, () => ({ rows: [] })],
+    [/^ROLLBACK$/, () => {
+      if (rollbackFail) throw new Error('rollback failed');
+      return { rows: [] };
+    }],
   ]).install(t);
 }
 
@@ -172,6 +181,8 @@ async function fetchDetail(t) {
     // The two lineup-dependent reads run after the COMMIT, on the pool.
     assert.equal(fake.calls.find((c) => /FROM "view_matchup_nfl_games"/.test(c.text))?.via, 'pool');
     assert.equal(fake.calls.find((c) => /^SELECT "lineup_entries"\."team_id", "lineup_entries"\."player_id"/.test(c.text))?.via, 'pool');
+    // A current week is not previewed, so nothing warms it before BEGIN.
+    assert.equal(fake.matching(/FROM "team_players" WHERE "team_id" = ANY/).length, 0);
     return detail;
   } finally {
     client.release();
@@ -265,6 +276,12 @@ test('a Matchup in a later week rolls its materialized lineups back instead of c
     const detail = await getMatchupDetail({ leagueId: LEAGUE_ID, matchupId: 7, viewerUserId: 42, client });
     assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
     assert.equal(fake.matching(/^COMMIT$/).length, 0);
+    // The preview is priced before BEGIN, on the pool, for the later week (#3377).
+    const warm = fake.calls.findIndex((c) => /^SELECT "player_id" FROM "team_players" WHERE "team_id" = ANY/.test(c.text));
+    assert.ok(warm >= 0, 'the warm-up read ran');
+    assert.equal(fake.calls[warm].via, 'pool');
+    assert.ok(warm < fake.calls.findIndex((c) => c.text === 'BEGIN'), 'the warm-up runs before BEGIN');
+    assert.equal(projectionService.getWeeklyProjections.mock.calls[0].arguments[0].week, WEEK + 1);
     // Both lineup-dependent reads run on the preview's client, before its ROLLBACK.
     const rollback = fake.calls.findIndex((c) => c.text === 'ROLLBACK');
     for (const re of [/FROM "view_matchup_nfl_games"/, /^SELECT "lineup_entries"\."team_id", "lineup_entries"\."player_id"/]) {
@@ -280,5 +297,39 @@ test('a Matchup in a later week rolls its materialized lineups back instead of c
   } finally {
     client.release();
     fake.assertClean();
+  }
+});
+
+test('a failed NFL games read on a later-week Matchup does not take the expected finals with it (#3377)', async (t) => {
+  const fake = seed(t, { matchupWeek: WEEK + 1, currentWeek: WEEK, nflGamesFail: true });
+  const client = await fake.connect();
+  try {
+    const detail = await getMatchupDetail({ leagueId: LEAGUE_ID, matchupId: 7, viewerUserId: 42, client });
+    assert.equal(fake.matching(/^SAVEPOINT matchup_games$/).length, 1);
+    assert.equal(fake.matching(/^ROLLBACK TO SAVEPOINT matchup_games$/).length, 1);
+    assert.deepEqual(detail.nflGameIds, []);
+    // The decorator's read runs on the client after the savepoint is rolled back to, so the transaction still answers it.
+    const rollbackTo = fake.calls.findIndex((c) => c.text === 'ROLLBACK TO SAVEPOINT matchup_games');
+    const decoratorRead = fake.calls.findIndex((c) => /^SELECT "lineup_entries"\."team_id", "lineup_entries"\."player_id"/.test(c.text));
+    assert.ok(decoratorRead > rollbackTo, 'the decorator reads after the rollback to the savepoint');
+    assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
+    const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'));
+    assert.equal(detail.home.expectedFinal, golden.home.expectedFinal);
+  } finally {
+    client.release();
+    fake.assertClean();
+  }
+});
+
+test('a failed ROLLBACK on a later-week Matchup rejects (#3377)', async (t) => {
+  const fake = seed(t, { matchupWeek: WEEK + 1, currentWeek: WEEK, rollbackFail: true });
+  const client = await fake.connect();
+  try {
+    await assert.rejects(
+      getMatchupDetail({ leagueId: LEAGUE_ID, matchupId: 7, viewerUserId: 42, client }),
+      /rollback failed/
+    );
+  } finally {
+    client.release();
   }
 });

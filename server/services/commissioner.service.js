@@ -269,10 +269,11 @@ async function forceSetLineup({ leagueId, userId, teamId, week, moves }) {
       }
       // Like the manager path, a force-set governs this week FORWARD: weeks
       // materialized ahead of time already carry copies of the old state, so
-      // the new state propagates - a granted attestation is planted into rows
+      // the new state propagates. A granted attestation is planted into rows
       // still holding the stash (what the weekly copy-forward would have done
-      // had those weeks materialized later), an ended one is swept out.
-      // Earlier weeks keep their history.
+      // had those weeks materialized later), an ended one is swept out, and a
+      // Player forced out of IR is benched there (#3377). Earlier weeks keep
+      // their history.
       const attestedIds = [...new Set(changed
         .filter((entry) => entry.slot === 'IR' && entry.ir_attested)
         .map((entry) => entry.player_id))];
@@ -295,9 +296,7 @@ async function forceSetLineup({ leagueId, userId, teamId, week, moves }) {
           [teamId, season, targetWeek, endedIds]
         );
       }
-      // A forced move out of IR leaves it in later weeks too, like the
-      // manager's (#3377): a later week saved ahead of time still holds the
-      // stash and would put him back in IR when it arrives.
+      // Only later rows still in IR move, so a week already re-slotted keeps its choice (#3377).
       await benchLaterIrStashes(client, {
         teamId,
         season,

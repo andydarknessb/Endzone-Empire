@@ -1,8 +1,8 @@
 /**
  * Disposable-Postgres test for the #3377 cleanup migration
  * (20261209000001_drop_unsaved_future_lineup_weeks.js). It must delete the
- * later-week team-week that a read materialized and no save touched, and keep
- * every other row.
+ * later-week team-week that a read materialized and no save touched (a sweep
+ * that updated only IR rows is not a save), and keep every other row.
  *
  * Gated like kickoffWaiverHold.pg.test.js: PG_TESTS=1 (or its own
  * DROP_UNSAVED_FUTURE_LINEUP_WEEKS_PG_TESTS=1) must be exactly '1', and every
@@ -48,15 +48,17 @@ if (!ENABLED) {
   const PRIOR_SEASON = 2092;
   const CURRENT_WEEK = 5;
   const CREATED = '2026-09-10T16:00:00Z';
-  const SAVED = '2026-09-10T16:01:00Z'; // one minute later: a save touched this row
+  const LATER = '2026-09-10T16:01:00Z'; // one minute after CREATED: this row was updated
 
-  // [season, week, player index, updated_at]; created_at is CREATED on every row.
+  // [season, week, player index, slot, updated_at]; created_at is CREATED on every row.
   const ROWS = [
-    [SEASON, 4, 0, CREATED], [SEASON, 4, 1, CREATED], // past week
-    [SEASON, 5, 0, CREATED], [SEASON, 5, 1, CREATED], // current week
-    [SEASON, 6, 0, CREATED], [SEASON, 6, 1, CREATED], // a read-made copy: nothing updated
-    [SEASON, 7, 0, CREATED], [SEASON, 7, 1, SAVED], // a saved later week: one row updated
-    [PRIOR_SEASON, 9, 0, CREATED], // another season
+    [SEASON, 4, 0, 'BENCH', CREATED], [SEASON, 4, 1, 'BENCH', CREATED], // past week
+    [SEASON, 5, 0, 'BENCH', CREATED], [SEASON, 5, 1, 'BENCH', CREATED], // current week
+    [SEASON, 6, 0, 'BENCH', CREATED], [SEASON, 6, 1, 'BENCH', CREATED], // a read-made copy: nothing updated
+    [SEASON, 7, 0, 'BENCH', CREATED], [SEASON, 7, 1, 'BENCH', LATER], // a saved later week: a bench row updated
+    [SEASON, 8, 0, 'BENCH', CREATED], [SEASON, 8, 1, 'IR', LATER], // a read-made copy a sweep touched: only its IR row updated
+    [SEASON, 9, 0, 'QB', LATER], [SEASON, 9, 1, 'IR', LATER], // a saved later week: a starter row updated
+    [PRIOR_SEASON, 9, 0, 'BENCH', CREATED], // another season
   ];
 
   let userId = null;
@@ -113,12 +115,12 @@ if (!ENABLED) {
       [leagueId, teamId, playerIds]
     );
 
-    for (const [season, week, index, updatedAt] of ROWS) {
+    for (const [season, week, index, slot, updatedAt] of ROWS) {
       await pool.query(
         `INSERT INTO "lineup_entries"
            ("league_id", "team_id", "player_id", "season", "week", "slot", "created_at", "updated_at")
-         VALUES ($1, $2, $3, $4, $5, 'BENCH', $6, $7)`,
-        [leagueId, teamId, playerIds[index], season, week, CREATED, updatedAt]
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [leagueId, teamId, playerIds[index], season, week, slot, CREATED, updatedAt]
       );
     }
   });
@@ -131,9 +133,9 @@ if (!ENABLED) {
     await knex.destroy();
   });
 
-  test('the cleanup removes a later week no save touched and nothing else (#3377)', async () => {
-    const seeded = ['2092/9:1', '2093/4:2', '2093/5:2', '2093/6:2', '2093/7:2'];
-    const kept = ['2092/9:1', '2093/4:2', '2093/5:2', '2093/7:2'];
+  test('the cleanup removes a later week no save touched, a sweep-touched one included, and nothing else (#3377)', async () => {
+    const seeded = ['2092/9:1', '2093/4:2', '2093/5:2', '2093/6:2', '2093/7:2', '2093/8:2', '2093/9:2'];
+    const kept = ['2092/9:1', '2093/4:2', '2093/5:2', '2093/7:2', '2093/9:2'];
     assert.deepEqual(await survivingWeeks(), seeded);
 
     await migration.up(knex);

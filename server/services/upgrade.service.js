@@ -250,7 +250,8 @@ async function thinHistoryIds({ season, week, currentWeek, candidateIds, identit
  * producer call. `now` (default the current time) is the clock Clear times and
  * kickoffs are compared with.
  *
- * Materializes the caller's lineup inside a transaction, reading every entry
+ * Materializes the caller's lineup inside a transaction (a later week is only
+ * previewed: its rows are rolled back before the return, #3377), reading every entry
  * but a valid IR stash (an invalid one reads as a bench player) with whether
  * his game has kicked off (ADR 0055), then makes ONE
  * `getWeeklyProjections` call for the current week over those players and

@@ -45,3 +45,15 @@ projects every week through the playoffs). Next week's lineup does not, and
 `materializeLineup` copies one forward whenever a read asks for it, which
 would fix next week's lineup before the manager finishes this week's moves.
 The Upgrade read must derive next week's roster without materializing it.
+
+## Amendment (2026-12-09): no read keeps a later week's lineup (#3377)
+
+The hazard named above was real for every reader, not only the Upgrade. The
+Lineup page's week picker, the player card and a future Matchup each
+materialized a later week, and nothing refreshed the copy: at the advance a
+recovered Player was back in IR and benched starters started again. A read now
+reaches `materializeLineup` through `materializeLineupForRead`, which rolls a
+later week's rows back once they are read, and `getMatchupDetail` rolls its
+transaction back. So "whenever a read asks for it" no longer holds for a week
+after the League's current one: its rows persist only when a save touches the
+week or the week becomes current.

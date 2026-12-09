@@ -1714,6 +1714,22 @@ test('setLineup benches the IR rows of later weeks when a Player leaves IR (#337
   fake.assertClean();
 });
 
+test('setLineup sweeps no later week when a Player leaves IR and returns to it in one save (#3377)', async (t) => {
+  const fake = installSetLineupWorld(t, 'O', { slot: 'IR' });
+
+  const result = await setLineup({
+    leagueId: 5, userId: 7, week: 8,
+    moves: [{ playerId: 1, slot: 'BENCH' }, { playerId: 1, slot: 'IR' }],
+  });
+
+  // He ends where he started, so the save writes his IR slot back and no bench sweep runs.
+  const updates = fake.matching(/^UPDATE "lineup_entries"/);
+  assert.equal(result.updated, 1);
+  assert.equal(updates[0].params[0], 'IR');
+  assert.equal(fake.matching(/"slot" = \$6/).length, 0);
+  fake.assertClean();
+});
+
 test('setLineup leaves later weeks alone when the move does not leave IR (#3377)', async (t) => {
   const fake = installSetLineupWorld(t, null);
 

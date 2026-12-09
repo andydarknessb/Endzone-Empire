@@ -897,12 +897,6 @@ _Avoid_: lineup
 The subset of a roster a team starts in one week, one player per starting slot.
 Also the surface where a manager sets it: the page is called Lineup, and its
 heading is the team's name.
-A week's lineup begins as a copy of the team's latest earlier week, taken when
-the week becomes current or when a save first touches it, whichever comes
-first. Looking at a later week shows that copy and keeps nothing, so a later
-week follows this week's saves until the manager saves the later week itself
-(#3377). Leaving IR is the one move that reaches a later week already saved:
-the player is benched there too.
 _Avoid_: roster, starting roster, My Team (a third name for the surface), Team
 page
 
@@ -1054,6 +1048,13 @@ an entry back where it was, and the only slot it puts back is IR: the undo
 replays the stash the drop interrupted, and only while that stash is still
 valid. Anything else, an undo of a stash that stopped qualifying included,
 benches the player like any other acquisition.
+A week's entries begin as a copy of the team's latest earlier week, taken when
+the week becomes current or when a save first touches it, whichever comes
+first. Looking at a later week shows that copy and keeps nothing, so a later
+week follows this week's saves until the manager saves the later week itself
+(#3377). A later week already saved keeps its slots; two things still reach it
+from an earlier week's save: a commissioner attestation granted or ended
+there, and a player leaving IR, who is benched in the later week too.
 _Avoid_: lineup row, stale row
 
 **Tenure**:

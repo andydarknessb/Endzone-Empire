@@ -207,6 +207,31 @@ if (!ENABLED) {
     assert.deepEqual(await slots(WEEK + 1), { stash: 'BENCH', firstQb: 'BENCH', secondQb: 'QB' });
   });
 
+  test('a player who leaves IR leaves it in the weeks saved ahead of time, and nothing else there moves', async () => {
+    await resetTo({ stash: 'IR', firstQb: 'QB', secondQb: 'BENCH' }, { stash: 'O' });
+    // Week 4 is history: he was stashed then, and that row is the record of it.
+    await pool.query(
+      `INSERT INTO "lineup_entries" ("league_id", "team_id", "player_id", "season", "week", "slot")
+       VALUES ($1, $2, $3, $4, $5, 'IR')`,
+      [leagueId, teamId, players.stash, SEASON, WEEK - 1]
+    );
+    // Week 6 saved ahead with him still stashed; week 7 saved ahead with him already on the bench.
+    await setLineup({
+      leagueId,
+      userId: ownerId,
+      week: WEEK + 1,
+      moves: [{ playerId: players.firstQb, slot: 'BENCH' }, { playerId: players.secondQb, slot: 'QB' }],
+    });
+    await setLineup({ leagueId, userId: ownerId, week: WEEK + 2, moves: [{ playerId: players.stash, slot: 'BENCH' }] });
+
+    await pool.query(`UPDATE "players" SET "injury_status" = NULL WHERE "id" = $1`, [players.stash]);
+    await setLineup({ leagueId, userId: ownerId, week: WEEK, moves: [{ playerId: players.stash, slot: 'BENCH' }] });
+
+    assert.deepEqual(await slots(WEEK + 1), { stash: 'BENCH', firstQb: 'BENCH', secondQb: 'QB' });
+    assert.deepEqual(await slots(WEEK + 2), { stash: 'BENCH', firstQb: 'BENCH', secondQb: 'QB' });
+    assert.deepEqual(await slots(WEEK - 1), { stash: 'IR' });
+  });
+
   test('a week the manager saved ahead of time keeps that lineup through the advance', async () => {
     await resetTo({ stash: 'BENCH', firstQb: 'QB', secondQb: 'BENCH' });
 

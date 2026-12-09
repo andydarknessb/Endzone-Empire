@@ -269,6 +269,10 @@ async function readLineupGap(client, { teamId, season, week }) {
  * no standing lineup for that seed to disrupt, and every live draft pick
  * arrives through this path (the keeper pre-fill writes no lineup rows, so
  * it neither needs nor gets the flag).
+ *
+ * A read reaches this through `materializeLineupForRead`, which keeps nothing
+ * for a week after the League's current one (#3377): the rows persist when the
+ * week is current or a save touches it.
  */
 async function materializeLineup(client, { leagueId, teamId, season, week, league, acquiredPlayerId }) {
   if (await isFinalWeekForTeam(client, { leagueId, teamId, season, week })) return;
@@ -1363,8 +1367,10 @@ function computeEdgeLine(entry, { entries, rosterSlots, wontStart, factors, live
 }
 
 /**
- * Fetch (materializing if needed) the caller's lineup for a week, annotated
- * with per-player locked, bye_week, and onBye metadata.
+ * Fetch the caller's lineup for a week, annotated with per-player locked,
+ * bye_week, and onBye metadata. The current or a past week is materialized and
+ * kept; a week after the League's current one is shown carried forward from the
+ * latest earlier week, and its rows are not kept (#3377).
  */
 async function getLineup({ leagueId, userId, week, now = new Date(), league: heldLeague = null }) {
   // `now` is the time the lock is read at (#1862): the override capture asks
@@ -1570,8 +1576,10 @@ async function getLineup({ leagueId, userId, week, now = new Date(), league: hel
         // `projection`/`floor`/`ceiling` as the server's own numbers.
       }
 
-      // Returning COMMITs (ADR 0033). Every read above materialized the week
-      // and its reads happen in one transaction; the assembly below is pure.
+      // Returning COMMITs (ADR 0033). The reads above happen in one transaction.
+      // Only a current or past week keeps the rows they materialized (a later
+      // week's roll back once its entries are read, #3377). The assembly below
+      // is pure.
       return {
         leagueId: league.id,
         teamId: team.id,
