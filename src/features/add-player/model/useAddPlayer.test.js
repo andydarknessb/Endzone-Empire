@@ -129,4 +129,105 @@ describe('useAddPlayer', () => {
 
     expect(outcome).toEqual({ ok: false, message: 'Player already claimed' });
   });
+
+  // #3320: a refused add or chosen drop (409) means the list is stale, so
+  // onDone re-reads it. The refusal message is what the manager keeps.
+  describe('a 409 refusal re-reads the list', () => {
+    const conflict = { response: { status: 409, data: { error: 'player is already rostered in this league' } } };
+
+    test('A: a refused add calls onDone once and reports the refusal', async () => {
+      apiClient.post.mockRejectedValue(conflict);
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9 });
+      });
+
+      expect(outcome).toEqual({ ok: false, message: 'player is already rostered in this league' });
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['500', { response: { status: 500, data: { error: 'boom' } } }],
+      ['404', { response: { status: 404, data: { error: 'player not found' } } }],
+      ['no status', { response: { data: { message: 'Roster is full' } } }],
+    ])('B: a %s refusal does not re-read', async (_label, refusal) => {
+      apiClient.post.mockRejectedValue(refusal);
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlayer({ playerId: 9 });
+      });
+
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    test('C: a refused add after a chosen drop undoes the drop before the re-read', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post.mockImplementation((url) => {
+        if (url === '/api/team/roster/9') return Promise.reject(conflict);
+        return Promise.resolve({});
+      });
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      const undoIndex = apiClient.post.mock.calls.findIndex(([url]) => url === '/api/team/roster/20/undo-drop');
+      expect(undoIndex).toBeGreaterThanOrEqual(0);
+      expect(apiClient.post.mock.invocationCallOrder[undoIndex]).toBeLessThan(onDone.mock.invocationCallOrder[0]);
+      expect(outcome).toEqual({ ok: false, message: 'player is already rostered in this league' });
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    test('D: a failing re-read does not replace the refusal message', async () => {
+      apiClient.post.mockRejectedValue(conflict);
+      const onDone = jest.fn().mockRejectedValue(new Error('read failed'));
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9 });
+      });
+
+      expect(onDone).toHaveBeenCalledTimes(1);
+      expect(outcome).toEqual({ ok: false, message: 'player is already rostered in this league' });
+    });
+
+    test('E: a 409 on the chosen drop re-reads and never posts the add', async () => {
+      apiClient.delete.mockRejectedValue({ response: { status: 409, data: { error: 'transactions are locked by the commissioner' } } });
+      apiClient.post.mockResolvedValue({});
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      expect(apiClient.post).not.toHaveBeenCalled();
+      expect(onDone).toHaveBeenCalledTimes(1);
+      expect(outcome).toEqual({ ok: false, message: 'transactions are locked by the commissioner' });
+    });
+
+    // Control: a landed add whose onDone rejects with a 409-shaped error is
+    // reported once; the re-read must not run a second time.
+    test('F: a landed add whose onDone rejects with 409 calls onDone exactly once', async () => {
+      apiClient.post.mockResolvedValue({});
+      const onDone = jest.fn().mockRejectedValue({ response: { status: 409 } });
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlayer({ playerId: 9 });
+      });
+
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+  });
 });
