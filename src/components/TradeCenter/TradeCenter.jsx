@@ -9,6 +9,7 @@ import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
 import { useLeague } from '../../hooks/useLeague';
 import { isLeagueCreator } from '../../shared/lib/teamIdentity';
 import { formatInstant } from '../../shared/lib/instantFormat';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import PlayerDecisionCard, { myTeam, rostered } from '../../widgets/player-decision-card';
 import { toDecisionCardEntry } from '../../entities/player';
 import '../../shared/ui/playselect/playselect.css';
@@ -27,6 +28,8 @@ import { useSnackbar } from '../Snackbar/SnackbarProvider';
 const ACTIVE_STATUSES = new Set(['pending', 'accepted']);
 
 const PANEL_ID = 'trade-panel';
+// #3329: the lock banner, which Propose Trade and the disabled Accept actions name as their description.
+const LOCK_BANNER_ID = 'trade-center-transactions-locked';
 
 function toggleInSet(set, id) {
   const next = new Set(set);
@@ -428,6 +431,7 @@ function TradeCenter() {
   // The creator's Team against the reader's own, both from league detail
   // (#113): the same question as before, with no account id in the client.
   const isCommissioner = !!(league && (league.is_commissioner || isLeagueCreator(league, viewerTeamId)));
+  const transactionsLocked = !!league?.transactions_locked;
 
   const pendingTrades = (trades || []).filter((t) => ACTIVE_STATUSES.has(t.status));
   const completedTrades = (trades || []).filter((t) => !ACTIVE_STATUSES.has(t.status));
@@ -481,7 +485,13 @@ function TradeCenter() {
 
     const actions = [];
     if (isReceivingTeam && trade.status === 'pending') {
-      actions.push({ key: 'accept', label: 'Accept Trade', onClick: () => handleAccept(trade) });
+      actions.push({
+        key: 'accept',
+        label: 'Accept Trade',
+        onClick: () => handleAccept(trade),
+        disabled: transactionsLocked,
+        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+      });
       actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
       actions.push({ key: 'counter', label: 'Counter', onClick: () => handleOpenCounter(trade) });
     }
@@ -549,8 +559,26 @@ function TradeCenter() {
             </Box>
             <Box component="p" sx={{ m: 0, fontSize: { xs: '16px', sm: '17px' }, color: 'var(--ps-dim)', textWrap: 'pretty' }}>{subLine}</Box>
           </Box>
-          <PsButton variant="ghost" onClick={handleOpenDialog}>Propose Trade</PsButton>
+          <PsButton
+            variant="ghost"
+            onClick={handleOpenDialog}
+            disabled={transactionsLocked}
+            describedBy={transactionsLocked ? LOCK_BANNER_ID : undefined}
+          >
+            Propose Trade
+          </PsButton>
         </Box>
+        {transactionsLocked && (
+          <Box
+            component="p"
+            id={LOCK_BANNER_ID}
+            role="status"
+            data-testid="transactions-locked-banner"
+            sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}
+          >
+            {TRANSACTIONS_LOCKED_COPY}
+          </Box>
+        )}
       </Box>
 
       <TradeTabs ref={tabsRef} value={tab} onChange={setTab} panelId={PANEL_ID} />

@@ -207,9 +207,18 @@ function TradeProposalCard({
           '& button': { width: { xs: '100%', sm: 'auto' } },
         }}
       >
-        {actions.map((action) => (
-          <PsButton key={action.key} variant="ghost" disabled={busy} onClick={action.onClick}>{action.label}</PsButton>
-        ))}
+        {actions.map((action) => {
+          // A disabled action says why through its description, a screen-reader-only span (the PlayerRow pattern).
+          const helperId = action.helper ? `${id}-${action.key}-helper` : undefined;
+          return (
+            <React.Fragment key={action.key}>
+              <PsButton variant="ghost" disabled={busy || action.disabled} describedBy={helperId} onClick={action.onClick}>
+                {action.label}
+              </PsButton>
+              {helperId && <Box component="span" id={helperId} sx={SR_ONLY_SX}>{action.helper}</Box>}
+            </React.Fragment>
+          );
+        })}
         {/* Analysis reads today's rosters, which an executed trade has already changed: nothing to analyze. */}
         {trade.status !== 'executed' && (
           <Box sx={{ ml: { sm: 'auto' }, display: 'flex' }}>
