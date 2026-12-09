@@ -382,7 +382,12 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
   }
   const rankings = powerRankings(standings, models, odds);
 
-  const data = { computedAt: new Date().toISOString(), runs, rankings };
+  // A COMPLETE season ran no simulation, so it has no runs (#3300).
+  const data = {
+    computedAt: new Date().toISOString(),
+    runs: phase === LEAGUE_PHASE.COMPLETE ? 0 : runs,
+    rankings,
+  };
   await pool.query(
     `INSERT INTO "league_analytics" ("league_id", "season", "week", "type", "data")
      VALUES ($1, $2, $3, 'power_rankings', $4)

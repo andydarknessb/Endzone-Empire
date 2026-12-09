@@ -313,8 +313,9 @@ function PowerRankings() {
       {payload && (
         <>
           <Dim sx={{ fontSize: '13px' }}>
-            Computed {new Date(payload.data.computedAt).toLocaleString()} · {payload.data.runs}{' '}
-            simulation runs
+            Computed {new Date(payload.data.computedAt).toLocaleString()}
+            {/* a COMPLETE season ran no simulation (#3300); 0 would print as a bare "0" */}
+            {payload.data.runs > 0 && <> · {payload.data.runs} simulation runs</>}
           </Dim>
 
           {(biggestMover || biggestFaller) && (
