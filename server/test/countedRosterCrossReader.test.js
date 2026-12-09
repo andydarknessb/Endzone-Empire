@@ -93,9 +93,9 @@ function settledWorld({ bestBall, players, lineupEntries, tenures }) {
         return { rows: [{ n: rows.length, all_final: rows.length > 0 && rows.every((m) => m.final) }] };
       }],
     ...tenureHandlers({ schedule: SCHEDULE, tenures, heldSince: null }),
-    // The settle pass's materialize reads (#3310). The settle reads before it
-    // sets final, so no matchup is final yet; and every rostered player already
-    // holds a row, so no INSERT is issued.
+    // The settle pass's materialize reads (#3310). The probe answers no row: the
+    // settle reads before it sets final. Every rostered player already holds a
+    // row, so no INSERT is issued.
     [/^SELECT 1 FROM "matchups"/, () => ({ rows: [] })],
     [/^SELECT "team_players"\."player_id"/, (text, [teamId]) => ({
       rows: [...new Set(rowsFor(teamId).map((e) => e.player_id))]

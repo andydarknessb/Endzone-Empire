@@ -37,7 +37,8 @@ registerRecordingBroadcast();
  * re-materialization and no roster join, and excludes exactly one thing: a
  * row no TENURE of this team covered at its player's kickoff (#228). The one
  * exception is a best ball League: its settle materializes a Team's missing
- * rows first, because seeding never writes a best ball week (#3310).
+ * rows first, because draft completion's seed never writes a best ball week
+ * (#3310).
  *
  * WHY A TENURE AND NOT A TIMESTAMP, because this ticket tried the timestamps
  * first and each one failed in its own way. `team_players.created_at` cannot

@@ -101,8 +101,9 @@ async function generateMatchups({ leagueId, season, week }) {
  *   - minus any row no tenure of this team covered at its player's kickoff
  *   (#228's `playersNotHeldAtKickoff`). Only advance-week asks for this, to
  *   compute the score of record before finalizing (#190). One exception: a
- *   best ball league materializes each Team's lineup first (#3310). Seeding
- *   writes no best ball row, so a week nothing else touched has none. The rows
+ *   best ball league materializes each Team's lineup first (#3310). Draft
+ *   completion's seed writes no best ball row, so a week nothing else touched
+ *   has none. The rows
  *   that materialize (a carried-forward slot, or the bench) then go through the
  *   same tenure rule, under which a player with no game row that week is never
  *   excluded (#190).
@@ -224,7 +225,7 @@ async function scoreMatchupsInTransaction(client, { leagueId, season, week, sett
   };
 
   const teamScore = async (teamId, asPlayed) => {
-    // Best ball settle: seeding never wrote this week's rows for a best ball league (#3310).
+    // Best ball settle: draft completion's seed never wrote this week's rows for a best ball league (#3310).
     if (!asPlayed || (settle && league.best_ball)) {
       await materializeLineup(client, { leagueId, teamId, season, week, league });
     }
