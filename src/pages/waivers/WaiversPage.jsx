@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { Box } from '@mui/material';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { useLeague } from '../../hooks/useLeague';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
 import { SegmentedControl } from '../../shared/ui';
 import {
@@ -101,7 +102,9 @@ function PoolSkeleton() {
  *
  * The Claim action opens the claim sheet (#1615, `claim-player`), which the
  * `?playerId=` deep link opens too; the Decision card's claim bar files
- * through the same submission. My claims is the `waiver-claims` widget (#1614):
+ * through the same submission. On a locked League (`transactions_locked`, #3295) every row's Claim is
+ * disabled with the lock copy, a banner names the lock, and the Decision card's Claim reads the same lock.
+ * My claims is the `waiver-claims` widget (#1614):
  * pending claims in Claim order with the reorder, and Results by week.
  *
  * BELOW-ISLAND EDGES (ADR 0031 amendment), each named with its reason:
@@ -121,6 +124,8 @@ export default function WaiversPage() {
     league, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
   } = useLeague(leagueId);
   const bestBall = !!league?.best_ball;
+  // The commissioner's Roster lock (#3295). Read off the League row: the waivers read's summary does not carry it.
+  const transactionsLocked = !!league?.transactions_locked;
 
   const [refreshKey, setRefreshKey] = useState(0);
   const {
@@ -304,6 +309,7 @@ export default function WaiversPage() {
     const label = order != null ? `Claim #${order}` : 'Claim';
     const isCursor = cursorRow?.id === player.id;
     const inCard = variant === 'card';
+    const pendingHelp = order != null ? 'You already have a pending claim on this player.' : undefined;
     return (
       <PlayerRow
         player={player}
@@ -334,7 +340,8 @@ export default function WaiversPage() {
           fill: isCursor && order == null,
           ariaLabel: `${label} ${player.name}`,
           onClick: () => setClaimId(player.id),
-          helper: order != null ? 'You already have a pending claim on this player.' : undefined,
+          disabled: transactionsLocked,
+          helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : pendingHelp,
         }}
       />
     );
@@ -377,6 +384,12 @@ export default function WaiversPage() {
             )}
           </Box>
         </Box>
+
+        {transactionsLocked && (
+          <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}>
+            {TRANSACTIONS_LOCKED_COPY}
+          </Box>
+        )}
 
         {pageUnavailable && (
           <ErrorEdge testId="waivers-league-error" onRetry={refetchLeague}>
@@ -535,6 +548,7 @@ export default function WaiversPage() {
           onActionDone: refreshAfterAction,
           playerIds: players.map((player) => player.id),
           onNavigate: setQuickViewId,
+          transactionsLocked,
         })}
       />
       <ClaimSheet

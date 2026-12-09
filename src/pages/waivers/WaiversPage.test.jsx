@@ -1297,3 +1297,63 @@ test('the page reads the lineup for the current week only, one URL', async () =>
   const lineupUrls = apiClient.get.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/team/lineup'));
   expect([...new Set(lineupUrls)]).toEqual(['/api/team/lineup?leagueId=1']);
 });
+
+// #3327: the commissioner's Roster lock (transactions_locked on the League row, #3295) disables the Claim
+// action on every row and on the Decision card, and shows the banner. Only apiClient is mocked.
+const LOCK_COPY = 'Transactions locked by your commissioner';
+const LOCKED = { ...FAAB_LEAGUE, transactions_locked: true };
+
+test('a locked League disables a row Claim with the lock copy as its description; a click opens no sheet and posts nothing', async () => {
+  setup({ league: LOCKED, players: [cardsPlayer()], roster: SHEET_ROSTER });
+  apiClient.post.mockResolvedValue({ data: {} });
+  renderPage();
+  const claim = await screen.findByRole('button', { name: 'Claim Breece Hall' });
+  expect(claim).toBeDisabled();
+  expect(claim).toHaveAccessibleDescription(LOCK_COPY);
+  await userEvent.click(claim);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+test('the lock wins over the pending-claim line on a row with a pending claim', async () => {
+  setup({
+    league: LOCKED,
+    players: [cardsPlayer()],
+    waivers: waiversBody({ myClaims: [pendingClaim({ player_id: 7, claim_order: 2 })] }),
+  });
+  renderPage();
+  const claim = await screen.findByRole('button', { name: 'Claim #2 Breece Hall' });
+  expect(claim).toBeDisabled();
+  expect(claim).toHaveAccessibleDescription(LOCK_COPY);
+});
+
+test('a locked League shows the lock copy in a status banner under the heading', async () => {
+  setup({ league: LOCKED });
+  renderPage();
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner).toHaveAttribute('role', 'status');
+  expect(banner.textContent).toBe(LOCK_COPY);
+});
+
+test.each([
+  ['an unlocked League', { ...FAAB_LEAGUE, transactions_locked: false }],
+  ['a League without the field', FAAB_LEAGUE],
+])('%s: Claim is enabled, opens the sheet, and shows no banner', async (_name, league) => {
+  setup({ league, players: [cardsPlayer()], roster: SHEET_ROSTER });
+  renderPage();
+  const claim = await screen.findByRole('button', { name: 'Claim Breece Hall' });
+  expect(claim).toBeEnabled();
+  expect(screen.queryByTestId('transactions-locked-banner')).not.toBeInTheDocument();
+  await userEvent.click(claim);
+  expect(await screen.findByRole('dialog', { name: 'Claim Breece Hall' })).toBeInTheDocument();
+});
+
+test('a locked League: the Decision card opened from a row shows its Claim disabled with the lock copy', async () => {
+  setup({ league: LOCKED, players: [cardsPlayer(SWAPPER)] });
+  renderPage();
+  await userEvent.click(await expandButton('Breece Hall'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Open Breece Hall Decision card' }));
+  const claim = await screen.findByTestId('claim-player-submit');
+  expect(claim).toBeDisabled();
+  expect(claim).toHaveAccessibleDescription(LOCK_COPY);
+});
