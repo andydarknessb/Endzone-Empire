@@ -96,6 +96,15 @@ describe('useMatchupPreview tiebreakWinner (#3315)', () => {
   test('a regular-season level Matchup has no tiebreak winner', () => {
     expect(setup(3, { 3: [level({ isPlayoff: false })] }).game.tiebreakWinner).toBeNull();
   });
+
+  test('a live level playoff has no tiebreak winner yet', () => {
+    expect(setup(3, { 3: [level({ status: 'live', final: false })] }).game.tiebreakWinner).toBeNull();
+  });
+
+  test('a final playoff decided by 0.08 has no tiebreak winner', () => {
+    const near = level({ home: { teamId: 3, score: 100.04, expectedFinal: null }, away: { teamId: 7, score: 99.96, expectedFinal: null } });
+    expect(setup(3, { 3: [near] }).game.tiebreakWinner).toBeNull();
+  });
 });
 
 describe('useMatchupPreview isFinal', () => {

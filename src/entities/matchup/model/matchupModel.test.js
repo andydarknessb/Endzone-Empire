@@ -314,6 +314,19 @@ describe('a level playoff Matchup decided for its home Team (#3315)', () => {
     expect(matchupFromListRow({})).toMatchObject({ isPlayoff: false, isConsolation: false });
   });
 
+  test('a wire consolation carries isConsolation true from both builders, false when absent', () => {
+    expect(matchupFromListRow({ is_playoff: true, is_consolation: true })).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromDetailBody({ matchup: { is_playoff: true, is_consolation: true } })).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromDetailBody({ matchup: {} })).toMatchObject({ isPlayoff: false, isConsolation: false });
+  });
+
+  test('a score entry keeps the playoff flags on the model and in the list row', () => {
+    const row = { id: 55, status: 'live', is_playoff: true, is_consolation: true, home_score: 0, away_score: 0 };
+    const entry = { matchupId: 55, homeScore: 14, awayScore: 7 };
+    expect(applyScoreEvent(matchupFromListRow(row), entry)).toMatchObject({ isPlayoff: true, isConsolation: true });
+    expect(matchupFromListRow(listRowWithScoreEntry(row, entry))).toMatchObject({ isPlayoff: true, isConsolation: true });
+  });
+
   test.each([
     ['final', 12, 'You advanced as the home Team'],
     ['final', 34, 'You lost on the home Team tiebreak'],

@@ -228,14 +228,32 @@ describe('matchupFace: a level playoff Matchup decided for its home Team (#3315)
     });
   });
 
-  it('the viewer away loses it: the home side is second', () => {
+  it('the viewer away loses it: the home side is second, and both margin words still name the home Team', () => {
     const { game } = matchupFace(po(), { viewerTeamId: 20 });
-    expect(game).toMatchObject({ tiebreakWinner: 'second', sentence: 'You lost on the home Team tiebreak' });
+    expect(game).toMatchObject({
+      tiebreakWinner: 'second',
+      sentence: 'You lost on the home Team tiebreak',
+      rawMarginText: `${teamNameLabel(dock.name)} ${tiebreak}`,
+      marginText: `${dock.name} ${tiebreak}`,
+    });
   });
 
   it('a consolation level pair stays Tied', () => {
     const { game } = matchupFace(po({ isConsolation: true }), { viewerTeamId: 10 });
     expect(game).toMatchObject({ tiebreakWinner: null, sentence: 'Tied', rawMarginText: 'Tied', marginText: 'Tied' });
+  });
+
+  it('a live level playoff is not decided yet: no tiebreak, Tied now, Tied in words', () => {
+    const { game } = matchupFace(at('live', {
+      isPlayoff: true, isConsolation: false, home: { ...dock, score: 80 }, away: { ...frost, score: 80 },
+    }), { viewerTeamId: 10 });
+    expect(game).toMatchObject({ tiebreakWinner: null, rawMarginText: 'Tied', marginText: 'Tied' });
+    expect(game.sentence).toMatch(/^Tied now/);
+  });
+
+  it('a final playoff decided by 0.08 is no tiebreak: the raw win is named', () => {
+    const { game } = matchupFace(po({ home: { ...dock, score: 100.04 }, away: { ...frost, score: 99.96 } }), { viewerTeamId: 10 });
+    expect(game).toMatchObject({ tiebreakWinner: null, marginText: 'Tied', sentence: 'You won by 0.08' });
   });
 });
 
