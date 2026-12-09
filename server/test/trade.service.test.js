@@ -451,6 +451,50 @@ test('executeTrade: a trade leg adds no second id, so a rostered twin does not r
   fake.assertClean();
 });
 
+// A traded Player whose unrostered twin (id 77) carries a waiver row, or whose own
+// row (id 21) does: the receiving gate reads the traded id alone (#3331).
+function twinTradeWorld(waiverRowOn) {
+  return createFakePool([
+    [/^WITH "target" AS \(/, (text, [pid]) => ({ rows: [pid, 77].map((id) => ({ id })) })],
+    [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, ids]) => ({
+      rows: ids.includes(waiverRowOn)
+        ? [{ player_id: waiverRowOn, available_at: new Date(Date.now() + 3600e3), claim: false }]
+        : [],
+    })],
+    ...tradeWorldHandlers({ counts: new Map([[41, 5], [42, 5]]), stashes: new Map([[41, 0], [42, 0]]) }),
+  ]);
+}
+
+test('executeTrade: a Player whose unrostered twin holds a waiver row trades (#3331)', async (t) => {
+  const fake = twinTradeWorld(77);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await executeTrade(client, { trade, league, items, teams });
+  client.release();
+
+  assert.equal(fake.matching(insert('team_players')).length, 1, 'the player moved');
+  assert.deepEqual(
+    fake.matching(/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/).map((c) => c.params[1]),
+    [[21]],
+    'the waiver read names the traded id alone'
+  );
+  fake.assertClean();
+});
+
+test('executeTrade: a waiver row on the traded Player himself still refuses the trade (#3331)', async (t) => {
+  const fake = twinTradeWorld(21);
+  clearBench(t);
+  const client = await fake.connect();
+
+  await assert.rejects(
+    executeTrade(client, { trade, league, items, teams }),
+    { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' }
+  );
+  client.release();
+  fake.assertClean();
+});
+
 // --- withTransaction routing (ADR 0033, #1064 Ruling 5) ---------------------
 // The representative pair for this child: cancelTrade is the thinnest of the
 // six sites now routed through withTransaction, so it is the one that proves

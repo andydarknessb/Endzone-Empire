@@ -426,8 +426,9 @@ async function executeTrade(client, { trade, league, items, teams, byCommissione
     // (the Availability module's blanket hold), and once the delete has run every traded player looks
     // unrostered, so every trade in that window was refused (#2274). KICKOFF_HOLD
     // is bypassed because a trade moves an already-rostered player, never a Free
-    // agent (ADR 0043; lead ruling on issue #1376). The existing waiver-row check
-    // (WAIVER_HOLD) is untouched and still runs.
+    // agent (ADR 0043; lead ruling on issue #1376). IDENTITY is bypassed because the
+    // trade moves the one id its Team holds, so a twin's waiver row is not his hold
+    // (#3331). The existing waiver-row check (WAIVER_HOLD) is untouched and still runs.
     //
     // This is the one acquire gate the roster move module does not own (#2535):
     // it has to run while the player is still the giving team's. The module's
@@ -442,7 +443,7 @@ async function executeTrade(client, { trade, league, items, teams, byCommissione
       teamId: item.to_team_id,
       direction: 'acquire',
       playerId: item.player_id,
-      bypass: [ROSTER_GATE.KICKOFF_HOLD],
+      bypass: [ROSTER_GATE.KICKOFF_HOLD, ROSTER_GATE.IDENTITY],
       moves: settled,
     });
     // The giving side's release and lineup step, then the receiving side's

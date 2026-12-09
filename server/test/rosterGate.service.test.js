@@ -58,6 +58,7 @@ function gateWorld({
   positionCount = 0,
   onWaivers = false,
   waiverIds = null,
+  claimIds = [],
   identityIds = [],
   rostered = [],
   playerTeam = null,
@@ -73,9 +74,15 @@ function gateWorld({
     [/^SELECT COUNT\(\*\)::int AS n FROM "team_players" JOIN "players"/, () => ({ rows: [{ n: positionCount }] })],
     // The Availability module's reads (availability.service.js) over the ids they are sent (params[1]).
     [/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/, (text, [, ids]) => ({
-      rows: (waiverIds || (onWaivers ? [ids[0]] : []))
-        .filter((pid) => ids.includes(pid))
-        .map((pid) => ({ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false })),
+      rows: [
+        ...(waiverIds || (onWaivers ? [ids[0]] : []))
+          .filter((pid) => ids.includes(pid))
+          .map((pid) => ({ player_id: pid, available_at: new Date(Date.now() + 3600e3), claim: false })),
+        // The pending waiver_claims half of the same UNION ALL statement.
+        ...claimIds
+          .filter((pid) => ids.includes(pid))
+          .map((pid) => ({ player_id: pid, available_at: null, claim: true })),
+      ],
     })],
     [/^SELECT "team_id", "player_id" FROM "team_players"/, (text, [, ids]) => ({
       rows: rostered.filter((row) => ids.includes(row.player_id)),
@@ -188,6 +195,46 @@ test('acquire: a WAIVER_HOLD bypass sends no identity read (control, #3255)', as
     assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 2, bypass: [ROSTER_GATE.WAIVER_HOLD] })
   );
   assert.equal(fake.matching(/^WITH "target" AS \(/).length, 0);
+});
+
+// --- the IDENTITY token (#3331): a trade moves the one id its Team holds -----
+
+const TWIN_REFUSED = { statusCode: 409, message: 'player is on waivers; submit a waiver claim instead' };
+const TRADE_BYPASS = [ROSTER_GATE.KICKOFF_HOLD, ROSTER_GATE.IDENTITY];
+
+test('acquire: IDENTITY reads the traded id alone, so a waiver row on his unrostered twin does not refuse him (#3331)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [2] });
+  const client = await fake.connect();
+  await assert.doesNotReject(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS })
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 0, 'the identity set is never read');
+  assert.deepEqual(
+    fake.matching(/^SELECT "player_id", "available_at", FALSE AS "claim" FROM "waiver_players"/).map((c) => c.params[1]),
+    [[1]],
+    'the waiver read names the traded id alone'
+  );
+});
+
+test('acquire: IDENTITY does not skip the waiver row or pending claim on the Player himself (#3331)', async () => {
+  await assert.rejects(
+    assertRosterWriteAllowed(await gateWorld({ identityIds: [1, 2], waiverIds: [1] }).connect(), { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS }),
+    TWIN_REFUSED
+  );
+  await assert.rejects(
+    assertRosterWriteAllowed(await gateWorld({ identityIds: [1, 2], claimIds: [1] }).connect(), { ...ACQUIRE, playerId: 1, bypass: TRADE_BYPASS }),
+    TWIN_REFUSED
+  );
+});
+
+test('acquire: without IDENTITY, a waiver row on the twin still refuses the Player (control, #3331)', async () => {
+  const fake = gateWorld({ identityIds: [1, 2], waiverIds: [2] });
+  const client = await fake.connect();
+  await assert.rejects(
+    assertRosterWriteAllowed(client, { ...ACQUIRE, playerId: 1, bypass: [ROSTER_GATE.KICKOFF_HOLD] }),
+    TWIN_REFUSED
+  );
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 1, 'the identity set is read once');
 });
 
 // --- the kicked-off hold (#1376, ADR 0043) ----------------------------------
