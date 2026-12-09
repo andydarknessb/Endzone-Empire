@@ -331,9 +331,37 @@ export default function LineupPage() {
     }
     swap.onRowClick(entry, slotType, event);
   };
+  // #3326: a Ledger row's Drop asks for the focus hand-off once its drop lands or its 404 re-read lands (CONTEXT.md, Focus
+  // hand-off). The ask records the control that opened the dialog and the section the row was drawn in, the fallback once
+  // the row is gone. A refusal re-reads nothing, so it asks nothing.
+  const dropAskRef = useRef(null);
+  const dropRefresh = () => {
+    const ask = dropAskRef.current;
+    dropAskRef.current = null;
+    if (ask) handOff.request({ key: { playerId: ask.playerId, section: ask.section }, from: ask.from, preventScroll: false });
+    return refetch();
+  };
   // A landed drop or undo re-reads the advice too (#2267), since a suggestion
   // may name the dropped player.
-  const drop = useDropPlayer({ leagueId: selectedLeagueId, refresh: refetch, onLanded: advice.reload });
+  const drop = useDropPlayer({ leagueId: selectedLeagueId, refresh: dropRefresh, onLanded: advice.reload });
+  const requestLedgerDrop = (entry) => {
+    const opener = document.activeElement;
+    dropAskRef.current = {
+      playerId: entry.playerId,
+      section: ledgerRef.current?.rowFor(entry.playerId)?.section ?? null,
+      from: opener === document.body ? null : opener,
+    };
+    drop.requestDrop(entry);
+  };
+  // The Decision card's Drop keeps no hand-off (#3326's scope): its request clears any Ledger ask.
+  const requestCardDrop = (entry) => {
+    dropAskRef.current = null;
+    drop.requestDrop(entry);
+  };
+  const cancelDrop = () => {
+    dropAskRef.current = null;
+    drop.closeDropConfirmation();
+  };
 
   const decisionCardEntry = (lineup?.entries || []).find((e) => e.playerId === decisionCardEntryId) || null;
   // Called shots (#1856): the actions re-read the advice when they land, since
@@ -523,12 +551,15 @@ export default function LineupPage() {
     // An opener still in place kept focus through its overlay's close, and focus stays where it is (#2897). A phone switch
     // since the overlay opened may have hidden the opener's section, so the opener then counts as gone (#2967).
     if (key.opener?.isConnected && key.view === phoneView) return null;
-    const holder = ledgerRef.current?.rowFor(key.playerId);
+    // A dropped Player's row is gone: the first row of the section it was drawn in, else of the other section.
+    const ledger = ledgerRef.current;
+    const holder = ledger?.rowFor(key.playerId)
+      ?? (key.section ? (ledger?.firstRowIn(key.section) ?? ledger?.firstRowIn(key.section === 'starters' ? 'bench' : 'starters')) : null);
     if (!holder) return null;
     if (compact && holder.section !== phoneView) return phoneBarButtonRefs.current[phoneView];
     return holder.select;
   };
-  const handOff = useFocusHandOff({ overlays: [quickPickOpen, decisionCardOpen], resolve: resolveFocusTarget });
+  const handOff = useFocusHandOff({ overlays: [quickPickOpen, decisionCardOpen, drop.dropCandidate != null], resolve: resolveFocusTarget });
   // These submit at once (a quick pick closes its menu, the card stays open), so each records what the hand-off needs first.
   // #2950: a pointer pick (detail > 0) must not scroll the page to the holder row, and a refused save's rollback keeps that.
   // The overlay holds focus until it closes (its exit transition keeps the focused item in the page), so these hand-offs take
@@ -693,7 +724,7 @@ export default function LineupPage() {
                         selectedEntryId={swap.selectedEntry?.playerId ?? null}
                         onRowClick={onLedgerRowClick}
                         canDropEntry={canDropEntry}
-                        onRequestDrop={drop.requestDrop}
+                        onRequestDrop={requestLedgerDrop}
                         onOpenDecisionCard={openDecisionCard}
                         mobileTab={phoneView}
                         onMobileTabChange={onLedgerTabChange}
@@ -826,7 +857,7 @@ export default function LineupPage() {
       />
       <DropConfirmationDialog
         entry={drop.dropCandidate}
-        onClose={drop.closeDropConfirmation}
+        onClose={cancelDrop}
         onConfirm={drop.confirmDrop}
       />
       {/* #1515 (T19): the managed set (entries/onSwap/onRequestDrop/
@@ -846,7 +877,7 @@ export default function LineupPage() {
         context={myTeam({
           managed: true,
           onSwap: onCardSwap,
-          onRequestDrop: drop.requestDrop,
+          onRequestDrop: requestCardDrop,
           canDropEntry,
           entries: lineup?.entries || [],
           bestBall,

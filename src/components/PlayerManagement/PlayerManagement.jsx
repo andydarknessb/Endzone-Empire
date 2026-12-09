@@ -179,6 +179,28 @@ function PlayerManagement() {
     },
     [addPlayer],
   );
+  // #3326: a My team row's Drop asks for the list-heading hand-off once its drop lands or its 404 re-read lands; a refusal re-reads
+  // nothing. The control that opened the dialog is what the hand-off holds, so focus stays on it until its row leaves the list.
+  const dropAskRef = useRef(null);
+  const dropRefresh = () => {
+    const ask = dropAskRef.current;
+    dropAskRef.current = null;
+    if (ask) handOff.request({ key: "list-heading", from: ask.from, preventScroll: true });
+    return refreshAfterAction();
+  };
+  const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
+    leagueId: selectedLeague,
+    refresh: dropRefresh,
+  });
+  const requestRowDrop = useCallback((player) => {
+    const opener = document.activeElement;
+    dropAskRef.current = { from: opener === document.body ? null : opener };
+    requestDrop({ playerId: player.id, name: player.name });
+  }, [requestDrop]);
+  const cancelDrop = () => {
+    dropAskRef.current = null;
+    closeDropConfirmation();
+  };
   // #3099: a row's Watch checkbox runs the same watch-player feature the Decision card's Watch does. One pending id, as Add and
   // Claim track theirs: a second press takes over the disabled state and each request clears only its own id. Once the list is
   // read again focus returns to the box pressed, or to the list top when a Watching filter has just dropped the row.
@@ -194,7 +216,7 @@ function PlayerManagement() {
     return key.opener?.isConnected ? key.opener : poolRef.current?.top() ?? null;
   };
   // The Watch hand-off waits while its PUT is in flight (the overlay hold), then acts after the list is read again.
-  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null], resolve: resolveFocusTarget });
+  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null, dropCandidate != null], resolve: resolveFocusTarget });
   const watchFromRow = async (player, event) => {
     handOff.request({ key: { opener: event.target }, from: null, preventScroll: true });
     setPendingWatchId(player.id);
@@ -218,10 +240,6 @@ function PlayerManagement() {
   // for that player, and a My team row's Drop confirms through the
   // drop-player feature (its Undo toast included).
   const [addDropPlayer, setAddDropPlayer] = useState(null);
-  const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
-    leagueId: selectedLeague,
-    refresh: refreshAfterAction,
-  });
   const { submitClaim } = useClaimPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction });
   const claimFromRow = useCallback(
     async (player) => {
@@ -285,7 +303,7 @@ function PlayerManagement() {
           kind: "button",
           label: "Drop",
           ariaLabel: `Drop ${player.name}`,
-          onClick: () => requestDrop({ playerId: player.id, name: player.name }),
+          onClick: () => requestRowDrop(player),
           disabled: rosterAction.disabled,
           helper: rosterAction.disabled ? rosterAction.helper : undefined,
         };
@@ -321,7 +339,7 @@ function PlayerManagement() {
             : rosterAction.helper,
       };
     },
-    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestDrop, rosterAction, rosterAtCapacity, selectedLeague, transactionsLocked],
+    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, transactionsLocked],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
   const marketContext =
@@ -404,7 +422,7 @@ function PlayerManagement() {
         sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "12px", rowGap: "8px" }}
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: 1 }}>
-          <Box ref={listHeadingRef} tabIndex={-1}>
+          <Box ref={listHeadingRef} tabIndex={-1} data-testid="player-list-heading">
             <PixelHeading level={1}>Players</PixelHeading>
           </Box>
           {/* Below md the League select lives in the Filters drawer, so the
@@ -545,7 +563,7 @@ function PlayerManagement() {
         onClose={() => setAddDropPlayer(null)}
         onAdded={refreshAfterAction}
       />
-      <DropConfirmationDialog entry={dropCandidate} onClose={closeDropConfirmation} onConfirm={confirmDrop} />
+      <DropConfirmationDialog entry={dropCandidate} onClose={cancelDrop} onConfirm={confirmDrop} />
       </Box>
     </Box>
   );
