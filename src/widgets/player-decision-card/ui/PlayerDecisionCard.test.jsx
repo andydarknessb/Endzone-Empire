@@ -1,5 +1,5 @@
-import React from 'react';
-import { screen, within } from '@testing-library/react';
+import React, { useState } from 'react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
@@ -137,6 +137,29 @@ const lineupContext = () => myTeam({
 
 const buttonsIn = (root) => within(root).getAllByRole('button');
 const isFilled = (el) => el.getAttribute('data-variant') === 'fill' || el.classList.contains('MuiButton-contained');
+
+// #3339: the card reports once its exit ends, after its entry has left; the page releases its overlay then.
+function ExitHarness({ context, onExited }) {
+  const [entry, setEntry] = useState(lineupEntry());
+  return (
+    <>
+      <button type="button" onClick={() => setEntry(null)}>remove entry</button>
+      <PlayerDecisionCard open onClose={jest.fn()} entry={entry} leagueId={1} week={7} context={context} onExited={onExited} />
+    </>
+  );
+}
+
+test('onExited is called once, when the exit ends after the entry leaves, and not while the card stays open (#3339 case E)', async () => {
+  const onExited = jest.fn();
+  renderWithProviders(<ExitHarness context={lineupContext()} onExited={onExited} />);
+  await screen.findByTestId('decision-card');
+  expect(onExited).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByText('remove entry'));
+  expect(onExited).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument());
+  expect(onExited).toHaveBeenCalledTimes(1);
+});
 
 describe('desktop drawer', () => {
   test('is a primary frame on playselect tokens with the name in Archivo, not pixel type', async () => {

@@ -205,7 +205,7 @@ function isTypingTarget(el) {
  *
  * #1515 (T19): the eighteen context-specific loose props named above, and
  * the `contextFromCard` boolean they replaced, are gone. `open`, `onClose`,
- * `entry`, `leagueId`, `week` and `context` are the whole contract now - a
+ * `entry`, `leagueId`, `week` and `context` are the whole contract now (`onExited`, #3339, joined them) - a
  * builder's object (`model/decisionContext.js`) is the only shape `context`
  * accepts, and every field a kind's action bar, its Watch toggle or its
  * prev/next needs rides inside it. `ALLOWED_PROPS` below throws in
@@ -227,7 +227,7 @@ function isTypingTarget(el) {
  * Claim or Add is the one filled action (`filled` on ClaimPlayerAction and AddPlayerAction). The pieces
  * live in `playselectPieces.jsx`.
  */
-const ALLOWED_PROPS = ['open', 'onClose', 'entry', 'leagueId', 'week', 'context'];
+const ALLOWED_PROPS = ['open', 'onClose', 'entry', 'leagueId', 'week', 'context', 'onExited'];
 
 export default function PlayerDecisionCard(props) {
   if (process.env.NODE_ENV !== 'production') {
@@ -239,7 +239,7 @@ export default function PlayerDecisionCard(props) {
       );
     }
   }
-  const { open, onClose, entry, leagueId, week, context } = props;
+  const { open, onClose, entry, leagueId, week, context, onExited } = props;
   // #1515: every context-specific field the eighteen removed loose props used
   // to carry now lives on the builder's own object (`model/decisionContext.js`)
   // - read once here, under the SAME local names the rest of this component
@@ -553,6 +553,8 @@ export default function PlayerDecisionCard(props) {
       // looking value to production with no stated reason. Matching that
       // precedent rather than re-arguing it.
       transitionDuration={{ appear: 0, enter: 0, exit: 120 }}
+      // #3339: the page releases its card overlay when this exit ends, so a Drop's focus hand-off can run.
+      SlideProps={{ onExited }}
       PaperProps={{
         role: 'dialog',
         'aria-modal': true,
@@ -1031,6 +1033,7 @@ PlayerDecisionCard.propTypes = {
   leagueId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   week: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   context: PropTypes.object,
+  onExited: PropTypes.func,
 };
 
 // --- The card's pieces (ADR 0067, spec #2347 ruling 7) -------------------------------------------------
