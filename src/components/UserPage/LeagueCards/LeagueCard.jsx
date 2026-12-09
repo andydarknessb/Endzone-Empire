@@ -6,7 +6,7 @@ import { formatInstant } from '../../../shared/lib/instantFormat';
 import { deriveLeaguePhase, LEAGUE_PHASE, LEAGUE_PHASE_META } from '../../../shared/lib/leaguePhase';
 // The pure entry, not the entity index: this card is in the initial chunk
 // and the index drags the hooks, the supabase client and their lazy routes in.
-import { matchupFace } from '../../../entities/matchup/board';
+import { matchupFace, tiebreakWinner } from '../../../entities/matchup/board';
 import { teamStandingFromRow } from '../../../entities/standings';
 import { PsButton, PsLink, OddsBar, Pictogram, SR_ONLY_SX, pixelSx } from '../../../shared/ui/playselect';
 import { LeagueLinks, LeaguePanel } from './League';
@@ -29,6 +29,8 @@ import { PickemTile, ScoreTile } from './Tiles';
  *     name and a link in, so a failed status never costs the manager their league.
  *
  * Season points are not on the status (#2316), so none are shown or invented.
+ * The matchup's isPlayoff, isConsolation and viewerIsHome are additive (absent means false):
+ * a level playoff reads its home Team's tiebreak, and an older payload reads Tied.
  */
 
 const LIVE_PHASES = [LEAGUE_PHASE.IN_SEASON, LEAGUE_PHASE.PLAYOFFS];
@@ -198,21 +200,30 @@ function PanelNav({ league, links }) {
 }
 
 const RESULT_WORDS = { won: 'You won', lost: 'You lost', tied: 'Tied' };
+// A level playoff is decided for its home Team (#3343): the chip says "Advanced" (short, so it stays on one phone line)
+// and the sentence takes the result line's words.
+const CHIP_WORDS = { ...RESULT_WORDS, advanced: 'Advanced' };
+const TIEBREAK_WORDS = { advanced: 'You advanced as the home Team', lost: 'You lost on the home Team tiebreak' };
 
 function FinalBody({ league }) {
   const { status } = league;
   const { matchup } = status;
   const { first, second, game } = faceOf(matchup);
+  const tiebreak = tiebreakWinner({
+    status: matchup.status, isPlayoff: matchup.isPlayoff, isConsolation: matchup.isConsolation, home: matchup.my, away: matchup.opp,
+  }) === 'home';
   // The raw scores decide (100.04 v 99.96 is a win, not the tie the printed figures show); no result
   // line means a score is missing, and no result is invented from it.
-  const result = game.resultLine == null ? null : { first: 'won', second: 'lost' }[game.scoreLeader] || 'tied';
+  const result = game.resultLine == null ? null
+    : { first: 'won', second: 'lost' }[game.scoreLeader] || (tiebreak ? (matchup.viewerIsHome ? 'advanced' : 'lost') : 'tied');
   const opp = { name: matchup.opponent?.name || 'Opponent', score: finalScore(second) };
   const you = finalScore(first);
   const record = recordText(status.record);
   const standing = standingText(status.standing);
   const now = record ? `Now ${record}${standing ? `, ${standing}` : ''}.` : null;
+  const outcome = tiebreak ? TIEBREAK_WORDS[result] : RESULT_WORDS[result];
   const sentence = [
-    `Final: you ${you}, ${opp.name} ${opp.score}.`, result && `${RESULT_WORDS[result]}.`, now,
+    `Final: you ${you}, ${opp.name} ${opp.score}.`, result && `${outcome}.`, now,
   ].filter(Boolean).join(' ');
   // Ink for a win or a loss: green is the one filled action and live state, and a loss is not an error.
   const ink = 'var(--ps-ink)';
@@ -228,7 +239,7 @@ function FinalBody({ league }) {
             alignSelf: 'flex-start', display: 'inline-flex', padding: '8px 10px', border: `2px solid ${ink}`, color: ink, ...pixelSx(16), lineHeight: 1,
           }}
         >
-          {result ? `Final · ${RESULT_WORDS[result]}` : 'Final'}
+          {result ? `Final · ${CHIP_WORDS[result]}` : 'Final'}
         </Box>
         {result === 'won' && (
           <Box data-testid="trophy" sx={{ '& svg': { color: `${ink} !important` } }}>
@@ -243,7 +254,7 @@ function FinalBody({ league }) {
           opp={opp}
           mid="Final"
           youColor={result === 'lost' ? 'var(--ps-dim)' : ink}
-          oppColor={result === 'won' ? 'var(--ps-dim)' : ink}
+          oppColor={result === 'won' || result === 'advanced' ? 'var(--ps-dim)' : ink}
         />
       </Box>
       {now && <Box sx={{ fontSize: '15px' }}>{now}</Box>}

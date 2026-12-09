@@ -73,6 +73,17 @@ const finalLeague = (my, opp, rowOverrides = {}) => fantasyLeague({
   }),
 }, rowOverrides);
 
+// A settled playoff Matchup carrying the Home payload's flags (#3343); `flags` may leave them out.
+const playoffFinal = (my, opp, flags = {}) => fantasyLeague({
+  record: { wins: 5, losses: 1, ties: 0 },
+  matchup: matchup({
+    status: 'final',
+    my: { score: my, expectedFinal: null, playersRemaining: 0 },
+    opp: { score: opp, expectedFinal: null, playersRemaining: 0 },
+    ...flags,
+  }),
+});
+
 const pickemLeague = (pickem = {}, rowOverrides = {}) => ({
   id: 5,
   name: "Sunday Pick'em",
@@ -271,6 +282,43 @@ describe('final', () => {
     expect(within(panel).getAllByText('Final').length).toBeGreaterThan(0);
     expect(within(panel).getByText(/Final: you -, Gridiron Ghosts 104\.6\./)).toBeInTheDocument();
     expect(within(panel).queryByText(/Final · You (won|lost)/)).toBeNull();
+  });
+
+  test('a level playoff the viewer\'s home Team won reads Advanced, in the result line\'s words, with no trophy', () => {
+    renderCards({ leagues: [playoffFinal(80, 80, { isPlayoff: true, isConsolation: false, viewerIsHome: true })] });
+    const panel = panelFor('Thursday Night Regulars');
+    expect(within(panel).getByText('Final · Advanced')).toBeInTheDocument();
+    expect(within(panel).queryByTestId('trophy')).toBeNull();
+    expect(within(panel).getByText('Final: you 80.0, Gridiron Ghosts 80.0. You advanced as the home Team. Now 5-1, 2nd of 10.')).toBeInTheDocument();
+    const scores = within(panel).getAllByText('80.0');
+    expect(declaredStyle(scores[0])).toContain('var(--ps-ink)');
+    expect(declaredStyle(scores[1])).toContain('var(--ps-dim)');
+  });
+
+  test('a level playoff the viewer\'s away Team lost on the home Team tiebreak reads You lost', () => {
+    renderCards({ leagues: [playoffFinal(80, 80, { isPlayoff: true, isConsolation: false, viewerIsHome: false })] });
+    const panel = panelFor('Thursday Night Regulars');
+    expect(within(panel).getByText('Final · You lost')).toBeInTheDocument();
+    expect(within(panel).getByText('Final: you 80.0, Gridiron Ghosts 80.0. You lost on the home Team tiebreak. Now 5-1, 2nd of 10.')).toBeInTheDocument();
+  });
+
+  test.each([
+    ['no flags on the payload (an older cached status)', {}],
+    ['a level game that is not a playoff', { isPlayoff: false, isConsolation: false, viewerIsHome: true }],
+    ['a level consolation playoff', { isPlayoff: true, isConsolation: true, viewerIsHome: true }],
+  ])('%s reads Tied', (_, flags) => {
+    renderCards({ leagues: [playoffFinal(80, 80, flags)] });
+    const panel = panelFor('Thursday Night Regulars');
+    expect(within(panel).getByText('Final · Tied')).toBeInTheDocument();
+    expect(within(panel).getByText('Final: you 80.0, Gridiron Ghosts 80.0. Tied. Now 5-1, 2nd of 10.')).toBeInTheDocument();
+  });
+
+  test('a playoff whose raw scores differ reads by those scores, not the tiebreak, even when the figures print level', () => {
+    renderCards({ leagues: [playoffFinal(100.04, 99.96, { isPlayoff: true, isConsolation: false, viewerIsHome: true })] });
+    const panel = panelFor('Thursday Night Regulars');
+    expect(within(panel).getByText('Final · You won')).toBeInTheDocument();
+    expect(within(panel).getByTestId('trophy')).toBeInTheDocument();
+    expect(within(panel).getByText('Final: you 100.0, Gridiron Ghosts 100.0. You won. Now 5-1, 2nd of 10.')).toBeInTheDocument();
   });
 });
 
