@@ -22,7 +22,9 @@
  * BEGIN/COMMIT/ROLLBACK (or SET TRANSACTION ...) on a checked-out client
  * auto-answers `{ rows: [] }`, and so do the identity read (#3255,
  * `loadIdentityIdsFor`: no twin) and the rostered-twin read (#3203,
- * `rosteredTwinId`: no twin) once no suite handler has taken it.
+ * `rosteredTwinId`: no twin) once no suite handler has taken it. The Team row
+ * lock materializeLineup takes before its re-read (#3291) answers the Team as
+ * present, the default every suite that reaches it assumes.
  * Transactions are enforced either way (COMMIT/ROLLBACK without BEGIN and a
  * double release throw; `assertClean()` proves every client was released and
  * no transaction was left open). Every statement lands in `calls` as
@@ -50,6 +52,8 @@ const LEAGUE_LOCK_SQL = 'SELECT * FROM "leagues" WHERE "id" = $1 FOR NO KEY UPDA
 const ROSTERED_TWIN_READ = /^WITH "roster_identity" AS \(/;
 // loadIdentityIdsFor's single-id read (playerIdentity.service.js). Its default is no twin.
 const IDENTITY_READ = /^WITH "target" AS \(/;
+// materializeLineup's Team row lock (#3291): answers the team id it was given.
+const TEAM_KEY_SHARE = /^SELECT "id" FROM "teams" WHERE "id" = \$1 FOR KEY SHARE$/;
 
 function createFakePool(handlers = []) {
   const calls = [];
@@ -77,6 +81,8 @@ function createFakePool(handlers = []) {
       result = league ? await league[1](text, params) : { rows: [] };
     } else if (ROSTERED_TWIN_READ.test(text) || IDENTITY_READ.test(text)) {
       result = { rows: [] };
+    } else if (TEAM_KEY_SHARE.test(text)) {
+      result = { rows: [{ id: params[0] }] };
     } else {
       throw new Error(`unexpected query: ${text}`);
     }

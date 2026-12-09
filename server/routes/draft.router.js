@@ -20,6 +20,7 @@ const {
   setReady,
   setOrder,
   saveKeepers,
+  archivedRosters,
   correctLatestPick,
 } = require('../services/draftAct.service');
 // A Pick lands in one place (#782): the offline bulk route commits AND fans out
@@ -350,8 +351,9 @@ router.get('/league/:id/keepers', async (req, res) => {
 
 // GET /api/draft/league/:id/keeper-candidates — commissioner-only roster
 // players grouped client-side by team for keeper assignment. A team with no
-// roster deliberately returns no candidates: keeper validation permits a
-// player search in that pre-season case.
+// current roster draws on its archived roster after a rollover (#3256); a
+// first-season team with none returns no candidates, and keeper validation
+// permits a player search in that pre-season case.
 router.get('/league/:id/keeper-candidates', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
@@ -366,7 +368,14 @@ router.get('/league/:id/keeper-candidates', async (req, res) => {
        ORDER BY "team_players"."team_id", "players"."position", "players"."name"`,
       [leagueId]
     );
-    res.json(result.rows);
+    const rostered = new Set(result.rows.map((row) => row.team_id));
+    const archived = (await archivedRosters(pool, leagueId)) || [];
+    const fromArchive = archived
+      .filter((row) => !rostered.has(row.team_id))
+      .map((row) => ({ team_id: row.team_id, id: row.player_id, name: row.player_name, position: row.position, nfl_team: row.nfl_team }))
+      // The panel lists candidates in the order sent, so match the current roster's order.
+      .sort((a, b) => a.team_id - b.team_id || (a.position ?? '').localeCompare(b.position ?? '') || (a.name ?? '').localeCompare(b.name ?? ''));
+    res.json([...result.rows, ...fromArchive]);
   } catch (error) {
     console.error('Error fetching keeper candidates', error);
     res.status(500).json({ error: 'failed to fetch keeper candidates' });

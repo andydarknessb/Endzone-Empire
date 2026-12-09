@@ -14,11 +14,25 @@ const { rosterFit } = require('./rosterFit.service');
 const rosterMove = require('./rosterMove.service');
 const { getWeekOpponents } = require('./nflWeekOpponents');
 const { normalizeNflTeam } = require('./nflTeam');
+const { requireMember } = require('./leagueMembership.service');
+const { isLeagueCommissioner } = require('./leagueRole.service');
 
 // A Trade's League for a League write's lookup: a trades row's league_id never changes (ADR 0070, 2026-12-04).
 const tradeLeague = (tradeId) => async (client) => {
   const result = await client.query(`SELECT "league_id" FROM "trades" WHERE "id" = $1`, [tradeId]);
   return result.rows[0] ? result.rows[0].league_id : null;
+};
+
+// Who may act is answered before the League lock and again under it (#3262), so a
+// refused caller takes no lock. A null League is an unknown Trade: the check passes
+// and the body's 404 stands.
+const memberCheck = (userId) => async ({ client, leagueId }) => {
+  if (leagueId == null) return;
+  await requireMember(client, { leagueId, userId });
+};
+const commissionerCheck = (userId) => async ({ client, leagueId }) => {
+  if (leagueId == null) return;
+  if (!(await isLeagueCommissioner(client, leagueId, userId))) throw new TradeError(403, 'only the commissioner can do this');
 };
 
 /** Load a trade with its league, both teams, and items; lock the trade row. */
@@ -151,7 +165,7 @@ async function sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }) {
  */
 async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, counterOf = null }) {
   validatePlayerIds(playerIds);
-  return leagueWrite({ leagueId, label: 'proposeTrade' }, async ({ client, league, afterCommit }) => {
+  return leagueWrite({ leagueId, check: memberCheck(userId), label: 'proposeTrade' }, async ({ client, league, afterCommit }) => {
     const { trade, otherTeamOwnerId, myTeamName } = await proposeTradeWith(client, { league, userId, receivingTeamId, playerIds, counterOf });
     afterCommit(() => sendTradeOfferPush({ otherTeamOwnerId, myTeamName, leagueId }));
     return trade;
@@ -165,7 +179,7 @@ async function proposeTrade({ leagueId, userId, receivingTeamId, playerIds, coun
 async function respondToTrade({ tradeId, userId, action }) {
   if (!['accept', 'reject'].includes(action)) throw new TradeError(400, 'action must be accept or reject');
   const result = await leagueWrite(
-    { lookup: tradeLeague(tradeId), label: 'respondToTrade' },
+    { lookup: tradeLeague(tradeId), check: memberCheck(userId), label: 'respondToTrade' },
     async ({ client, league }) => {
       const { trade, items, teams } = await loadTrade(client, tradeId, league);
       const to = await assertTransition(action, { client, trade, league, items, teams, userId });
@@ -221,7 +235,7 @@ async function respondToTrade({ tradeId, userId, action }) {
 /** Proposer cancels their own pending offer. */
 async function cancelTrade({ tradeId, userId }) {
   return leagueWrite(
-    { lookup: tradeLeague(tradeId), label: 'cancelTrade' },
+    { lookup: tradeLeague(tradeId), check: memberCheck(userId), label: 'cancelTrade' },
     async ({ client, league }) => {
       const { trade, teams } = await loadTrade(client, tradeId, league);
       await assertTransition('cancel', { client, trade, league, teams, userId });
@@ -246,7 +260,7 @@ async function counterTrade({ tradeId, userId, playerIds }) {
   // committed transaction and then proposing in a second one - the shape this
   // fixes - stranded the original whenever the replacement failed.
   return leagueWrite(
-    { lookup: tradeLeague(tradeId), label: 'counterTrade' },
+    { lookup: tradeLeague(tradeId), check: memberCheck(userId), label: 'counterTrade' },
     async ({ client, league, afterCommit }) => {
       const { trade, teams } = await loadTrade(client, tradeId, league);
       await assertTransition('counter', { client, trade, league, teams, userId });
@@ -273,7 +287,7 @@ async function counterTrade({ tradeId, userId, playerIds }) {
 /** A non-involved team owner votes to veto a trade in review. */
 async function vetoTrade({ tradeId, userId }) {
   return leagueWrite(
-    { lookup: tradeLeague(tradeId), label: 'vetoTrade' },
+    { lookup: tradeLeague(tradeId), check: memberCheck(userId), label: 'vetoTrade' },
     async ({ client, league }) => {
       const { trade, teams } = await loadTrade(client, tradeId, league);
       // The window, not the trade's status, ends the review (#2544): the trade
@@ -314,7 +328,7 @@ async function vetoTrade({ tradeId, userId }) {
 /** Commissioner (owner or co-commissioner) force-approves or vetoes a pending/accepted trade. */
 async function commissionerDecide({ tradeId, userId, approve }) {
   const result = await leagueWrite(
-    { lookup: tradeLeague(tradeId), label: 'commissionerDecide' },
+    { lookup: tradeLeague(tradeId), check: commissionerCheck(userId), label: 'commissionerDecide' },
     async ({ client, league }) => {
       const { trade, items, teams } = await loadTrade(client, tradeId, league);
       const to = await assertTransition(approve ? 'approve' : 'deny', { client, trade, league, items, teams, userId });

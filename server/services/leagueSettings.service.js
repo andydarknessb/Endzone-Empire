@@ -477,8 +477,8 @@ class LeagueSettingsError extends Error {
 }
 
 /**
- * The state half of PUT /api/league/:id: read the league's status (FOR NO KEY
- * UPDATE when the patch carries keeper or auction settings), run the
+ * The state half of PUT /api/league/:id: read the league's status (a plain
+ * SELECT under the League lock leagueWrite holds), run the
  * post-read guards (the keeper plan included), clear keepers when the plan
  * says so, and write the UPDATE with its two spliced WHERE guards; a zero-row
  * result is disambiguated into a refusal. Once the write has committed, notify

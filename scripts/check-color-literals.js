@@ -314,4 +314,6 @@ module.exports = {
   stripComments,
   hasColorLiteral,
   findViolations,
+  isRegexContext,
+  scanRegexLiteral,
 };

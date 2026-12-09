@@ -201,6 +201,53 @@ test('an already-member league shows a View link instead of a join button', asyn
   expect(screen.queryByRole('button', { name: 'Join' })).not.toBeInTheDocument();
 });
 
+test('a full League shows a disabled League full button where Join was', async () => {
+  apiClient.get.mockResolvedValue({ data: [league({ maxTeams: 2, teamCount: 2, openSlots: false })] });
+  renderScreen();
+  await screen.findByText('Sunday Ballers');
+
+  expect(screen.getByRole('button', { name: 'League full' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Join' })).not.toBeInTheDocument();
+});
+
+test('a full approval League shows a disabled League full button where Request to join was', async () => {
+  apiClient.get.mockResolvedValue({ data: [league({ maxTeams: 2, teamCount: 2, openSlots: false, joinApproval: true })] });
+  renderScreen();
+  await screen.findByText('Sunday Ballers');
+
+  expect(screen.getByRole('button', { name: 'League full' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Request to join' })).not.toBeInTheDocument();
+});
+
+test('a member of a full League still gets the View link, not League full', async () => {
+  apiClient.get.mockResolvedValue({ data: [league({ maxTeams: 2, teamCount: 2, openSlots: false, alreadyMember: true })] });
+  renderScreen();
+  await screen.findByText('Sunday Ballers');
+
+  expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', '/league/1');
+  expect(screen.queryByRole('button', { name: 'League full' })).not.toBeInTheDocument();
+});
+
+test('a pending request to a full League still shows Request pending, not League full', async () => {
+  apiClient.get.mockResolvedValue({
+    data: [league({ maxTeams: 2, teamCount: 2, openSlots: false, joinApproval: true, myRequestStatus: 'pending' })],
+  });
+  renderScreen();
+  await screen.findByText('Sunday Ballers');
+
+  expect(screen.getByRole('button', { name: 'Request pending' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'League full' })).not.toBeInTheDocument();
+});
+
+test('an open League keeps an enabled Join button', async () => {
+  apiClient.get.mockResolvedValue({ data: [league()] });
+  renderScreen();
+  await screen.findByText('Sunday Ballers');
+
+  expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'League full' })).not.toBeInTheDocument();
+});
+
 test("a pick'em-only league is labelled Pick'em and shows no scoring preset or draft date", async () => {
   apiClient.get.mockResolvedValue({
     data: [

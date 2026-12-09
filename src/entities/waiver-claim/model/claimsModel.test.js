@@ -159,7 +159,6 @@ describe('next Clear time', () => {
       body([
         claim({ id: 1, clear_at: hours(30) }),
         claim({ id: 2, clear_at: hours(5) }),
-        claim({ id: 3, clear_at: null }),
         claim({ id: 4, status: 'won', clear_at: null }),
       ]),
       { now: NOW }
@@ -216,6 +215,46 @@ describe('what the next Clear time is', () => {
 
   test('null with no pending claims', () => {
     expect(claimsFromResponse(body([]), { now: NOW }).nextClear).toBeNull();
+  });
+});
+
+describe('a pending claim with no Clear time is due', () => {
+  test('it is the next claim, named by its player, with no time', () => {
+    const m = claimsFromResponse(body([claim({ id: 1, player_name: 'Due One', clear_at: null })]), { now: NOW });
+    expect(m.nextClear).toEqual({ at: null, kind: 'due', playerName: 'Due One' });
+    expect(m.nextClearTime).toBeNull();
+  });
+
+  test('it comes ahead of a claim with a later Clear time', () => {
+    const m = claimsFromResponse(
+      body([
+        claim({ id: 1, player_name: 'Timed', claim_order: 1, clear_at: hours(5) }),
+        claim({ id: 2, player_name: 'Due', claim_order: 2, clear_at: null }),
+      ]),
+      { now: NOW }
+    );
+    expect(m.nextClear).toEqual({ at: null, kind: 'due', playerName: 'Due' });
+  });
+
+  test('it comes ahead of the blanket clear time', () => {
+    const m = claimsFromResponse(
+      body([claim({ id: 1, player_name: 'Due', clear_at: null })], {
+        league: { waiver_type: 'priority', waivers_clear_at: hours(48) },
+      }),
+      { now: NOW }
+    );
+    expect(m.nextClear).toEqual({ at: null, kind: 'due', playerName: 'Due' });
+  });
+
+  test('of several, the first in Claim order is named', () => {
+    const m = claimsFromResponse(
+      body([
+        claim({ id: 1, player_name: 'Second', claim_order: 2, clear_at: null }),
+        claim({ id: 2, player_name: 'First', claim_order: 1, clear_at: null }),
+      ]),
+      { now: NOW }
+    );
+    expect(m.nextClear).toEqual({ at: null, kind: 'due', playerName: 'First' });
   });
 });
 

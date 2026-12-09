@@ -226,6 +226,19 @@ async function teamRosterForLineup(client, teamId) {
   return result.rows;
 }
 
+// The team's roster and lineup rows for (season, week), with the rostered Players that have no row.
+async function readLineupGap(client, { teamId, season, week }) {
+  const roster = await teamRosterForLineup(client, teamId);
+  if (roster.length === 0) return { roster, existing: null, missing: [] };
+  const existing = await client.query(
+    `SELECT "player_id" FROM "lineup_entries"
+     WHERE "team_id" = $1 AND "season" = $2 AND "week" = $3`,
+    [teamId, season, week]
+  );
+  const have = new Set(existing.rows.map((r) => r.player_id));
+  return { roster, existing, missing: roster.filter((r) => !have.has(r.player_id)) };
+}
+
 /**
  * Ensure every player currently on the team's roster has a lineup_entries row
  * for (season, week). First touch of a week copies slots forward from the
@@ -260,16 +273,14 @@ async function teamRosterForLineup(client, teamId) {
 async function materializeLineup(client, { leagueId, teamId, season, week, league, acquiredPlayerId }) {
   if (await isFinalWeekForTeam(client, { leagueId, teamId, season, week })) return;
 
-  const roster = await teamRosterForLineup(client, teamId);
-  if (roster.length === 0) return;
+  const unlocked = await readLineupGap(client, { teamId, season, week });
+  if (unlocked.missing.length === 0) return;
 
-  const existing = await client.query(
-    `SELECT "player_id" FROM "lineup_entries"
-     WHERE "team_id" = $1 AND "season" = $2 AND "week" = $3`,
-    [teamId, season, week]
-  );
-  const have = new Set(existing.rows.map((r) => r.player_id));
-  const missing = roster.filter((r) => !have.has(r.player_id));
+  // #3291: a drop not yet committed when the reads ran still shows its Player.
+  // FOR KEY SHARE waits for that drop's FOR UPDATE on this Team row; the reads run again under it.
+  const team = await client.query('SELECT "id" FROM "teams" WHERE "id" = $1 FOR KEY SHARE', [teamId]);
+  if (team.rows.length === 0) return;
+  const { roster, existing, missing } = await readLineupGap(client, { teamId, season, week });
   if (missing.length === 0) return;
 
   // Copy-forward source: the team's latest earlier week this season (if any).
@@ -318,9 +329,12 @@ async function materializeLineup(client, { leagueId, teamId, season, week, leagu
       if (seatsLeft.get(prev.slot) > 0) seatsLeft.set(prev.slot, seatsLeft.get(prev.slot) - 1);
       else prev = undefined;
     }
+    // Joins team_players at insert time: a drop committed after the roster read must leave no row (#3259).
     await client.query(
       `INSERT INTO "lineup_entries" ("league_id", "team_id", "player_id", "season", "week", "slot", "ir_attested")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       SELECT $1::integer, $2::integer, $3::integer, $4::integer, $5::integer, $6::text, $7::boolean
+       FROM "team_players"
+       WHERE "team_id" = $2 AND "player_id" = $3
        ON CONFLICT ("team_id", "season", "week", "player_id") DO NOTHING`,
       [leagueId, teamId, row.player_id, season, week,
         initialStarterSlots.get(row.player_id) || prev?.slot || BENCH,

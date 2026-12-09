@@ -606,7 +606,8 @@ test('the last card leaving Pending puts focus on the Pending tab', async () => 
 });
 
 test('vote to veto button appears for an uninvolved team on an accepted trade', async () => {
-  mockGetSequence({ trades: [pendingTrade({ status: 'accepted' })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3 }) });
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
   apiClient.post.mockResolvedValue({});
 
   renderScreen();
@@ -617,6 +618,45 @@ test('vote to veto button appears for an uninvolved team on an accepted trade', 
   await waitFor(() =>
     expect(apiClient.post).toHaveBeenCalledWith('/api/trades/5/veto', {})
   );
+});
+
+test('no vote to veto for an uninvolved team once the review window has closed', async () => {
+  const reviewEnded = new Date(Date.now() - 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnded })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.queryByRole('button', { name: 'Vote to Veto' })).not.toBeInTheDocument();
+});
+
+test('no vote to veto for an uninvolved team when the League has peer vetoes off', async () => {
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 0 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.queryByRole('button', { name: 'Vote to Veto' })).not.toBeInTheDocument();
+});
+
+test('a commissioner keeps Commissioner Veto on an accepted trade when the League has peer vetoes off', async () => {
+  const reviewEnds = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: reviewEnds })], myTeamId: 30, league: leagueResponse({ is_commissioner: true, trade_veto_votes: 0 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.getByRole('button', { name: 'Commissioner Veto' })).toBeInTheDocument();
+});
+
+test('a null review_ends_at reads as an open window: vote to veto shows', async () => {
+  mockGetSequence({ trades: [pendingTrade({ status: 'accepted', review_ends_at: null })], myTeamId: 30, league: leagueResponse({ ownerTeamId: 3, trade_veto_votes: 2 }) });
+
+  renderScreen();
+  const c = await findCard();
+
+  expect(c.getByRole('button', { name: 'Vote to Veto' })).toBeInTheDocument();
 });
 
 test('commissioner sees force approve and can force-approve a pending trade, on a labelled row of its own', async () => {
@@ -683,6 +723,92 @@ test('a refused card action shows the server\'s sentence in an alert with no Ret
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('trade would put Bob Squad over its roster capacity of 15');
   expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+});
+
+// How many times the trades list was read, so a test counts the re-reads a refusal caused.
+const tradeReads = () => apiClient.get.mock.calls.filter(([url]) => url.startsWith('/api/trades')).length;
+
+test('a stale 409 on Decline re-reads the trades: the card loses Decline, focus lands on its heading, the refusal stays', async () => {
+  let list = [pendingTrade()];
+  mockGetSequence({ trades: () => list, myTeamId: 20 });
+  apiClient.post.mockImplementation(() => {
+    list = [pendingTrade({ status: 'accepted' })];
+    return Promise.reject({ response: { status: 409, data: { error: 'trade is accepted, not pending' } } });
+  });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  await waitFor(() => expect(within(screen.getByTestId('trade-5')).queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByTestId('trade-5')).getByRole('heading', { level: 2 })).toHaveFocus());
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is accepted, not pending');
+});
+
+test.each([404, 409])('a refused Decline with status %i re-reads the trades once and keeps the refusal', async (status) => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status, data: { error: 'trade is not pending' } } });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is not pending');
+});
+
+test.each([
+  [403, 'not your trade'],
+  [500, 'server exploded'],
+])('a refused Decline with status %i re-reads nothing and leaves focus where it was', async (status, sentence) => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status, data: { error: sentence } } });
+
+  renderScreen();
+  const c = await findCard();
+  const decline = c.getByRole('button', { name: 'Decline' });
+  const readsBefore = tradeReads();
+  await userEvent.click(decline);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+  expect(tradeReads()).toBe(readsBefore);
+  expect(decline).toHaveFocus();
+});
+
+test('a re-read that fails after a stale refusal leaves the refusal on screen', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20 });
+  apiClient.post.mockRejectedValue({ response: { status: 409, data: { error: 'trade is accepted, not pending' } } });
+
+  renderScreen();
+  const c = await findCard();
+  apiClient.get.mockRejectedValue(new Error('network down'));
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await waitFor(() => expect(tradeReads()).toBe(readsBefore + 1));
+  await waitFor(() => expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled());
+  expect(screen.getByRole('alert')).toHaveTextContent('trade is accepted, not pending');
+});
+
+test('a successful Decline re-reads exactly once and clears the list', async () => {
+  let list = [pendingTrade()];
+  mockGetSequence({ trades: () => list, myTeamId: 20 });
+  apiClient.post.mockImplementation(() => {
+    list = [];
+    return Promise.resolve({});
+  });
+
+  renderScreen();
+  const c = await findCard();
+  const readsBefore = tradeReads();
+  await userEvent.click(c.getByRole('button', { name: 'Decline' }));
+
+  await screen.findByText('No Pending Trades');
+  expect(tradeReads()).toBe(readsBefore + 1);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 test('Analyze Trade on an existing trade card posts the trade id and renders a fair verdict chip', async () => {

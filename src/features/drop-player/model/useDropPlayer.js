@@ -14,7 +14,9 @@ import { clearWeekMatchupsCache } from '../../../entities/matchup';
  *
  * `refresh` is called after a successful drop or undo so the page's own
  * lineup read (and roster-derived counts elsewhere on the page) reflect the
- * roster change; this feature owns no lineup state of its own.
+ * roster change; this feature owns no lineup state of its own. A drop the
+ * server refuses with 404 (the Player already left the roster, #3319) also
+ * calls `refresh`, once, so the stale row goes; no other failure does.
  *
  * The DELETE, and the undo's POST, clear the week's Matchups cache once they
  * have resolved, before `refresh` (#1881): a roster change moves Expected
@@ -40,8 +42,10 @@ export function useDropPlayer({ leagueId, refresh, onLanded }) {
   };
 
   const dropPlayer = async (entry) => {
+    let deleted = false;
     try {
       await apiClient.delete(`/api/team/roster/${entry.playerId}?leagueId=${leagueId}`);
+      deleted = true;
       clearWeekMatchupsCache(leagueId);
       onLanded?.();
       await refresh?.();
@@ -51,7 +55,17 @@ export function useDropPlayer({ leagueId, refresh, onLanded }) {
         onAction: () => undoDrop(entry),
       });
     } catch (err) {
-      notify(readHttpFailure(err).message || err.message, { severity: 'error' });
+      const { message, status } = readHttpFailure(err);
+      notify(message || err.message, { severity: 'error' });
+      // #3319: a 404 on the DELETE means the row is already gone; re-read so it
+      // leaves the screen. The re-read's own failure never replaces the refusal.
+      if (!deleted && status === 404) {
+        try {
+          await refresh?.();
+        } catch {
+          // the refusal toast stands
+        }
+      }
     }
   };
 

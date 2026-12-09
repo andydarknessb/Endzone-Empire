@@ -17,7 +17,7 @@ import { Narrative } from './RecapPanel';
  * Before kickoff it is a framed versus panel: both team names in Pixel 16, projected figures in Pixel
  * 32 (24 on a phone), pivoting on a pixel VS in Ink on the figures' baseline, the odds bar in Frame
  * colour, the projected margin, the stored narrative and a "Matchup" link. Once the matchup has started it is the Board-black scoreboard scaled up: the score
- * block is one link to the matchup, the leader white and the trailer dim, the margin under the
+ * block is one link to the matchup, the leader white and the trailer dim (both white on a tie), the margin under the
  * viewer's score, the Expected final and players remaining per side, a full-width odds bar (green
  * only while live) and, under the LIVE chip, "As of {time}" when the page knows one. A visually hidden
  * polite live region carries the score sentence, so a changed score is announced (a new stamp or a new
@@ -161,7 +161,9 @@ function Scoreboard({
   const colors = { ink: 'var(--ps-board-ink)', dim: 'var(--ps-board-dim)' };
   const mine = num(viewer.score);
   const theirs = num(opponent.score);
-  const youLead = mine != null && theirs != null ? mine >= theirs : true;
+  // A tie is two equal printed figures; a missing score is not a tie and keeps today's lead-by-default.
+  const tied = mine != null && theirs != null && mine === theirs;
+  const youLead = mine != null && theirs != null ? mine > theirs : true;
   const margin = mine != null && theirs != null ? Math.abs(mine - theirs).toFixed(1) : null;
   const pct = game.winProbability?.viewerPct ?? null;
   const time = asOf ? formatInstant(asOf, 'time') : null;
@@ -173,14 +175,19 @@ function Scoreboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewer.name, viewer.score, opponent.name, opponent.score]
   );
+  const verb = tied ? 'tied with' : youLead ? 'lead' : 'trail';
   const label = [
-    `Matchup: ${viewer.name} ${youLead ? 'lead' : 'trail'} ${opponent.name} ${viewer.score ?? '-'} to ${opponent.score ?? '-'}`,
+    `Matchup: ${viewer.name} ${verb} ${opponent.name} ${viewer.score ?? '-'} to ${opponent.score ?? '-'}`,
     viewer.expectedFinal && opponent.expectedFinal ? `expected final ${viewer.expectedFinal} to ${opponent.expectedFinal}` : null,
     pct != null ? `${pct}% ${viewer.name} win probability` : null,
   ].filter(Boolean).join(', ')
     + (viewer.playersRemaining != null && opponent.playersRemaining != null
       ? `. PMR, players remaining: ${viewer.playersRemaining} for ${viewer.name} and ${opponent.playersRemaining} for ${opponent.name}`
       : '');
+  // The viewer's margin line: a tie reads Tied once live or final, and Unofficial: Tied while it awaits its final.
+  let viewerUnder = '';
+  if (tied) viewerUnder = live || game.isFinal ? 'Tied' : 'Unofficial: Tied';
+  else if (margin) viewerUnder = `${live ? (youLead ? 'Up' : 'Down') : (youLead ? 'Won by' : 'Lost by')} ${margin}`;
   const flashed = useScoredFlash(label);
   const descriptionId = useId();
 
@@ -224,18 +231,18 @@ function Scoreboard({
           <Side
             side={viewer}
             you
-            lead={youLead}
+            lead={youLead || tied}
             colors={colors}
             label={live ? 'Live score' : 'Final score'}
             figure={viewer.score ?? '-'}
-            under={margin ? `${live ? (youLead ? 'Up' : 'Down') : (youLead ? 'Won by' : 'Lost by')} ${margin}` : ''}
+            under={viewerUnder}
             expected={viewer.expectedFinal}
             note={live ? remaining(viewer.playersRemaining) : null}
           />
           <Side
             side={opponent}
             right
-            lead={!youLead}
+            lead={!youLead || tied}
             colors={colors}
             label={live ? 'Live score' : 'Final score'}
             figure={opponent.score ?? '-'}

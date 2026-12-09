@@ -6,7 +6,7 @@ const { notify } = require('./activity.service');
 const { LEAGUE_PHASE, deriveLeaguePhase } = require('./leaguePhase');
 const { slotEligible, parseLineupSettings } = require('./lineup.service');
 const { round2 } = require('./scoringRules');
-const { decideChampion } = require('./seasonChampion');
+const { decideChampion, homeAdvancesOnTie } = require('./seasonChampion');
 
 /**
  * Trophies: automatic awards written after weekly scoring (and, once the
@@ -121,7 +121,9 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
     // a different tied holder than a reconcile would.
     awarded.push(...(await resolveWeeklyHighScoreTrophy(client, { leagueId, season, week })));
 
-    if (deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
+    // #3257: a rollover can commit during the follow-up, so the League row may
+    // already read pre-draft; the caller's seasonComplete is the season's end.
+    if (seasonComplete === true || deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
       const all = await client.query(
         `SELECT * FROM "matchups" WHERE "league_id" = $1 AND "season" = $2`,
         [leagueId, season]
@@ -247,7 +249,7 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
   // plus ON CONFLICT DO NOTHING), need no lock, and are never revoked, so they
   // have nothing to serialize against a reconcile. A failure here is logged and
   // never takes back what the transaction already wrote.
-  const lineupAwarded = await awardLineupTrophies({ league, leagueId, season, week });
+  const lineupAwarded = await awardLineupTrophies({ league, leagueId, season, week, seasonComplete: seasonComplete === true });
   awarded.push(...lineupAwarded);
 
   // Called shots (#1860, ADR 0054): judged here, once, before the Recap that
@@ -318,7 +320,8 @@ function bestCaptainMove({ counted, rosterSlots, margin }) {
  *
  *   perfect_lineup    - Hindsight shows nothing left on the bench: the team's
  *                       total equals the best legal lineup's. `{ points }`.
- *   captain_hindsight - the team lost or tied and `bestCaptainMove` found a
+ *   captain_hindsight - the team lost or tied (not a level playoff Matchup's
+ *                       advancing home Team) and `bestCaptainMove` found a
  *                       single bench move that would have beaten the
  *                       opponent's score of record.
  *
@@ -338,7 +341,7 @@ function bestCaptainMove({ counted, rosterSlots, margin }) {
  * row that would be, as `{ table, leagueId, season, week, type, ... }`; a dry
  * run writes nothing and, like the insert, skips a row that already exists.
  */
-async function awardLineupTrophies({ league, leagueId, season, week, backfill = null }) {
+async function awardLineupTrophies({ league, leagueId, season, week, seasonComplete = false, backfill = null }) {
   if (league.best_ball) return [];
   const { dryRun = false, onRow = () => {} } = backfill || {};
   const awarded = [];
@@ -368,15 +371,17 @@ async function awardLineupTrophies({ league, leagueId, season, week, backfill = 
     // (week, team, type) is all that can ever be kept.
     const sides = new Map();
     for (const m of matchups.rows) {
-      for (const [teamId, own, opp] of [
-        [Number(m.home_team_id), Number(m.home_score), Number(m.away_score)],
-        [Number(m.away_team_id), Number(m.away_score), Number(m.home_score)],
+      // A level playoff final advances its home Team, which did not lose (#3274).
+      const advances = homeAdvancesOnTie(m) && Number(m.home_score) === Number(m.away_score);
+      for (const [teamId, own, opp, advancing] of [
+        [Number(m.home_team_id), Number(m.home_score), Number(m.away_score), advances],
+        [Number(m.away_team_id), Number(m.away_score), Number(m.home_score), false],
       ]) {
-        if (!sides.has(teamId)) sides.set(teamId, { own, opp });
+        if (!sides.has(teamId)) sides.set(teamId, { own, opp, advancing });
       }
     }
 
-    for (const [teamId, { own, opp }] of sides) {
+    for (const [teamId, { own, opp, advancing }] of sides) {
       try {
         const h = await weekHindsightRoster({ leagueId, teamId, season, week });
         const counted = h.counted || [];
@@ -387,7 +392,7 @@ async function awardLineupTrophies({ league, leagueId, season, week, backfill = 
         if (h.pointsLeftOnBench <= 0 && counted.some((r) => r.slot !== 'BENCH')) {
           toAward.push({ type: 'perfect_lineup', label: 'Perfect Lineup', data: { points: h.actualPoints } });
         }
-        if (own <= opp) {
+        if (own <= opp && !advancing) {
           const move = bestCaptainMove({ counted, rosterSlots, margin: opp - own });
           if (move) toAward.push({ type: 'captain_hindsight', label: 'Captain Hindsight', data: move });
         }
@@ -424,7 +429,7 @@ async function awardLineupTrophies({ league, leagueId, season, week, backfill = 
         )).rows[0]);
       if (written) onRow({ table: 'league_analytics', leagueId, season, week, type: POINTS_LEFT_TYPE, data: { teams: pointsLeft } });
     }
-    if (!backfill && deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE) {
+    if (!backfill && (seasonComplete === true || deriveLeaguePhase(league) === LEAGUE_PHASE.COMPLETE)) {
       // Fewest over the regular season, the weeks every team plays (a playoff
       // row holds only the teams still alive, so summing it would reward a team
       // for being eliminated). Independent of this week's own row: a week that

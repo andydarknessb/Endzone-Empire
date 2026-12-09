@@ -111,9 +111,13 @@ export function claimsFromResponse(data, { now = new Date() } = {}) {
 
   let nextClear = null;
   if (pending.length) {
+    // A null clear_at means nothing holds the Player, so processing resolves the claim at the next run (COALESCE to now()).
+    const due = pending.find((c) => c.clearAt === null);
     const blanket = data.league?.waivers_clear_at ?? null;
     const blanketT = time(blanket);
-    if (blanketT !== null && blanketT > now.getTime()) {
+    if (due) {
+      nextClear = { at: null, kind: 'due', playerName: due.playerName };
+    } else if (blanketT !== null && blanketT > now.getTime()) {
       nextClear = { at: blanket, kind: 'blanket', playerName: null };
     } else {
       let best = null;

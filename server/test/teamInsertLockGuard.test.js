@@ -234,9 +234,9 @@ test('a leagueWrite method on another object is NOT a League write', () => {
   assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
 });
 
-// A regex literal is not blanked, so its escaped parenthesis can stretch the call's range
-// past the real close. The guard fails closed: the call does not count (#3198 review).
-test('a regex with an escaped paren in the call, and one after it, fails closed', () => {
+// A regex literal's body is blanked like a string's (#3248), so its escaped parens pair with
+// nothing: the call closes at its own `});`, and the insert after it stays outside the body.
+test('an insert after a League write stays red past escaped-paren regexes in and after it', () => {
   const src = [
     'async function join(client, { leagueId }) {',
     "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
@@ -250,7 +250,7 @@ test('a regex with an escaped paren in the call, and one after it, fails closed'
   assert.deepEqual(unlockedTeamInserts(src), [{ line: 5 }]);
 });
 
-test('a callback holding only an escaped-paren regex plus the insert fails closed', () => {
+test('a callback holding only an escaped-paren regex plus the insert is green (#3248)', () => {
   const src = [
     'async function join(client, { leagueId }) {',
     "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
@@ -260,12 +260,12 @@ test('a callback holding only an escaped-paren regex plus the insert fails close
     '}',
     '',
   ].join('\n');
-  assert.deepEqual(unlockedTeamInserts(src), [{ line: 4 }]);
+  assert.deepEqual(unlockedTeamInserts(src), []);
 });
 
-// The bracket matcher pairs each closer with its own opener. An unpaired bracket in a regex
-// literal (not masked) would stretch a League write's range to the enclosing function's close,
-// so an insert after the call would read green (#3198 review).
+// The bracket matcher pairs each closer with its own opener. A regex body is blanked (#3248),
+// so an unpaired bracket inside one pairs with nothing and cannot stretch a League write's range
+// to the enclosing function's close: an insert after the call stays red (#3198 review).
 test('a regex with an unpaired bracket in a League write body does not make a later insert green', () => {
   for (const regex of ['/[(]/', '/\\[/', '/\\{/', '/[{]/']) {
     const src = [
@@ -292,6 +292,69 @@ test('a balanced regex in a League write body keeps its insert green', () => {
     '',
   ].join('\n');
   assert.deepEqual(unlockedTeamInserts(src), []);
+});
+
+// A quote or backtick inside a regex literal is not a string opener (#3248): the guard must still
+// read the code after the regex, here an afterCommit closure holding the insert.
+test('a quote inside a regex literal does not hide a later afterCommit insert from the guard (#3248)', () => {
+  for (const regexLine of [
+    `const q = /'/; log('x'); afterCommit(() => pool.query(\`${TEAM_INSERT}\`));`,
+    `const q = /"/; log("x"); afterCommit(() => pool.query(\`${TEAM_INSERT}\`));`,
+  ]) {
+    const src = [
+      'async function join(client, { leagueId }) {',
+      "  await leagueWrite({ leagueId, label: 'join' }, async ({ afterCommit }) => {",
+      `    ${regexLine}`,
+      '  });',
+      '}',
+      '',
+    ].join('\n');
+    assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }], regexLine);
+  }
+});
+
+test('a backtick inside a regex literal does not flip template parity (#3248)', () => {
+  const src = [
+    'async function addTeam(client, id) {',
+    '  const r = /`/;',
+    '  const t = `leagueWrite(a, b, async () => {`;',
+    `  ${q(TEAM_INSERT)}`,
+    '  const u = `})`;',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 4 }]);
+});
+
+// A balanced regex in a League write body: its parens and brackets pair inside the regex, so they
+// must not unpair the call and push its insert out of the body (#3248).
+test('a balanced regex with escaped or bracketed parens in a League write body keeps its insert green (#3248)', () => {
+  for (const regexLine of ['/\\(x\\)/.test(x);', '/[(]x[)]/.test(x);', '/[{]x[}]/.test(x);']) {
+    const src = [
+      'async function join(client, { leagueId }) {',
+      "  await leagueWrite({ leagueId, label: 'join' }, async () => {",
+      `    ${regexLine}`,
+      `    ${q(TEAM_INSERT)}`,
+      '  });',
+      '}',
+      '',
+    ].join('\n');
+    assert.deepEqual(unlockedTeamInserts(src), [], regexLine);
+  }
+});
+
+// The control that must stay red: a `/` after an identifier is division, so blanking must not hide
+// the afterCommit insert sitting between two divisions on one line (#3248).
+test('two divisions on one line do not hide an afterCommit insert from the guard (#3248 control)', () => {
+  const src = [
+    'async function join(client, { leagueId }) {',
+    "  await leagueWrite({ leagueId, label: 'join' }, async ({ afterCommit }) => {",
+    `    const q = a / b; log('x'); afterCommit(() => pool.query(\`${TEAM_INSERT}\`)); const z = c / d;`,
+    '  });',
+    '}',
+    '',
+  ].join('\n');
+  assert.deepEqual(unlockedTeamInserts(src), [{ line: 3 }]);
 });
 
 test('an insert inside an optional afterCommit?.( call in the body is NOT a lock', () => {
@@ -404,12 +467,10 @@ test('an unbalanced brace inside a string does not mis-scope a locked insert', (
 });
 
 test('an unbalanced brace in a regex literal fails CLOSED, never open', () => {
-  // maskLiterals does not mask regex bodies (telling `/` division from a regex
-  // opener needs a full tokenizer), so a `{` in `/[{]/` still counts as a
-  // structural brace and can mis-scope the walk. The module docblock claims that
-  // fails CLOSED - a spurious violation, never a silent pass. Pin the direction
-  // that matters: an UNLOCKED insert alongside such a regex is STILL reported,
-  // so the hazard can never hide a genuinely unlocked insert.
+  // maskLiterals blanks a regex literal's body (#3248), so a `{` in `/[{]/` no
+  // longer counts as a structural brace. Pin the direction that must hold whatever
+  // the masking does: an UNLOCKED insert alongside such a regex is STILL reported,
+  // so no regex can hide a genuinely unlocked insert.
   const src = [
     'async function addTeam(client, id) {',
     '  const re = /[{]/;',

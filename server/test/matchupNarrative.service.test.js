@@ -136,6 +136,16 @@ test('the postgame template carries the score and tokens, never a Team name', ()
   assert.match(templatePostgame(finalFacts({ winner: 'tie' })), /tied 114\.5 to 98\.2 this week/);
 });
 
+test('#3274: a tied playoff postgame says the home Team advanced, never that the game tied', () => {
+  const text = templatePostgame(finalFacts({
+    winner: '[[team:10]]',
+    home: { ...finalFacts().home, score: 120 },
+    away: { ...finalFacts().away, score: 120 },
+  }));
+  assert.match(text, /\[\[team:10\]\] advanced past \[\[team:20\]\] as the home Team, 120 to 120 this week\./);
+  assert.doesNotMatch(text, /tied/);
+});
+
 test('the postgame template skips a top scorer with no points', () => {
   const f = finalFacts();
   f.home.topScorer.points = 0;
@@ -356,6 +366,19 @@ test('a postgame overwrites the stored one and leaves the preview alone', async 
   assert.match(template.narrative, /Cory's Crunchers beat Ham Lake Hitmen 114\.5 to 98\.2 this week/);
   assert.match(template.narrative, /Josh Allen led Cory's Crunchers with \d+(\.\d+)? points/);
   assert.match(template.narrative, /Cory's Crunchers is now 1-0 and Ham Lake Hitmen is 0-1\./);
+});
+
+test('#3274: a tied playoff Matchup is stored as the home Team advancing, not as a tie', async (t) => {
+  stubHeld(t);
+  const w = postgameWorld({
+    matchups: [finalMatchup({ home_score: '120', away_score: '120', is_playoff: true })],
+  });
+  const client = stubClient(w, 'x');
+  await postgame(w, client);
+
+  const template = client.storedAtCall[0].matchups[901].postgame;
+  assert.match(template.narrative, /Cory's Crunchers advanced past Ham Lake Hitmen as the home Team, 120 to 120 this week/);
+  assert.doesNotMatch(template.narrative, /tied/);
 });
 
 test('the postgame prompt carries tokens, scores and top scorers, no Team name and no record', async (t) => {

@@ -290,6 +290,8 @@ function LeagueDiscovery() {
                       <Button component={Link} to={`/league/${league.id}`}>View</Button>
                     ) : status === 'pending' ? (
                       <Button disabled>Request pending</Button>
+                    ) : league.openSlots === false ? (
+                      <Button disabled>League full</Button>
                     ) : (
                       <Button variant="outlined" onClick={() => handleOpenJoin(league)}>
                         {league.joinApproval ? 'Request to join' : 'Join'}
