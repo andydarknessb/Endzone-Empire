@@ -289,13 +289,13 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
  * viewer's leagues at once (= ANY), so the query count never grows   *
  * with the number of leagues. Three calls run once per league and    *
  * are the exceptions: the lineup status's Weekly projection read     *
- * (every league); the waiver_claims builder's availabilityFor read   *
- * (each league holding a pending claim); and leagueStatuses'         *
- * decorateMatchups (each fantasy league with an open current-week    *
- * matchup). Every read of league data is scoped to the viewer        *
- * through teams.owner_id. The schedule reads (kickoffs, the Pick'em  *
- * slate) are public NFL facts and run once per distinct (season,     *
- * week) in play, not per league.                                     *
+ * (each fantasy league with a week in play); the waiver_claims       *
+ * builder's availabilityFor read (each league with a pending claim); *
+ * and leagueStatuses' decorateMatchups (each fantasy league with an  *
+ * open current-week matchup). Every read of league data is scoped to *
+ * the viewer through teams.owner_id. The schedule reads (kickoffs,   *
+ * the Pick'em slate) are public NFL facts and run once per distinct  *
+ * (season, week) in play, not per league.                            *
  *                                                                    *
  * Heavier services are required lazily inside each loader: the       *
  * digest requires this module at load time, and its load graph stays *
