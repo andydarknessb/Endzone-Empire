@@ -190,6 +190,9 @@ router.post('/process', async (req, res) => {
     if (!(await isLeagueCommissioner(pool, leagueId, req.user.id))) {
       return res.status(403).json({ error: 'only the commissioner can do this' });
     }
+    // The kickoff hold first (#3260): a kicked-off Player the tick has not reached
+    // yet must already be held when the round reads which claims are due.
+    await waivers.holdKickedOffPlayers({ leagueId });
     const result = await waivers.processWaivers({ leagueId });
     res.json(result);
   } catch (error) {

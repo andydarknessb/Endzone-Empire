@@ -206,8 +206,9 @@ async function dropPlayer({ leagueId, userId, playerId }) {
 }
 
 /**
- * How long an Undo drop stays open: two minutes, from the waiver hold's FIRST
- * write (#2546, spec #2540). Long enough for the 20-second Undo toast and for
+ * How long an Undo drop stays open: two minutes, from the latest drop's write
+ * on the waiver hold (#2546, spec #2540; #3260: a re-drop restarts it). Long
+ * enough for the 20-second Undo toast and for
  * the rollback of an add-with-drop, and no longer, because an undo withdraws
  * every other Team's pending Waiver claim on him (#2296).
  */
@@ -253,9 +254,10 @@ async function undoDrop({ leagueId, userId, playerId }) {
         bypass: [ROSTER_GATE.CAPACITY, ROSTER_GATE.POSITION_CAP, ROSTER_GATE.WAIVER_HOLD],
       });
 
-      // `created_at` is the hold's first write: a kickoff re-upsert of the same
-      // hold moves only `available_at`/`updated_at` (waiver.service's ON
-      // CONFLICT), so it cannot reopen an undo that has already expired.
+      // `created_at` is the latest drop's write (#3260): a drop restarts the window
+      // for the Team that dropped last, and a kickoff tick's re-upsert keeps it
+      // (waiver.service's ON CONFLICT, keepExistingDrop), so it cannot reopen an
+      // undo that has already expired.
       const holdResult = await client.query(
         `SELECT 1 FROM "waiver_players"
          WHERE "league_id" = $1 AND "player_id" = $2 AND "dropped_by_team_id" = $3

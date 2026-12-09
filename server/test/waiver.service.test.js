@@ -187,6 +187,8 @@ test('submitClaim on a twin of a waiver row writes the claimed id its own row at
   assert.equal(rows.length, 1, 'the claimed id has its own waiver row, so the claim is not due at once');
   assert.deepEqual(rows[0].params[1], [2]);
   assert.equal(new Date(rows[0].params[2]).getTime(), clearAt.getTime());
+  // A claim writes a hold, not a drop: the row keeps any dropping Team and undo clock it already has (#3260).
+  assert.equal(rows[0].params[7], true, 'the claim keeps the existing hold\'s dropping team and clock');
   const [claimInsert] = fake.matching(insert('waiver_claims'));
   assert.equal(claimInsert.params[2], 2, 'the claim names the twin id it was made on');
   fake.assertClean();
@@ -767,6 +769,10 @@ test('processWaivers: the claim drop records no undo, unlike the two undoable dr
   // And it never even asks what the row held - that read only exists to feed
   // a record this path does not write.
   assert.deepEqual(entryReads, []);
+  // The main path's expired-hold delete takes its rows in the tick's order (#3260).
+  const [expired] = fake.matching(remove('waiver_players'));
+  assert.match(expired.text, /ORDER BY "player_id"/, 'the expired rows are taken in player_id order');
+  assert.match(expired.text, /FOR UPDATE/, 'and locked as they are taken');
   fake.assertClean();
 });
 
@@ -1892,4 +1898,89 @@ test('availability: a cleared window with a pending claim is still on waivers', 
 test('availability: a cleared window with no pending claim is a free agent', async (t) => {
   holdsWorld(t, { pendingClaim: false });
   assert.equal(await onWaiversFor(pool, { league: clearedLeague, playerId: 9 }), false);
+});
+
+// --- #3260: hold-row writes take their rows in one order, and a re-drop takes the drop ---
+
+test('placeOnWaiversForPlayers writes its ids in player_id order, once each (#3260 deadlock)', async (t) => {
+  const fake = createFakePool([
+    [insert('waiver_players'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const written = await placeOnWaiversForPlayers(pool, { leagueId: 1, playerIds: [502, 500, 501, 500], waiverPeriodHours: 24 });
+
+  assert.equal(written, 3);
+  const [write] = fake.matching(insert('waiver_players'));
+  assert.deepEqual(write.params[1], [500, 501, 502], 'the one statement inserts its rows in player_id order');
+  fake.assertClean();
+});
+
+test('processWaivers takes its expired-hold delete in player_id order, locking the rows (#3260 deadlock)', async (t) => {
+  const fake = createFakePool([
+    [/^SELECT \* FROM "leagues"/, () => ({ rows: [{ id: 1, waiver_type: 'priority' }] })],
+    [/^UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*$/, () => ({ rows: [{ id: 1, waiver_type: 'priority' }] })],
+    [select('waiver_claims'), () => ({ rows: [] })],
+    [remove('waiver_players'), () => ({ rows: [], rowCount: 1 })],
+    [update('leagues'), () => ({ rows: [], rowCount: 1 })],
+  ]).install(t);
+
+  await processWaivers({ leagueId: 1 });
+
+  const [expired] = fake.matching(remove('waiver_players'));
+  assert.match(expired.text, /ORDER BY "player_id"/, 'the expired rows are taken in player_id order');
+  assert.match(expired.text, /FOR UPDATE/, 'and locked as they are taken, so the order holds');
+  fake.assertClean();
+});
+
+test('placeOnWaiversForPlayers: a drop rewrites the hold\'s team, clock and stash on conflict; the kickoff tick keeps them (#3260 re-drop)', async (t) => {
+  const fake = createFakePool([
+    [insert('waiver_players'), () => ({ rows: [] })],
+  ]).install(t);
+
+  await placeOnWaiversForPlayers(pool, {
+    leagueId: 1, playerIds: [500], waiverPeriodHours: 24,
+    droppedByTeamId: 7, interruptedSlot: 'IR', interruptedIrAttested: true,
+  });
+  await placeOnWaiversForPlayers(pool, {
+    leagueId: 1, playerIds: [500], waiverPeriodHours: 24,
+    availableAt: new Date('2026-12-09T00:00:00Z'), keepExistingDrop: true,
+  });
+
+  const [drop, tick] = fake.matching(insert('waiver_players'));
+  const onConflict = drop.text.slice(drop.text.indexOf('DO UPDATE SET'));
+  for (const column of ['dropped_by_team_id', 'created_at', 'interrupted_slot', 'interrupted_ir_attested']) {
+    assert.match(onConflict, new RegExp(`"${column}"`), `a re-drop rewrites "${column}"`);
+  }
+  assert.equal(drop.params[7], false, 'a drop does not keep the hold it finds');
+  assert.equal(tick.params[7], true, 'the kickoff tick keeps the hold\'s team, clock and stash');
+  fake.assertClean();
+});
+
+test('holdKickedOffPlayers with no League: one League\'s failure is logged and the next is still held (#3260)', async (t) => {
+  const kickoff = new Date(Date.now() - 60 * 60 * 1000);
+  const fake = createFakePool([
+    [/^SELECT "id", "current_season", "current_week", "waiver_period_hours"\s+FROM "leagues"/, () => ({ rows: [
+      { id: 1, current_season: 2026, current_week: 2, waiver_period_hours: 48 },
+      { id: 2, current_season: 2026, current_week: 2, waiver_period_hours: 48 },
+    ] })],
+    [/^SELECT "nfl_team" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2 AND "kickoff_at" <= \$3/,
+      () => ({ rows: [{ nfl_team: 'KC' }] })],
+    [/^SELECT "nfl_team", "kickoff_at" FROM "nfl_games"/, () => ({ rows: [{ nfl_team: 'KC', kickoff_at: kickoff }] })],
+    [/^SELECT "players"\."id", "players"\."nfl_team"/, (text, params) => {
+      if (params[0] === 1) throw new Error('League 1 candidate read failed');
+      return { rows: [{ id: 500, nfl_team: 'KC' }] };
+    }],
+    [insert('waiver_players'), () => ({ rows: [] })],
+  ]).install(t);
+  const logged = t.mock.method(console, 'error', () => {});
+
+  const held = await holdKickedOffPlayers();
+
+  assert.equal(held, 1, 'League 2 is held after League 1 fails');
+  const writes = fake.matching(insert('waiver_players'));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].params[0], 2, 'the write is League 2\'s');
+  assert.equal(logged.mock.callCount(), 1, 'League 1\'s failure is logged once');
+  assert.match(String(logged.mock.calls[0].arguments[0]), /kickoff waiver hold failed for league/);
+  fake.assertClean();
 });
