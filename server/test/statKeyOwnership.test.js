@@ -132,8 +132,9 @@ test('nflverse-correction owns every key the full-week builders emit', () => {
 });
 
 test('nflverse-correction does not own the keys it must carry: TD-length lists and snap keys', () => {
+  // A correction keeps the snap keys and each TD-length list up to its TD count (TD_LENGTH_COUNTS).
   for (const key of ['passingTDLengths', 'rushingTDLengths', 'receivingTDLengths', ...STAT_KEY_OWNERSHIP['nflverse-snaps'].keys]) {
-    assert.equal(owned('nflverse-correction').has(key), false, `${key} must be carried by a correction, not owned`);
+    assert.equal(owned('nflverse-correction').has(key), false, `${key} must be kept by a correction, not owned (TD-length lists up to their TD count, TD_LENGTH_COUNTS)`);
   }
 });
 

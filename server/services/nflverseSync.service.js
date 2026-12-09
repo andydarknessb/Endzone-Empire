@@ -1133,9 +1133,10 @@ function buildNflverseUnitLines(unit) {
  * player_stats rows from already-fetched nflverse data - full stat lines for
  * every crosswalk-matched player plus the game's DST rows - on the unit's own
  * transaction client (ADR 0036). The write module (source
- * 'nflverse-correction') replaces the keys nflverse owns and carries forward
- * every key it does not (the play-by-play TD-length arrays, the snap keys),
- * from prior lines read here on the same client for just this unit's rows.
+ * 'nflverse-correction') replaces the keys nflverse owns and carries the rest
+ * of the prior line: the snap keys, and the play-by-play TD-length arrays up
+ * to their TD count (TD_LENGTH_COUNTS, playerStatsWrite.service.js). The
+ * prior lines are read here on the same client, for just this unit's rows.
  * No league re-score, no play events.
  */
 async function applyNflverseFullWeek(db, unit) {
@@ -1143,11 +1144,12 @@ async function applyNflverseFullWeek(db, unit) {
   try {
     const { players, dst } = buildNflverseUnitLines(unit);
 
-    // The write module carries what a wholesale nflverse rewrite must not
-    // destroy (the play-by-play TD-length arrays and the snap keys, which
-    // nflverse's weekly file has no equivalent for) from the prior line read
-    // here on the same client, for just this unit's rows (#1760). No caller
-    // chooses a carry list.
+    // The write module keeps what a wholesale nflverse rewrite must not
+    // destroy: the snap keys, which nflverse's weekly file has no equivalent
+    // for, and the play-by-play TD-length arrays up to their TD count
+    // (TD_LENGTH_COUNTS in playerStatsWrite.service.js; a longer list is
+    // dropped). It reads the prior line here on the same client, for just
+    // this unit's rows (#1760). No caller chooses a carry list.
     const priorByPlayer = new Map();
     const ids = [...players.map((l) => l.playerId), ...dst.map((l) => l.playerId)];
     if (ids.length > 0) {
@@ -1260,8 +1262,9 @@ async function syncNflverseCorrection({
  * Thursday" per nflverse's docs.
  *
  * This always runs over weeks Tank01 already filled; the write module's
- * ownership table (source 'nflverse-correction') carries the play-by-play and
- * snap keys forward, so no caller chooses what to keep (#1760).
+ * ownership table (source 'nflverse-correction') keeps the snap keys and the
+ * play-by-play TD-length arrays up to their TD count (TD_LENGTH_COUNTS in
+ * playerStatsWrite.service.js), so no caller chooses what to keep (#1760).
  *
  * @param {{season: number, week: number, rescoreLeagues?: boolean}} args
  */
