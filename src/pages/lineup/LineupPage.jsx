@@ -332,15 +332,26 @@ export default function LineupPage() {
     swap.onRowClick(entry, slotType, event);
   };
   // #3326: a Ledger row's Drop asks for the focus hand-off once its drop lands or its 404 re-read lands (CONTEXT.md, Focus
-  // hand-off). The ask records the control that opened the dialog and the section the row was drawn in, the fallback once
-  // the row is gone. A refusal re-reads nothing, so it asks nothing.
+  // hand-off). The ask records the control that opened the dialog and the section the row was drawn in, the fallback once the
+  // row is gone. The re-read is checked when the lineup next changes: the hand-off is requested only if that lineup lacks the
+  // dropped Player, so an Undo's re-read (which lists him again) and a stale ask move nothing. A refusal re-reads nothing.
   const dropAskRef = useRef(null);
+  const dropReadRef = useRef(null);
   const dropRefresh = () => {
     const ask = dropAskRef.current;
     dropAskRef.current = null;
-    if (ask) handOff.request({ key: { playerId: ask.playerId, section: ask.section }, from: ask.from, preventScroll: false });
+    if (ask) dropReadRef.current = { ...ask, week: lineup?.week ?? null };
     return refetch();
   };
+  useEffect(() => {
+    const read = dropReadRef.current;
+    if (!read || !lineup) return;
+    dropReadRef.current = null;
+    if (lineup.week === read.week && !lineup.entries.some((e) => e.playerId === read.playerId)) {
+      handOff.request({ key: { playerId: read.playerId, section: read.section }, from: read.from, preventScroll: false });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- handOff is a fresh object each render; the read is checked when the lineup changes
+  }, [lineup]);
   // A landed drop or undo re-reads the advice too (#2267), since a suggestion
   // may name the dropped player.
   const drop = useDropPlayer({ leagueId: selectedLeagueId, refresh: dropRefresh, onLanded: advice.reload });

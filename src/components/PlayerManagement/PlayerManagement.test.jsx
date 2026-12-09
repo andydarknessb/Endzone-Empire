@@ -1832,6 +1832,20 @@ describe("roster moves from the row (#1974)", () => {
     await waitFor(() => expect(drop).toHaveFocus());
   });
 
+  // #3326: a press that does not focus its button (a tap in Safari) hands focus to the heading once the dropped row has left the list.
+  test("a focus-less press whose dropped row leaves the list hands focus to the list heading (#3326)", async () => {
+    const other = player({ id: 4, name: "Free Agent" });
+    mockBrowser({ players: [myStarter(), other] });
+    apiClient.delete.mockImplementation(() => { mockBrowser({ players: [other] }); return Promise.resolve({}); });
+    renderWithProviders(<PlayerManagement />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Drop My Starter" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Drop My Starter?" })).getByRole("button", { name: "Drop" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Drop My Starter" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("player-list-heading")).toHaveFocus());
+  });
+
   // #3326: a press that does not focus its button (a tap in Safari) still moves no focus when the dropped row stays in the list.
   test("a drop whose row stays in the list moves no focus, even from a press that did not focus its button (#3326)", async () => {
     const other = player({ id: 4, name: "Free Agent" });

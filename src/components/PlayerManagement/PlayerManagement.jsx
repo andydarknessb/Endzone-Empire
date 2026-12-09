@@ -184,9 +184,10 @@ function PlayerManagement() {
   const dropAskRef = useRef(null);
   const dropReadRef = useRef(null);
   const dropRefresh = () => {
-    dropReadRef.current = dropAskRef.current;
+    const ask = dropAskRef.current;
     dropAskRef.current = null;
-    return refreshAfterAction().finally(() => { dropReadRef.current = null; });
+    if (ask) dropReadRef.current = ask;
+    return refreshAfterAction().finally(() => { if (dropReadRef.current === ask) dropReadRef.current = null; });
   };
   const { dropCandidate, requestDrop, closeDropConfirmation, confirmDrop } = useDropPlayer({
     leagueId: selectedLeague,

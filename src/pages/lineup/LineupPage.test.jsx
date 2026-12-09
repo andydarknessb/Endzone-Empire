@@ -1790,6 +1790,37 @@ test('a dropped row whose first section row cannot take focus hands it to the ne
   expect(document.activeElement).not.toBe(screen.getByTestId('slot-row-IR-0-select'));
 });
 
+test('an Undo whose re-read lists a Player again moves no focus, even past a stale ask from a cancelled drop (#3326)', async () => {
+  const user = userEvent.setup();
+  const withoutGuy = lineupBody({ body: { entries: lineupBody().entries.filter((e) => e.id !== 10).concat([BENCH_TWO]) } });
+  renderPage({
+    [LINEUP_URL]: { data: lineupBody({ extraEntries: [BENCH_TWO] }) },
+    [`${ADVICE_URL}&reload=1`]: { data: adviceBody({ suggestions: [], movePlan: [] }) },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Drop Bench Guy' }));
+  dropRereadsWithout(() => Promise.resolve({ data: {} }), withoutGuy);
+  apiClient.post.mockResolvedValue({ data: {} });
+  await user.click(await screen.findByRole('button', { name: 'Drop' }));
+  await waitFor(() => expect(mockNotify).toHaveBeenCalledWith('Dropped Bench Guy', expect.objectContaining({ actionLabel: 'Undo' })));
+
+  // A second drop opened with no focus on its button, then cancelled: its ask is left behind with no focused control.
+  act(() => document.activeElement?.blur());
+  fireEvent.click(await screen.findByRole('button', { name: 'Drop Bench Two' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  const before = document.activeElement;
+
+  // Undo re-reads the lineup with Bench Guy listed again.
+  const answer = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url) => (url === LINEUP_URL ? Promise.resolve({ data: lineupBody({ extraEntries: [BENCH_TWO] }) }) : answer(url)));
+  const { onAction } = mockNotify.mock.calls.find(([msg]) => msg === 'Dropped Bench Guy')[1];
+  const reads = apiClient.get.mock.calls.filter(([url]) => url === LINEUP_URL).length;
+  await act(async () => { await onAction(); });
+
+  await waitFor(() => expect(apiClient.get.mock.calls.filter(([url]) => url === LINEUP_URL)).toHaveLength(reads + 1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(document.activeElement).toBe(before);
+});
+
 test('a refused apply rolls the optimistic move back', async () => {
   const user = userEvent.setup();
   apiClient.put.mockRejectedValue({ response: { status: 409, data: { error: 'locked' } } });

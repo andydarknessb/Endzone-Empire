@@ -166,7 +166,7 @@ const LineupLedger = forwardRef(function LineupLedger({
         select: rootRef.current?.querySelector(`[data-testid="${row.testId}-select"]`) ?? null,
       };
     },
-    // The first row drawn in a section that can take focus, empty rows included (CONTEXT.md, Focus hand-off). A disabled select
+    // The first row drawn in a section that can take focus, empty rows included. A disabled select
     // (a spent row, or a row no open swap reaches) cannot take focus, so it is passed over. Bench draws its IR rows first.
     firstRowIn(section) {
       for (const row of section === 'starters' ? starters : [...ir, ...bench]) {
