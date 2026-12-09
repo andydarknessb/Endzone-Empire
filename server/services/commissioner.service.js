@@ -12,6 +12,7 @@ const {
 } = require('./lineup.service');
 const { computeStandings } = require('./season.service');
 const { placeOnWaiversUndoable } = require('./waiver.service');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { assertManualCorrectionWindow } = require('./correction.service');
 const settleFollowUpSvc = require('./settleFollowUp.service');
 const { deleteAvatarObjects } = require('./avatar.service');
@@ -767,14 +768,15 @@ async function forceTransaction({ leagueId, userId, teamId, action, playerId }) 
           `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
           [leagueId, playerId]
         );
+        const identityIds = (await loadIdentityIdsFor([playerId], client)).get(Number(playerId));
         const withdrawn = await client.query(
           `UPDATE "waiver_claims" SET "status" = 'cancelled', "updated_at" = now()
            FROM "teams"
            WHERE "teams"."id" = "waiver_claims"."team_id"
-             AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = $2
+             AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = ANY($2)
              AND "waiver_claims"."status" = 'pending'
-           RETURNING "waiver_claims"."id", "teams"."owner_id"`,
-          [leagueId, playerId]
+           RETURNING "waiver_claims"."id", "waiver_claims"."player_id", "teams"."owner_id"`,
+          [leagueId, identityIds]
         );
         // The same notice an Undo drop gives: a claimant hears why his claim is gone.
         for (const claim of withdrawn.rows) {
@@ -783,7 +785,7 @@ async function forceTransaction({ leagueId, userId, teamId, action, playerId }) 
             leagueId,
             type: 'waiver_result',
             message: 'Your waiver claim was withdrawn: the commissioner added the player to a roster.',
-            data: { claimId: claim.id, playerId },
+            data: { claimId: claim.id, playerId: claim.player_id },
           });
         }
       } else {

@@ -3,6 +3,7 @@ const { placeOnWaiversUndoable } = require('./waiver.service');
 const { logTransaction, notify } = require('./activity.service');
 const { requireMember } = require('./leagueMembership.service');
 const { teamIdentityOf } = require('./teamIdentity');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { assertFantasyLeagueRow } = require('./leagueType');
 const { rosterCapacity, interruptedStash } = require('./irPolicy.service');
 // #943: the acquire gate (roster capacity, the per-position cap, the waiver
@@ -325,16 +326,17 @@ async function undoDrop({ leagueId, userId, playerId }) {
         `DELETE FROM "waiver_players" WHERE "league_id" = $1 AND "player_id" = $2`,
         [leagueId, playerId]
       );
-      // He is back on a roster, so every pending claim on him is now unwinnable
-      // and would hold him on waivers (the Availability module's waiver hold) until a later tick (#2296).
+      // He is back on a roster, so every pending claim on him or on a twin of him is now
+      // unwinnable and would hold him on waivers (the Availability module's waiver hold) until a later tick (#2296, #3342).
+      const identityIds = (await loadIdentityIdsFor([playerId], client)).get(Number(playerId));
       const withdrawn = await client.query(
         `UPDATE "waiver_claims" SET "status" = 'cancelled', "updated_at" = now()
          FROM "teams"
          WHERE "teams"."id" = "waiver_claims"."team_id"
-           AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = $2
+           AND "waiver_claims"."league_id" = $1 AND "waiver_claims"."player_id" = ANY($2)
            AND "waiver_claims"."status" = 'pending'
-         RETURNING "waiver_claims"."id", "teams"."owner_id"`,
-        [leagueId, playerId]
+         RETURNING "waiver_claims"."id", "waiver_claims"."player_id", "teams"."owner_id"`,
+        [leagueId, identityIds]
       );
       for (const claim of withdrawn.rows) {
         await notify(client, {
@@ -342,7 +344,7 @@ async function undoDrop({ leagueId, userId, playerId }) {
           leagueId,
           type: 'waiver_result',
           message: 'Your waiver claim was withdrawn: the player is no longer available because the drop was undone.',
-          data: { claimId: claim.id, playerId },
+          data: { claimId: claim.id, playerId: claim.player_id },
         });
       }
       // The one Roster move writer (#2535): the acquire gate, the roster row,
