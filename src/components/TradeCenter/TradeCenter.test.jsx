@@ -338,7 +338,7 @@ test('a locked League disables Accept Trade, described by the lock reason, and p
 });
 
 // #3349: the server freezes a counter too (its replacement offer runs the propose freeze), so Counter is gated like Accept.
-test('a locked League disables Counter, described by the lock reason, and opens no dialog', async () => {
+test('a locked League disables Counter, described by the lock reason, opens no dialog, and leaves Decline enabled', async () => {
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });
   apiClient.post.mockResolvedValue({});
 
@@ -351,6 +351,7 @@ test('a locked League disables Counter, described by the lock reason, and opens 
   expect(counter).toHaveAccessibleDescription(LOCK_COPY);
   await userEvent.click(counter);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
 });
 
 // #3349: the deal link opens the dialog whatever the lock, so the gate has to hold on Send itself.
