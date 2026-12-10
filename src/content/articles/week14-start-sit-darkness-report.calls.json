@@ -1,0 +1,2340 @@
+{
+  "season": 2026,
+  "week": 14,
+  "article": "week14-start-sit-darkness-report",
+  "scoring": "ppr",
+  "cutoffs": {
+    "QB": 12,
+    "RB": 24,
+    "WR": 30,
+    "TE": 12,
+    "DEF": 12
+  },
+  "rankings": {
+    "QB": [
+      {
+        "rank": 1,
+        "name": "Jared Goff",
+        "team": "DET",
+        "playerId": 123
+      },
+      {
+        "rank": 2,
+        "name": "Brock Purdy",
+        "team": "SF",
+        "playerId": 861
+      },
+      {
+        "rank": 3,
+        "name": "Josh Allen",
+        "team": "BUF",
+        "playerId": 1144
+      },
+      {
+        "rank": 4,
+        "name": "Joe Burrow",
+        "team": "CIN",
+        "playerId": 196
+      },
+      {
+        "rank": 5,
+        "name": "Caleb Williams",
+        "team": "CHI",
+        "playerId": 520
+      },
+      {
+        "rank": 6,
+        "name": "C.J. Stroud",
+        "team": "HOU",
+        "playerId": 1373
+      },
+      {
+        "rank": 7,
+        "name": "Cam Ward",
+        "team": "TEN",
+        "playerId": 1515
+      },
+      {
+        "rank": 8,
+        "name": "Patrick Mahomes",
+        "team": "KC",
+        "playerId": 1495
+      },
+      {
+        "rank": 9,
+        "name": "Bryce Young",
+        "team": "CAR",
+        "playerId": 1235
+      },
+      {
+        "rank": 10,
+        "name": "Jordan Love",
+        "team": "GB",
+        "playerId": 540
+      },
+      {
+        "rank": 11,
+        "name": "Kirk Cousins",
+        "team": "MIN",
+        "playerId": 714
+      },
+      {
+        "rank": 12,
+        "name": "Baker Mayfield",
+        "team": "TB",
+        "playerId": 297
+      },
+      {
+        "rank": 13,
+        "name": "Trevor Lawrence",
+        "team": "JAX",
+        "playerId": 849
+      },
+      {
+        "rank": 14,
+        "name": "Jayden Daniels",
+        "team": "WAS",
+        "playerId": 907
+      }
+    ],
+    "RB": [
+      {
+        "rank": 1,
+        "name": "Jahmyr Gibbs",
+        "team": "DET",
+        "playerId": 1478
+      },
+      {
+        "rank": 2,
+        "name": "Chuba Hubbard",
+        "team": "CAR",
+        "playerId": 165
+      },
+      {
+        "rank": 3,
+        "name": "Christian McCaffrey",
+        "team": "SF",
+        "playerId": 777
+      },
+      {
+        "rank": 4,
+        "name": "James Cook III",
+        "team": "BUF",
+        "playerId": 1157
+      },
+      {
+        "rank": 5,
+        "name": "Kenneth Walker III",
+        "team": "KC",
+        "playerId": 34
+      },
+      {
+        "rank": 6,
+        "name": "Bijan Robinson",
+        "team": "ATL",
+        "playerId": 1407
+      },
+      {
+        "rank": 7,
+        "name": "Bucky Irving",
+        "team": "TB",
+        "playerId": 47
+      },
+      {
+        "rank": 8,
+        "name": "Jonathan Taylor",
+        "team": "IND",
+        "playerId": 395
+      },
+      {
+        "rank": 9,
+        "name": "Jonah Coleman",
+        "team": "DEN",
+        "playerId": 815
+      },
+      {
+        "rank": 10,
+        "name": "Ashton Jeanty",
+        "team": "LV",
+        "playerId": 151
+      },
+      {
+        "rank": 11,
+        "name": "Tony Pollard",
+        "team": "TEN",
+        "playerId": 996
+      },
+      {
+        "rank": 12,
+        "name": "Derrick Henry",
+        "team": "BAL",
+        "playerId": 568
+      },
+      {
+        "rank": 13,
+        "name": "Zach Charbonnet",
+        "team": "SEA",
+        "playerId": 1217
+      },
+      {
+        "rank": 14,
+        "name": "Rhamondre Stevenson",
+        "team": "NE",
+        "playerId": 1243
+      },
+      {
+        "rank": 15,
+        "name": "D'Andre Swift",
+        "team": "CHI",
+        "playerId": 545
+      },
+      {
+        "rank": 16,
+        "name": "Josh Jacobs",
+        "team": "GB",
+        "playerId": 152
+      },
+      {
+        "rank": 17,
+        "name": "Blake Corum",
+        "team": "LAR",
+        "playerId": 635
+      },
+      {
+        "rank": 18,
+        "name": "Travis Etienne Jr.",
+        "team": "NO",
+        "playerId": 360
+      },
+      {
+        "rank": 19,
+        "name": "Aaron Jones Sr.",
+        "team": "MIN",
+        "playerId": 1445
+      },
+      {
+        "rank": 20,
+        "name": "Omarion Hampton",
+        "team": "LAC",
+        "playerId": 785
+      },
+      {
+        "rank": 21,
+        "name": "Quinshon Judkins",
+        "team": "CLE",
+        "playerId": 445
+      },
+      {
+        "rank": 22,
+        "name": "Jacory Croskey-Merritt",
+        "team": "WAS",
+        "playerId": 511
+      },
+      {
+        "rank": 23,
+        "name": "Jaylen Warren",
+        "team": "PIT",
+        "playerId": 793
+      },
+      {
+        "rank": 24,
+        "name": "Bhayshul Tuten",
+        "team": "JAX",
+        "playerId": 190
+      },
+      {
+        "rank": 25,
+        "name": "Breece Hall",
+        "team": "NYJ",
+        "playerId": 381
+      },
+      {
+        "rank": 26,
+        "name": "Chase Brown",
+        "team": "CIN",
+        "playerId": 106
+      },
+      {
+        "rank": 27,
+        "name": "Saquon Barkley",
+        "team": "PHI",
+        "playerId": 824
+      }
+    ],
+    "WR": [
+      {
+        "rank": 1,
+        "name": "Amon-Ra St. Brown",
+        "team": "DET",
+        "playerId": 224
+      },
+      {
+        "rank": 2,
+        "name": "Justin Jefferson",
+        "team": "MIN",
+        "playerId": 826
+      },
+      {
+        "rank": 3,
+        "name": "Jaxon Smith-Njigba",
+        "team": "SEA",
+        "playerId": 28
+      },
+      {
+        "rank": 4,
+        "name": "Ja'Marr Chase",
+        "team": "CIN",
+        "playerId": 586
+      },
+      {
+        "rank": 5,
+        "name": "DeVonta Smith",
+        "team": "PHI",
+        "playerId": 271
+      },
+      {
+        "rank": 6,
+        "name": "Drake London",
+        "team": "ATL",
+        "playerId": 868
+      },
+      {
+        "rank": 7,
+        "name": "Carnell Tate",
+        "team": "TEN",
+        "playerId": 277
+      },
+      {
+        "rank": 8,
+        "name": "Nico Collins",
+        "team": "HOU",
+        "playerId": 1116
+      },
+      {
+        "rank": 9,
+        "name": "Zay Flowers",
+        "team": "BAL",
+        "playerId": 967
+      },
+      {
+        "rank": 10,
+        "name": "Tetairoa McMillan",
+        "team": "CAR",
+        "playerId": 467
+      },
+      {
+        "rank": 11,
+        "name": "Rome Odunze",
+        "team": "CHI",
+        "playerId": 708
+      },
+      {
+        "rank": 12,
+        "name": "Matthew Golden",
+        "team": "GB",
+        "playerId": 573
+      },
+      {
+        "rank": 13,
+        "name": "Christian Watson",
+        "team": "GB",
+        "playerId": 213
+      },
+      {
+        "rank": 14,
+        "name": "Chris Olave",
+        "team": "NO",
+        "playerId": 538
+      },
+      {
+        "rank": 15,
+        "name": "Tee Higgins",
+        "team": "CIN",
+        "playerId": 1139
+      },
+      {
+        "rank": 16,
+        "name": "Jameson Williams",
+        "team": "DET",
+        "playerId": 148
+      },
+      {
+        "rank": 17,
+        "name": "Jakobi Meyers",
+        "team": "JAX",
+        "playerId": 487
+      },
+      {
+        "rank": 18,
+        "name": "Stefon Diggs",
+        "team": "WAS",
+        "playerId": 577
+      },
+      {
+        "rank": 19,
+        "name": "Garrett Wilson",
+        "team": "NYJ",
+        "playerId": 96
+      },
+      {
+        "rank": 20,
+        "name": "Emeka Egbuka",
+        "team": "TB",
+        "playerId": 426
+      },
+      {
+        "rank": 21,
+        "name": "Ladd McConkey",
+        "team": "LAC",
+        "playerId": 117
+      },
+      {
+        "rank": 22,
+        "name": "Khalil Shakir",
+        "team": "BUF",
+        "playerId": 1527
+      },
+      {
+        "rank": 23,
+        "name": "Malik Nabers",
+        "team": "NYG",
+        "playerId": 1444
+      },
+      {
+        "rank": 24,
+        "name": "KC Concepcion",
+        "team": "CLE",
+        "playerId": 1105
+      },
+      {
+        "rank": 25,
+        "name": "Rashee Rice",
+        "team": "KC",
+        "playerId": 108
+      },
+      {
+        "rank": 26,
+        "name": "Mike Evans",
+        "team": "SF",
+        "playerId": 541
+      },
+      {
+        "rank": 27,
+        "name": "DJ Moore",
+        "team": "BUF",
+        "playerId": 1112
+      },
+      {
+        "rank": 28,
+        "name": "Luther Burden III",
+        "team": "CHI",
+        "playerId": 819
+      },
+      {
+        "rank": 29,
+        "name": "Deebo Samuel Sr.",
+        "team": "SF",
+        "playerId": 394
+      },
+      {
+        "rank": 30,
+        "name": "Parker Washington",
+        "team": "JAX",
+        "playerId": 693
+      },
+      {
+        "rank": 31,
+        "name": "Pat Bryant",
+        "team": "DEN",
+        "playerId": 470
+      },
+      {
+        "rank": 32,
+        "name": "Devaughn Vele",
+        "team": "NO",
+        "playerId": 1113
+      },
+      {
+        "rank": 33,
+        "name": "DK Metcalf",
+        "team": "PIT",
+        "playerId": 1340
+      }
+    ],
+    "TE": [
+      {
+        "rank": 1,
+        "name": "Brock Bowers",
+        "team": "LV",
+        "playerId": 958
+      },
+      {
+        "rank": 2,
+        "name": "George Kittle",
+        "team": "SF",
+        "playerId": 134
+      },
+      {
+        "rank": 3,
+        "name": "Isaiah Likely",
+        "team": "NYG",
+        "playerId": 432
+      },
+      {
+        "rank": 4,
+        "name": "Travis Kelce",
+        "team": "KC",
+        "playerId": 1079
+      },
+      {
+        "rank": 5,
+        "name": "Harold Fannin Jr.",
+        "team": "CLE",
+        "playerId": 771
+      },
+      {
+        "rank": 6,
+        "name": "T.J. Hockenson",
+        "team": "MIN",
+        "playerId": 398
+      },
+      {
+        "rank": 7,
+        "name": "Sam LaPorta",
+        "team": "DET",
+        "playerId": 253
+      },
+      {
+        "rank": 8,
+        "name": "Tyler Warren",
+        "team": "IND",
+        "playerId": 825
+      },
+      {
+        "rank": 9,
+        "name": "Dalton Kincaid",
+        "team": "BUF",
+        "playerId": 157
+      },
+      {
+        "rank": 10,
+        "name": "Dalton Schultz",
+        "team": "HOU",
+        "playerId": 855
+      },
+      {
+        "rank": 11,
+        "name": "Kyle Pitts Sr.",
+        "team": "ATL",
+        "playerId": 161
+      },
+      {
+        "rank": 12,
+        "name": "Cade Otton",
+        "team": "TB",
+        "playerId": 813
+      },
+      {
+        "rank": 13,
+        "name": "Mark Andrews",
+        "team": "BAL",
+        "playerId": 1034
+      },
+      {
+        "rank": 14,
+        "name": "Pat Freiermuth",
+        "team": "PIT",
+        "playerId": 689
+      }
+    ],
+    "DEF": [
+      {
+        "rank": 1,
+        "name": "Chicago Bears",
+        "team": "CHI",
+        "playerId": 6718
+      },
+      {
+        "rank": 2,
+        "name": "Seattle Seahawks",
+        "team": "SEA",
+        "playerId": 6739
+      },
+      {
+        "rank": 3,
+        "name": "Minnesota Vikings",
+        "team": "MIN",
+        "playerId": 6732
+      },
+      {
+        "rank": 4,
+        "name": "Cleveland Browns",
+        "team": "CLE",
+        "playerId": 6720
+      },
+      {
+        "rank": 5,
+        "name": "Denver Broncos",
+        "team": "DEN",
+        "playerId": 6721
+      },
+      {
+        "rank": 6,
+        "name": "Jacksonville Jaguars",
+        "team": "JAX",
+        "playerId": 6726
+      },
+      {
+        "rank": 7,
+        "name": "San Francisco 49ers",
+        "team": "SF",
+        "playerId": 25
+      },
+      {
+        "rank": 8,
+        "name": "Pittsburgh Steelers",
+        "team": "PIT",
+        "playerId": 6738
+      }
+    ]
+  },
+  "calls": [
+    {
+      "id": "C1",
+      "name": "Jared Goff",
+      "position": "QB",
+      "playerId": 123,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C2",
+      "name": "Brock Purdy",
+      "position": "QB",
+      "playerId": 861,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C3",
+      "name": "Josh Allen",
+      "position": "QB",
+      "playerId": 1144,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C4",
+      "name": "Joe Burrow",
+      "position": "QB",
+      "playerId": 196,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C5",
+      "name": "Caleb Williams",
+      "position": "QB",
+      "playerId": 520,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C6",
+      "name": "C.J. Stroud",
+      "position": "QB",
+      "playerId": 1373,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C7",
+      "name": "Cam Ward",
+      "position": "QB",
+      "playerId": 1515,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C8",
+      "name": "Patrick Mahomes",
+      "position": "QB",
+      "playerId": 1495,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C9",
+      "name": "Bryce Young",
+      "position": "QB",
+      "playerId": 1235,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C10",
+      "name": "Jordan Love",
+      "position": "QB",
+      "playerId": 540,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C11",
+      "name": "Kirk Cousins",
+      "position": "QB",
+      "playerId": 714,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C12",
+      "name": "Baker Mayfield",
+      "position": "QB",
+      "playerId": 297,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C13",
+      "name": "Trevor Lawrence",
+      "position": "QB",
+      "playerId": 849,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C14",
+      "name": "Jayden Daniels",
+      "position": "QB",
+      "playerId": 907,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C14",
+      "name": "Marcus Mariota",
+      "position": "QB",
+      "playerId": 566,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C15",
+      "name": "Sam Darnold",
+      "position": "QB",
+      "playerId": 1434,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C16",
+      "name": "Shedeur Sanders",
+      "position": "QB",
+      "playerId": 200,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C17",
+      "name": "Bo Nix",
+      "position": "QB",
+      "playerId": 278,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C18",
+      "name": "Justin Herbert",
+      "position": "QB",
+      "playerId": 115,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C19",
+      "name": "Joe Milton III",
+      "position": "QB",
+      "playerId": 1002,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C20",
+      "name": "Anthony Richardson Sr.",
+      "position": "QB",
+      "playerId": 1502,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C21",
+      "name": "Matthew Stafford",
+      "position": "QB",
+      "playerId": 1052,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C22",
+      "name": "Fernando Mendoza",
+      "position": "QB",
+      "playerId": 981,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C23",
+      "name": "Geno Smith",
+      "position": "QB",
+      "playerId": 324,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C24",
+      "name": "Jacoby Brissett",
+      "position": "QB",
+      "playerId": 486,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C25",
+      "name": "J.J. McCarthy",
+      "position": "QB",
+      "playerId": 1261,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C26",
+      "name": "Tommy DeVito",
+      "position": "QB",
+      "playerId": 751,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C27",
+      "name": "Mason Rudolph",
+      "position": "QB",
+      "playerId": 1468,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C28",
+      "name": "Kyle McCord",
+      "position": "QB",
+      "playerId": 1352,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C29",
+      "name": "Andy Dalton",
+      "position": "QB",
+      "playerId": 853,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C30",
+      "name": "Spencer Rattler",
+      "position": "QB",
+      "playerId": 1178,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C31",
+      "name": "Jalen Hurts",
+      "position": "QB",
+      "playerId": 702,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C32",
+      "name": "Deshaun Watson",
+      "position": "QB",
+      "playerId": 1035,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C33",
+      "name": "Tyler Shough",
+      "position": "QB",
+      "playerId": 1104,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C34",
+      "name": "Drake Maye",
+      "position": "QB",
+      "playerId": 174,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C35",
+      "name": "Malik Willis",
+      "position": "QB",
+      "playerId": 1175,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C36",
+      "name": "Lamar Jackson",
+      "position": "QB",
+      "playerId": 449,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C37",
+      "name": "Jaxson Dart",
+      "position": "QB",
+      "playerId": 917,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C38",
+      "name": "Michael Penix Jr.",
+      "position": "QB",
+      "playerId": 679,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C39",
+      "name": "Jahmyr Gibbs",
+      "position": "RB",
+      "playerId": 1478,
+      "verdict": "START",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C39",
+      "name": "Sione Vaki",
+      "position": "RB",
+      "playerId": 695,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C40",
+      "name": "Chuba Hubbard",
+      "position": "RB",
+      "playerId": 165,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C41",
+      "name": "Christian McCaffrey",
+      "position": "RB",
+      "playerId": 777,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C42",
+      "name": "James Cook III",
+      "position": "RB",
+      "playerId": 1157,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C43",
+      "name": "Kenneth Walker III",
+      "position": "RB",
+      "playerId": 34,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C43",
+      "name": "Emmett Johnson",
+      "position": "RB",
+      "playerId": 957,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C44",
+      "name": "Bijan Robinson",
+      "position": "RB",
+      "playerId": 1407,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C45",
+      "name": "Bucky Irving",
+      "position": "RB",
+      "playerId": 47,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C46",
+      "name": "Jonathan Taylor",
+      "position": "RB",
+      "playerId": 395,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C47",
+      "name": "Jonah Coleman",
+      "position": "RB",
+      "playerId": 815,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C47",
+      "name": "RJ Harvey",
+      "position": "RB",
+      "playerId": 504,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C48",
+      "name": "Ashton Jeanty",
+      "position": "RB",
+      "playerId": 151,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C49",
+      "name": "Tony Pollard",
+      "position": "RB",
+      "playerId": 996,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C50",
+      "name": "Derrick Henry",
+      "position": "RB",
+      "playerId": 568,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C50",
+      "name": "Justice Hill",
+      "position": "RB",
+      "playerId": 1524,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C51",
+      "name": "Zach Charbonnet",
+      "position": "RB",
+      "playerId": 1217,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C51",
+      "name": "Emanuel Wilson",
+      "position": "RB",
+      "playerId": 363,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C52",
+      "name": "Rhamondre Stevenson",
+      "position": "RB",
+      "playerId": 1243,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C53",
+      "name": "D'Andre Swift",
+      "position": "RB",
+      "playerId": 545,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C53",
+      "name": "Kyle Monangai",
+      "position": "RB",
+      "playerId": 580,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C54",
+      "name": "Josh Jacobs",
+      "position": "RB",
+      "playerId": 152,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C55",
+      "name": "Blake Corum",
+      "position": "RB",
+      "playerId": 635,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C55",
+      "name": "Kyren Williams",
+      "position": "RB",
+      "playerId": 667,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C56",
+      "name": "Travis Etienne Jr.",
+      "position": "RB",
+      "playerId": 360,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C56",
+      "name": "Audric Estime",
+      "position": "RB",
+      "playerId": 1357,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C56",
+      "name": "Alvin Kamara",
+      "position": "RB",
+      "playerId": 266,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C57",
+      "name": "Aaron Jones Sr.",
+      "position": "RB",
+      "playerId": 1445,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C57",
+      "name": "Jordan Mason",
+      "position": "RB",
+      "playerId": 1370,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C58",
+      "name": "Omarion Hampton",
+      "position": "RB",
+      "playerId": 785,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C58",
+      "name": "Kimani Vidal",
+      "position": "RB",
+      "playerId": 936,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C59",
+      "name": "Quinshon Judkins",
+      "position": "RB",
+      "playerId": 445,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C59",
+      "name": "Dylan Sampson",
+      "position": "RB",
+      "playerId": 589,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C60",
+      "name": "Jacory Croskey-Merritt",
+      "position": "RB",
+      "playerId": 511,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C61",
+      "name": "Jaylen Warren",
+      "position": "RB",
+      "playerId": 793,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C61",
+      "name": "Rico Dowdle",
+      "position": "RB",
+      "playerId": 1015,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C62",
+      "name": "Bhayshul Tuten",
+      "position": "RB",
+      "playerId": 190,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C62",
+      "name": "Chris Rodriguez Jr.",
+      "position": "RB",
+      "playerId": 319,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C62",
+      "name": "Ameer Abdullah",
+      "position": "RB",
+      "playerId": 155,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C63",
+      "name": "Breece Hall",
+      "position": "RB",
+      "playerId": 381,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C63",
+      "name": "Braelon Allen",
+      "position": "RB",
+      "playerId": 1485,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C64",
+      "name": "Chase Brown",
+      "position": "RB",
+      "playerId": 106,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C65",
+      "name": "Saquon Barkley",
+      "position": "RB",
+      "playerId": 824,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C66",
+      "name": "Woody Marks",
+      "position": "RB",
+      "playerId": 1436,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C67",
+      "name": "Cam Skattebo",
+      "position": "RB",
+      "playerId": 492,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C68",
+      "name": "Ollie Gordon II",
+      "position": "RB",
+      "playerId": 1271,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C69",
+      "name": "De'Von Achane",
+      "position": "RB",
+      "playerId": 81,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C70",
+      "name": "David Montgomery",
+      "position": "RB",
+      "playerId": 1382,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C71",
+      "name": "Kenny Gainwell",
+      "position": "RB",
+      "playerId": 1145,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C72",
+      "name": "Amon-Ra St. Brown",
+      "position": "WR",
+      "playerId": 224,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C73",
+      "name": "Justin Jefferson",
+      "position": "WR",
+      "playerId": 826,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C74",
+      "name": "Jaxon Smith-Njigba",
+      "position": "WR",
+      "playerId": 28,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C75",
+      "name": "Ja'Marr Chase",
+      "position": "WR",
+      "playerId": 586,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C76",
+      "name": "DeVonta Smith",
+      "position": "WR",
+      "playerId": 271,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C77",
+      "name": "Drake London",
+      "position": "WR",
+      "playerId": 868,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C78",
+      "name": "Carnell Tate",
+      "position": "WR",
+      "playerId": 277,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C79",
+      "name": "Nico Collins",
+      "position": "WR",
+      "playerId": 1116,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C80",
+      "name": "Zay Flowers",
+      "position": "WR",
+      "playerId": 967,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C81",
+      "name": "Tetairoa McMillan",
+      "position": "WR",
+      "playerId": 467,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C82",
+      "name": "Rome Odunze",
+      "position": "WR",
+      "playerId": 708,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C83",
+      "name": "Matthew Golden",
+      "position": "WR",
+      "playerId": 573,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C84",
+      "name": "Christian Watson",
+      "position": "WR",
+      "playerId": 213,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C84",
+      "name": "Savion Williams",
+      "position": "WR",
+      "playerId": 1264,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C85",
+      "name": "Chris Olave",
+      "position": "WR",
+      "playerId": 538,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C85",
+      "name": "Devaughn Vele",
+      "position": "WR",
+      "playerId": 1113,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C86",
+      "name": "Tee Higgins",
+      "position": "WR",
+      "playerId": 1139,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C86",
+      "name": "Andrei Iosivas",
+      "position": "WR",
+      "playerId": 1504,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C87",
+      "name": "Jameson Williams",
+      "position": "WR",
+      "playerId": 148,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C88",
+      "name": "Jakobi Meyers",
+      "position": "WR",
+      "playerId": 487,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C89",
+      "name": "Stefon Diggs",
+      "position": "WR",
+      "playerId": 577,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C90",
+      "name": "Garrett Wilson",
+      "position": "WR",
+      "playerId": 96,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C90",
+      "name": "Omar Cooper Jr.",
+      "position": "WR",
+      "playerId": 336,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C90",
+      "name": "Adonai Mitchell",
+      "position": "WR",
+      "playerId": 1337,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C91",
+      "name": "Emeka Egbuka",
+      "position": "WR",
+      "playerId": 426,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C92",
+      "name": "Ladd McConkey",
+      "position": "WR",
+      "playerId": 117,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C93",
+      "name": "Khalil Shakir",
+      "position": "WR",
+      "playerId": 1527,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C94",
+      "name": "Malik Nabers",
+      "position": "WR",
+      "playerId": 1444,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C95",
+      "name": "KC Concepcion",
+      "position": "WR",
+      "playerId": 1105,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C96",
+      "name": "Rashee Rice",
+      "position": "WR",
+      "playerId": 108,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C97",
+      "name": "Mike Evans",
+      "position": "WR",
+      "playerId": 541,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C98",
+      "name": "DJ Moore",
+      "position": "WR",
+      "playerId": 1112,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C99",
+      "name": "Luther Burden III",
+      "position": "WR",
+      "playerId": 819,
+      "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C100",
+      "name": "Deebo Samuel Sr.",
+      "position": "WR",
+      "playerId": 394,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C100",
+      "name": "Keenan Allen",
+      "position": "WR",
+      "playerId": 563,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C101",
+      "name": "Parker Washington",
+      "position": "WR",
+      "playerId": 693,
+      "verdict": "FLEX",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C101",
+      "name": "Josh Cameron",
+      "position": "WR",
+      "playerId": 1488,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C102",
+      "name": "Pat Bryant",
+      "position": "WR",
+      "playerId": 470,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C102",
+      "name": "Jaylen Waddle",
+      "position": "WR",
+      "playerId": 1384,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C103",
+      "name": "DK Metcalf",
+      "position": "WR",
+      "playerId": 1340,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C104",
+      "name": "Josh Downs",
+      "position": "WR",
+      "playerId": 856,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C104",
+      "name": "Xavier Worthy",
+      "position": "WR",
+      "playerId": 110,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C105",
+      "name": "Xavier Hutchinson",
+      "position": "WR",
+      "playerId": 296,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C105",
+      "name": "Tank Dell",
+      "position": "WR",
+      "playerId": 1221,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C106",
+      "name": "Jalen Coker",
+      "position": "WR",
+      "playerId": 788,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C107",
+      "name": "Caleb Douglas",
+      "position": "WR",
+      "playerId": 1190,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C108",
+      "name": "Jordan Addison",
+      "position": "WR",
+      "playerId": 514,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C109",
+      "name": "Mack Hollins",
+      "position": "WR",
+      "playerId": 100,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C110",
+      "name": "Makai Lemon",
+      "position": "WR",
+      "playerId": 1432,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C111",
+      "name": "Malachi Fields",
+      "position": "WR",
+      "playerId": 31,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C112",
+      "name": "Konata Mumpfield",
+      "position": "WR",
+      "playerId": 412,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C113",
+      "name": "Cooper Kupp",
+      "position": "WR",
+      "playerId": 1028,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C114",
+      "name": "Tre Tucker",
+      "position": "WR",
+      "playerId": 172,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C115",
+      "name": "Jerry Jeudy",
+      "position": "WR",
+      "playerId": 211,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C115",
+      "name": "Denzel Boston",
+      "position": "WR",
+      "playerId": 109,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C116",
+      "name": "Chris Godwin Jr.",
+      "position": "WR",
+      "playerId": 691,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C117",
+      "name": "Elic Ayomanor",
+      "position": "WR",
+      "playerId": 1004,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C118",
+      "name": "Treylon Burks",
+      "position": "WR",
+      "playerId": 188,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C119",
+      "name": "Puka Nacua",
+      "position": "WR",
+      "playerId": 438,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C120",
+      "name": "Davante Adams",
+      "position": "WR",
+      "playerId": 1201,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C121",
+      "name": "Wan'Dale Robinson",
+      "position": "WR",
+      "playerId": 1093,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C122",
+      "name": "Alec Pierce",
+      "position": "WR",
+      "playerId": 1461,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C123",
+      "name": "Terry McLaurin",
+      "position": "WR",
+      "playerId": 521,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C124",
+      "name": "Antonio Williams",
+      "position": "WR",
+      "playerId": 1177,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C125",
+      "name": "A.J. Brown",
+      "position": "WR",
+      "playerId": 103,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C126",
+      "name": "Malik Washington",
+      "position": "WR",
+      "playerId": 575,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C127",
+      "name": "Brock Bowers",
+      "position": "TE",
+      "playerId": 958,
+      "verdict": "START",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C127",
+      "name": "Michael Mayer",
+      "position": "TE",
+      "playerId": 965,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C128",
+      "name": "George Kittle",
+      "position": "TE",
+      "playerId": 134,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C129",
+      "name": "Isaiah Likely",
+      "position": "TE",
+      "playerId": 432,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C130",
+      "name": "Travis Kelce",
+      "position": "TE",
+      "playerId": 1079,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C131",
+      "name": "Harold Fannin Jr.",
+      "position": "TE",
+      "playerId": 771,
+      "verdict": "START",
+      "condition": "if active",
+      "injury": true
+    },
+    {
+      "id": "C131",
+      "name": "Blake Whiteheart",
+      "position": "TE",
+      "playerId": 354,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C132",
+      "name": "T.J. Hockenson",
+      "position": "TE",
+      "playerId": 398,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C133",
+      "name": "Sam LaPorta",
+      "position": "TE",
+      "playerId": 253,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C134",
+      "name": "Tyler Warren",
+      "position": "TE",
+      "playerId": 825,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C135",
+      "name": "Dalton Kincaid",
+      "position": "TE",
+      "playerId": 157,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C136",
+      "name": "Dalton Schultz",
+      "position": "TE",
+      "playerId": 855,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C137",
+      "name": "Kyle Pitts Sr.",
+      "position": "TE",
+      "playerId": 161,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C138",
+      "name": "Cade Otton",
+      "position": "TE",
+      "playerId": 813,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C139",
+      "name": "Mark Andrews",
+      "position": "TE",
+      "playerId": 1034,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C140",
+      "name": "Pat Freiermuth",
+      "position": "TE",
+      "playerId": 689,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C141",
+      "name": "Tucker Kraft",
+      "position": "TE",
+      "playerId": 1332,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C142",
+      "name": "AJ Barner",
+      "position": "TE",
+      "playerId": 1415,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C143",
+      "name": "Hunter Henry",
+      "position": "TE",
+      "playerId": 166,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C144",
+      "name": "Chig Okonkwo",
+      "position": "TE",
+      "playerId": 1269,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C145",
+      "name": "Mike Gesicki",
+      "position": "TE",
+      "playerId": 1360,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C146",
+      "name": "Mason Taylor",
+      "position": "TE",
+      "playerId": 1173,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C147",
+      "name": "Greg Dulcich",
+      "position": "TE",
+      "playerId": 587,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C148",
+      "name": "Gunnar Helm",
+      "position": "TE",
+      "playerId": 1523,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C149",
+      "name": "Tyler Higbee",
+      "position": "TE",
+      "playerId": 765,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C150",
+      "name": "Evan Engram",
+      "position": "TE",
+      "playerId": 156,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C151",
+      "name": "Brenton Strange",
+      "position": "TE",
+      "playerId": 1268,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C152",
+      "name": "Darren Waller",
+      "position": "TE",
+      "playerId": 1310,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C153",
+      "name": "Dallas Goedert",
+      "position": "TE",
+      "playerId": 987,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C154",
+      "name": "David Njoku",
+      "position": "TE",
+      "playerId": 718,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C155",
+      "name": "Colston Loveland",
+      "position": "TE",
+      "playerId": 409,
+      "verdict": "OUT",
+      "condition": null,
+      "injury": true
+    },
+    {
+      "id": "C156",
+      "name": "Chicago Bears",
+      "position": "DEF",
+      "playerId": 6718,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C157",
+      "name": "Seattle Seahawks",
+      "position": "DEF",
+      "playerId": 6739,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C158",
+      "name": "Minnesota Vikings",
+      "position": "DEF",
+      "playerId": 6732,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C159",
+      "name": "Cleveland Browns",
+      "position": "DEF",
+      "playerId": 6720,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C160",
+      "name": "Denver Broncos",
+      "position": "DEF",
+      "playerId": 6721,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C161",
+      "name": "Jacksonville Jaguars",
+      "position": "DEF",
+      "playerId": 6726,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C162",
+      "name": "San Francisco 49ers",
+      "position": "DEF",
+      "playerId": 25,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C163",
+      "name": "Pittsburgh Steelers",
+      "position": "DEF",
+      "playerId": 6738,
+      "verdict": "START",
+      "condition": null,
+      "injury": false
+    }
+  ]
+}
