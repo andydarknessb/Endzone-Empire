@@ -50,6 +50,7 @@ import week10StartSitDarknessReport from './week10-start-sit-darkness-report.met
 import week11StartSitDarknessReport from './week11-start-sit-darkness-report.meta';
 import week12StartSitDarknessReport from './week12-start-sit-darkness-report.meta';
 import week13StartSitDarknessReport from './week13-start-sit-darkness-report.meta';
+import week14StartSitDarknessReport from './week14-start-sit-darkness-report.meta';
 
 // One loader per article, keyed by slug. Literal import() calls so the
 // bundler can split one chunk per body.
@@ -90,6 +91,7 @@ const BODY_LOADERS = {
   'week11-start-sit-darkness-report': () => import('./week11-start-sit-darkness-report'),
   'week12-start-sit-darkness-report': () => import('./week12-start-sit-darkness-report'),
   'week13-start-sit-darkness-report': () => import('./week13-start-sit-darkness-report'),
+  'week14-start-sit-darkness-report': () => import('./week14-start-sit-darkness-report'),
 };
 
 // Newest first.
@@ -130,6 +132,7 @@ const ARTICLES = [
   week11StartSitDarknessReport,
   week12StartSitDarknessReport,
   week13StartSitDarknessReport,
+  week14StartSitDarknessReport,
 ].sort((a, b) => new Date(b.date) - new Date(a.date));
 
 const META_KEYS = ['slug', 'title', 'category', 'excerpt', 'readMinutes', 'date', 'author', 'series'];
