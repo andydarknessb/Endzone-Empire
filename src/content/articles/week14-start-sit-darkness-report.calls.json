@@ -1587,7 +1587,7 @@
       "playerId": 96,
       "verdict": "FLEX",
       "condition": null,
-      "injury": true
+      "injury": false
     },
     {
       "id": "C90",
@@ -1596,7 +1596,7 @@
       "playerId": 336,
       "verdict": "SIT",
       "condition": null,
-      "injury": true
+      "injury": false
     },
     {
       "id": "C90",
@@ -1605,7 +1605,7 @@
       "playerId": 1337,
       "verdict": "SIT",
       "condition": null,
-      "injury": true
+      "injury": false
     },
     {
       "id": "C91",
