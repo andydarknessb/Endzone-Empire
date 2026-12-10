@@ -6,6 +6,7 @@ import { PixelCheck } from '../../shared/ui/playselect/Icons';
 import { PosTag } from '../../shared/ui/playselect/Marks';
 import { psRootSx } from '../../shared/ui/playselect/root';
 import { SR_ONLY_SX, pixelSx } from '../../shared/ui/playselect/type';
+import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import { AnalysisError, AnalysisResult, useTradeAnalysis } from './TradeAnalysis';
 import TradeAlert from './TradeAlert';
 
@@ -138,6 +139,9 @@ function SummaryChipRow({ label, ids, roster }) {
   );
 }
 
+// #3349: the status line Send Offer names as its description while the League is locked.
+const LOCKED_STATUS_ID = 'trade-dialog-locked';
+
 // Focus lands from an effect inside the dialog, not from `autoFocus`: under StrictMode the focus trap restores
 // focus to the opener between its two effect runs, and a child's effect runs before the trap's each time.
 function FocusOnMount({ target }) {
@@ -184,6 +188,7 @@ export default function TradeDialog({
   onSend,
   sendError,
   sending,
+  locked,
   onOpenPlayer,
   compact,
 }) {
@@ -303,12 +308,30 @@ export default function TradeDialog({
           </Box>
         )}
 
+        {locked && (
+          <Box
+            component="p"
+            id={LOCKED_STATUS_ID}
+            role="status"
+            data-testid="trade-dialog-locked"
+            sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}
+          >
+            {TRANSACTIONS_LOCKED_COPY}
+          </Box>
+        )}
         {sendError && <Box ref={errorRef}><TradeAlert testId="trade-dialog-error">{sendError}</TradeAlert></Box>}
       </Box>
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '12px', padding: { xs: '12px 14px', sm: '14px 20px' }, borderTop: '2px solid var(--ps-rule)' }}>
         <PsButton variant="ghost" onClick={onClose}>Cancel</PsButton>
-        <PsButton variant="fill" disabled={sending || offered.length === 0 || requested.length === 0} onClick={onSend}>Send Offer</PsButton>
+        <PsButton
+          variant="fill"
+          disabled={locked || sending || offered.length === 0 || requested.length === 0}
+          describedBy={locked ? LOCKED_STATUS_ID : undefined}
+          onClick={onSend}
+        >
+          Send Offer
+        </PsButton>
       </Box>
     </Dialog>
   );

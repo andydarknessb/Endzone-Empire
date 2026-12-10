@@ -320,7 +320,7 @@ test.each([
   expect(screen.queryByTestId('transactions-locked-banner')).not.toBeInTheDocument();
 });
 
-test('a locked League disables Accept Trade, described by the lock reason, and posts nothing; Decline and Counter stay enabled', async () => {
+test('a locked League disables Accept Trade, described by the lock reason, and posts nothing; Decline stays enabled', async () => {
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });
   apiClient.post.mockResolvedValue({});
 
@@ -335,7 +335,64 @@ test('a locked League disables Accept Trade, described by the lock reason, and p
   expect(apiClient.post).not.toHaveBeenCalled();
 
   expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
-  expect(c.getByRole('button', { name: 'Counter' })).toBeEnabled();
+});
+
+// #3349: the server freezes a counter too (its replacement offer runs the propose freeze), so Counter is gated like Accept.
+test('a locked League disables Counter, described by the lock reason, opens no dialog, and leaves Decline enabled', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreen();
+  const c = await findCard();
+  await screen.findByTestId('transactions-locked-banner');
+
+  const counter = c.getByRole('button', { name: 'Counter' });
+  expect(counter).toBeDisabled();
+  expect(counter).toHaveAccessibleDescription(LOCK_COPY);
+  await userEvent.click(counter);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
+});
+
+// #3349: the deal link opens the dialog whatever the lock, so the gate has to hold on Send itself.
+const renderDealLink = () =>
+  renderWithProviders(<TradeCenter />, {
+    path: '/league/:leagueId/trades',
+    route: '/league/1/trades?receivingTeamId=20&playerId=200',
+    state: { user: { id: 1, username: 'alice' } },
+  });
+
+test('a locked League opens the deal-link dialog with Send Offer disabled, described by the lock reason, and posts no trade', async () => {
+  mockGetSequence({ trades: [], league: leagueResponse({ transactions_locked: true }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderDealLink();
+  await screen.findByTestId('roster-column-receive');
+  await userEvent.click(within(screen.getByTestId('roster-column-send')).getByLabelText('Josh Allen (QB)'));
+
+  const send = screen.getByRole('button', { name: 'Send Offer' });
+  expect(send).toBeDisabled();
+  expect(send).toHaveAccessibleDescription(LOCK_COPY);
+  await userEvent.click(send);
+  // The analysis endpoint also posts, 600ms after a selection; only a trade post is the send.
+  expect(apiClient.post).not.toHaveBeenCalledWith('/api/trades', expect.anything());
+  const status = screen.getByTestId('trade-dialog-locked');
+  expect(status).toHaveAttribute('role', 'status');
+  expect(status.textContent).toBe(LOCK_COPY);
+});
+
+test.each([
+  ['an unlocked League', { transactions_locked: false }],
+  ['a League without the field', {}],
+])('the deal-link dialog on %s keeps Send Offer enabled and shows no lock status', async (_name, overrides) => {
+  mockGetSequence({ trades: [], league: leagueResponse(overrides) });
+
+  renderDealLink();
+  await screen.findByTestId('roster-column-receive');
+  await userEvent.click(within(screen.getByTestId('roster-column-send')).getByLabelText('Josh Allen (QB)'));
+
+  expect(screen.getByRole('button', { name: 'Send Offer' })).toBeEnabled();
+  expect(screen.queryByTestId('trade-dialog-locked')).not.toBeInTheDocument();
 });
 
 test('propose trade dialog flow posts the correct body, toasts, and refetches', async () => {

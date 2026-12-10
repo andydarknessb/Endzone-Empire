@@ -495,7 +495,14 @@ function TradeCenter() {
         helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
       });
       actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
-      actions.push({ key: 'counter', label: 'Counter', onClick: () => handleOpenCounter(trade) });
+      // #3349: the server freezes a counter's replacement offer, so Counter is gated like Accept.
+      actions.push({
+        key: 'counter',
+        label: 'Counter',
+        onClick: () => handleOpenCounter(trade),
+        disabled: transactionsLocked,
+        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+      });
     }
     if (isProposingTeam && trade.status === 'pending') {
       actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade) });
@@ -637,6 +644,7 @@ function TradeCenter() {
           onSend={handleSendOffer}
           sendError={sendError}
           sending={sending}
+          locked={transactionsLocked}
           onOpenPlayer={setDecisionCardPlayerId}
           compact={compact}
         />
