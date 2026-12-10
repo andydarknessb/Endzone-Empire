@@ -733,6 +733,57 @@ test('commissioner sees force approve and can force-approve a pending trade, on 
   expect(await findToast('Trade approved')).toBeInTheDocument();
 });
 
+// #3338: a locked League refuses a Force Approve (decide with approve: true) on the server; Commissioner Veto never executes, so it stays enabled.
+const FORCE_APPROVE_LOCK_COPY = 'Transactions are locked. Unlock them before you approve this trade.';
+
+test('a locked League disables Force Approve, described by the unlock reason, and posts nothing', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 30, league: leagueResponse({ ownerTeamId: 1, transactions_locked: true }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreen();
+  const c = await findCard();
+  const row = c.getByRole('group', { name: 'Commissioner' });
+
+  const forceApprove = within(row).getByRole('button', { name: 'Force Approve' });
+  expect(forceApprove).toBeDisabled();
+  expect(forceApprove).toHaveAccessibleDescription(FORCE_APPROVE_LOCK_COPY);
+  await userEvent.click(forceApprove);
+  expect(apiClient.post).not.toHaveBeenCalledWith('/api/trades/5/decide', expect.anything());
+});
+
+test('a locked League keeps Commissioner Veto enabled and posts approve false', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 30, league: leagueResponse({ ownerTeamId: 1, transactions_locked: true }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreenWithToasts();
+  const c = await findCard();
+  const veto = within(c.getByRole('group', { name: 'Commissioner' })).getByRole('button', { name: 'Commissioner Veto' });
+  expect(veto).toBeEnabled();
+
+  await userEvent.click(veto);
+  await waitFor(() =>
+    expect(apiClient.post).toHaveBeenCalledWith('/api/trades/5/decide', { approve: false })
+  );
+});
+
+test.each([
+  ['an unlocked League', { transactions_locked: false }],
+  ['a League without the field', {}],
+])('%s keeps Force Approve enabled and posts approve true', async (_name, overrides) => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 30, league: leagueResponse({ ownerTeamId: 1, ...overrides }) });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreenWithToasts();
+  const c = await findCard();
+  const forceApprove = within(c.getByRole('group', { name: 'Commissioner' })).getByRole('button', { name: 'Force Approve' });
+  expect(forceApprove).toBeEnabled();
+
+  await userEvent.click(forceApprove);
+  await waitFor(() =>
+    expect(apiClient.post).toHaveBeenCalledWith('/api/trades/5/decide', { approve: true })
+  );
+});
+
 test('the commissioner\'s own trade, proposed or received, has no Force Approve or Commissioner Veto', async () => {
   // The viewer is the commissioner (is_commissioner) and Alice Squad (team 10) is the proposer.
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 10, league: leagueResponse({ is_commissioner: true }) });

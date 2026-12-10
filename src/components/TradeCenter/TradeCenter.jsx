@@ -30,6 +30,8 @@ const ACTIVE_STATUSES = new Set(['pending', 'accepted']);
 const PANEL_ID = 'trade-panel';
 // #3329: the lock banner, which Propose Trade and the disabled Accept actions name as their description.
 const LOCK_BANNER_ID = 'trade-center-transactions-locked';
+// #3338: a commissioner's Force Approve executes the trade, which a locked League refuses on the server.
+const FORCE_APPROVE_LOCKED_COPY = 'Transactions are locked. Unlock them before you approve this trade.';
 
 function toggleInSet(set, id) {
   const next = new Set(set);
@@ -507,7 +509,13 @@ function TradeCenter() {
     // Integrity: a commissioner never overrides a trade their own team is in.
     const commissionerActions = isCommissioner && isPendingOrAccepted && notInTrade
       ? [
-        { key: 'force-approve', label: 'Force Approve', onClick: () => handleForceApprove(trade) },
+        {
+          key: 'force-approve',
+          label: 'Force Approve',
+          onClick: () => handleForceApprove(trade),
+          disabled: transactionsLocked,
+          helper: transactionsLocked ? FORCE_APPROVE_LOCKED_COPY : undefined,
+        },
         { key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade) },
       ]
       : [];
