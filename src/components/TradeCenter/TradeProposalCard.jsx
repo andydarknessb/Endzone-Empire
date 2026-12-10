@@ -239,9 +239,17 @@ function TradeProposalCard({
           >
             Commissioner
           </Box>
-          {commissionerActions.map((action) => (
-            <PsButton key={action.key} variant="ghost" disabled={busy} onClick={action.onClick}>{action.label}</PsButton>
-          ))}
+          {commissionerActions.map((action) => {
+            const helperId = action.helper ? `${id}-${action.key}-helper` : undefined;
+            return (
+              <React.Fragment key={action.key}>
+                <PsButton variant="ghost" disabled={busy || action.disabled} describedBy={helperId} onClick={action.onClick}>
+                  {action.label}
+                </PsButton>
+                {helperId && <Box component="span" id={helperId} sx={SR_ONLY_SX}>{action.helper}</Box>}
+              </React.Fragment>
+            );
+          })}
         </Box>
       )}
     </Box>
