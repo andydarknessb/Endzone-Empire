@@ -11,11 +11,11 @@
     "migrate": "knex --knexfile knexfile.js migrate:latest"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.13.0",
-    "@sentry/node": "^11.17.0",
+    "@anthropic-ai/sdk": "^1.15.0",
+    "@sentry/node": "^11.21.0",
     "@socket.io/redis-adapter": "^8.3.0",
     "@socket.io/redis-emitter": "5.1.0",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "axios": "^1.21.1",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
@@ -27,11 +27,11 @@
     "jsonwebtoken": "^9.0.2",
     "knex": "^3.1.0",
     "multer": "^2.4.0",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.2",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "redis": "^6.4.0",
-    "sharp": "^0.35.3",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.4",
     "web-push": "^4.0.0",
     "zod": "^4.6.7"
