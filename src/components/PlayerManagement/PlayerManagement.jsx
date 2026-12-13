@@ -203,7 +203,7 @@ function PlayerManagement() {
     if (held !== document.body && held !== key.opener) return null;
     return key.opener?.isConnected ? key.opener : poolRef.current?.top() ?? null;
   };
-  // The Watch hand-off waits while its PUT is in flight (the overlay hold), then acts after the list is read again.
+  // The Watch and Add hand-offs wait while their requests are in flight (the overlay hold), then act after the list is read again.
   const handOff = useFocusHandOff({ overlays: [pendingWatchId != null, dropCandidate != null, pendingPlayerId != null], resolve: resolveFocusTarget });
   // A refused add is the feature's toast alone (#3059): the page keeps no copy. The pressed Add asks for its focus back at press (#3341):
   // the overlay holds that ask until the re-read has landed and pendingPlayerId clears.
