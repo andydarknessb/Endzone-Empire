@@ -1,7 +1,7 @@
 import React from 'react';
 import { screen, within } from '@testing-library/react';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
-import TrophyRoom from './TrophyRoom';
+import TrophyRoom, { TrophyLink } from './TrophyRoom';
 
 /**
  * The trophy room widget's own suite: the season gate on the "Your season" line, its placement with and
@@ -82,4 +82,26 @@ test('trophy room: with a champion, "Your season" sits after the champion block 
   const line = screen.getByTestId('trophy-your-season');
   expect(precedes(screen.getByTestId('trophy-champion'), line)).toBe(true);
   expect(precedes(line, screen.getByRole('list', { name: 'Awards' }))).toBe(true);
+});
+
+// The Dashboard's link to the trophy case: it counts this season's awards and, with none this season, stays
+// the bare destination while older trophies exist (the link itself is gated by the page on any trophy).
+test('trophy link: names this season\'s awards when there are some', () => {
+  renderWithProviders(<TrophyLink leagueId={1} count={2} total={3} />);
+  const link = screen.getByTestId('trophy-link');
+  expect(within(link).getByText('Trophy case · 2 awards this season')).toBeInTheDocument();
+  expect(link).toHaveAttribute('aria-label', 'Trophy case, 2 awards this season');
+  expect(link).toHaveAttribute('href', '/league/1/trophies');
+});
+
+test('trophy link: with no award this season but older trophies, the visible text and the name are the bare Trophy case', () => {
+  renderWithProviders(<TrophyLink leagueId={1} count={0} total={2} />);
+  const link = screen.getByTestId('trophy-link');
+  expect(within(link).getByText('Trophy case')).toBeInTheDocument();
+  expect(link).toHaveAttribute('aria-label', 'Trophy case');
+});
+
+test('trophy link: renders nothing with no trophy in any season', () => {
+  renderWithProviders(<TrophyLink leagueId={1} count={0} total={0} />);
+  expect(screen.queryByTestId('trophy-link')).not.toBeInTheDocument();
 });

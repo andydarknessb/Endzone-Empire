@@ -1733,7 +1733,7 @@ const quickActionsTeams = [
 // pass straight through to leagueDetail (league columns, teams, viewerTeamId).
 const quickActionsLeague = (overrides = {}) =>
   leagueDetail({
-    league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
+    league: { draft_status: 'complete', season_status: 'regular', current_week: 3, current_season: 2026 },
     teams: quickActionsTeams,
     viewerTeamId: 1,
     ...overrides,
@@ -1926,6 +1926,55 @@ test('quick-actions: the trophy link opens the live trophy case, not the empty a
   expect(within(room).getByText('Weekly High')).toBeInTheDocument();
   expect(within(room).getByText('Closest Game')).toBeInTheDocument();
   expect(screen.queryByText('The Hall of Fame is empty.')).not.toBeInTheDocument();
+});
+
+// The trophy case link counts the League's current season (#3288). After a rollover the new season may have no
+// award yet: the link stays, bare, while older trophies remain reachable.
+const quickActions2027 = () => quickActionsLeague({
+  league: { draft_status: 'complete', season_status: 'regular', current_week: 3, current_season: 2027 },
+});
+
+test('quick-actions: a rolled-over season with no award yet reads the bare Trophy case link', async () => {
+  mockGets({ '/api/league/1': quickActions2027(), '/api/league/1/trophies': quickActionsTrophies() });
+  renderPage();
+
+  const nav = await screen.findByRole('navigation', { name: 'Playbook' });
+  const link = await within(nav).findByRole('link', { name: 'Trophy case' });
+  expect(link.getAttribute('href')).toBe('/league/1/trophies');
+  expect(within(nav).queryByRole('link', { name: /^Trophy case \(/ })).not.toBeInTheDocument();
+});
+
+test("quick-actions: the count is the current season's awards, not every season's", async () => {
+  const current = { id: 3, season: 2027, week: 1, type: 'weekly_high', label: 'Weekly High', team_id: 1, team_name: 'MyBallsHurts' };
+  mockGets({
+    '/api/league/1': quickActions2027(),
+    '/api/league/1/trophies': { data: [...quickActionsTrophies().data, current] },
+  });
+  renderPage();
+
+  const nav = await screen.findByRole('navigation', { name: 'Playbook' });
+  await within(nav).findByRole('link', { name: 'Trophy case (1)' });
+});
+
+test('trophy link: a rolled-over season with no award yet keeps the bare label outside the Playbook', async () => {
+  mockGets({
+    '/api/league/1': pickemOnlyLeague({ current_season: 2027 }),
+    '/api/league/1/trophies': quickActionsTrophies(),
+  });
+  renderPage();
+
+  const link = await screen.findByTestId('trophy-link');
+  expect(link).toHaveAttribute('aria-label', 'Trophy case');
+  expect(within(link).getByText('Trophy case')).toBeInTheDocument();
+});
+
+test('trophy link: a League with no trophy in any season renders no link', async () => {
+  mockGets({ '/api/league/1': quickActions2027() });
+  renderPage();
+
+  await screen.findByRole('navigation', { name: 'Playbook' });
+  expect(screen.queryByRole('link', { name: /^Trophy case/ })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('trophy-link')).not.toBeInTheDocument();
 });
 
 test('quick-actions: a pre-draft commissioner fixture adds Draft Settings and the League group holds the four league tiles', async () => {
@@ -2214,7 +2263,7 @@ test('cutover: a fantasy member composes the chat launcher, recap and trophy cas
   // inSeasonLeague() is a member (is_commissioner false, no invite_code) with a
   // draft-complete, in-season, 12-team league.
   mockGets({
-    '/api/league/1': inSeasonLeague(),
+    '/api/league/1': inSeasonLeague({ current_season: 2026 }),
     '/api/scoring/league/1/recap': {
       data: { season: 2026, week: 2, data: { generatedAt: '2026-10-13T14:00:00.000Z', narrative: 'A recap.', facts: {} } },
     },
