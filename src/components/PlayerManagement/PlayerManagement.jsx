@@ -170,15 +170,6 @@ function PlayerManagement() {
   // a parallel POST that could drift from it (the lead correction's own
   // wording: "PlayerManagement then consumes the feature").
   const { addPlayer } = useAddPlayer({ leagueId: selectedLeague, onDone: refreshAfterAction, lineupPath });
-  // A refused add is the feature's toast alone (#3059): the page keeps no copy.
-  const addToRoster = useCallback(
-    async (player) => {
-      setPendingPlayerId(player.id);
-      await addPlayer({ playerId: player.id, playerName: player.name });
-      setPendingPlayerId(null);
-    },
-    [addPlayer],
-  );
   // #3326: a My team row's Drop asks for the list-heading hand-off once its drop lands or its 404 re-read lands. The ask is
   // carried into the list read it starts, and that read hands it on only if the dropped Player has left the list.
   const dropAskRef = useRef(null);
@@ -213,7 +204,18 @@ function PlayerManagement() {
     return key.opener?.isConnected ? key.opener : poolRef.current?.top() ?? null;
   };
   // The Watch hand-off waits while its PUT is in flight (the overlay hold), then acts after the list is read again.
-  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null, dropCandidate != null], resolve: resolveFocusTarget });
+  const handOff = useFocusHandOff({ overlays: [pendingWatchId != null, dropCandidate != null, pendingPlayerId != null], resolve: resolveFocusTarget });
+  // A refused add is the feature's toast alone (#3059): the page keeps no copy. The pressed Add asks for its focus back at press (#3341):
+  // the overlay holds that ask until the re-read has landed and pendingPlayerId clears.
+  const addToRoster = useCallback(
+    async (player, opener) => {
+      handOff.request({ key: { opener }, from: null, preventScroll: true });
+      setPendingPlayerId(player.id);
+      await addPlayer({ playerId: player.id, playerName: player.name });
+      setPendingPlayerId(null);
+    },
+    [addPlayer, handOff],
+  );
   const watchFromRow = async (player, event) => {
     handOff.request({ key: { opener: event.target }, from: null, preventScroll: true });
     setPendingWatchId(player.id);
@@ -327,7 +329,7 @@ function PlayerManagement() {
         ariaLabel: rosterAction.disabled ? undefined : `${rowPending ? "Adding" : "Add"} ${player.name}`,
         // At a full roster a plain add is refused, so the tap opens the
         // add and drop sheet (#1974 P1).
-        onClick: rosterAtCapacity ? () => setAddDropPlayer(player) : () => addToRoster(player),
+        onClick: rosterAtCapacity ? () => setAddDropPlayer(player) : (event) => addToRoster(player, event.currentTarget),
         disabled: rosterAction.disabled || rowPending,
         helper: rosterAction.disabled
           ? rosterAction.helper
