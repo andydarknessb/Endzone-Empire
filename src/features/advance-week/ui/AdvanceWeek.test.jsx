@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import apiClient from '../../../api/apiClient';
 import AdvanceWeek from './AdvanceWeek';
@@ -72,4 +72,22 @@ describe('the playselect look', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 5 });
     expect(await screen.findByRole('alert')).toHaveTextContent('week 5 was already advanced');
   });
+});
+
+test('unfinished games keep the button enabled, count them, and Confirm forces the advance (#3268)', async () => {
+  apiClient.post.mockResolvedValue({ data: {} });
+  render(<AdvanceWeek leagueId={42} currentWeek={5} notFinal={['Eagles vs Giants']} onAdvanced={jest.fn()} />);
+
+  expect(screen.getByText('1 game of Week 5 is not final.')).toBeInTheDocument();
+  const button = screen.getByRole('button', { name: 'Advance to Week 6' });
+  expect(button).toBeEnabled();
+
+  await userEvent.click(button);
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByText('Eagles vs Giants')).toBeInTheDocument();
+  expect(within(dialog).getByText('Scores, trophies and (in the last regular week) playoff seeds lock as they stand.')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(1));
+  expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 5, force: true });
 });

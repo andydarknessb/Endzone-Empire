@@ -298,11 +298,13 @@ test('a final score event for the last live game of the week opens Advance', asy
   const card = await screen.findByTestId('commissioner-strip');
   await settleReads();
   const advance = () => within(card).getByRole('button', { name: /advance to week 7/i });
-  expect(advance()).toBeDisabled();
+  // Before the event the one live game is named, and Advance stays open to force past it (#3268).
+  expect(within(card).getByText('1 game of Week 6 is not final.')).toBeInTheDocument();
 
   sockets[0].fire('scores:updated', { week: 6, scored: [{ matchupId: 61, status: 'final' }] });
 
   expect(advance()).toBeEnabled();
+  expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
 });
 
 // The reported failure: the event lands while the week list is still on the wire, and the list then
@@ -325,6 +327,8 @@ test('a final score event that lands while the week list is loading still opens 
   await waitFor(() =>
     expect(within(screen.getByTestId('commissioner-strip')).getByRole('button', { name: /advance to week 7/i })).toBeEnabled()
   );
+  // The stale pre-event row would still name the live game; the event's final must clear it.
+  expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
 });
 
 // --- the title block ---------------------------------------------------------

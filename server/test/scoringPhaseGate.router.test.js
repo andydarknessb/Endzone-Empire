@@ -16,6 +16,7 @@ const { signToken } = require('../modules/auth');
 const scoring = require('../services/matchupScoring.service');
 const season = require('../services/season.service');
 const settle = require('../services/settle.service');
+const expectedFinal = require('../services/expectedFinal.service');
 const { SEASON_BEFORE_DRAFT_MESSAGE } = require('../services/leaguePhase');
 const { PICKEM_ONLY_CODE } = require('../services/leagueType');
 
@@ -53,6 +54,8 @@ const league = (over = {}) => ({
 function routerPool(row, extra = []) {
   return createFakePool([
     ...extra,
+    // The Advance gate's Matchup read: no Matchups unless a case routes some (gateMatchups).
+    [/^SELECT \* FROM "matchups"/, () => ({ rows: [] })],
     [/^SELECT "pickem_only" FROM "leagues"/, () => ({ rows: [{ pickem_only: row.pickem_only }] })],
     [/^SELECT 1 FROM "leagues"/, () => ({ rows: [{ '?column?': 1 }] })],
     [/^(?:SELECT .* FROM "leagues"|UPDATE "leagues" SET "board_version" = "board_version" \+ 1 WHERE "id" = \$1 RETURNING \*)/, () => ({ rows: [row] })],
@@ -134,6 +137,110 @@ test('advance-week: the phase check runs BEFORE scoring, not after', async (t) =
 
   assert.equal(scored.length, 0);
   assert.equal(fake.matching(/"player_stats"|"lineup_entries"/).length, 0, 'no scoring read happened either');
+  fake.assertClean();
+});
+
+/**
+ * The week's Matchups the Advance gate reads, one per status: the server's status
+ * is stubbed through attachExpectedFinals so each case states it directly.
+ */
+function gateMatchups(t, statuses) {
+  const rows = statuses.map((_, i) => ({ id: i + 1, league_id: 1, season: 2026, week: 1, final: false }));
+  t.mock.method(expectedFinal, 'attachExpectedFinals', async (input) => input.map((row, i) => ({ ...row, status: statuses[i] })));
+  return [[/^SELECT \* FROM "matchups"/, () => ({ rows })]];
+}
+
+const advanced = async () => ({ scored: 2, advance: { advancedTo: 2, seasonStatus: 'regular' }, followUp: new Promise(() => {}) });
+
+test('advance-week: refuses while a game of the week is not final, and settles nothing', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['live', 'played'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1 });
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error, 'Week 1 has 1 games not final');
+  assert.equal(finalized.length, 0);
+  fake.assertClean();
+});
+
+test('advance-week: every game played passes the gate and settles with no forced key', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['played', 'final'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1 });
+
+  assert.equal(res.status, 200);
+  assert.equal(finalized.length, 1);
+  assert.deepEqual(finalized[0][0], { leagueId: 1, expectedWeek: 1 });
+  fake.assertClean();
+});
+
+test('advance-week: an unknown (null) status counts as not settled', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['played', null])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1 });
+
+  assert.equal(res.status, 409);
+  assert.equal(finalized.length, 0);
+  fake.assertClean();
+});
+
+test('advance-week: a forced advance settles past the unfinished games and says how many', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['live', 'played'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1, force: true });
+
+  assert.equal(res.status, 200);
+  assert.equal(finalized.length, 1);
+  assert.deepEqual(finalized[0][0], { leagueId: 1, expectedWeek: 1, forced: { notFinal: 1 } });
+  fake.assertClean();
+});
+
+test('advance-week: force on a week already final is ignored, so no forced key', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['played'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1, force: true });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(finalized[0][0], { leagueId: 1, expectedWeek: 1 });
+  fake.assertClean();
+});
+
+test('advance-week: force must be a boolean', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, ['live'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1, force: 'true' });
+
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error, 'force must be a boolean');
+  assert.equal(finalized.length, 0);
+  fake.assertClean();
+});
+
+test('advance-week: a replayed week whose rows are already final passes the gate and answers in settleWeek', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete', current_week: 2 }), gateMatchups(t, ['final', 'final'])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1 });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(finalized[0][0], { leagueId: 1, expectedWeek: 1 });
+  fake.assertClean();
+});
+
+test('advance-week: a week with no Matchups passes the gate to settleWeek', async (t) => {
+  const fake = routerPool(league({ draft_status: 'complete' }), gateMatchups(t, [])).install(t);
+  const finalized = spy(t, settle, 'settleWeek', advanced);
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1 });
+
+  assert.equal(res.status, 200);
+  assert.equal(finalized.length, 1);
   fake.assertClean();
 });
 

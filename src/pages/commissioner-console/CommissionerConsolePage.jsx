@@ -62,6 +62,9 @@ export default function CommissionerConsolePage() {
     commissionerCount,
     facts,
     showJoinQueue,
+    advanceDisabledReason,
+    advanceNotFinal,
+    advanceRetry,
   } = useCommissionerConsole(leagueId);
 
   if (!league && loading) {
@@ -131,7 +134,14 @@ export default function CommissionerConsolePage() {
         </Box>
         {showAdvance && (
           <Box sx={{ flexBasis: '100%' }}>
-            <AdvanceWeek leagueId={leagueId} currentWeek={currentWeek} onAdvanced={refetch} />
+            <AdvanceWeek
+              leagueId={leagueId}
+              currentWeek={currentWeek}
+              onAdvanced={refetch}
+              disabledReason={advanceDisabledReason || undefined}
+              notFinal={advanceNotFinal}
+              onRetry={advanceRetry}
+            />
           </Box>
         )}
       </Box>

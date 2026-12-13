@@ -2,7 +2,7 @@ import { useLeague } from '../../../hooks/useLeague';
 import {
   useEndpoint, isPickemOnly, isSeasonLive, deriveLeaguePhase, LEAGUE_PHASE,
 } from '../../../shared/lib';
-import { allWeekSettled, useWeekMatchups } from '../../../entities/matchup';
+import { useAdvanceGate } from '../../../entities/matchup';
 
 /**
  * Data model for the commissioner-strip widget (League Dashboard, #1108). It
@@ -63,23 +63,15 @@ export function useCommissionerStrip(leagueId) {
   const currentWeek = league?.current_week ?? null;
   const advanceApplies =
     !!league?.is_commissioner && !isPickemOnly(league) && isSeasonLive(league) && currentWeek != null;
-  const weekMatchups = useWeekMatchups(advanceApplies ? leagueId : null, currentWeek);
-  // A failed read is its own reason with a retry, never a permanent "opens when final".
-  const checkFailed = advanceApplies && !weekMatchups.loading && !!weekMatchups.error && weekMatchups.matchups.length === 0;
-  const advanceDisabledReason = !advanceApplies
-    ? null
-    : checkFailed
-      ? `Couldn't check Week ${currentWeek} games`
-      : weekMatchups.loading || !allWeekSettled(weekMatchups.matchups, currentWeek)
-        ? `Opens when every Week ${currentWeek} game is final`
-        : null;
+  const advance = useAdvanceGate(leagueId, currentWeek, advanceApplies);
 
   // The Set draft time row: a fantasy league still pre-draft with no draft_date (a pick'em-only league never reaches pre-draft).
   const needsDraftTime = deriveLeaguePhase(league) === LEAGUE_PHASE.PRE_DRAFT && !league?.draft_date;
 
   return {
-    advanceDisabledReason,
-    advanceRetry: checkFailed ? weekMatchups.refetch : undefined,
+    advanceDisabledReason: advance.disabledReason,
+    advanceNotFinal: advance.notFinal,
+    advanceRetry: advance.retry,
     isCommissioner: !!league?.is_commissioner,
     needsDraftTime,
     pickemOnly: isPickemOnly(league),
