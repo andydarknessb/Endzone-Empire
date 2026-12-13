@@ -189,8 +189,12 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
     league?.current_week,
   );
 
-  const grades = useEndpoint(leagueId != null ? `/api/league/${leagueId}/draft-grades` : null);
-  const rankings = useEndpoint(leagueId != null ? `/api/scoring/league/${leagueId}/power-rankings` : null);
+  // Neither read has an answer before the draft is over (#3294), so neither is asked for then, and a League row
+  // not yet loaded asks for neither either.
+  const phase = league ? deriveLeaguePhase(league) : null;
+  const draftOver = phase != null && phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
+  const grades = useEndpoint(leagueId != null && draftOver ? `/api/league/${leagueId}/draft-grades` : null);
+  const rankings = useEndpoint(leagueId != null && draftOver ? `/api/scoring/league/${leagueId}/power-rankings` : null);
 
   const viewerTeam =
     viewerTeamId != null && Array.isArray(teams)
@@ -292,7 +296,6 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   const pickemOnly = isPickemOnly(league);
   // Lineups open once the draft is done: before it the roster is empty and every slot would read
   // empty, so no lineup is read and the card says so instead.
-  const phase = league ? deriveLeaguePhase(league) : null;
   const lineupsOpen = phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
   // The current week (a null week): the entry the Lineup page keeps for it, so its saves show here. Withheld until
   // the league row is known, as the week used to withhold it.
