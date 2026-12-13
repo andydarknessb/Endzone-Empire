@@ -1588,7 +1588,10 @@ before the pool ends. A failed live score announcement skips none of those
 steps. A failure in the follow-up is logged with league and week, and the next
 Advance week re-judges any pending Called shot; the Advance that completes the
 season has no next one, so it tells the judging the season is complete and it
-settles every shot at once.
+settles every shot at once. The action is refused while any Matchup of the
+week is not yet played (its Matchup status is scheduled, live or unknown)
+unless the League's Commissioner forces it, and a forced Advance is written to
+the League's activity log.
 
 **Settle follow-up**:
 The work that follows a Settle pass, in one fixed order: power rankings
