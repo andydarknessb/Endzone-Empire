@@ -30,7 +30,7 @@ import useCommissionerConsole from './model/useCommissionerConsole';
  * Composes, in the Play-select shell: a two-crumb breadcrumb (the
  * league name to the dashboard, then "Commissioner"), the h1 "Commissioner
  * console", the phase chip and the "Commissioners · N" chip, the
- * advance-week control in the header (fantasy, live-week only, the same gate
+ * advance-week control in the header (fantasy, disabled with its reason until the draft completes, the same gate
  * `useCommissionerPanel` states today), a facts strip (a tertiary frame) from `commissionerFacts` (`shared/lib`, moved here from the
  * commissioner-panel widget's model so both surfaces read the one function),
  * and a 720px column mounting the legacy tools with exactly the props the

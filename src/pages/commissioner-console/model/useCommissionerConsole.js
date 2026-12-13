@@ -6,6 +6,7 @@ import {
   isLeagueCreator,
   deriveLeaguePhase,
   isSeasonLive,
+  LEAGUE_PHASE,
   LEAGUE_PHASE_META,
 } from '../../../shared/lib';
 import { applyTeamProfileUpdate, subscribeToTeamProfileUpdates } from '../../../lib/teamProfileEvents';
@@ -97,6 +98,10 @@ export function useCommissionerConsole(leagueId) {
   const showAdvance = !pickemOnly && currentWeek != null;
   // The Advance control's gate (#3268): the same week read and reasons the commissioner strip states.
   const advance = useAdvanceGate(leagueId, currentWeek, showAdvance && seasonLive);
+  // Before the draft completes the server refuses the advance (settleWeek), so the control says why (#3297).
+  const draftUnfinished = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;
+  const advanceDisabledReason =
+    showAdvance && draftUnfinished ? 'Opens when the draft is complete' : advance.disabledReason;
 
   return {
     league,
@@ -110,7 +115,7 @@ export function useCommissionerConsole(leagueId) {
     pickemOnly,
     currentWeek,
     showAdvance,
-    advanceDisabledReason: advance.disabledReason,
+    advanceDisabledReason,
     advanceNotFinal: advance.notFinal,
     advanceRetry: advance.retry,
     showJoinQueue: !!league?.is_commissioner && !!league?.is_public && !!league?.join_approval,
