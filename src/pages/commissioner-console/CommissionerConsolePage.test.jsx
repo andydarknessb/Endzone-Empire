@@ -297,6 +297,19 @@ test('a live league mounts advance-week in its Play-select look (a ghost button)
   expect(screen.getByTestId('advance-week')).toBeInTheDocument();
 });
 
+// The draft gate (#3297): before the draft completes the week cannot advance, and the control says why.
+test.each([['pending'], ['active']])(
+  'a league whose draft_status is %s offers Advance disabled, reading why (#3297)',
+  async (draftStatus) => {
+    mockGetByUrl({ '/api/league/42': leagueResponse({ league: { draft_status: draftStatus } }) });
+    renderPage();
+
+    const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+    expect(advance).toBeDisabled();
+    expect(advance).toHaveAccessibleDescription('Opens when the draft is complete');
+  }
+);
+
 // The week's Matchups, as the console's own week read answers them (Advance week's gate, #3268).
 const weekMatchups = (statuses) => ({
   data: statuses.map((status, i) => ({
