@@ -459,7 +459,8 @@ function DashboardBody({
     </Box>
   );
 
-  const recap = fantasy && (
+  // The recap is read only once the draft is over (#3294): before it there is no recap to fetch.
+  const recap = draftComplete && (
     <Box component="section" data-testid="slot-recap" sx={EMPTY_HIDDEN_SX}>
       <RecapPanel leagueId={leagueId} />
     </Box>

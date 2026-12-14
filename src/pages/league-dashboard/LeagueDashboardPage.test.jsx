@@ -602,6 +602,33 @@ test.each([
   expect(cssFor(rail)).not.toMatch(/position:\s*sticky/);
 });
 
+// Red-tell (#3294): before the draft there are no draft grades, power rankings or recap to read, so the page
+// asks for none, from its first render. An in-season League still asks for each of the three, once.
+test.each([
+  ['pre-draft', () => layoutV2League({ draft_status: 'pending' })],
+  ['drafting', () => layoutV2League({ draft_status: 'active' })],
+])('%s: no draft-grades, power-rankings or recap GET is ever sent', async (_phase, build) => {
+  mockGets({ '/api/league/1': build() });
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  expect(urls.filter((url) => /\/(draft-grades|power-rankings|recap)$/.test(url))).toEqual([]);
+});
+
+test('in season: the draft-grades, power-rankings and recap reads are each sent once', async () => {
+  mockGets({ '/api/league/1': layoutV2League() });
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  for (const url of ['/api/league/1/draft-grades', '/api/scoring/league/1/power-rankings', '/api/scoring/league/1/recap']) {
+    expect(urls.filter((u) => u === url)).toHaveLength(1);
+  }
+});
+
 // Red-tell (#1993): the rail tracks the standings. A Play-select standings row measures 44px
 // and a two-line activity row about 59px (3:4), so the card shows ceil(teams * 3 / 4) rows.
 // One row per Team (an earlier `min(teams, 12)`) turns every case red; the old

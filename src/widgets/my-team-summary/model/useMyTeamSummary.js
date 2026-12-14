@@ -40,11 +40,12 @@ import { draftRosterSize } from '../../../lib/rosterShape';
  *     standings did.
  *   - Draft grade and roster value come from the league draft-grades read. When
  *     it 404s (grades not generated yet) both tiles are absent (#1979 L13),
- *     rather than erroring the card or showing a dash.
+ *     rather than erroring the card or showing a dash. Before the draft is over
+ *     neither read is made (#3294), and both tiles are absent too.
  *   - Projected finish, playoff odds and rank movement are all one plain read of
  *     the power-rankings endpoint (see the one-mount trigger above). It 404s
  *     until first computed; until then those tiles are simply absent, not
- *     placeholders.
+ *     placeholders. Like the grade, it is not read before the draft is over.
  *   - The waiver/roster tile reads the league row and the viewer's own `teams[]`
  *     entry, both already in the league cache above, so it costs no request.
  *   - The starters section reads the ROSTER ENTITY's lineup
@@ -189,8 +190,12 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
     league?.current_week,
   );
 
-  const grades = useEndpoint(leagueId != null ? `/api/league/${leagueId}/draft-grades` : null);
-  const rankings = useEndpoint(leagueId != null ? `/api/scoring/league/${leagueId}/power-rankings` : null);
+  // Neither read has an answer before the draft is over (#3294), so neither is asked for then, and a League row
+  // not yet loaded asks for neither either.
+  const phase = league ? deriveLeaguePhase(league) : null;
+  const draftOver = phase != null && phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
+  const grades = useEndpoint(leagueId != null && draftOver ? `/api/league/${leagueId}/draft-grades` : null);
+  const rankings = useEndpoint(leagueId != null && draftOver ? `/api/scoring/league/${leagueId}/power-rankings` : null);
 
   const viewerTeam =
     viewerTeamId != null && Array.isArray(teams)
@@ -230,13 +235,16 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   // failure, or a ready read with no row for the viewer) hides both tiles;
   // a null grade/value hides just that tile.
   const gradeRow = grades.status === 'ready' ? findById(grades.data?.grades, viewerTeamId) : null;
-  const gradesUnavailable = grades.status === 'error' || (grades.status === 'ready' && !gradeRow);
+  // Before the draft is over no read is made (#3294); a null URL idles at 'loading' forever, so those tiles are
+  // absent, not skeletons, and the card is not busy on them.
+  const gradesUnavailable = !draftOver || grades.status === 'error' || (grades.status === 'ready' && !gradeRow);
+  const gradesLoading = draftOver && grades.status === 'loading';
   const rawGrade = gradeRow && gradeRow.grade != null ? String(gradeRow.grade).trim() : '';
   // Null is the server's "no projection for this Team yet" (week 1 of a
   // season); Number(null) is 0, which would print a 0 that looks like data.
   const rawRosterValue = gradeRow && gradeRow.rosterValue != null ? Number(gradeRow.rosterValue) : NaN;
   const draftGrade = {
-    loading: grades.status === 'loading',
+    loading: gradesLoading,
     unavailable: gradesUnavailable,
     letter: rawGrade || null,
     // The five real grades map to a legible grade-as-text token; anything else
@@ -244,7 +252,7 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
     gradeKey: /^[ABCDF]$/i.test(rawGrade) ? rawGrade.toUpperCase() : null,
   };
   const rosterValue = {
-    loading: grades.status === 'loading',
+    loading: gradesLoading,
     unavailable: gradesUnavailable,
     text: Number.isFinite(rawRosterValue) ? rawRosterValue.toLocaleString('en-US') : null,
   };
@@ -292,7 +300,6 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   const pickemOnly = isPickemOnly(league);
   // Lineups open once the draft is done: before it the roster is empty and every slot would read
   // empty, so no lineup is read and the card says so instead.
-  const phase = league ? deriveLeaguePhase(league) : null;
   const lineupsOpen = phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
   // The current week (a null week): the entry the Lineup page keeps for it, so its saves show here. Withheld until
   // the league row is known, as the week used to withhold it.
