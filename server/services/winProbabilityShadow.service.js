@@ -2,9 +2,10 @@ const pool = require('../modules/pool');
 const { winProbabilityV2 } = require('./winProbability');
 
 /**
- * Win probability v2 shadow mode (Home v2 spec, "Win probability v2" board):
- * record v2 from the live score pass without showing it anywhere, so it can
- * be scored against v1 and the real results before it replaces v1.
+ * Win probability v2's shadow record (Home v2 spec, "Win probability v2" board):
+ * record v2 from the live score pass so it can be scored against v1 and the
+ * real results. It began before v2 was shown anywhere and carries on now that
+ * the matchup wires state v2, so the gate report keeps its evidence.
  *
  * The score pass already decorates its open matchups with Expected finals
  * (expectedFinal.service decorateMatchups); each team entry there now also

@@ -10,7 +10,7 @@ import { applyTeamProfileUpdate } from '../../../lib/teamProfileEvents';
  *
  * The shape:
  *
- *   { id, season, week, final, status, isPlayoff, isConsolation,
+ *   { id, season, week, final, status, isPlayoff, isConsolation, homeWinProbability,
  *     home: { teamId, name, avatarUrl, avatarStaticUrl,
  *             score, expectedFinal, playersRemaining, yetToPlay },
  *     away: { ...same } }
@@ -19,6 +19,8 @@ import { applyTeamProfileUpdate } from '../../../lib/teamProfileEvents';
  * 'played', 'final', or `null` when the server could not compute it. It is never
  * inferred here. Values are carried across verbatim (this module renames, it
  * does not retype); the presenter coerces for display exactly as it always has.
+ * `homeWinProbability` is the server's Win probability as the home side's share
+ * (0..1), or null where it states none and `matchupBoard` prices v1 itself.
  */
 
 function has(obj, key) {
@@ -50,6 +52,7 @@ export function matchupFromListRow(row) {
     // score pass last touched the week (#892); ISO strings or null.
     firstKickoffAt: r.first_kickoff_at ?? null,
     syncedAt: r.synced_at ?? null,
+    homeWinProbability: r.home_win_probability ?? null,
     // The stored preview Narrative (ADR 0063), or null.
     narrative: r.narrative ?? null,
     // The stored postgame Narrative, once the Matchup is final, or null.
@@ -114,6 +117,7 @@ export function matchupFromDetailBody(body) {
     isConsolation: !!m.is_consolation,
     firstKickoffAt: m.first_kickoff_at ?? null,
     syncedAt: m.synced_at ?? null,
+    homeWinProbability: m.home_win_probability ?? null,
     home: {
       teamId: h.teamId ?? null,
       name: h.name ?? null,
@@ -188,6 +192,10 @@ export function playerFromDetailRow(row) {
  * nulls one. The team identities (id, name, avatar) never ride a score event and
  * are untouched.
  *
+ * `homeWinProbability` is the exception: it is priced from the very figures an
+ * entry moves, so an entry without one clears it (the board then prices v1 from
+ * the fresh figures) instead of leaving a stale share beside them.
+ *
  * An entry for a different Matchup (or a missing model/entry) is a no-op.
  */
 export function applyScoreEvent(model, entry) {
@@ -207,6 +215,7 @@ export function applyScoreEvent(model, entry) {
     // entry without them leaves the model's values as they were.
     ...(has(entry, 'firstKickoffAt') ? { firstKickoffAt: entry.firstKickoffAt } : {}),
     ...(has(entry, 'syncedAt') ? { syncedAt: entry.syncedAt } : {}),
+    homeWinProbability: entry.homeWinProbability ?? null,
     home: patchSide(model.home, 'home'),
     away: patchSide(model.away, 'away'),
   };
@@ -215,8 +224,9 @@ export function applyScoreEvent(model, entry) {
 /**
  * The same entry written into a list row (wire columns), so the cached week
  * carries the live figures: `matchupFromListRow(listRowWithScoreEntry(row, e))`
- * reads what `applyScoreEvent(matchupFromListRow(row), e)` reads. The fields and
- * the has-it guard are applyScoreEvent's, in the list's names.
+ * reads what `applyScoreEvent(matchupFromListRow(row), e)` reads. The fields, the
+ * has-it guard and the always-replaced Win probability are applyScoreEvent's, in
+ * the list's names.
  */
 export function listRowWithScoreEntry(row, entry) {
   if (!row || !entry || entry.matchupId !== row.id) return row;
@@ -225,6 +235,7 @@ export function listRowWithScoreEntry(row, entry) {
   write('status', 'status');
   write('first_kickoff_at', 'firstKickoffAt');
   write('synced_at', 'syncedAt');
+  next.home_win_probability = entry.homeWinProbability ?? null;
   for (const side of ['home', 'away']) {
     write(`${side}_score`, `${side}Score`);
     write(`${side}_expected_final`, `${side}ExpectedFinal`);

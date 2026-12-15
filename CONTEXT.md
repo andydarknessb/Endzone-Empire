@@ -1629,8 +1629,9 @@ _Avoid_: still to play, not started (as a count)
 
 **Win probability**:
 A Team's chance of winning its Matchup as best known now, from both sides'
-Expected finals and the scores so far, sharpening as games finish and settling
-to 1 or 0 (0.5 on a tie) by the scores once the Matchup is played or final. Distinct
+Expected finals and how much game time their starters have left, sharpening as
+games finish and settling to 1 or 0 (0.5 on a tie) by the scores once the
+Matchup is played or final. The server states it beside the Expected finals. Distinct
 from the home side's win probability inside an NFL game's Situation, which is
 ESPN's.
 _Avoid_: odds (the odds bar is its display), win chance, WP

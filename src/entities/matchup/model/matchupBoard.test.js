@@ -62,6 +62,24 @@ describe('matchupBoard: the one board reading of a Matchup (#2048)', () => {
       .toEqual({ first: 0, second: 1 });
   });
 
+  // v1's fixed spread read a 16-point lead with one starter left against none as 66%; the server's v2 knows what is left.
+  it('states the server\'s Win probability for a live Matchup, turned to the viewer\'s side', () => {
+    const live = matchup('live', { homeWinProbability: 0.97 });
+    expect(matchupBoard(live, 10).winProbability).toEqual({ first: 0.97, second: 1 - 0.97 });
+    expect(matchupBoard(live, 20).winProbability).toEqual({ first: 1 - 0.97, second: 0.97 });
+  });
+
+  it('states the server\'s figure before kickoff too, as the projected split', () => {
+    expect(matchupBoard(matchup('scheduled', { homeWinProbability: 0.58 }), 10).projectedWinProbability.first).toBe(0.58);
+  });
+
+  it('prices v1 itself where the server states none, and leaves a settled Matchup to the scores', () => {
+    const v1 = matchupBoard(matchup('live'), 10).winProbability.first;
+    expect(matchupBoard(matchup('live', { homeWinProbability: null }), 10).winProbability.first).toBe(v1);
+    expect(matchupBoard(matchup('live', { homeWinProbability: 'n/a' }), 10).winProbability.first).toBe(v1);
+    expect(matchupBoard(matchup('final', { homeWinProbability: 0.2 }), 10).winProbability).toEqual({ first: 1, second: 0 });
+  });
+
   describe('isFinal on a null status', () => {
     it('falls back to the body\'s `final` flag', () => {
       expect(matchupBoard(matchup(null, { final: true }), 10).isFinal).toBe(true);

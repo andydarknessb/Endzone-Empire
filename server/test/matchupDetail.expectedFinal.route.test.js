@@ -317,6 +317,8 @@ test('the detail body reports matchup.status played when every starter\'s game i
     ],
   });
   assert.equal(body.matchup.status, 'played');
+  // A played Matchup is decided by its scores, not priced.
+  assert.equal(body.matchup.home_win_probability, null);
 });
 
 test('the detail body states matchup.status null when a read fails, never a false scheduled (F1)', async (t) => {
@@ -329,6 +331,7 @@ test('the detail body states matchup.status null when a read fails, never a fals
   });
   assert.equal(body.matchup.status, null);
   assert.equal(body.home.expectedFinal, null);
+  assert.equal(body.matchup.home_win_probability, null);
   // With no priced row the availability still speaks, from the Weekly projection
   // read's Start verdict: the Out RB says so, the healthy QB carries no reason.
   // Red-tell: returning null availability for an unpriced row turns this red.
@@ -823,6 +826,7 @@ const SETTLED_EXPECTED_BODY = {
     home_team_avatar_static_url: null,
     away_team_avatar_static_url: null,
     status: 'final',
+    home_win_probability: null,
     first_kickoff_at: null,
     synced_at: null,
   },

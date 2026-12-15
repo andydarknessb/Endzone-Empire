@@ -13,7 +13,8 @@
  * outcome), log loss (mean negative log likelihood; probabilities clamped to
  * [1e-6, 1 - 1e-6] for log loss only, every clamp counted, since v2 says
  * exactly 0 or 1 once the games are over and ln 0 is not a number), and a
- * 10-bin reliability table. A tie is graded as an outcome of 0.5.
+ * 10-bin reliability table that weighs each matchup once (ADR 0073). A tie is
+ * graded as an outcome of 0.5.
  *
  * v1 is never stored: each row carries both sides' scores and Expected
  * finals, and v1 is recomputed from them by winProbabilityV1.js, the server
@@ -25,10 +26,13 @@ const { matchupWinProbability: winProbabilityV1 } = require('./winProbabilityV1'
 
 const LOG_LOSS_EPSILON = 1e-6;
 const RELIABILITY_BINS = 10;
-// The gate: a reliability bin is judged once it holds this many rows, and
-// must then sit within this many probability points of its observed rate.
-const RELIABILITY_MIN_ROWS = 20;
+// The gate: a reliability bin is judged once it holds this many matchups, and
+// must then sit within this many probability points of its observed rate,
+// plus this many standard errors of a sample that size (ADR 0073): a gap the
+// matchup count cannot tell from chance is not evidence against the model.
+const RELIABILITY_MIN_MATCHUPS = 20;
 const RELIABILITY_TOLERANCE = 0.05;
+const RELIABILITY_NOISE_SES = 2;
 // Float slack for the tolerance comparison only (0.8 - 0.75 is 0.0500000000000000444).
 const TOLERANCE_SLACK = 1e-9;
 
@@ -67,25 +71,39 @@ function logLoss(pairs) {
 
 /**
  * Ten equal bins over [0, 1] (a bin's lower edge belongs to it, and p = 1
- * lands in the top bin): `[{ bin, lower, upper, count, meanPredicted,
- * observedRate }]`, the means null for an empty bin.
+ * lands in the top bin): `[{ bin, lower, upper, count, matchups,
+ * meanPredicted, observedRate }]`, the means null for an empty bin.
+ *
+ * A matchup writes a row for every 15 minutes it is live, all graded against
+ * its one result, so a bin weighs each matchup once (ADR 0073): the mean of
+ * the matchup's predictions in the bin beside its outcome. `count` is the
+ * bin's rows and `matchups` the distinct matchups among them. A pair with no
+ * `matchupId` stands alone.
  */
 function reliabilityTable(pairs) {
-  const bins = Array.from({ length: RELIABILITY_BINS }, (_, bin) => ({ bin, count: 0, sumP: 0, sumO: 0 }));
-  for (const { p, o } of pairs) {
-    const index = Math.min(RELIABILITY_BINS - 1, Math.max(0, Math.floor(p * RELIABILITY_BINS)));
-    bins[index].count += 1;
-    bins[index].sumP += p;
-    bins[index].sumO += o;
-  }
-  return bins.map(({ bin, count, sumP, sumO }) => ({
-    bin,
-    lower: bin / RELIABILITY_BINS,
-    upper: (bin + 1) / RELIABILITY_BINS,
-    count,
-    meanPredicted: count ? sumP / count : null,
-    observedRate: count ? sumO / count : null,
-  }));
+  const bins = Array.from({ length: RELIABILITY_BINS }, (_, bin) => ({ bin, count: 0, byMatchup: new Map() }));
+  pairs.forEach(({ p, o, matchupId }, index) => {
+    const slot = bins[Math.min(RELIABILITY_BINS - 1, Math.max(0, Math.floor(p * RELIABILITY_BINS)))];
+    const key = matchupId == null ? `pair:${index}` : `matchup:${matchupId}`;
+    const entry = slot.byMatchup.get(key) || { rows: 0, sumP: 0, o };
+    entry.rows += 1;
+    entry.sumP += p;
+    slot.byMatchup.set(key, entry);
+    slot.count += 1;
+  });
+  return bins.map(({ bin, count, byMatchup }) => {
+    const entries = [...byMatchup.values()];
+    const matchups = entries.length;
+    return {
+      bin,
+      lower: bin / RELIABILITY_BINS,
+      upper: (bin + 1) / RELIABILITY_BINS,
+      count,
+      matchups,
+      meanPredicted: matchups ? entries.reduce((sum, e) => sum + e.sumP / e.rows, 0) / matchups : null,
+      observedRate: matchups ? entries.reduce((sum, e) => sum + e.o, 0) / matchups : null,
+    };
+  });
 }
 
 /** Every metric for one model over `[{ p, o }]`. */
@@ -143,8 +161,8 @@ function groupReport(graded) {
   return {
     count: graded.length,
     flaggedCount: graded.filter((g) => g.flagged).length,
-    v1: scoreModel(graded.map((g) => ({ p: g.v1, o: g.o }))),
-    v2: scoreModel(graded.map((g) => ({ p: g.v2, o: g.o }))),
+    v1: scoreModel(graded.map((g) => ({ p: g.v1, o: g.o, matchupId: g.row.matchup_id }))),
+    v2: scoreModel(graded.map((g) => ({ p: g.v2, o: g.o, matchupId: g.row.matchup_id }))),
   };
 }
 
@@ -217,10 +235,11 @@ const pct = (x) => `${(x * 100).toFixed(1)}%`;
  * The ship gate over an evaluateShadowRows report: `{ pass, checks }`, each
  * check `{ name, pass, detail }`. All three must pass:
  *   - kickoff_brier: v2's Brier score at kickoff at or below v1's;
- *   - reliability:   every v2 bin with at least 20 rows, at kickoff and in
- *                    game, within 5 points of its observed win rate (played
- *                    rows are held to exactness instead, where a bin says
- *                    nothing more);
+ *   - reliability:   every v2 bin of at least 20 matchups, at kickoff and in
+ *                    game, within 5 points of its observed win rate plus two
+ *                    standard errors of its matchup count (played rows are
+ *                    held to exactness instead, where a bin says nothing
+ *                    more);
  *   - played_exact:  every played row exactly 0 or 1 (0.5 on a tie).
  * A check with no evidence (no kickoff rows, no bin of 20, no played rows)
  * fails: a gate that passes on nothing is not a gate.
@@ -241,9 +260,11 @@ function gateVerdict(report) {
   const judged = [];
   for (const [checkpoint, group] of [['kickoff', kickoff], ['inGame', inGame]]) {
     for (const bin of group.v2.reliability) {
-      if (bin.count < RELIABILITY_MIN_ROWS) continue;
+      if (bin.matchups < RELIABILITY_MIN_MATCHUPS) continue;
       const gap = Math.abs(bin.meanPredicted - bin.observedRate);
-      judged.push({ checkpoint, bin: bin.bin, gap, ok: gap <= RELIABILITY_TOLERANCE + TOLERANCE_SLACK });
+      const standardError = Math.sqrt(bin.meanPredicted * (1 - bin.meanPredicted) / bin.matchups);
+      const limit = RELIABILITY_TOLERANCE + RELIABILITY_NOISE_SES * standardError;
+      judged.push({ checkpoint, bin: bin.bin, gap, limit, ok: gap <= limit + TOLERANCE_SLACK });
     }
   }
   const offBins = judged.filter((b) => !b.ok);
@@ -251,11 +272,11 @@ function gateVerdict(report) {
     name: 'reliability',
     pass: judged.length > 0 && offBins.length === 0,
     detail: judged.length === 0
-      ? `no bin with ${RELIABILITY_MIN_ROWS} or more rows at kickoff or in game`
+      ? `no bin with ${RELIABILITY_MIN_MATCHUPS} or more matchups at kickoff or in game`
       : offBins.length === 0
-        ? `${judged.length} bins of ${RELIABILITY_MIN_ROWS}+ rows, all within ${pct(RELIABILITY_TOLERANCE)}`
+        ? `${judged.length} bins of ${RELIABILITY_MIN_MATCHUPS}+ matchups, all within ${pct(RELIABILITY_TOLERANCE)} plus ${RELIABILITY_NOISE_SES} standard errors`
         : `${offBins.length} of ${judged.length} bins off: ${offBins
-          .map((b) => `${b.checkpoint} bin ${b.bin} by ${pct(b.gap)}`).join(', ')}`,
+          .map((b) => `${b.checkpoint} bin ${b.bin} by ${pct(b.gap)} (limit ${pct(b.limit)})`).join(', ')}`,
   });
 
   const { rows, exact } = played.certainty.v2;
@@ -344,7 +365,7 @@ function fitK({ samples = [], kGrid: grid = kGrid() } = {}) {
 module.exports = {
   LOG_LOSS_EPSILON,
   RELIABILITY_BINS,
-  RELIABILITY_MIN_ROWS,
+  RELIABILITY_MIN_MATCHUPS,
   RELIABILITY_TOLERANCE,
   outcomeFromScores,
   brierScore,

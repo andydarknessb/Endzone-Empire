@@ -93,10 +93,11 @@ function printReport({ args, report, gate }) {
     for (const model of ['v1', 'v2']) {
       console.log('');
       console.log(`Reliability · ${label} · ${model}`);
-      console.log(`  ${'bin'.padEnd(10)} ${pad('rows', 6)} ${pad('predicted', 10)} ${pad('observed', 9)} ${pad('gap', 7)}`);
+      // Predicted and observed weigh each matchup once (ADR 0073); the gate judges a bin on its matchups.
+      console.log(`  ${'bin'.padEnd(10)} ${pad('rows', 6)} ${pad('matchups', 9)} ${pad('predicted', 10)} ${pad('observed', 9)} ${pad('gap', 7)}`);
       for (const bin of group[model].reliability) {
         const gap = bin.count ? Math.abs(bin.meanPredicted - bin.observedRate) : null;
-        console.log(`  ${`${bin.lower.toFixed(1)}-${bin.upper.toFixed(1)}`.padEnd(10)} ${pad(bin.count, 6)}`
+        console.log(`  ${`${bin.lower.toFixed(1)}-${bin.upper.toFixed(1)}`.padEnd(10)} ${pad(bin.count, 6)} ${pad(bin.matchups, 9)}`
           + ` ${pad(pct(bin.meanPredicted), 10)} ${pad(pct(bin.observedRate), 9)} ${pad(pct(gap), 7)}`);
       }
     }
