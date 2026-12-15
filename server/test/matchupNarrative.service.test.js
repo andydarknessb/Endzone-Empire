@@ -381,6 +381,36 @@ test('#3274: a tied playoff Matchup is stored as the home Team advancing, not as
   assert.doesNotMatch(template.narrative, /tied/);
 });
 
+// #3308: the model is told a level playoff Matchup advanced on the tie, and a rewrite that calls it a tie is not stored.
+const levelPlayoff = (extra = {}) => postgameWorld({
+  matchups: [finalMatchup({ home_score: '120', away_score: '120', is_playoff: true, ...extra })],
+});
+
+test('#3308: a level playoff Matchup carries advancedOnTie in the prompt, a regular-season tie does not', async (t) => {
+  stubHeld(t);
+  const playoff = levelPlayoff();
+  const pc = stubClient(playoff, 'x');
+  await postgame(playoff, pc);
+  assert.equal(JSON.parse(pc.requests[0].messages[0].content.split('facts:\n')[1]).advancedOnTie, true);
+  assert.match(pc.requests[0].system, /never call that Matchup a tie/);
+
+  const regular = postgameWorld({ matchups: [finalMatchup({ home_score: '120', away_score: '120' })] });
+  const rc = stubClient(regular, 'x');
+  await postgame(regular, rc);
+  assert.equal('advancedOnTie' in JSON.parse(rc.requests[0].messages[0].content.split('facts:\n')[1]), false);
+});
+
+test('#3308: a level playoff rewrite that says tied is discarded; one that says advanced is stored', async (t) => {
+  stubHeld(t);
+  const tied = levelPlayoff();
+  await postgame(tied, stubClient(tied, "Cory's Crunchers and Ham Lake Hitmen tied 120 to 120."));
+  assert.equal(tied.stored.matchups[901].postgame.source, 'template');
+
+  const advanced = levelPlayoff();
+  await postgame(advanced, stubClient(advanced, "Cory's Crunchers advanced past Ham Lake Hitmen as the home Team, 120 to 120."));
+  assert.equal(advanced.stored.matchups[901].postgame.source, 'claude');
+});
+
 test('the postgame prompt carries tokens, scores and top scorers, no Team name and no record', async (t) => {
   stubHeld(t);
   const w = postgameWorld({
@@ -429,7 +459,7 @@ const BASE =
   'appear as [[team:N]] tokens; copy each token exactly where the team is named. Plain text, no ' +
   'headings, no em dashes.';
 const PREVIEW_BASE = `${BASE} This is a preview before kickoff: state the projected edge in words only; the text must contain no digits at all.`;
-const POSTGAME_BASE = `${BASE} This is a postgame note: you may state the final score and a top scorer's points exactly as given, and no other number.`;
+const POSTGAME_BASE = `${BASE} This is a postgame note: you may state the final score and a top scorer's points exactly as given, and no other number. When the facts carry advancedOnTie, the home Team advanced on the level score as the home Team; never call that Matchup a tie.`;
 const VOICED = { narrative_voice: 'polk_high_legend' };
 const previewVoiced = (w, client) => writePreviews({ league: { ...LEAGUE, ...VOICED }, now: NOW, db: w.fake, client });
 
