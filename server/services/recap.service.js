@@ -62,6 +62,17 @@ function buildRecapFacts(week, matchups, extras = {}) {
   withMargin.sort((a, b) => a.margin - b.margin);
   facts.closestMatchup = withMargin[0];
   facts.biggestBlowout = withMargin[withMargin.length - 1];
+  // #3308: the away Team of a level non-consolation playoff Matchup lost on the home Team tiebreak.
+  const lostOnTiebreak = new Set(
+    finals
+      .filter((m) => Number(m.home_score) === Number(m.away_score) && homeAdvancesOnTie(m))
+      .map((m) => m.away_team_name)
+  );
+  if (facts.captainHindsight) {
+    facts.captainHindsight = facts.captainHindsight.map((c) => (
+      c.margin === 0 && lostOnTiebreak.has(c.team) ? { ...c, lostOnTiebreak: true } : c
+    ));
+  }
   return facts;
 }
 
@@ -175,7 +186,8 @@ function templateNarrative(facts) {
   }
   for (const c of facts.captainHindsight || []) {
     // A tie has margin 0: "lost by 0" would be false, so a tied Matchup reads "tied".
-    const result = c.margin > 0 ? `lost by ${c.margin}` : 'tied';
+    let result = c.margin > 0 ? `lost by ${c.margin}` : 'tied';
+    if (c.lostOnTiebreak) result = 'lost on the home Team tiebreak';
     const move = c.starter ? `starting ${c.bench} over ${c.starter} at ${c.slot}` : `filling ${c.slot} with ${c.bench}`;
     lines.push(`Captain Hindsight: ${c.team} ${result}; ${move} would have won it.`);
   }

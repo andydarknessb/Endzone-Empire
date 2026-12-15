@@ -169,6 +169,47 @@ test('#1854 templateNarrative words a tied Matchup as a tie, not "lost by 0"', (
   assert.equal(narrative.includes('lost by 0'), false);
 });
 
+// #3308: the away Team of a level non-consolation playoff Matchup lost on the home Team tiebreak.
+test('#3308 buildRecapFacts marks the away Team of a level playoff Matchup, and templateNarrative says why', () => {
+  const facts = buildRecapFacts(5, [playoffTie('A', 'B', 100, 100)], {
+    captainHindsight: [{ team: 'B', margin: 0, bench: 'X', starter: 'Y', slot: 'RB' }],
+  });
+  assert.equal(facts.captainHindsight[0].lostOnTiebreak, true);
+  const text = templateNarrative(facts);
+  assert.match(text, /Captain Hindsight: B lost on the home Team tiebreak; starting X over Y at RB would have won it\./);
+  assert.equal(text.includes('B tied'), false);
+});
+
+test('#3308 a regular-season or consolation tie still reads tied, and the home Team is never marked', () => {
+  const entry = [{ team: 'B', margin: 0, bench: 'X', starter: 'Y', slot: 'RB' }];
+  const regular = buildRecapFacts(5, [matchup('A', 'B', 100, 100)], { captainHindsight: entry });
+  assert.match(templateNarrative(regular), /Captain Hindsight: B tied; starting X over Y at RB/);
+  assert.equal(regular.captainHindsight[0].lostOnTiebreak, undefined);
+
+  const consolation = buildRecapFacts(5, [playoffTie('A', 'B', 100, 100, { is_consolation: true })], { captainHindsight: entry });
+  assert.match(templateNarrative(consolation), /Captain Hindsight: B tied; starting X over Y at RB/);
+
+  const home = buildRecapFacts(5, [playoffTie('A', 'B', 100, 100)], {
+    captainHindsight: [{ team: 'A', margin: 0, bench: 'X', starter: 'Y', slot: 'RB' }],
+  });
+  assert.equal(home.captainHindsight[0].lostOnTiebreak, undefined);
+});
+
+test('#3308 the marker keys on the level playoff Matchup its own Team lost, not on any playoff in the week', () => {
+  const week = [
+    playoffTie('A', 'B', 100, 100),
+    { ...matchup('C', 'D', 90, 90), is_playoff: true, is_consolation: true },
+  ];
+  const facts = buildRecapFacts(5, week, {
+    captainHindsight: [
+      { team: 'B', margin: 0, bench: 'X', starter: 'Y', slot: 'RB' },
+      { team: 'D', margin: 0, bench: 'X', starter: 'Y', slot: 'RB' },
+    ],
+  });
+  assert.equal(facts.captainHindsight[0].lostOnTiebreak, true);
+  assert.equal(facts.captainHindsight[1].lostOnTiebreak, undefined);
+});
+
 test('#1854 templateNarrative leaves the bench blunder line as it was', () => {
   const narrative = templateNarrative({
     week: 4,
