@@ -19,9 +19,12 @@
  * (square-root-of-time for sigma). k absorbs the correlation between
  * teammates' scores; it starts at 1 and is fit by the calibration backtest.
  *
- * Shadow mode (#win-prob-v2): the live score pass records v2 beside the
- * inputs v1 needs, and nothing reads it on any surface until it passes its
- * gate (Brier score at or below v1's, reliable bins, exact 0/1 when final).
+ * Out of shadow since 2026-12: expectedFinal.service decorateMatchups states
+ * v2 at k = 1 on every matchup wire, and the client shows it, pricing v1 only
+ * where the server states none. The live score pass still records v2 beside
+ * the inputs v1 needs (winProbabilityShadow.service), so the gate report
+ * (scripts/win-prob-shadow-report.js: Brier score at or below v1's, reliable
+ * bins, exact 0/1 when final) can be run again as rows accrue.
  */
 
 const P10_P90_WIDTH_IN_SD = 2.5631;

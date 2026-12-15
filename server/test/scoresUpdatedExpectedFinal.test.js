@@ -5,6 +5,7 @@ const { installRecordingBroadcast } = require('./helpers/recordingBroadcast');
 const { setDraftRoomBroadcast, peekDraftRoomBroadcast } = require('../modules/draftRoomBroadcast');
 const { scoreMatchups } = require('../services/matchupScoring.service');
 const expectedFinalService = require('../services/expectedFinal.service');
+const { normalCdf } = require('../services/winProbability');
 
 /**
  * The live score pass emits `scores:updated` with each matchup's fresh
@@ -55,8 +56,8 @@ test('scores:updated carries each open side\'s expected final and players remain
     // starters carry the per-game classification the status is read from: a
     // game in progress on the home side makes this matchup live.
     return new Map([
-      [10, { expectedFinal: 112.6, playersRemaining: 3, yetToPlay: 1, starters: [{ gameState: 'in_progress' }, { gameState: 'final' }, { gameState: 'scheduled' }] }],
-      [20, { expectedFinal: 88.05, playersRemaining: 1, yetToPlay: 0, starters: [{ gameState: 'final' }] }],
+      [10, { expectedFinal: 112.6, playersRemaining: 3, yetToPlay: 1, varianceRemaining: 100, uncertainStartersWithoutInterval: 0, starters: [{ gameState: 'in_progress' }, { gameState: 'final' }, { gameState: 'scheduled' }] }],
+      [20, { expectedFinal: 88.05, playersRemaining: 1, yetToPlay: 0, varianceRemaining: 44, uncertainStartersWithoutInterval: 0, starters: [{ gameState: 'final' }] }],
     ]);
   });
   const emitted = captureEmits(t);
@@ -71,7 +72,10 @@ test('scores:updated carries each open side\'s expected final and players remain
   assert.equal(open.homeYetToPlay, 1);
   assert.equal(open.awayYetToPlay, 0);
   assert.equal(open.status, 'live');
+  // Win probability v2 rides the same entry: Phi(margin / sigma), sigma the root of the two variances left.
+  assert.equal(open.homeWinProbability, normalCdf((112.6 - 88.05) / 12));
   const done = scored.find((s) => s.matchupId === 71);
+  assert.equal(done.homeWinProbability, null);
   assert.equal(done.homeExpectedFinal, null);
   assert.equal(done.awayExpectedFinal, null);
   assert.equal(done.homePlayersRemaining, null);
@@ -191,8 +195,8 @@ test('with no broadcast registered, scoreMatchups rejects with the not-initialis
 });
 
 // ---------------------------------------------------------------------------
-// Win probability v2 shadow mode: the pass records v2 for its open matchups,
-// best-effort, and nothing new rides the socket.
+// Win probability v2's shadow record: the pass records v2 for its open
+// matchups, best-effort, and only the home share rides the socket.
 // ---------------------------------------------------------------------------
 
 const liveProducer = async () => new Map([
@@ -200,7 +204,7 @@ const liveProducer = async () => new Map([
   [20, { expectedFinal: 88.05, playersRemaining: 1, varianceRemaining: 50, starters: [{ gameState: 'final' }] }],
 ]);
 
-test('a live pass records one shadow row for each open matchup, and the emit carries no v2 field', async (t) => {
+test('a live pass records one shadow row for each open matchup, and the emit carries v2\'s home share and none of its workings', async (t) => {
   t.mock.method(expectedFinalService, 'expectedFinalsForWeek', liveProducer);
   const inserts = [];
   scoringPool({
@@ -215,8 +219,10 @@ test('a live pass records one shadow row for each open matchup, and the emit car
   // league_id and matchup_id lead the column list: the open matchup only.
   assert.deepEqual(inserts[0].slice(0, 2), [LEAGUE_ID, 70]);
   for (const entry of emitted[0].payload.scored) {
-    assert.deepEqual(Object.keys(entry).filter((key) => /variance|probability|sigma/i.test(key)), []);
+    assert.deepEqual(Object.keys(entry).filter((key) => /variance|probability|sigma/i.test(key)), ['homeWinProbability']);
   }
+  const open = emitted[0].payload.scored.find((s) => s.matchupId === 70);
+  assert.equal(open.homeWinProbability, normalCdf((112.6 - 88.05) / Math.sqrt(200)));
 });
 
 test('a shadow write failure never blocks the scores or the emit', async (t) => {

@@ -21,6 +21,7 @@
     "home_team_avatar_static_url": null,
     "away_team_avatar_static_url": null,
     "status": "live",
+    "home_win_probability": null,
     "first_kickoff_at": "2026-10-25T17:00:00.000Z",
     "synced_at": "2026-10-25T17:58:00.000Z"
   },

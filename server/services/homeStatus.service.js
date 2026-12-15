@@ -255,8 +255,8 @@ function pickemStatus({ slate, made = new Set(), picks = [], mode = 'straight', 
  * Pure: this week's matchup from the caller's side, for the league card.
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
- * computed). winProbability stays null in this pass: v2 is in shadow, and the
- * client runs v1 on the two expected finals meanwhile. isPlayoff, isConsolation
+ * computed). winProbability is v2 as the caller's own share, null where the
+ * decorator could not price it; the client runs v1 on the two expected finals then. isPlayoff, isConsolation
  * and viewerIsHome let the card read a level playoff's home Team tiebreak (#3343).
  */
 function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
@@ -277,7 +277,9 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
     opponent: { teamId: opponentId, name: teamNameById.get(opponentId) ?? null },
     my: side(home),
     opp: side(!home),
-    winProbability: null,
+    winProbability: decoration.homeWinProbability == null
+      ? null
+      : (home ? decoration.homeWinProbability : 1 - decoration.homeWinProbability),
     isPlayoff: !!matchup.is_playoff,
     isConsolation: !!matchup.is_consolation,
     viewerIsHome: home,

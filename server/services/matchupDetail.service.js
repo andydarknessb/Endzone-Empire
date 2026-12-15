@@ -229,6 +229,8 @@ async function getMatchupDetail({
     if (preview) await client.query('ROLLBACK');
   }
   matchup.status = decoration.status;
+  // Win probability v2, the home side's share, as the list row carries it.
+  matchup.home_win_probability = decoration.homeWinProbability ?? null;
   // The earliest kickoff among either side's starters and when the live score
   // pass last touched the week (#892), the same two facts the list row carries.
   matchup.first_kickoff_at = decoration.firstKickoffAt ?? null;

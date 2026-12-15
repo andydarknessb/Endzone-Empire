@@ -9,6 +9,7 @@ const {
   statusForMatchup,
   attachExpectedFinals,
 } = require('../services/expectedFinal.service');
+const { winProbabilityV2 } = require('../services/winProbability');
 
 /**
  * Expected final (CONTEXT.md): projection before kickoff, points plus the
@@ -524,6 +525,40 @@ test('attachExpectedFinals decorates open rows and leaves final rows and untouch
   assert.equal(projectionService.getWeeklyProjections.mock.calls.length, 1);
   // The input rows are not mutated.
   assert.equal(Object.prototype.hasOwnProperty.call(rows[0], 'home_expected_final'), false);
+});
+
+// Win probability v2 is the server's fact on the list row since it left shadow.
+// Red-tell: pricing with a fixed spread (v1), or dropping a side's variance,
+// moves the open row's figure off v2's.
+test('the list row states v2\'s home win probability for an open matchup, and none for a settled one', async (t) => {
+  const band = (points) => ({ points, p10: points - 60, p90: points + 60 }); // 120-point band
+  const projections = new Map([[1, band(19)], [2, band(14)], [3, band(11.3)], [4, { ...band(9), availability: BYE }], [5, { ...band(8), availability: OUT }]]);
+  const rows = [
+    { id: 7, season: SEASON, week: WEEK, home_team_id: 10, away_team_id: 20, final: false },
+    { id: 6, season: SEASON, week: WEEK - 1, home_team_id: 10, away_team_id: 20, final: true },
+  ];
+  const [open, settled] = await attachExpectedFinals(rows, { league: LEAGUE, db: weekPool(t, { projections }), now: NOW });
+  // Home 44.8 v away 0; the variance left is the live RB's half game (no clock on the row) plus the WR's whole one.
+  const expected = winProbabilityV2({
+    homeExpectedFinal: 44.8, awayExpectedFinal: 0, homeVariance: (120 / 2.5631) ** 2 * 1.5, awayVariance: 0,
+  }).home;
+  assert.ok(expected > 0.7 && expected < 0.85, `fixture should price mid-curve, got ${expected}`);
+  assert.ok(Math.abs(open.home_win_probability - expected) < 1e-9, `home win probability ${open.home_win_probability}`);
+  assert.equal(settled.home_win_probability, null);
+});
+
+// Red-tell: without the Interval guard the band-less WR adds no variance and the row reads falsely sharper.
+test('the list row states no win probability where a starter still to play has no Interval, or with no projection run', async (t) => {
+  const row = { id: 7, season: SEASON, week: WEEK, home_team_id: 10, away_team_id: 20, final: false };
+  const [unsized] = await attachExpectedFinals([row], { league: LEAGUE, db: weekPool(t), now: NOW });
+  assert.equal(unsized.home_expected_final, 44.8);
+  assert.equal(unsized.home_win_probability, null);
+});
+
+test('on a projection outage the list row states no win probability', async (t) => {
+  const row = { id: 7, season: SEASON, week: WEEK, home_team_id: 10, away_team_id: 20, final: false };
+  const [out] = await attachExpectedFinals([row], { league: LEAGUE, db: weekPool(t, { projections: new Error('projection store down') }), now: NOW });
+  assert.equal(out.home_win_probability, null);
 });
 
 // #923, through the producer: the wiring that carries the bye verdict onto the

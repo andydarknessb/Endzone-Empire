@@ -11,9 +11,14 @@ import {
 } from './matchupModel';
 
 test('a score entry written into a list row reads as applyScoreEvent does on the model', () => {
-  const row = { id: 55, status: 'scheduled', home_score: '0.0', away_score: '0.0', home_expected_final: '95.4', away_expected_final: '88.1', home_players_remaining: 9, away_players_remaining: 9, home_yet_to_play: 9, away_yet_to_play: 9 };
+  const row = { id: 55, status: 'scheduled', home_score: '0.0', away_score: '0.0', home_expected_final: '95.4', away_expected_final: '88.1', home_win_probability: 0.61, home_players_remaining: 9, away_players_remaining: 9, home_yet_to_play: 9, away_yet_to_play: 9 };
   const entry = { matchupId: 55, status: 'live', homeScore: 14, awayScore: 7, homeExpectedFinal: 101.2, awayPlayersRemaining: 6 };
   expect(matchupFromListRow(listRowWithScoreEntry(row, entry))).toEqual(applyScoreEvent(matchupFromListRow(row), entry));
+  // The Win probability the row held was priced from the old figures, so an entry without one clears it.
+  expect(matchupFromListRow(listRowWithScoreEntry(row, entry)).homeWinProbability).toBeNull();
+  const priced = { ...entry, homeWinProbability: 0.9 };
+  expect(matchupFromListRow(listRowWithScoreEntry(row, priced))).toEqual(applyScoreEvent(matchupFromListRow(row), priced));
+  expect(matchupFromListRow(listRowWithScoreEntry(row, priced)).homeWinProbability).toBe(0.9);
   expect(listRowWithScoreEntry(row, { ...entry, matchupId: 56 })).toBe(row);
 });
 
@@ -69,6 +74,7 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
       nflGameIds: ['20250911_DAL@PHI', '20250914_SF@LAR'],
       firstKickoffAt: null,
       syncedAt: null,
+      homeWinProbability: null,
       narrative: null,
       postgame: null,
       home: {
@@ -105,6 +111,7 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
       isConsolation: false,
       firstKickoffAt: null,
       syncedAt: null,
+      homeWinProbability: null,
       home: {
         teamId: 10,
         name: 'Home Town',
@@ -126,6 +133,11 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
         yetToPlay: 0,
       },
     });
+  });
+
+  test('both wires carry the server\'s Win probability as the home side\'s share', () => {
+    expect(matchupFromListRow({ ...listRow, home_win_probability: 0.42 }).homeWinProbability).toBe(0.42);
+    expect(matchupFromDetailBody({ ...detailBody, matchup: { ...detailBody.matchup, home_win_probability: 1 } }).homeWinProbability).toBe(1);
   });
 });
 
@@ -200,6 +212,14 @@ describe('applyScoreEvent: a live entry applied to a model', () => {
     expect(next.away.yetToPlay).toBe(8);
     // No status on the entry means the model's status stands.
     expect(next.status).toBe('scheduled');
+  });
+
+  // The one field that does not keep its old value: it is priced from the scores and Expected finals an entry
+  // moves, so a kept one would sit beside figures it no longer matches (the worker deploys apart from the API).
+  test('the Win probability moves with an entry that carries one and clears with one that does not', () => {
+    const priced = { ...base, homeWinProbability: 0.3 };
+    expect(applyScoreEvent(priced, { matchupId: 5, homeScore: 12, awayScore: 3, homeWinProbability: 0.71 }).homeWinProbability).toBe(0.71);
+    expect(applyScoreEvent(priced, { matchupId: 5, homeScore: 12, awayScore: 3 }).homeWinProbability).toBeNull();
   });
 
   test('an entry for another matchup is a no-op', () => {

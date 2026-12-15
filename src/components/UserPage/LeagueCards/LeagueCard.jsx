@@ -78,7 +78,7 @@ const finiteOrNull = (v) => {
 };
 
 // `my` is the viewer's side and rides as home: with no viewer id the face puts home first.
-// `game.firstPct` is the viewer's 0..100 chance: the server's figure once v2 ships, else v1 on the two Expected finals.
+// `game.firstPct` is the viewer's 0..100 chance: the server's v2 figure, else v1 on the two Expected finals where it states none.
 const faceOf = (matchup) => matchupFace(
   { status: matchup.status, home: matchup.my, away: matchup.opp },
   { serverWinProbability: finiteOrNull(matchup.winProbability) },

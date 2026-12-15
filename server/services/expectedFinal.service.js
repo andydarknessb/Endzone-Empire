@@ -5,7 +5,7 @@ const { normalizeNflTeam } = require('./nflTeam');
 const { parseLineupSettings, liveStartersHeld } = require('./lineup.service');
 const { optimalLineup } = require('./lineupOptimizer');
 const { gameStateFor } = require('./gameState');
-const { gameFractionRemaining, varianceRemaining } = require('./winProbability');
+const { gameFractionRemaining, varianceRemaining, winProbabilityV2 } = require('./winProbability');
 const { round2 } = require('./scoringRules');
 
 /**
@@ -403,9 +403,28 @@ function statusForMatchup({ settled, home, away, computed = true, unreliable = f
 }
 
 /**
+ * Win probability v2 for one decorated matchup, as the home side's share, or
+ * null where v2 cannot size the doubt: a side without figures, or a starter
+ * with game time left and no Interval (he adds no variance, so the figure
+ * would read sharper than it is). The client prices v1 from the two Expected
+ * finals wherever this is null.
+ */
+function homeWinProbability(home, away) {
+  if (!home || !away || home.varianceRemaining == null || away.varianceRemaining == null) return null;
+  if (home.uncertainStartersWithoutInterval || away.uncertainStartersWithoutInterval) return null;
+  const v2 = winProbabilityV2({
+    homeExpectedFinal: home.expectedFinal,
+    awayExpectedFinal: away.expectedFinal,
+    homeVariance: home.varianceRemaining,
+    awayVariance: away.varianceRemaining,
+  });
+  return v2 ? v2.home : null;
+}
+
+/**
  * The one decorator. For a set of matchup rows it returns a parallel array of
  * decorations
- *   { status, homeExpectedFinal, awayExpectedFinal,
+ *   { status, homeExpectedFinal, awayExpectedFinal, homeWinProbability,
  *     homePlayersRemaining, awayPlayersRemaining, home, away }
  * where `home`/`away` are the per-team producer results (with `starters`) or
  * null. The matchup list route, the matchup detail route and the live-score
@@ -476,6 +495,7 @@ async function decorateMatchups(matchups, { league, db = pool, now = new Date() 
       status: statusForMatchup({ settled: !!matchup.final, home, away, computed, unreliable }),
       homeExpectedFinal: home ? home.expectedFinal : null,
       awayExpectedFinal: away ? away.expectedFinal : null,
+      homeWinProbability: homeWinProbability(home, away),
       homePlayersRemaining: home ? home.playersRemaining : null,
       awayPlayersRemaining: away ? away.playersRemaining : null,
       homeYetToPlay: home ? home.yetToPlay : null,
@@ -490,9 +510,9 @@ async function decorateMatchups(matchups, { league, db = pool, now = new Date() 
 
 /**
  * Decorate matchup list rows with `status`, `home_expected_final`,
- * `away_expected_final`, `home_players_remaining`, `away_players_remaining`, `home_yet_to_play`
- * and `away_yet_to_play` (the figures number or null). The list route's map of the one decorator
- * onto its snake_case wire; input rows are not mutated.
+ * `away_expected_final`, `home_win_probability`, `home_players_remaining`, `away_players_remaining`,
+ * `home_yet_to_play` and `away_yet_to_play` (the figures number or null). The list route's map of the
+ * one decorator onto its snake_case wire; input rows are not mutated.
  */
 async function attachExpectedFinals(rows, { league, db = pool, now = new Date() } = {}) {
   const decorations = await decorateMatchups(rows, { league, db, now });
@@ -501,6 +521,7 @@ async function attachExpectedFinals(rows, { league, db = pool, now = new Date() 
     status: decorations[index].status,
     home_expected_final: decorations[index].homeExpectedFinal,
     away_expected_final: decorations[index].awayExpectedFinal,
+    home_win_probability: decorations[index].homeWinProbability,
     home_players_remaining: decorations[index].homePlayersRemaining,
     away_players_remaining: decorations[index].awayPlayersRemaining,
     home_yet_to_play: decorations[index].homeYetToPlay,
@@ -514,7 +535,7 @@ async function attachExpectedFinals(rows, { league, db = pool, now = new Date() 
 
 /**
  * Decorate the live-score pass's `scored` entries in place with `status` and
- * camelCase `homeExpectedFinal`, `awayExpectedFinal`, `homePlayersRemaining`,
+ * camelCase `homeExpectedFinal`, `awayExpectedFinal`, `homeWinProbability`, `homePlayersRemaining`,
  * `awayPlayersRemaining`, `homeYetToPlay` and `awayYetToPlay` (the score emit's map of the one decorator onto
  * its wire). Only `openMatchups` are decorated; a settled or final entry (not
  * among them) carries `status: 'final'` and null figures (its result is its
@@ -537,6 +558,7 @@ async function attachScoredExpectedFinals(scored, {
     entry.status = decoration ? decoration.status : (openById.has(entry.matchupId) ? null : 'final');
     entry.homeExpectedFinal = decoration ? decoration.homeExpectedFinal : null;
     entry.awayExpectedFinal = decoration ? decoration.awayExpectedFinal : null;
+    entry.homeWinProbability = decoration ? decoration.homeWinProbability : null;
     entry.homePlayersRemaining = decoration ? decoration.homePlayersRemaining : null;
     entry.awayPlayersRemaining = decoration ? decoration.awayPlayersRemaining : null;
     entry.homeYetToPlay = decoration ? decoration.homeYetToPlay : null;

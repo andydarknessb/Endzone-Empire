@@ -30,11 +30,13 @@ import { matchupResultLine } from './matchupModel';
  *   Team; `second` is the other. `origin` ('home' | 'away') says where a side
  *   came from and `isViewer` marks the viewer's own. No caller orders the sides.
  * - `winProbability` is the one priced figure, stated once the Matchup has
- *   started (live, played, final): the scores decide a settled week, the
- *   projections price a live one. Null before kickoff and for an unknown
- *   status. `projectedWinProbability` is the same arithmetic before kickoff
- *   (projections only), for the surfaces that show the pre-kickoff split; null
- *   once the Matchup has started and for an unknown status.
+ *   started (live, played, final): the scores decide a settled week, and an
+ *   open one reads the server's `homeWinProbability` (v2, whose spread narrows
+ *   as starters finish), or v1 on the two Expected finals where the server
+ *   states none. Null before kickoff and for an unknown status.
+ *   `projectedWinProbability` is the same reading before kickoff, for the
+ *   surfaces that show the pre-kickoff split; null once the Matchup has started
+ *   and for an unknown status.
  * - `scoreLabel` is 0.0 whenever the Matchup exists (a missing score is a
  *   score of nothing, CONTEXT.md), null only when there is no Matchup at all.
  *   The raw `score` stays null when missing, and `resultLine` stays null with
@@ -101,14 +103,17 @@ export function matchupBoard(matchup, viewerTeamId) {
   const flip = away.isViewer && !home.isViewer;
   const [first, second] = flip ? [away, home] : [home, away];
   const keyed = (p) => (p ? (flip ? { first: p.away, second: p.home } : { first: p.home, second: p.away }) : null);
+  const stated = phase.settled ? null : finite(m.homeWinProbability);
   const price = () =>
-    keyed(matchupWinProbability({
-      homeScore: home.score,
-      awayScore: away.score,
-      homeExpectedFinal: home.expectedFinal,
-      awayExpectedFinal: away.expectedFinal,
-      status: m.status,
-    }));
+    keyed(stated != null
+      ? { home: stated, away: 1 - stated }
+      : matchupWinProbability({
+        homeScore: home.score,
+        awayScore: away.score,
+        homeExpectedFinal: home.expectedFinal,
+        awayExpectedFinal: away.expectedFinal,
+        status: m.status,
+      }));
   return {
     ...phase,
     isFinal: phase.isFinal || (m.status == null && !!m.final),
