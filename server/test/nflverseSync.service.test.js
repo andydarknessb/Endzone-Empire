@@ -580,6 +580,26 @@ test('buildDstStatUpdates: defensiveTD adds opponent-fumble-recovery TDs from th
   assert.equal(build('0', [otherTeamTd]), 0, 'the other side player rows never count');
 });
 
+test('buildDstStatUpdates: defensiveTD counts special-teams TDs (CONTEXT.md DEF, ruling 2026-12-15)', () => {
+  // A kick, punt or blocked-kick return TD is special_teams_tds on the team row, never
+  // def_tds (2026 week 12: MIN 1 and 0 for a kickoff return).
+  const scoresByGameId = new Map([
+    ['2026_12_ATL_MIN', { homeTeam: 'MIN', awayTeam: 'ATL', homeScore: 28, awayScore: 14 }],
+  ]);
+  const build = (min, atl = {}) =>
+    buildDstStatUpdates({
+      teamRows: [
+        { game_id: '2026_12_ATL_MIN', team: 'MIN', opponent_team: 'ATL', ...min },
+        { game_id: '2026_12_ATL_MIN', team: 'ATL', opponent_team: 'MIN', ...atl },
+      ],
+      scoresByGameId,
+    }).find((u) => u.teamAbbr === 'MIN').stats.defensiveTD;
+  assert.equal(build({ def_tds: '0', special_teams_tds: '1' }), 1, 'a return TD alone');
+  assert.equal(build({ def_tds: '1', special_teams_tds: '1' }), 2, 'beside a defensive TD (2025 week 9 TEN)');
+  assert.equal(build({ def_tds: '1' }), 1, 'a row with no special_teams_tds column');
+  assert.equal(build({ def_tds: '0' }, { special_teams_tds: '1' }), 0, "the opponent's return TD never counts");
+});
+
 test('optionalTeamAbbr is null-preserving where nflverseTeamToOurAbbr answers a blank', () => {
   assert.equal(nflverseTeamToOurAbbr(''), '', 'the raw mapper still answers a blank string');
   for (const value of [undefined, null, '', '  ', 'NA']) {
