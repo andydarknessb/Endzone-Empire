@@ -1,0 +1,141 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createFakePool, insert } = require('./helpers/fakePool');
+const push = require('../services/push.service');
+const homeStatus = require('../services/homeStatus.service');
+const scheduler = require('../modules/scheduler');
+
+// The Advance reminder tick (spec #3412, ticket #3414). The readiness read and
+// the next week's first Kickoff come from homeStatus, stood in for here so the
+// clock is the only moving part. The ledger, the recipients and the send run
+// for real through sendAlert over a fake pool, so each send is one push_events
+// row per Commissioner, exactly as in production.
+const JOB = scheduler.TICK_JOBS.find((job) => job.name === 'advance-reminders');
+const KICKOFF = new Date('2026-12-24T23:15:00Z'); // Thursday 6:15 PM EST, Week 15's first Kickoff
+const LEAGUE = {
+  id: 7, name: 'Gridiron', owner_id: 11, current_season: 2026, current_week: 14,
+  regular_season_weeks: 14, playoff_teams: 4,
+};
+const SECOND_BODY = 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before then.';
+
+function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }] } = {}) {
+  const state = { leagues, ready, coCommissioners, ledger: [], sent: [], now: null };
+  t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) =>
+    new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id))));
+  t.mock.method(homeStatus, 'loadWeekKickoffs', async (db, { weeks }) => new Map(weeks.map(
+    ({ season, week }) => [`${season}:${week}`, { byTeam: new Map([['KC', KICKOFF]]), last: KICKOFF }]
+  )));
+  createFakePool([
+    [/^SELECT \* FROM "leagues"/, () => ({ rows: state.leagues })],
+    [/FROM "league_commissioners"/, () => ({ rows: state.coCommissioners })],
+    [/^SELECT "user_id", "prefs" FROM "notification_prefs"/, () => ({ rows: [] })],
+    // The newest-send read: each (subject, fingerprint) with its first row's time, inside the window.
+    [/^SELECT "subject", "fingerprint", MIN\("created_at"\)/, (text, [since]) => {
+      const groups = new Map();
+      for (const r of state.ledger) {
+        if (r.kind !== 'advance-reminder' || r.created_at < since) continue;
+        const key = `${r.subject}|${r.fingerprint}`;
+        const seen = groups.get(key);
+        if (!seen || r.created_at < seen.sent_at) groups.set(key, { subject: r.subject, fingerprint: r.fingerprint, sent_at: r.created_at });
+      }
+      return { rows: [...groups.values()] };
+    }],
+    [insert('push_events'), (text, [userId, kind, subject, fingerprint]) => {
+      if (state.ledger.some((r) => r.user_id === userId && r.kind === kind && r.subject === subject && r.fingerprint === fingerprint)) {
+        return { rows: [] };
+      }
+      state.ledger.push({ user_id: userId, kind, subject, fingerprint, created_at: state.now });
+      return { rows: [{ user_id: userId }] };
+    }],
+  ]).install(t);
+  t.mock.method(push, 'sendPushToUsers', async (userIds, payload) => {
+    state.sent.push({ userIds, payload });
+    return { sent: userIds.length };
+  });
+  return state;
+}
+
+function tick(state, iso) {
+  state.now = new Date(iso);
+  return JOB.run({ now: state.now });
+}
+
+const titles = (state) => state.sent.map((s) => [s.userIds[0], s.payload.title]);
+
+test('a tick with a ready League sends the first reminder to the creator and co-commissioner once, and a later tick sends nothing more', async (t) => {
+  const state = world(t, { ready: [7] });
+
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.deepEqual(titles(state), [
+    [11, 'Week 14 is ready to advance'],
+    [22, 'Week 14 is ready to advance'],
+  ]);
+
+  await tick(state, '2026-12-21T13:00:00Z');
+  assert.equal(state.sent.length, 2);
+});
+
+test('a tick inside the 24 hours before the next Kickoff, the League still on that week, sends the second once', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  await tick(state, '2026-12-23T22:00:00Z');
+  assert.equal(state.sent.length, 2, 'before the 24-hour window opens nothing is sent');
+
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual(state.sent.slice(2).map((s) => [s.userIds[0], s.payload]), [
+    [11, { title: 'Gridiron is still on Week 14', body: SECOND_BODY, url: '/#/league/7?focus=advance-week' }],
+    [22, { title: 'Gridiron is still on Week 14', body: SECOND_BODY, url: '/#/league/7?focus=advance-week' }],
+  ]);
+
+  await tick(state, '2026-12-23T23:45:00Z');
+  assert.equal(state.sent.length, 4, 'a later tick in the window does not repeat the second');
+});
+
+test('a tick after that Kickoff sends nothing more', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  await tick(state, '2026-12-24T23:20:00Z');
+  assert.equal(state.sent.length, 2);
+});
+
+test('a week that becomes ready inside the last 24 hours gets the first send only', async (t) => {
+  const state = world(t, { ready: [] });
+  await tick(state, '2026-12-23T23:00:00Z');
+  assert.equal(state.sent.length, 0, 'not ready yet: nothing');
+
+  state.ready = [7];
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual(titles(state).map(([, title]) => title), [
+    'Week 14 is ready to advance',
+    'Week 14 is ready to advance',
+  ]);
+
+  await tick(state, '2026-12-24T22:00:00Z');
+  assert.equal(state.sent.length, 2, 'inside the window but after the first send: no second');
+});
+
+test('a season-ending week gets its second send 24 hours after the first row was written', async (t) => {
+  const state = world(t, { leagues: [{ ...LEAGUE, current_week: 16 }], ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  await tick(state, '2026-12-22T11:59:00Z');
+  assert.equal(state.sent.length, 2, 'not yet 24 hours after the first row');
+
+  await tick(state, '2026-12-22T12:00:00Z');
+  assert.deepEqual(state.sent.slice(2).map((s) => [s.userIds[0], s.payload]), [
+    [11, { title: 'Gridiron is still on Week 16', body: 'Advance the week to complete the season.', url: '/#/league/7?focus=advance-week' }],
+    [22, { title: 'Gridiron is still on Week 16', body: 'Advance the week to complete the season.', url: '/#/league/7?focus=advance-week' }],
+  ]);
+});
+
+test('a League advanced between the sends gets no second', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  state.leagues[0] = { ...LEAGUE, current_week: 15 };
+  state.ready = [];
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.equal(state.sent.length, 2, 'the week the first send named is no longer the current week');
+});

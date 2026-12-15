@@ -1205,6 +1205,8 @@ const TICK_JOBS = [
   { name: 'waivers', tier: 'deadline', gate: none(), run: () => runWaiverClearing() },
   // Self-limits to the pre-kickoff window.
   { name: 'lineup-reminders', tier: 'deadline', gate: none(), run: () => require('../services/digest.service').sendLineupReminders() },
+  // Advance reminder (spec #3412): a Commissioner's ready week, then the second send before the next Kickoff.
+  { name: 'advance-reminders', tier: 'deadline', gate: none(), run: ({ now }) => require('../services/advanceReminder.service').sendAdvanceReminders({ now }) },
   // Pick'em-only leagues follow the NFL calendar: point them at the right week
   // BEFORE the reminders read current_week, and complete any whose week-18 slate
   // has finalized right after.

@@ -1811,8 +1811,9 @@ A notification delivered to a Manager's phone, tablet or desktop through the
 browser's push service, whether the app is open or not. A home-screen install
 receives the same alert as a browser tab; on iOS only a home-screen install
 can receive one. Every Push alert has a kind: Injury alert, Score update, Big
-play, close matchup, IR action, Lineup reminder, Pick'em reminder, waiver
-results, trade offer, draft reminder, the draft starting, or the Test alert.
+play, close matchup, IR action, Lineup reminder, Advance reminder, Pick'em
+reminder, waiver results, trade offer, draft reminder, the draft starting, or
+the Test alert.
 Each kind has its own per-Manager preference (the Test alert none), its own
 recipients rule, and its own once-only or rate rule, and every kind is sent
 through one path, so a new kind is a new entry in that path's table, never a
@@ -1878,6 +1879,14 @@ A Push alert sent when a starter's Kickoff is near and the Manager's Lineup
 has a problem: an empty Slot, a starter on bye, or a starter with an Injury
 designation. Never sent when there is nothing to fix.
 _Avoid_: lineup nudge, set-your-lineup
+
+**Advance reminder**:
+A Push alert sent to every Commissioner of a League when its current week
+becomes ready to advance, and once more a day before the next week's first
+Kickoff if the week is still not advanced. At most two per League and week,
+never to a Manager who is not a Commissioner, and never for a pick'em-only
+League, whose week advances on the NFL calendar. It carries no Banter.
+_Avoid_: advance alert, advance nudge, commissioner alert
 
 **Test alert**:
 A Push alert a Manager sends to their own devices from Notification Settings,

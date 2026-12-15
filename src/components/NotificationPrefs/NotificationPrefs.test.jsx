@@ -326,6 +326,18 @@ describe('push notifications section', () => {
   });
 });
 
+describe('advance reminders preference', () => {
+  test('shows the switch with its helper text, bound to advanceReminder, for every Manager', async () => {
+    apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, advanceReminder: true } });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    const toggle = await screen.findByLabelText('Advance reminders');
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('When a league you run is ready for its next week');
+  });
+});
+
 describe('postgame cutscenes preference', () => {
   test('shows the toggle with its helper text, bound to postgameCutscenes', async () => {
     apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, postgameCutscenes: true } });

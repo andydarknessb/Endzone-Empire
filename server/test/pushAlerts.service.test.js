@@ -751,6 +751,75 @@ test('ledger: a ledger error fails closed: nobody is sent and nobody is fresh', 
   assert.deepEqual(state.sent, []);
 });
 
+// ------------------------------------------------------- advance reminder
+
+const ADVANCE = { leagueId: 7, ownerId: 11, leagueName: 'Gridiron', season: 2026, week: 14 };
+const ADVANCE_HANDLERS = [[/FROM "league_commissioners"/, () => ({ rows: [{ user_id: 22 }] })]];
+const advance = (send = 'first', extra = {}) => sendAlert({ kind: 'advance-reminder', ...ADVANCE, send, ...extra });
+const ADVANCE_URL = '/#/league/7?focus=advance-week';
+
+test('advance-reminder: the creator and each co-commissioner get one push, a Manager who is neither gets none, ledgered by league, season, week and send', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS });
+
+  await advance('first');
+
+  assert.deepEqual(to(state), [11, 22]);
+  assert.deepEqual(state.inserts(), [
+    [11, 'advance-reminder', '7:2026:14', 'first'],
+    [22, 'advance-reminder', '7:2026:14', 'first'],
+  ]);
+});
+
+test('advance-reminder: the first send reads as the spec, opening the Advance control, with no Banter', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS });
+
+  await advance('first');
+
+  assert.deepEqual(state.sent[0].payload, {
+    title: 'Week 14 is ready to advance',
+    body: 'Gridiron: every matchup is final. Advance to open Week 15.',
+    url: ADVANCE_URL,
+  });
+});
+
+test('advance-reminder: the second send names the next Kickoff, and a season-ending second reads the completion line', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS });
+
+  await advance('second', { kickoffAt: new Date('2026-12-24T23:15:00Z') });
+  assert.deepEqual(state.sent[0].payload, {
+    title: 'Gridiron is still on Week 14',
+    body: 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before then.',
+    url: ADVANCE_URL,
+  });
+
+  await advance('second', { week: 16, endsSeason: true });
+  assert.deepEqual(state.sent[2].payload, {
+    title: 'Gridiron is still on Week 16',
+    body: 'Advance the week to complete the season.',
+    url: ADVANCE_URL,
+  });
+});
+
+test('advance-reminder: a repeat of the same send writes no push; the second send is its own row', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS });
+
+  await advance('first');
+  await advance('first');
+  assert.equal(state.sent.length, 2);
+
+  await advance('second', { kickoffAt: new Date('2026-12-24T23:15:00Z') });
+  assert.equal(state.sent.length, 4);
+});
+
+test('advance-reminder: a commissioner with advanceReminder off gets nothing and writes no row', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS, prefs: { 22: off('advanceReminder') } });
+
+  await advance('first');
+
+  assert.deepEqual(to(state), [11]);
+  assert.deepEqual(state.inserts(), [[11, 'advance-reminder', '7:2026:14', 'first']]);
+});
+
 test('an unknown kind throws synchronously; a failing row logs and returns what it managed', async (t) => {
   world(t, { handlers: [[select('teams'), () => { throw new Error('db down'); }]] });
   t.mock.method(console, 'error', () => {});
