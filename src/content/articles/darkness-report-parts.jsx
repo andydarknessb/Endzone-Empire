@@ -251,16 +251,17 @@ export function PlayoffRunway({ label, weeks, rows }) {
         <Box component="tbody">
           {rows.map(([name, pos, cells]) => (
             <Box component="tr" key={`${name}-${pos}`}>
+              {/* The pos must not wrap alone under the dot, so its space is non-breaking. */}
               <Box component="th" scope="row" sx={{ textAlign: 'left', py: '5px', px: '4px', fontWeight: 400, overflowWrap: 'anywhere' }}>
                 <Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75 }} />
-                <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{' '}
+                <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{'\u00a0'}
                 <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{pos === 'DEF' ? 'D/ST' : pos}</Box>
               </Box>
               {cells.map(([opp, rank], i) => {
                 const t = matchTone(rank);
                 return (
                   <Box component="td" key={weeks[i]} data-tone={t} sx={{ textAlign: 'center', py: '5px !important', px: '2px !important', borderBottom: '0 !important', ...(t && MATCH_TONE_SX[t]) }}>
-                    <Box component="span" sx={{ display: 'block', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{opp}</Box>
+                    <Box component="span" sx={{ display: 'block', color: t ? 'inherit' : 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{opp}</Box>{' '}
                     <Box component="span" sx={{ display: 'block', fontWeight: t ? 800 : undefined }}>{rank}</Box>
                   </Box>
                 );

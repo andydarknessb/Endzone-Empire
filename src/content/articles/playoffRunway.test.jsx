@@ -18,9 +18,15 @@ test('PlayoffRunway is a labelled table that tones only the extreme ranks', () =
   for (const week of ['Wk 15', 'Wk 16', 'Wk 17']) expect(screen.getByRole('columnheader', { name: week })).toBeInTheDocument();
   expect(screen.getByRole('rowheader', { name: /Denver/ })).toHaveTextContent('D/ST');
 
-  for (const opp of ['at LV', 'vs CHI']) expect(screen.getByRole('cell', { name: new RegExp(opp) })).toHaveAttribute('data-tone', 'soft');
-  for (const opp of ['at NE', 'vs SEA']) expect(screen.getByRole('cell', { name: new RegExp(opp) })).toHaveAttribute('data-tone', 'tough');
-  for (const opp of ['vs BUF', 'at NYG']) expect(screen.getByRole('cell', { name: new RegExp(opp) })).not.toHaveAttribute('data-tone');
+  const cells = [
+    ['at LV', 1, 'soft'], ['vs BUF', 9, undefined], ['at NE', 25, 'tough'],
+    ['vs CHI', 8, 'soft'], ['at NYG', 24, undefined], ['vs SEA', 32, 'tough'],
+  ];
+  for (const [opp, rank, tone] of cells) {
+    const cell = screen.getByRole('cell', { name: new RegExp(opp) });
+    expect(cell).toHaveTextContent(`${opp} ${rank}`);
+    expect(cell.dataset.tone).toBe(tone);
+  }
 
   expect(screen.getByText('1 to 8: soft matchup')).toBeInTheDocument();
   expect(screen.getByText('25 to 32: tough matchup')).toBeInTheDocument();

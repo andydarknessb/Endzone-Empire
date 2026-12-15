@@ -193,7 +193,7 @@ const Body = () => (
   <>
     <HeroBanner />
     <Lead>
-      The fantasy playoffs start this week, and the wire did not take the week off. Detroit played without Jahmyr Gibbs, Cleveland played without Quinshon Judkins, Green Bay lost Tucker Kraft, and Trevor Lawrence went into the concussion protocol after Monday night&apos;s game. Anthony Richardson Sr. threw 3 TDs in a 27-0 win at Philadelphia and is at 11.7% rostered. Last week&apos;s Big Three went 2 for 3. No team is on bye, and the budget you do not spend is worth nothing once your season ends. Let&apos;s spend it.
+      The fantasy playoffs start this week, and the wire did not take the week off. Detroit played without Jahmyr Gibbs, Cleveland played without Quinshon Judkins, Green Bay lost Tucker Kraft, and Jacksonville announced after Monday night&apos;s game that Trevor Lawrence is in the concussion protocol. Anthony Richardson Sr. threw 3 TDs in a 27-0 win at Philadelphia and is at 11.7% rostered. Last week&apos;s Big Three went 2 for 3. No team is on bye, and the budget you do not spend is worth nothing once your season ends. Let&apos;s spend it.
     </Lead>
     <P>
       Every bid below is a percentage of a $100 FAAB budget, and every range runs higher than this column usually prints, because unspent budget does not carry into next season. The league is half-PPR with one quarterback slot and a superflex. Rostered figures come from our own snapshot, taken early Tuesday. Lines are ESPN&apos;s as of Tuesday. Injury statuses are our database as of Tuesday with Monday&apos;s reporting layered on, and where the two disagree I trust the database and say so. No team is on bye. Thursday night is San Francisco at the Chargers at 8:15 p.m. ET. Saturday has two games: Seattle at Philadelphia at 5:00 p.m. ET and Chicago at Buffalo at 8:20 p.m. ET. Sunday has the 1:00, 4:05 and 4:25 p.m. ET kickoffs, then Detroit at Minnesota at night. Monday night is New England at Kansas City. Week 14 snap counts are not in our data yet, so I quote yards, catches, targets, target share and points, plus carries from ESPN&apos;s box scores. The matchup ranks in the two Playoff Runway charts are points allowed per game through Week 14, and 1 means the most allowed.
@@ -211,7 +211,7 @@ const Body = () => (
 
     <H2>The FAAB Ladder</H2>
     <P>
-      The top of the priced board on one scale. Highlighted bars are the Big Three. These ranges are two to four points higher than the same players would have cost in October. A dollar you keep is a dollar you wasted.
+      The top of the priced board on one scale. Highlighted bars are the Big Three. These ranges run higher than the same players would have cost in October. A dollar you keep is a dollar you wasted.
     </P>
     <FaabLadder ladder={LADDER} />
 
@@ -271,7 +271,7 @@ const Body = () => (
 
     <H2>The Insurance Desk</H2>
     <P>
-      In the playoffs the cheapest bid on the wire is the back behind your own starter. One injury in warmups ends a season, and every name below is available in at least 59% of leagues. If your starter is in the left column, the back next to him is worth a dollar to you and nothing to anybody else.
+      In the playoffs the cheapest bid on the wire is the back behind your own starter. One injury in warmups ends a season, and every name below is available in at least 59% of leagues. If your starter is in the left column, the back next to him is worth more to you than to anybody else.
     </P>
     <Table aria-label="Week 15 handcuffs">
       <THead>
@@ -418,7 +418,7 @@ const Body = () => (
       </TBody>
     </Table>
     <P>
-      Tyler Bass (BUF, 90.6%) is tied for the week&apos;s second-highest team total at 29.5, so check your wire for him first. Ryan Fitzgerald (CAR, 5.0%) scored 3 and 11, with Carolina implied for 26.0 against Cincinnati. Wil Lutz (DEN, 13.1%) scored 14 and 10, with Denver implied for 26.0 at Las Vegas. Jason Myers (SEA, 54.4%) scored 13 and 8, with Seattle implied for 25.5 on Saturday. In Kansas City, Justin Tucker (9.2%) was elevated from the practice squad for the second straight game and scored 9, and Harrison Butker (32.3%) was inactive again. The Chiefs are implied for 24.5 on Monday night. Jason Sanders (NYJ, 42.7%) scored 19 against Denver, with the Jets implied for 23.5 at Arizona. Last week&apos;s five streamers scored 53 between them: Santos 14, Pineiro 12, Fitzgerald 11, Tucker 9 and Smack 7.
+      Tyler Bass (BUF, 90.6%) is tied for the week&apos;s second-highest team total at 29.5, so check your wire for him first. Ryan Fitzgerald (CAR, 5.0%) scored 3 and 11, with Carolina implied for 26.0 against Cincinnati. Wil Lutz (DEN, 13.1%) scored 14 and 10, with Denver implied for 26.0 at Las Vegas. Jason Myers (SEA, 54.4%) scored 13 and 8, with Seattle implied for 25.5 on Saturday. In Kansas City, Justin Tucker (9.2%) was elevated from the practice squad for the second straight game and scored 9, and Harrison Butker (32.3%) was inactive again. The Chiefs are implied for 24.5 on Monday night. Jason Sanders (NYJ, 42.7%) scored 19 against Denver, with the Jets implied for 23.5 at Arizona. Last week&apos;s five streamers scored 53 between them: Santos 14, Pineiro 12, Fitzgerald 11, Justin Tucker 9 and Smack 7.
     </P>
 
     <H2>IDP Waiver Board</H2>
@@ -500,7 +500,7 @@ const Body = () => (
       <LI><strong>Ollie Gordon II</strong> (MIA RB): ankle, listed doubtful. He was inactive against Chicago. Kaytron Allen.</LI>
       <LI><strong>Caleb Douglas</strong> (MIA WR): quadriceps, listed questionable. Jeff Hafley said Monday that he is day-to-day (David Furones).</LI>
       <LI><strong>D&apos;Andre Swift</strong> (CHI RB): knee, listed questionable. He was inactive at Miami, and Kyle Monangai (82.4%) had 21 carries for 82 yards and a TD. Chicago plays Saturday night.</LI>
-      <LI><strong>Chris Godwin Jr.</strong> (TB WR): shoulder, listed questionable. He has no Week 14 stat line. Hurst.</LI>
+      <LI><strong>Chris Godwin Jr.</strong> (TB WR): shoulder, listed questionable. He has no Week 14 stat line.</LI>
       <LI><strong>Darren Waller</strong> (CAR TE): knee, listed questionable. He was inactive against New Orleans. Tremble.</LI>
       <LI><strong>Dallas Goedert</strong> (PHI TE): shoulder, listed doubtful. Zach Ertz caught 5 for 30 on 6 targets against Indianapolis. Philadelphia plays Saturday.</LI>
       <LI><strong>Deebo Samuel Sr.</strong> (SF WR): shoulder, listed questionable, limited on Monday&apos;s practice estimate (Matt Maiocco). <strong>Mike Evans</strong> (SF WR): Achilles, listed questionable, did not practice on Monday&apos;s estimate (Matt Maiocco). Their game is Thursday night.</LI>
@@ -552,7 +552,7 @@ const Body = () => (
       </TBody>
     </Table>
     <P>
-      Also on the record: I told you to hold Sam Darnold and Joe Milton in superflex. Darnold scored 29.4, and Milton scored 2.0 and did not finish the game. I told you to hold Malachi Fields one more week, and he did not have a catch on 4 targets. I told you to avoid Kyle McCord and Andy Dalton, and they scored 18.1 and 18.0. Richardson and Justin Herbert were in the Superflex Corner and not on the board, and they scored 26.5 and 32.6. I own all of those. The best dollar name was Spencer Rattler, who scored 30.9 and is on this week&apos;s board. The other dollar names with a stat line: Xavier Hutchinson 13.7, Mason Rudolph 7.8, Pat Freiermuth 7.2 and David Njoku 3.4. The cuts that held: Alvin Kamara scored 1.0, Brian Thomas Jr. 1.5, Rachaad White 3.0 and Courtland Sutton 4.5. The cut that did not: Jordyn Tyson caught 3 for 26 and a TD on 5 targets, worth 10.1.
+      Also on the record: I told you to hold Sam Darnold and Joe Milton in superflex. Darnold scored 29.4, and Milton scored 2.0 and did not finish the game. I told you to hold Malachi Fields one more week, and he did not have a catch on 4 targets. I told you to avoid Kyle McCord and Andy Dalton, and they scored 18.1 and 18.0. Richardson and Justin Herbert were in the Superflex Corner and not on the board, and they scored 26.5 and 32.6. I own all of those. The best dollar name was Spencer Rattler, who scored 30.9 and is on this week&apos;s board. The other dollar names with a stat line: Xavier Hutchinson 13.7, Mason Rudolph 7.8, Pat Freiermuth 7.2, David Njoku 3.4 and Darnell Mooney 0.0, who did not have a catch on 1 target. The cuts that held: Alvin Kamara scored 1.0, Brian Thomas Jr. 1.5, Rachaad White 3.0 and Courtland Sutton 4.5. The cut that did not: Jordyn Tyson caught 3 for 26 and a TD on 5 targets, worth 10.1.
     </P>
     <H3>The lesson</H3>
     <P>
@@ -604,13 +604,13 @@ const Body = () => (
     </P>
     <UL>
       <LI><strong>Joe Milton</strong>: he did not finish a 27-0 loss, and Philadelphia is implied for 14.0, at 44.7%. <strong>Tommy DeVito</strong>: 2 interceptions and a rib injury, at 3.5%. <strong>Mason Rudolph</strong>: 7.8 against Jacksonville, at 3.6%.</LI>
-      <LI><strong>Tucker Kraft</strong>: LaFleur expects season-ending surgery, at 85.4%. <strong>David Montgomery</strong>: on IR and out for the season, at 57.5%. <strong>Jadarian Price</strong>: on IR, at 40.2%.</LI>
+      <LI><strong>Tucker Kraft</strong>: LaFleur expects season-ending surgery, at 85.4%. <strong>David Montgomery</strong>: on IR, and Adam Schefter reports his season is over, at 57.5%. <strong>Jadarian Price</strong>: on IR, at 40.2%.</LI>
       <LI><strong>Malachi Fields</strong>: no catch on 4 targets, at 40.8%. Last week I said to hold him one more week. That hold is over.</LI>
       <LI><strong>Keenan Allen</strong>: 3 targets with Deebo Samuel Sr. back, at 50.6%. <strong>Xavier Worthy</strong>: no catch on 2 targets, at 49.8%. <strong>Courtland Sutton</strong>: 2 for 15 on 6 targets, at 53.1%.</LI>
       <LI><strong>Chig Okonkwo</strong>: 3 for 12 on 6 targets, at 62.5%. <strong>Mark Andrews</strong>: 2 for 19 on 2 targets while Cuevas caught 2 TDs, at 46.3%.</LI>
       <LI><strong>Rico Dowdle</strong>: 6 carries for 8 yards while Jaylen Warren had 13, at 57.3%. <strong>Chris Rodriguez Jr.</strong>: inactive on Monday night, at 43.2%. <strong>Devin Singletary</strong>: 4 carries, at 24.0%.</LI>
       <LI><strong>Alvin Kamara</strong>: 1 catch and no carry, at 40.0%. <strong>Rachaad White</strong>: 5 carries behind Croskey-Merritt&apos;s 17, at 40.7%. <strong>Brian Thomas Jr.</strong>: 1 for 10 on 4 targets, at 31.6%. <strong>Michael Pittman Jr.</strong>: 1 for 7 on his only target, at 30.3%.</LI>
-      <LI><strong>Harrison Butker</strong>: inactive for the second straight game while Tucker kicked, at 32.3%.</LI>
+      <LI><strong>Harrison Butker</strong>: inactive for the second straight game while Justin Tucker kicked, at 32.3%.</LI>
       <LI><strong>Hold</strong> Sam Darnold and Cam Ward. Both are first on their team&apos;s chart, and both scored more than 21 on Sunday.</LI>
       <LI><strong>Hold</strong> Sione Vaki only if you roster Gibbs. <strong>Hold</strong> Fernando Mendoza in superflex and do not start him against Denver.</LI>
       <LI><strong>Hold</strong> Lamar Jackson, Davante Adams and Jeremiyah Love only if your league has IR slots. A bench spot spent on a player who is not active by Week 17 is a spot your handcuff should have.</LI>
