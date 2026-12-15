@@ -317,8 +317,8 @@ test('the detail body reports matchup.status played when every starter\'s game i
     ],
   });
   assert.equal(body.matchup.status, 'played');
-  // Both sides stand at 0 with nothing left to play: v2 reads a level matchup, exactly.
-  assert.equal(body.matchup.home_win_probability, 0.5);
+  // A played Matchup is decided by its scores, not priced.
+  assert.equal(body.matchup.home_win_probability, null);
 });
 
 test('the detail body states matchup.status null when a read fails, never a false scheduled (F1)', async (t) => {

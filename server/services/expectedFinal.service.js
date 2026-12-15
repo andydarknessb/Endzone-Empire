@@ -491,11 +491,13 @@ async function decorateMatchups(matchups, { league, db = pool, now = new Date() 
     // The matchup's first kickoff is the earlier of its two sides' (#892).
     const kickoffs = [home && home.firstKickoffAt, away && away.firstKickoffAt].filter(Boolean).map((k) => new Date(k));
     const firstKickoffAt = kickoffs.length ? new Date(Math.min(...kickoffs.map((k) => k.getTime()))).toISOString() : null;
+    const status = statusForMatchup({ settled: !!matchup.final, home, away, computed, unreliable });
     return {
-      status: statusForMatchup({ settled: !!matchup.final, home, away, computed, unreliable }),
+      status,
       homeExpectedFinal: home ? home.expectedFinal : null,
       awayExpectedFinal: away ? away.expectedFinal : null,
-      homeWinProbability: homeWinProbability(home, away),
+      // Priced only while open: a played or final Matchup is decided by its scores (CONTEXT.md, Win probability).
+      homeWinProbability: status === 'scheduled' || status === 'live' ? homeWinProbability(home, away) : null,
       homePlayersRemaining: home ? home.playersRemaining : null,
       awayPlayersRemaining: away ? away.playersRemaining : null,
       homeYetToPlay: home ? home.yetToPlay : null,
