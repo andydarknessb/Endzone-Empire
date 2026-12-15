@@ -1,6 +1,7 @@
 const pool = require('../modules/pool');
 const { playoffRounds, getPlayoffSeeds, getConsolationSeeds } = require('./season.service');
 const { decideChampion } = require('./seasonChampion');
+const { isPickemOnly } = require('./leagueType');
 
 // Statuses in which Advance week has created the bracket (season.service's seed step).
 const BRACKET_STATUSES = ['playoffs', 'complete'];
@@ -68,7 +69,7 @@ async function getLeagueBracket({ leagueId }) {
   if (!league) return null;
   const season = league.current_season;
   const regularWeeks = Number(league.regular_season_weeks);
-  if (!BRACKET_STATUSES.includes(league.season_status)) {
+  if (isPickemOnly(league) || !BRACKET_STATUSES.includes(league.season_status)) {
     return { season, created: false, regularSeasonWeeks: regularWeeks, championTeamId: null, playoff: null, consolation: null };
   }
 
@@ -100,7 +101,7 @@ async function getLeagueBracket({ leagueId }) {
     regularWeeks,
     size: league.playoff_teams,
     // The champion Trophy holder when awarded, else the rule decideChampion applies to this final.
-    winnerOfLast: (m) => trophyTeamId ?? decideChampion([m])?.teamId ?? null,
+    winnerOfLast: (m) => trophyTeamId ?? decideChampion([m]).teamId,
   });
 
   let consolation = null;

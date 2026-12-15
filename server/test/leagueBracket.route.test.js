@@ -54,7 +54,7 @@ const game = (id, round, home, away, {
 // Stored seeds for the given Teams, in order: the first is seed 1.
 const seedRows = (teamIds, season = SEASON) => teamIds.map((team_id, i) => ({ team_id, seed: i + 1, season }));
 
-function bracketWorld(t, { row = league(), matchups = [], playoffSeeds = [], consolationSeeds = [], champion = null, member = true } = {}) {
+function bracketWorld(t, { row = league(), matchups = [], playoffSeeds = [], consolationSeeds = [], trophies = [], member = true } = {}) {
   const scoped = (text, rows) => (
     text.includes('"leagues"."current_season"') ? rows.filter((r) => r.season === row.current_season) : rows
   );
@@ -67,7 +67,9 @@ function bracketWorld(t, { row = league(), matchups = [], playoffSeeds = [], con
     })],
     [/FROM "playoff_seeds"/, (text) => ({ rows: scoped(text, playoffSeeds) })],
     [/FROM "consolation_seeds"/, (text) => ({ rows: scoped(text, consolationSeeds) })],
-    [/FROM "trophies"/, () => ({ rows: champion === null ? [] : [{ team_id: champion }] })],
+    [/FROM "trophies"/, (text, params) => ({
+      rows: text.includes('"season" = $2') ? trophies.filter((r) => r.season === params[1]) : trophies,
+    })],
   ]).install(t);
 }
 
@@ -151,7 +153,7 @@ test('bracket: a champion Trophy row decides a level final over the home Team', 
   const res = await fetchBracket(t, {
     row: league({ season_status: 'complete' }),
     playoffSeeds: SIX_SEEDS,
-    champion: 3,
+    trophies: [{ team_id: 3, season: SEASON }],
     matchups: [...COMPLETE_BRACKET, game(5, 3, 1, 3, { week: REGULAR_WEEKS + 3, scores: [100, 100], final: true })],
   });
 
@@ -230,6 +232,39 @@ test('bracket: only the current season: a previous season\'s playoff games and s
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.playoff.seeds.map((s) => s.seed), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual(res.body.playoff.rounds.flatMap((r) => r.games).map((g) => g.matchupId), [1, 2]);
+});
+
+test('bracket: a previous season\'s champion Trophy does not decide this season\'s final', async (t) => {
+  const res = await fetchBracket(t, {
+    row: league({ season_status: 'complete' }),
+    playoffSeeds: SIX_SEEDS,
+    trophies: [{ team_id: 3, season: SEASON - 1 }],
+    matchups: [...COMPLETE_BRACKET, game(5, 3, 1, 3, { week: REGULAR_WEEKS + 3, scores: [100, 100], final: true })],
+  });
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.championTeamId, 1);
+});
+
+test('bracket: a pick\'em-only League never has a bracket, even once complete', async (t) => {
+  const res = await fetchBracket(t, { row: league({ season_status: 'complete', pickem_only: true }) });
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.created, false);
+  assert.equal(res.body.playoff, null);
+  assert.equal(res.body.consolation, null);
+});
+
+test('bracket: a legacy Consolation bracket with no seed rows still shows its games', async (t) => {
+  const res = await fetchBracket(t, {
+    row: league({ playoff_consolation: true }),
+    playoffSeeds: SIX_SEEDS,
+    matchups: [...roundOne(), ...CONSOLATION_GAMES],
+  });
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.consolation.seeds, []);
+  assert.deepEqual(res.body.consolation.rounds[0].games.map((g) => g.matchupId), [10, 11]);
 });
 
 test('bracket: a non-member gets a 403', async (t) => {
