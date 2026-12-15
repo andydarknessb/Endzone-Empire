@@ -122,6 +122,9 @@ function fromBox(box) {
   // counts some and not others, and when it does the returner's own Defense.defTD carries it
   // (2026 w14 LAC@LV counted, w12 NYG@IND not), so a returner adds only the return TDs beyond
   // his own defTD (#3411).
+  // shortcut: a man with a left-out return TD and a separate defensive TD in the same game
+  // under-credits his DEF by one until the nflverse correction, net against defTD minus
+  // interceptionTDs once a captured box shows Tank01 keeps the two apart.
   const returnTdCredit = {};
   const players = [];
   for (const entry of Object.values(playerStats)) {
@@ -134,11 +137,8 @@ function fromBox(box) {
     };
     players.push({ externalId, stats });
     const uncounted = stats.returnTDs - stats.idpDefensiveTD;
-    const rawTeam = entry.teamAbv || entry.team;
-    if (uncounted > 0 && rawTeam) {
-      const team = normalizeNflTeam(rawTeam);
-      returnTdCredit[team] = (returnTdCredit[team] || 0) + uncounted;
-    }
+    const team = normalizeNflTeam(entry.teamAbv || entry.team);
+    if (uncounted > 0 && team) returnTdCredit[team] = (returnTdCredit[team] || 0) + uncounted;
   }
 
   // One aggregate DST line per side. `blockedFG`/`blockedXP`/`blockedPunt` on a

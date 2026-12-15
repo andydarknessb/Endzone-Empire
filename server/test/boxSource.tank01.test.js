@@ -280,3 +280,11 @@ test('tank01BoxSource: two kick return TDs by a man whose defTD counts one credi
   const liveBox = tank01BoxSource.fromBox(box);
   assert.equal(liveBox.teamDefense.LAC.defensiveTD, 2);
 });
+
+test('tank01BoxSource: two punt return TDs Tank01 left out both reach the DEF (w12 NYG@IND, #3411)', () => {
+  const box = structuredClone(require('./fixtures/tank01-box-2026-w12-nyg-ind-final.json'));
+  box.playerStats['4427278'].Punting.puntReturnTD = '2';
+  const liveBox = tank01BoxSource.fromBox(box);
+  assert.equal(liveBox.teamDefense.NYG.defensiveTD, 2);
+  assert.equal(liveBox.teamDefense.IND.defensiveTD, 0);
+});
