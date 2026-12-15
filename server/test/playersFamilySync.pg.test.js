@@ -63,6 +63,14 @@ if (!ENABLED) {
   const { syncPlayers, syncPlayerSeasonStats } = require('../services/feedSyncRuns.service');
   const { syncNflverseWeek } = require('../services/nflverseSync.service');
   const { lastRun } = require('../modules/syncRun');
+  const nflverseSync = require('../services/nflverseSync.service');
+
+  // No test in this file may reach the real nflverse host: syncPlayers reads the nflverse snapshot (#3422).
+  test.beforeEach(() => {
+    test.mock.method(nflverseSync, 'fetchWeeklyRostersLastUpdated', async () => { throw new Error('offline'); });
+    test.mock.method(nflverseSync, 'fetchWeeklyRostersForSeason', async () => { throw new Error('offline'); });
+  });
+  test.afterEach(() => test.mock.restoreAll());
 
   // Disposable-DB-only marker values, well outside any real feed data, so
   // cleanup is exact and never touches another pg test file's fixtures.
