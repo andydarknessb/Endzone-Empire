@@ -40,8 +40,8 @@ import { PsButton, PsLinkButton, psRootSx, pixelSx } from '../../../shared/ui/pl
  * shown beside it, linked with aria-describedby. Unset leaves the control as it
  * was. The caller decides when the week may not advance (see `useAdvanceGate`). `onRetry` adds a "Try again" control to the reason, for a reason that is a failed check.
  *
- * `landed` (optional, #3412): set when a Play's Advance week button brought the viewer here
- * (?focus=advance-week), so the control scrolls itself into view.
+ * `landed` (optional, #3412): a value that changes each time a Play's Advance week button brought the viewer here
+ * (?focus=advance-week; the dashboard passes the location key), so the control scrolls itself into view on every press.
  * `notFinal` (optional, #3268): the labels of the week's games that are not final. Non-empty, the button stays
  * enabled behind a confirm that names them and says they lock as they stand, and Confirm forces the advance
  * (the server refuses an unforced advance while any game is not final). Empty or absent, the control is as above.

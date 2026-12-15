@@ -289,16 +289,19 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
 /* ------------------------------------------------------------------ *
  * Batched reads for the Home endpoints. Every read covers ALL of the *
  * viewer's leagues at once (= ANY), so the query count never grows   *
- * with the number of leagues. Three calls run once per league and    *
- * are the exceptions: the lineup status's Weekly projection read     *
- * (each fantasy league with a week in play); the waiver_claims       *
- * builder's availabilityFor read (each league with a pending claim); *
- * and leagueStatuses' decorateMatchups and advance_week's readiness  *
- * (each fantasy league with an open current-week matchup). Every    *
- * read of league data is scoped to *
- * the viewer through teams.owner_id. The schedule reads (kickoffs,   *
- * the Pick'em slate) are public NFL facts and run once per distinct  *
- * (season, week) in play, not per league.                            *
+ * with the number of leagues. Three kinds of read run once per       *
+ * league, each only for the leagues that meet its condition: the     *
+ * lineup status's Weekly projection read (each fantasy league with a *
+ * week in play); the waiver_claims builder's availabilityFor read    *
+ * (each league with a pending claim); and the open-matchup reads,    *
+ * leagueStatuses' decorateMatchups and advance_week's readiness      *
+ * (each fantasy league with an open current-week matchup). Every     *
+ * read of league data is scoped to the viewer through                *
+ * teams.owner_id, except advance_week's readiness Matchups read: one *
+ * query, scoped by league id, season and current week to the Leagues *
+ * the viewer commissions (the Home list's ids). The schedule reads   *
+ * (kickoffs, the Pick'em slate) are public NFL facts and run once    *
+ * per distinct (season, week) in play, not per league.               *
  *                                                                    *
  * Heavier services are required lazily inside each loader: the       *
  * digest requires this module at load time, and its load graph stays *
@@ -965,14 +968,16 @@ async function readyToAdvanceLeagueIds(db, leagues) {
   const fantasy = leagues.filter((l) => fantasyWeekApplies(l));
   if (fantasy.length === 0) return new Set();
   const { unsettledMatchupCount } = require('./settle.service');
+  // Each League's own season and current week, by id: no other season's or week's Matchups are read.
   const result = await db.query(
-    `SELECT "league_id", "season", "week", "final" FROM "matchups"
-     WHERE "league_id" = ANY($1) AND "week" = ANY($2)`,
-    [fantasy.map((l) => l.id), fantasy.map((l) => Number(l.current_week))]
+    `SELECT "matchups"."league_id", "matchups"."final" FROM "matchups"
+     JOIN unnest($1::int[], $2::int[], $3::int[]) AS "current"("league_id", "season", "week")
+       ON "current"."league_id" = "matchups"."league_id" AND "current"."season" = "matchups"."season"
+       AND "current"."week" = "matchups"."week"`,
+    [fantasy.map((l) => l.id), fantasy.map((l) => Number(l.current_season)), fantasy.map((l) => Number(l.current_week))]
   );
   const ready = await Promise.all(fantasy.map(async (league) => {
-    const weekRows = result.rows.filter((m) => Number(m.league_id) === Number(league.id)
-      && Number(m.season) === Number(league.current_season) && Number(m.week) === Number(league.current_week));
+    const weekRows = result.rows.filter((m) => Number(m.league_id) === Number(league.id));
     if (weekRows.every((m) => m.final)) return league.id;
     return (await unsettledMatchupCount({ leagueId: league.id, week: league.current_week }, db)) === 0 ? league.id : null;
   }));

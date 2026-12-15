@@ -178,12 +178,19 @@ for (const viewport of ['desktop', 'phone'] as const) {
   });
 }
 
-// A Play's "Advance week" button lands on the Advance control, in view (spec #3412).
+// A Play's "Advance week" button lands on the Advance control, in view, every time it is pressed (spec #3412).
 for (const viewport of ['desktop', 'phone'] as const) {
-  test(`advanceReady ${viewport}: the Advance week Play's button lands on the Advance control in view`, async ({ page }) => {
+  test(`advanceReady ${viewport}: the Advance week Play's button lands on the Advance control in view, and again on a second press`, async ({ page }) => {
     await openDashboard(page, 'advanceReady', viewport);
-    await page.locator('.cursor').getByRole('link', { name: /Advance week/ }).click();
-    await expect(page.getByRole('button', { name: 'Advance to Week 7' })).toBeInViewport();
+    const control = page.getByRole('button', { name: 'Advance to Week 7' });
+    const play = page.locator('.cursor').getByRole('link', { name: /Advance week/ });
+    await play.click();
+    await expect(control).toBeInViewport();
+    // Scroll the control away, then press the Play again on the same URL: it must scroll back.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(control).not.toBeInViewport();
+    await play.click();
+    await expect(control).toBeInViewport();
   });
 }
 

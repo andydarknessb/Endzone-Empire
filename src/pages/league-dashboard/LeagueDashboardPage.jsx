@@ -209,8 +209,10 @@ function DashboardBody({
   leagueId, league, teams, viewerTeamId,
 }) {
   const theme = useTheme();
-  // A Play's "Advance week" button lands here with ?focus=advance-week (spec #3412): the Advance control scrolls into view.
-  const landedOnAdvance = new URLSearchParams(useLocation().search).get('focus') === 'advance-week';
+  // A Play's "Advance week" button lands here with ?focus=advance-week (spec #3412). The landing is the location key, which
+  // changes on every press, so each press brings the Advance control into view again, not only the first.
+  const location = useLocation();
+  const landedOnAdvance = new URLSearchParams(location.search).get('focus') === 'advance-week' ? location.key : null;
   const phone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   // Set by Recent activity once its feed resolves short of the standings (#1998); false while loading,
   // so the row starts two columns.

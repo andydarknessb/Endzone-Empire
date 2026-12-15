@@ -115,7 +115,7 @@ function world(t, {
     [/FROM "join_requests"/, () => ({ rows: JOIN_ROWS })],
     [/FROM "waiver_claims"/, () => ({ rows: claims })],
     // advance_week's readiness read: no open Matchups anywhere unless a test says so.
-    [/^SELECT "league_id", "season", "week", "final" FROM "matchups"/, () => ({ rows: [] })],
+    [/^SELECT "matchups"\."league_id", "matchups"\."final" FROM "matchups"/, () => ({ rows: [] })],
   ]);
   fake.install(t);
   return fake;
@@ -219,7 +219,7 @@ const matchups = (league, finals) => finals.map((final, i) => ({
 // What the readiness read answers: every League's current-week Matchups in one read, and for a League
 // with an open one, its own row and Matchups (settle.unsettledMatchupCount's reads).
 const readiness = (league, finals) => [
-  [/^SELECT "league_id", "season", "week", "final" FROM "matchups"/, () => ({ rows: matchups(league, finals) })],
+  [/^SELECT "matchups"\."league_id", "matchups"\."final" FROM "matchups"/, () => ({ rows: matchups(league, finals) })],
   [/^SELECT \* FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [league] })],
   [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND/, () => ({ rows: matchups(league, finals) })],
 ];
@@ -241,6 +241,23 @@ test('a Commissioner whose week is final gets an advance_week item due at the ne
     cta: { label: 'Advance week', to: '/league/71?focus=advance-week' },
     progress: null,
   });
+});
+
+test('a week whose open Matchups are all played, not final, gets the item: the unsettledMatchupCount path', async (t) => {
+  // settleWeek is the only writer of a final Matchup, and it advances the week in the same transaction, so a
+  // finished but not yet advanced week has open Matchups whose starters' games are all final (status played).
+  const expectedFinal = require('../services/expectedFinal.service');
+  t.mock.method(expectedFinal, 'expectedFinalsForWeek', async ({ teamIds }) => new Map(
+    teamIds.map((id) => [Number(id), { starters: [{ gameState: 'final', availability: {} }] }]),
+  ));
+  const fake = world(t, {
+    leagues: [COMMISSIONED], overrides: [...readiness(COMMISSIONED, [false, false]), ...KICKOFFS_THROUGH_WEEK5],
+  });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body).title, 'Week 4 is ready to advance');
+  // The per-League read ran: the all-final shortcut never reads the League row.
+  assert.equal(fake.matching(/^SELECT \* FROM "leagues" WHERE "id" = \$1$/).length, 1);
 });
 
 test('the same League after that kickoff gets the item with no deadline, untimed', async (t) => {
@@ -273,18 +290,24 @@ test('a co-commissioner, a league_commissioners grant rather than the creator, g
 test('a member who is not a Commissioner gets no advance_week item', async (t) => {
   const member = { ...COMMISSIONED, is_commissioner: false, is_owner: false };
   world(t, { leagues: [member], overrides: [...readiness(member, [true, true]), ...KICKOFFS_THROUGH_WEEK5] });
-  assert.equal(advanceItem((await get()).body), undefined);
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
 });
 
 test('a week with one Matchup still live gets no advance_week item', async (t) => {
   world(t, { leagues: [COMMISSIONED], overrides: [...readiness(COMMISSIONED, [true, false]), ...KICKOFFS_THROUGH_WEEK5] });
-  assert.equal(advanceItem((await get()).body), undefined);
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
 });
 
 test('a pick\'em-only League gets no advance_week item', async (t) => {
   const pickem = { ...LEAGUES.pickem, is_commissioner: true, is_owner: true };
   world(t, { leagues: [pickem], overrides: readiness(pickem, [true, true]) });
-  assert.equal(advanceItem((await get()).body), undefined);
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
 });
 
 test('an info item due today is listed but leaves out of total and dueToday', async (t) => {
