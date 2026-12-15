@@ -54,14 +54,14 @@ const game = (id, round, home, away, {
 // Stored seeds for the given Teams, in order: the first is seed 1.
 const seedRows = (teamIds, season = SEASON) => teamIds.map((team_id, i) => ({ team_id, seed: i + 1, season }));
 
-function bracketWorld(t, { row = league(), matchups = [], playoffSeeds = [], consolationSeeds = [], trophies = [], member = true } = {}) {
+function bracketWorld(t, { row = league(), teams = TEAMS, matchups = [], playoffSeeds = [], consolationSeeds = [], trophies = [], member = true } = {}) {
   const scoped = (text, rows) => (
     text.includes('"leagues"."current_season"') ? rows.filter((r) => r.season === row.current_season) : rows
   );
   return createFakePool([
     [/^SELECT 1 FROM "teams" WHERE "league_id" = \$1 AND "owner_id" = \$2/, () => ({ rows: member ? [{ 1: 1 }] : [] })],
     [/^SELECT \* FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [row] })],
-    [/^SELECT "id", "name" FROM "teams"/, () => ({ rows: TEAMS })],
+    [/^SELECT "id", "name" FROM "teams"/, () => ({ rows: teams })],
     [/FROM "matchups"/, (text, params) => ({
       rows: text.includes('"season" = $2') ? matchups.filter((m) => m.season === params[1]) : matchups,
     })],
@@ -221,7 +221,9 @@ test('bracket: before Advance week creates it, created is false and both bracket
 
 test('bracket: only the current season: a previous season\'s playoff games and seeds stay out', async (t) => {
   const res = await fetchBracket(t, {
+    row: league({ playoff_consolation: true }),
     playoffSeeds: [...SIX_SEEDS, ...seedRows([6, 5, 4, 3, 2, 1], 2025)],
+    consolationSeeds: [...seedRows([7, 8, 9, 10]), ...seedRows([1, 2, 3, 4], 2025)],
     matchups: [
       ...roundOne(),
       game(90, 1, 1, 2, { season: 2025, scores: [70, 60], final: true }),
@@ -231,7 +233,26 @@ test('bracket: only the current season: a previous season\'s playoff games and s
 
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.playoff.seeds.map((s) => s.seed), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(res.body.consolation.seeds.map((s) => s.teamId), [7, 8, 9, 10]);
   assert.deepEqual(res.body.playoff.rounds.flatMap((r) => r.games).map((g) => g.matchupId), [1, 2]);
+});
+
+test('bracket: a League with fewer Teams than playoff slots plays a bracket of its own size', async (t) => {
+  // Four Teams in a six-slot League: Advance week plays two rounds, so the bracket has two.
+  const res = await fetchBracket(t, {
+    row: league({ season_status: 'complete' }),
+    teams: TEAMS.slice(0, 4),
+    playoffSeeds: seedRows([1, 2, 3, 4]),
+    matchups: [
+      game(1, 1, 1, 4, { scores: [90, 80], final: true }),
+      game(2, 1, 2, 3, { scores: [70, 60], final: true }),
+      game(3, 2, 1, 2, { scores: [100, 100], final: true }),
+    ],
+  });
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.playoff.rounds.length, 2);
+  assert.equal(res.body.championTeamId, 1);
 });
 
 test('bracket: a previous season\'s champion Trophy does not decide this season\'s final', async (t) => {
@@ -267,10 +288,13 @@ test('bracket: a legacy Consolation bracket with no seed rows still shows its ga
   assert.deepEqual(res.body.consolation.rounds[0].games.map((g) => g.matchupId), [10, 11]);
 });
 
-test('bracket: a non-member gets a 403', async (t) => {
-  const res = await fetchBracket(t, { member: false, playoffSeeds: SIX_SEEDS, matchups: roundOne() });
+test('bracket: a non-member gets a 403 before any League data is read', async (t) => {
+  const fake = bracketWorld(t, { member: false, playoffSeeds: SIX_SEEDS, matchups: roundOne() });
+  const res = await request(app).get('/api/league/1/bracket').set('Authorization', authed);
 
   assert.equal(res.status, 403, JSON.stringify(res.body));
+  assert.equal(fake.calls.length, 1);
+  assert.match(fake.calls[0].text, /^SELECT 1 FROM "teams"/);
 });
 
 test('bracket: a non-numeric league id is a 400', async (t) => {

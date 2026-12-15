@@ -99,7 +99,8 @@ async function getLeagueBracket({ leagueId }) {
     teamNames,
     matchups: playoffMatchups,
     regularWeeks,
-    size: league.playoff_teams,
+    // Advance week seeds min(playoff_teams, Teams) (settle.service), so the bracket is no bigger than the field.
+    size: Math.min(league.playoff_teams, teamNames.size),
     // The champion Trophy holder when awarded, else the rule decideChampion applies to this final.
     winnerOfLast: (m) => trophyTeamId ?? decideChampion([m]).teamId,
   });
