@@ -19,17 +19,24 @@ const LEAGUE = {
 const SECOND_BODY = 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before then.';
 
 // `fail`: League ids whose readiness read throws. `kickoffs`: the next week's Kickoff times (none = no schedule yet).
+// `failKickoffReads`: how many of the next Kickoff reads throw.
 function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }], fail = [], kickoffs = [KICKOFF] } = {}) {
-  const state = { leagues, ready, coCommissioners, fail, kickoffs, ledger: [], sent: [], now: null };
+  const state = { leagues, ready, coCommissioners, fail, kickoffs, failKickoffReads: 0, ledger: [], sent: [], now: null };
   t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) => {
     if (rows.some((l) => state.fail.includes(l.id))) throw new Error('readiness read failed');
     return new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id)));
   });
-  t.mock.method(homeStatus, 'loadWeekKickoffs', async (db, { weeks }) => new Map(weeks.map(
-    ({ season, week }) => [`${season}:${week}`, {
-      byTeam: new Map(state.kickoffs.map((at, i) => [`T${i}`, at])), last: state.kickoffs[0] ?? null,
-    }]
-  )));
+  t.mock.method(homeStatus, 'loadWeekKickoffs', async (db, { weeks }) => {
+    if (state.failKickoffReads > 0) {
+      state.failKickoffReads -= 1;
+      throw new Error('kickoff read failed');
+    }
+    return new Map(weeks.map(
+      ({ season, week }) => [`${season}:${week}`, {
+        byTeam: new Map(state.kickoffs.map((at, i) => [`T${i}`, at])), last: state.kickoffs[0] ?? null,
+      }]
+    ));
+  });
   createFakePool([
     [/^SELECT \* FROM "leagues"/, () => ({ rows: state.leagues })],
     [/FROM "league_commissioners"/, () => ({ rows: state.coCommissioners })],
@@ -183,6 +190,23 @@ test('a League whose readiness read fails does not stop the other Leagues or the
 
   await tick(state, '2026-12-21T12:00:00Z');
   assert.deepEqual(state.sent.map((s) => s.payload.url), [
+    '/#/league/8?focus=advance-week',
+    '/#/league/8?focus=advance-week',
+  ]);
+});
+
+test('a second-send Kickoff read that fails for one League does not stop the next League\'s second send', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const OTHER = { ...LEAGUE, id: 8, name: 'Pigskin', owner_id: 33 };
+  const state = world(t, { leagues: [LEAGUE, OTHER], ready: [7, 8] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.equal(state.sent.length, 4, 'both Leagues get their first sends');
+
+  // Nothing is ready now, so the tick's only Kickoff reads are the second pass's; the first one fails.
+  state.ready = [];
+  state.failKickoffReads = 1;
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual(state.sent.slice(4).map((s) => s.payload.url), [
     '/#/league/8?focus=advance-week',
     '/#/league/8?focus=advance-week',
   ]);
