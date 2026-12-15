@@ -151,9 +151,8 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
  * constant number of write statements per unit, independent of row count, so
  * the hold under 23004 stays short enough that a concurrent holder's wait
  * cannot reach the endzone_app role's statement_timeout (30 s; the pooler drops
- * pool.js's, SQLSTATE
- * 57014). `ON CONFLICT DO UPDATE` raises 21000 if the same `external_id`
- * appears twice in one statement, so a duplicate key within the batch is
+ * pool.js's, SQLSTATE 57014). `ON CONFLICT DO UPDATE` raises 21000 if the same
+ * `external_id` appears twice in one statement, so a duplicate key within the batch is
  * deduped in JS first (last row wins, keyed by the NUMERIC external_id - the
  * actual ::int[] conflict target - so '4432' and '04432' collide) and counted
  * once in `playersUpserted`. An empty batch issues no write statement.
@@ -634,10 +633,10 @@ async function applyInjuryUnit(
   // wait ends when the other sync's transaction finishes (no network I/O
   // inside either transaction, so it is short) OR when statement_timeout
   // fires (the endzone_app role's, 30 s, shared by the web and the worker: the
-  // transaction-mode pooler drops the one pool.js sends; it counts lock-wait time),
-  // whichever comes first. The designation
-  // write below is a SINGLE bulk statement (#929), not the ~3,000 sequential
-  // single-row writes the per-player loop once took. The lock is
+  // transaction-mode pooler drops the one pool.js sends; it counts lock-wait
+  // time), whichever comes first. The designation write below is a SINGLE
+  // bulk statement (#929), not the ~3,000 sequential single-row writes the
+  // per-player loop once took. The lock is
   // transaction-scoped, so it is held for the whole transaction: the scan,
   // that one bulk write, and the IR flag pass (flagRecoveredIrStashes, still
   // inside this transaction below - a select over the current IR stashes plus

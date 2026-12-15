@@ -127,8 +127,8 @@ function buildSeasonStatUpdates(players, entries, season) {
  * not `withAdvisoryLock` (try-and-skip) - this writer must WAIT for the lock
  * rather than skip a season's sync, per the registry comment. The wait is
  * still bounded by the `endzone_app` role's `statement_timeout` (30 s; the pooler
- * drops pool.js's), SQLSTATE 57014, like every other direct 23004 taker: a season that loses
- * that race rolls back cleanly and is captured below as `{ season, error }`,
+ * drops pool.js's), SQLSTATE 57014, like every other direct 23004 taker: a season
+ * that loses that race rolls back cleanly and is captured below as `{ season, error }`,
  * not left half-written. One transaction per season, matching
  * `syncSeasonStats`'s existing one-statement-per-season loop and its own
  * per-season error capture below: a failure here rejects this call and is

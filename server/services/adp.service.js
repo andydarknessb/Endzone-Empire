@@ -347,8 +347,8 @@ async function fetchAdpUnit(fmt, teams, year, day) {
  * so it is short) OR when statement_timeout fires, whichever comes first:
  * the endzone_app role's statement_timeout, 30 s, shared by the web and the worker
  * (the transaction-mode pooler drops the one pool.js sends, #3266), and it counts
- * lock-wait time, so a lock blocked past the limit is
- * CANCELLED with SQLSTATE 57014, not parked. 57014 is not in dbRetry's
+ * lock-wait time, so a lock blocked past the limit is CANCELLED with SQLSTATE 57014,
+ * not parked. 57014 is not in dbRetry's
  * TRANSIENT_CODES, so that sync fails (rolls back to the previous ADP values,
  * records ok=false) rather than retrying. Both sides of this lock now hold it
  * for a small, fixed number of statements across their whole transaction -

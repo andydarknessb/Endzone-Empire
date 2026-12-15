@@ -102,9 +102,9 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
     //
     // BLOCKING wait, same as the reconcile: the endzone_app role's
     // statement_timeout, 30 s (the pooler drops pool.js's), bounds it, and it
-    // counts lock-wait time, so a wait
-    // blocked past the limit is CANCELLED with SQLSTATE 57014, not parked -
-    // the transaction rolls back and this run's trophies (including, on the
+    // counts lock-wait time, so a wait blocked past the limit is CANCELLED with
+    // SQLSTATE 57014, not parked - the transaction rolls back and this run's
+    // trophies (including, on the
     // season's final week, the season-level set below) are not written and
     // nothing here retries them. The hold now spans the season-level block
     // when the season is complete, longer than the reconcile's own "small,
