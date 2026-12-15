@@ -213,8 +213,10 @@ if (!ENABLED) {
     // (no team twice in a week, so no (season, week, team) conflict), which is
     // 576 sequential upserts in one transaction. The fetch phase itself
     // (outside the lock) stays quick, answered from memory. Keep this well
-    // under pool.js's statement_timeout (15s web / 30s worker): run B's own
-    // lock-wait is a statement on that same timeout, so a GAME_COUNT large
+    // under the statement_timeout that applies here: this test connects directly
+    // to a PG* database, where pool.js's own 15 s applies (in production the
+    // endzone_app role's 30 s applies behind the pooler). Run B's own lock-wait
+    // is a statement on that same timeout, so a GAME_COUNT large
     // enough to push run A's transaction past it would fail run B with
     // SQLSTATE 57014 instead of proving anything about the lock.
     const codes = [...OUR_TEAM_CODES];

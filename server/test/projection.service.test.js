@@ -2930,6 +2930,31 @@ test('invalidation on the pool rolls the delete back and returns the client clea
   fake.assertClean();
 });
 
+// #3425: a failed ROLLBACK logs under the call's own label, so the line names the allowance wrapper.
+test('invalidation whose ROLLBACK also fails logs under withLongStatementAllowance and destroys the client', async (t) => {
+  const fake = createFakePool([
+    [/^SET LOCAL statement_timeout\b/, () => ({ rows: [] })],
+    [/^DELETE FROM "projection_runs"/, () => { throw new Error('delete failed'); }],
+    [/^ROLLBACK$/, () => { throw new Error('rollback failed'); }],
+  ]).install(t);
+  const logged = [];
+  const originalError = console.error;
+  console.error = (...args) => { logged.push(args); };
+  try {
+    await assert.rejects(
+      projection.invalidateWeeklyProjectionRuns({ season: 2026, fromWeek: 4, client: pool }),
+      /delete failed/,
+    );
+  } finally {
+    console.error = originalError;
+  }
+  assert.ok(
+    logged.some((args) => String(args[0]).startsWith('[withLongStatementAllowance] ROLLBACK failed')),
+    `expected the rollback line under withLongStatementAllowance, got ${JSON.stringify(logged)}`,
+  );
+  assert.ok(fake.releaseArgs()[0] instanceof Error, 'the client is destroyed, not returned to the pool');
+});
+
 test('the invalidation allowance is exactly 120 s, on the pool path too', async (t) => {
   const fake = createFakePool([
     [/^SET LOCAL\b/, () => ({ rows: [] })],
