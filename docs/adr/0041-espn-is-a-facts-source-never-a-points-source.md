@@ -150,3 +150,34 @@ nothing on the card blocks on ESPN.
   #1995 entry's "no source lists elevations" for the reversion side only:
   nflverse is a second opinion for Active -> Practice squad, with the
   elevation-window exception, and never a source of any other status.
+
+## Amendment (#3422)
+
+- 2026-12-15. ESPN's team roster doc can file a player under one club's
+  practice squad while he plays for another. Devin Singletary (`players.id`
+  222, ESPN athlete 4040761) read as Kansas City practice squad from
+  2026-12-07 while he played for the Giants: ESPN's Week 14 box score and
+  depth chart, and nflverse's weekly file (`ACT` at every week listed), all
+  had him on NYG, and ESPN's live NYG document did not list him. The #2487
+  amendment's sentence that nflverse `ACT` changes nothing is superseded for
+  this one case and for no other. The roster-status Sync run and the daily
+  player sync now move an ESPN Practice squad row to Active on club B, and
+  write `players.nfl_team` as B, when all three of these hold for the athlete:
+  1. ESPN's roster document lists him in the `practiceSquad` group of club A.
+  2. nflverse's weekly roster file lists him, by `espn_id`, as `ACT` at the
+     file's latest week on club B, a club other than A. Clubs compare through
+     the Team code fold (`normalizeNflTeam`), so WSH and WAS are one club.
+  3. His newest `player_depth_chart` row is on club B and was captured within
+     48 hours. `captured_date` is a calendar day, so the row counts from the
+     local day the 48-hour window opens.
+  The depth chart is the tiebreaker because nflverse's latest-week row lags a
+  real move: a player cut on Tuesday and signed to another club's practice
+  squad on Wednesday still reads `ACT` on the old club until the next week's
+  rows land, while ESPN's depth chart drops a released player promptly. When
+  any condition fails, or the nflverse snapshot is null, ESPN's row is written
+  exactly as before. Every other ESPN status is unchanged: a `reserve` or
+  `suspended` row is never moved, and the #2487 override and its elevation
+  window behave as they did. The roster-status unit reports these moves as
+  `nflverseActive`, beside `nflversePracticeSquad`, so a run's record shows
+  how many fired. No migration and no repair script: the next daily run
+  rewrites player 222's status and team.

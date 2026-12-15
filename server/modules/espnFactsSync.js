@@ -47,6 +47,44 @@ async function loadPlayerIdsByExternalId(client, athleteIds) {
   return new Map(result.rows.map((r) => [r.external_id, r.id]));
 }
 
+/**
+ * #3422: the newest `player_depth_chart` row of each player (`{ teamCode, capturedDate }`), one query for the
+ * unit's transaction. `captured_date` is read as its `YYYY-MM-DD` text so no driver date parsing is involved.
+ */
+async function loadLatestDepthCharts(client, playerIds) {
+  if (playerIds.length === 0) return new Map();
+  const result = await client.query(
+    `SELECT DISTINCT ON ("player_id") "player_id", "team_code", to_char("captured_date", 'YYYY-MM-DD') AS "captured_date"
+     FROM "player_depth_chart" WHERE "player_id" = ANY($1::int[])
+     ORDER BY "player_id", "captured_date" DESC`,
+    [playerIds]
+  );
+  return new Map(result.rows.map((r) => [r.player_id, { teamCode: r.team_code, capturedDate: r.captured_date }]));
+}
+
+/**
+ * #3422 (ADR 0041 amendment): the club each ESPN practice-squad athlete in `rows` moves to Active on, keyed by ESPN
+ * athlete id. Empty without an nflverse snapshot, and the depth chart is read only when a practice-squad athlete
+ * has a stored player row. `playerIdOf(athleteId)` resolves our `players.id`.
+ */
+async function practiceSquadMovesToActive(client, rows, { playerIdOf, nflverse, now }) {
+  const moves = new Map();
+  const squad = rows.filter((r) => r.rosterStatus === 'practice_squad' && playerIdOf(r.athleteId)
+    && nflverseRosterStatus.nflverseActiveElsewhere(nflverse, { athleteId: r.athleteId, teamCode: r.teamCode }));
+  if (squad.length === 0) return moves;
+  const depthCharts = await loadLatestDepthCharts(client, squad.map((r) => playerIdOf(r.athleteId)));
+  for (const row of squad) {
+    const club = nflverseRosterStatus.nflverseSaysActiveElsewhere(nflverse, {
+      athleteId: row.athleteId,
+      teamCode: row.teamCode,
+      depthChart: depthCharts.get(playerIdOf(row.athleteId)),
+      now,
+    });
+    if (club) moves.set(Number(row.athleteId), club);
+  }
+  return moves;
+}
+
 // A team fetch resolving `null` (ESPN failure, Ruling item 4) three times in
 // a row is treated as the host being down/blocking rather than 29 more
 // independent bad-luck teams, and the sweep stops rather than burning the
@@ -207,31 +245,44 @@ async function runDepthChartSync({ now = new Date(), transport } = {}) {
  *
  * #2487: a unit may carry `nflverse` (see `loadNflverseSnapshot`); an ESPN
  * Active row it overrides is written as Practice squad and counted in
- * `nflversePracticeSquad`.
+ * `nflversePracticeSquad`. #3422: a Practice squad row `practiceSquadMovesToActive` moves is written Active on the club it moves to,
+ * counted in `nflverseActive`.
  */
 function applyRosterStatusUnit(capturedDate, now = new Date()) {
   return async function applyUnit(client, { teamCode, rows, nflverse = null }) {
     const idByExternalId = await loadPlayerIdsByExternalId(client, rows.map((r) => r.athleteId));
+    const moves = await practiceSquadMovesToActive(client, rows, {
+      playerIdOf: (athleteId) => idByExternalId.get(Number(athleteId)),
+      nflverse,
+      now,
+    });
     const playerIds = [];
     const teamCodes = [];
     const statuses = [];
     const capturedDates = [];
     let nflversePracticeSquad = 0;
+    let nflverseActive = 0;
     for (const row of rows) {
       if (!row.rosterStatus) continue; // a group we don't map: on the roster, but no status to record
       const playerId = idByExternalId.get(Number(row.athleteId));
       if (!playerId) continue; // ESPN reports an athlete we don't roster - skip, don't invent a player
       let status = row.rosterStatus;
-      if (status === 'active' && nflverseRosterStatus.nflverseSaysPracticeSquad(nflverse, { athleteId: row.athleteId, teamCode, now })) {
+      let rowTeam = row.teamCode;
+      const club = moves.get(Number(row.athleteId));
+      if (club) {
+        status = 'active';
+        rowTeam = club;
+        nflverseActive += 1;
+      } else if (status === 'active' && nflverseRosterStatus.nflverseSaysPracticeSquad(nflverse, { athleteId: row.athleteId, teamCode, now })) {
         status = 'practice_squad';
         nflversePracticeSquad += 1;
       }
       playerIds.push(playerId);
-      teamCodes.push(row.teamCode);
+      teamCodes.push(rowTeam);
       statuses.push(status);
       capturedDates.push(capturedDate);
     }
-    if (playerIds.length === 0) return { teamCode, written: 0, nflversePracticeSquad };
+    if (playerIds.length === 0) return { teamCode, written: 0, nflversePracticeSquad, nflverseActive };
     const result = await client.query(
       `INSERT INTO "player_nfl_roster_status" ("player_id", "team_code", "roster_status", "captured_date")
        SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::date[])
@@ -243,7 +294,7 @@ function applyRosterStatusUnit(capturedDate, now = new Date()) {
                IS DISTINCT FROM (EXCLUDED."roster_status", EXCLUDED."team_code")`,
       [playerIds, teamCodes, statuses, capturedDates]
     );
-    return { teamCode, written: result.rowCount, nflversePracticeSquad };
+    return { teamCode, written: result.rowCount, nflversePracticeSquad, nflverseActive };
   };
 }
 
@@ -251,7 +302,7 @@ function applyRosterStatusUnit(capturedDate, now = new Date()) {
  * nflverse's weekly roster file as the second opinion `applyRosterStatusUnit`
  * reads (#2487): the ESPN ids it lists DEV at its latest week, the file's own
  * clock, and each team's next kickoff (the earliest `nfl_games` row from 5 hours
- * ago on). Fetched once per run, outside any transaction (ADR 0036). Any
+ * ago on). Fetched once per run of each job that reads it (the roster-status run and the player sync), outside any transaction (ADR 0036). Any
  * failure is logged and resolves `null`: the run then writes ESPN's statuses
  * exactly as before and never fails over nflverse.
  */
@@ -270,11 +321,12 @@ async function loadNflverseSnapshot(now) {
     );
     return {
       practiceSquadIds: nflverseRosterStatus.latestWeekPracticeSquadIds(rows),
+      activeTeamById: nflverseRosterStatus.latestWeekActiveTeams(rows),
       updatedAt,
       nextKickoffByTeam: new Map(kickoffs.rows.map((r) => [r.team_code, new Date(r.kickoff_at)])),
     };
   } catch (err) {
-    console.warn('roster status sync: nflverse weekly rosters unavailable, using ESPN alone:', err.message);
+    console.warn('nflverse weekly rosters unavailable, using ESPN alone:', err.message);
     return null;
   }
 }
@@ -404,4 +456,6 @@ module.exports = {
   runRosterStatusSync,
   runOwnershipSync,
   sharedRosterSweep,
+  loadNflverseSnapshot,
+  practiceSquadMovesToActive,
 };

@@ -30,7 +30,7 @@ const {
 const { aggregateSeasonStats } = require('./seasonSummary.service');
 const tank01BoxSource = require('./tank01BoxSource');
 const espnAthleteClient = require('../modules/espnAthleteClient');
-const { sharedRosterSweep } = require('../modules/espnFactsSync');
+const { sharedRosterSweep, loadNflverseSnapshot, practiceSquadMovesToActive } = require('../modules/espnFactsSync');
 
 // Fantasy-relevant positions — an ESPN team roster lists every position (OL, C,
 // G, ...); only these are useful in a lineup. Individual defenders (DL/LB/DB
@@ -134,7 +134,8 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
     lock: PLAYERS_BULK_WRITE_LOCK,
     fetch: async () => {
       const { units, complete } = await sweep();
-      return { units: [{ season, rows: units.flatMap((u) => u.rows), complete }], detail: { complete } };
+      const nflverse = await loadNflverseSnapshot(now);
+      return { units: [{ season, rows: units.flatMap((u) => u.rows), complete, nflverse }], detail: { complete } };
     },
     apply: (client, unit) => applySyncPlayersUnit(client, unit, now),
   });
@@ -156,18 +157,25 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
  * actual ::int[] conflict target - so '4432' and '04432' collide) and counted
  * once in `playersUpserted`. An empty batch issues no write statement.
  */
-async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete = false }, now = new Date()) {
+async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete = false, nflverse = null }, now = new Date()) {
   const existing = await client.query(
     `SELECT "id", "external_id", "name", "position", "nfl_team" FROM "players" WHERE "external_id" IS NOT NULL`
   );
   const existingByExternalId = new Map(existing.rows.map((row) => [Number(row.external_id), row]));
+  // #3422: a practice-squad athlete nflverse and ESPN's depth chart place on another club is written onto that club.
+  const moves = await practiceSquadMovesToActive(client, rosterRows, {
+    playerIdOf: (athleteId) => existingByExternalId.get(Number(athleteId))?.id,
+    nflverse,
+    now,
+  });
+  const movedRows = rosterRows.map((raw) => (moves.has(Number(raw.athleteId)) ? { ...raw, teamCode: moves.get(Number(raw.athleteId)) } : raw));
 
   let skipped = 0;
   const byExternalId = new Map();
   // Every athlete on any roster, fantasy position or not: a stored player ESPN
   // still rosters is never a clear candidate, whatever position ESPN lists.
   const onRoster = new Set();
-  for (const raw of rosterRows) {
+  for (const raw of movedRows) {
     onRoster.add(Number(raw.athleteId));
     const parsed = normalizeRosterRow(raw);
     if (parsed) {

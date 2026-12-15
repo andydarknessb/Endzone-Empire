@@ -26,6 +26,61 @@ const rosterRow = (athleteId, teamCode, extra = {}) => ({
 });
 const sweepOf = (rows, complete = true) => async () => ({ units: [{ teamCode: 'ANY', rows }], complete });
 
+// No test here may reach the real nflverse host: the default is a failed fetch (the #2487 file's convention).
+const nflverseSync = require('../services/nflverseSync.service');
+test.beforeEach(() => {
+  test.mock.method(nflverseSync, 'fetchWeeklyRostersLastUpdated', async () => { throw new Error('offline'); });
+  test.mock.method(nflverseSync, 'fetchWeeklyRostersForSeason', async () => { throw new Error('offline'); });
+  test.mock.method(console, 'warn', () => {});
+});
+test.afterEach(() => test.mock.restoreAll());
+
+// #3422: a practice-squad athlete nflverse lists ACT on another club, with his newest depth chart there too, is
+// written onto that club. Returns the sync result and the nfl_team written for him (null when no row was written).
+const MOVER_ID = 1001;
+async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = true, depthTeam = 'NYG' } = {}) {
+  if (nflverseOnline) {
+    nflverseSync.fetchWeeklyRostersLastUpdated.mock.mockImplementation(async () => '2026-12-15 08:00:00 EST');
+    nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => [
+      { week: '7', status: 'ACT', espn_id: String(MOVER_ID), team: 'NYG' },
+    ]);
+  }
+  let teams = null;
+  createFakePool([
+    [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
+    [/FROM "nfl_games"/, () => ({ rows: [] })],
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: '2026-12-15' }] })],
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 11, external_id: String(MOVER_ID), name: 'Mover', position: 'WR', nfl_team: 'KC' }] }), 'client'],
+    [select('leagues'), () => ({ rows: [] }), 'client'],
+    [insert('players'), (text, params) => { teams = params[3]; return { rows: [] }; }, 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+  const result = await syncPlayers({
+    season: 2026,
+    now: new Date('2026-12-15T14:00:00Z'),
+    sweep: sweepOf([rosterRow(MOVER_ID, 'KC', { rosterStatus })]),
+  });
+  return { result, team: teams ? teams[0] : null };
+}
+
+test('syncPlayers (#3422): a KC practice-squad athlete nflverse lists ACT on NYG, depth chart on NYG, is written NYG', async (t) => {
+  const { result, team } = await syncMover(t);
+  assert.equal(team, 'NYG');
+  assert.equal(result.teamChanges, 1);
+});
+
+test('syncPlayers (#3422): without the nflverse snapshot the same roster row is written KC, as today', async (t) => {
+  const { result, team } = await syncMover(t, { nflverseOnline: false });
+  assert.equal(team, 'KC');
+  assert.equal(result.teamChanges, 0);
+});
+
+test('syncPlayers (#3422): an ESPN reserve row with the same nflverse and depth-chart facts keeps KC', async (t) => {
+  const { team } = await syncMover(t, { rosterStatus: 'reserve' });
+  assert.equal(team, 'KC');
+});
+
 // The following moved from scoring.service.test.js (#1506, spec #1492): all
 // exercise feedSyncRuns.service.js, the feed Sync run jobs module.
 

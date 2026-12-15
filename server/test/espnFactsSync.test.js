@@ -446,7 +446,7 @@ test('runRosterStatusSync: an athlete ESPN reports that we do not roster is skip
   ]).install(t);
 
   const result = await runRosterStatusSync({ transport: rosterTransport() });
-  assert.deepEqual(result, { status: 'ok', results: [{ teamCode: 'NYG', written: 0, nflversePracticeSquad: 0 }] });
+  assert.deepEqual(result, { status: 'ok', results: [{ teamCode: 'NYG', written: 0, nflversePracticeSquad: 0, nflverseActive: 0 }] });
   assert.equal(fake.matching(insert('player_nfl_roster_status')).length, 0);
 });
 
@@ -740,4 +740,69 @@ test('runRosterStatusSync: an unparseable nflverse timestamp is a null snapshot'
     nextKickoff: '2026-10-25T17:00:00Z',
   });
   assert.equal(statusOf(NYG_OFFENSE_ID), 'active');
+});
+
+// ---------------------------------------------------------------------------
+// #3422: an ESPN practice-squad athlete that nflverse lists ACT on another club,
+// with his newest depth chart on that club inside 48 hours, reads Active there.
+// ---------------------------------------------------------------------------
+
+const KC_ROSTER_URL = /\/teams\/12\/roster$/;
+const SINGLETARY_ID = 4040761;
+
+/** KC's roster with Singletary in `group` (ESPN's document shape, #3422). */
+const kcRoster = (group) => ({
+  data: { athletes: [{ position: group, items: [{ id: String(SINGLETARY_ID), fullName: 'Devin Singletary' }] }] },
+});
+
+/** KC answers `kc`; every other team answers empty. */
+function kcTransport(kc) {
+  return { get: async (url) => (KC_ROSTER_URL.test(url) ? kc : emptyRoster) };
+}
+
+/** Runs the roster-status sync with nflverse ACT for Singletary on `actTeam` and his newest depth chart on `depthTeam` at `depthDate`. */
+async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthDate = '2026-12-15' }) {
+  nflverseSync.fetchWeeklyRostersLastUpdated.mock.mockImplementation(async () => '2026-12-15 08:00:00 EST');
+  nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => [
+    { week: '6', status: 'ACT', espn_id: String(SINGLETARY_ID), team: actTeam },
+    { week: '7', status: 'ACT', espn_id: String(SINGLETARY_ID), team: actTeam },
+  ]);
+  let written;
+  createFakePool([
+    [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
+    [PLAYERS_BY_EXTERNAL_ID, (text, params) => ({ rows: params[0].map((id) => ({ id: id + 1000, external_id: id })) })],
+    [/FROM "nfl_games"/, () => ({ rows: [] })],
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] })],
+    [insert('player_nfl_roster_status'), (text, params) => { written = params; return { rowCount: params[0].length }; }],
+    [insert('data_sync_runs'), () => ({ rows: [{ id: 1 }] })],
+    [/FROM "leagues"/, () => ({ rows: [] })],
+  ]).install(t);
+  const result = await runRosterStatusSync({ now: new Date('2026-12-15T14:00:00Z'), transport: kcTransport(kc) });
+  const [playerIds, teamCodes, statuses] = written;
+  const at = playerIds.indexOf(SINGLETARY_ID + 1000);
+  return { result, status: statuses[at], team: teamCodes[at] };
+}
+
+test('runRosterStatusSync (#3422): ESPN practice squad on KC, nflverse ACT on NYG, fresh NYG depth chart -> active on NYG, counted', async (t) => {
+  const { result, status, team } = await runSingletary(t, { kc: kcRoster('practiceSquad') });
+  assert.equal(status, 'active');
+  assert.equal(team, 'NYG');
+  assert.deepEqual(result.results, [{ teamCode: 'KC', written: 1, nflversePracticeSquad: 0, nflverseActive: 1 }]);
+});
+
+test('runRosterStatusSync (#3422): a depth chart on KC leaves ESPN practice squad on KC', async (t) => {
+  const onKc = await runSingletary(t, { kc: kcRoster('practiceSquad'), depthTeam: 'KC' });
+  assert.deepEqual([onKc.status, onKc.team], ['practice_squad', 'KC']);
+  assert.equal(onKc.result.results[0].nflverseActive, 0);
+});
+
+test('runRosterStatusSync (#3422): a depth chart older than 48 hours leaves ESPN practice squad on KC', async (t) => {
+  const stale = await runSingletary(t, { kc: kcRoster('practiceSquad'), depthDate: '2026-12-11' });
+  assert.deepEqual([stale.status, stale.team], ['practice_squad', 'KC']);
+});
+
+test('runRosterStatusSync (#3422): an ESPN reserve row with the same nflverse and depth-chart facts is written unchanged, count 0', async (t) => {
+  const { result, status, team } = await runSingletary(t, { kc: kcRoster('injuredReserveOrOut') });
+  assert.deepEqual([status, team], ['reserve', 'KC']);
+  assert.equal(result.results[0].nflverseActive, 0);
 });
