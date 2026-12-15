@@ -105,6 +105,8 @@ export const PICTO = {
   // the ranking: a podium of three columns with an O on each
   rankings: H(14, 82, 44) + box(18, 26, 20, 18) + box(38, 14, 20, 30) + box(58, 32, 20, 12) + O(28, 18) + O(48, 6) + O(68, 24),
   // the past: three seasons, one O in each box
+  // the playoff bracket: two games feeding a final
+  bracket: box(6, 8, 22, 12) + box(6, 36, 22, 12) + H(28, 40, 14) + H(28, 40, 42) + dashV(40, 14, 28) + H(40, 52, 28) + box(52, 22, 22, 12),
   history: box(6, 10, 22, 28) + box(37, 10, 22, 28) + box(68, 10, 22, 28) + O(17, 24) + O(48, 24) + O(79, 24) + dashH(28, 37, 23) + dashH(59, 68, 23),
   // the rulebook: a clipboard
   rules: box(26, 4, 44, 40) + H(38, 58, 2) + H(36, 60, 16) + H(36, 60, 24) + H(36, 52, 32),
