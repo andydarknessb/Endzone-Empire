@@ -91,3 +91,32 @@ test('unfinished games keep the button enabled, count them, and Confirm forces t
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(1));
   expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 5, force: true });
 });
+
+test('a Play that landed on the control scrolls it into view, and an ordinary visit does not', () => {
+  // jsdom implements no scrolling.
+  const scrollIntoView = jest.fn();
+  HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  try {
+    const { unmount } = render(<AdvanceWeek leagueId={42} currentWeek={5} landed />);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    unmount();
+    scrollIntoView.mockClear();
+    render(<AdvanceWeek leagueId={42} currentWeek={5} />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  } finally {
+    delete HTMLElement.prototype.scrollIntoView;
+  }
+});
+
+test('each new landing value scrolls the control into view again, so a second press does too', () => {
+  // jsdom implements no scrolling.
+  const scrollIntoView = jest.fn();
+  HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  try {
+    const { rerender } = render(<AdvanceWeek leagueId={42} currentWeek={5} landed="first" />);
+    rerender(<AdvanceWeek leagueId={42} currentWeek={5} landed="second" />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  } finally {
+    delete HTMLElement.prototype.scrollIntoView;
+  }
+});

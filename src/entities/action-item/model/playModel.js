@@ -15,6 +15,7 @@ const NOUN = {
   trade_offer: 'Trade offer',
   join_requests: 'Join requests',
   waiver_claims: 'Waivers',
+  advance_week: 'Advance week',
 };
 
 /** A Play's name: the item's title, or the distinct nouns of its items joined ("Lineup and picks"). */

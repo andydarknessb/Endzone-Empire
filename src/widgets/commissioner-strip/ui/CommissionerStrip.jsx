@@ -24,7 +24,7 @@ import useCommissionerStrip from '../model/useCommissionerStrip';
  * It names the current week's games that are not final ("1 game of Week 7 is not final.") and, while any are,
  * Advance is forced past them behind a confirm that names them (#3268).
  */
-export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
+export default function CommissionerStrip({ leagueId, invite, onAdvanced, landed = false }) {
   const {
     isCommissioner,
     pickemOnly,
@@ -96,6 +96,7 @@ export default function CommissionerStrip({ leagueId, invite, onAdvanced }) {
         <AdvanceWeek
           leagueId={leagueId}
           currentWeek={currentWeek}
+          landed={landed}
           onAdvanced={() => {
             refetch();
             if (onAdvanced) onAdvanced();

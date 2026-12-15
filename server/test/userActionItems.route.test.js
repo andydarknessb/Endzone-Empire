@@ -9,7 +9,7 @@ const clock = require('../modules/clock');
 
 /**
  * GET /api/user/action-items (Home v2, contract A): the caller's to-do list
- * across every league they belong to. Eight item types, each built from a
+ * across every league they belong to. Nine item types, each built from a
  * read the app already runs, ordered blocking > timed > untimed > info
  * (deadline ascending, then newest first), capped at 20 with the true
  * total, and a `partial` list naming any type whose builder threw. Driven
@@ -88,9 +88,9 @@ const PICKEM_ON = [/FROM "pickem_settings"/, (text, params) => ({
 
 function world(t, {
   leagues = Object.values(LEAGUES), overrides = [], lineupRows = LINEUP_ROWS, trades = TRADE_ROWS,
-  claims = WAIVER_ROWS, waiverPlayers = WAIVER_PLAYERS,
+  claims = WAIVER_ROWS, waiverPlayers = WAIVER_PLAYERS, now = NOW,
 } = {}) {
-  t.mock.method(clock, 'now', () => new Date(NOW));
+  t.mock.method(clock, 'now', () => new Date(now));
   const fake = createFakePool([
     // The Availability reads a pending claim's Clear time makes, once per League with a claim:
     // no roster row, no NFL team kicked off, and the hold read answers the stored waiver rows
@@ -114,6 +114,8 @@ function world(t, {
     [/FROM "trades"/, () => ({ rows: trades })],
     [/FROM "join_requests"/, () => ({ rows: JOIN_ROWS })],
     [/FROM "waiver_claims"/, () => ({ rows: claims })],
+    // advance_week's readiness read: no open Matchups anywhere unless a test says so.
+    [/^SELECT "matchups"\."league_id", "matchups"\."final" FROM "matchups"/, () => ({ rows: [] })],
   ]);
   fake.install(t);
   return fake;
@@ -197,6 +199,117 @@ test('dueToday counts deadlines on today\'s date in the caller\'s zone', async (
   assert.equal((await get('UTC')).body.counts.dueToday, 2);
 });
 
+// Advance week (spec #3412): a Commissioner's fantasy League whose current week is ready to advance.
+const COMMISSIONED = {
+  ...LEAGUES.fantasy, is_commissioner: true, is_owner: true, regular_season_weeks: 14, playoff_teams: 4,
+};
+const WEEK5_KICKOFFS = [
+  { season: 2026, week: 5, nfl_team: 'KC', kickoff_at: '2026-10-08T17:00:00.000Z' },
+  { season: 2026, week: 5, nfl_team: 'GB', kickoff_at: '2026-10-08T23:00:00.000Z' },
+];
+// The week's kickoffs for every (season, week) the builders ask for: week 4's and week 5's.
+const KICKOFFS_THROUGH_WEEK5 = [[/FROM "nfl_games" JOIN unnest/, (text, [seasons, weeks]) => ({
+  rows: [...KICKOFF_ROWS, ...WEEK5_KICKOFFS].filter((r) => seasons.includes(r.season) && weeks.includes(r.week)),
+})]];
+// The current week's Matchups of a League, one per `final` flag: a final one is settled, a false one is still live.
+const matchups = (league, finals) => finals.map((final, i) => ({
+  id: 800 + i, league_id: league.id, season: league.current_season, week: league.current_week,
+  home_team_id: 11 + 2 * i, away_team_id: 12 + 2 * i, final,
+}));
+// What the readiness read answers: every League's current-week Matchups in one read, and for a League
+// with an open one, its own row and Matchups (settle.unsettledMatchupCount's reads).
+const readiness = (league, finals) => [
+  [/^SELECT "matchups"\."league_id", "matchups"\."final" FROM "matchups"/, () => ({ rows: matchups(league, finals) })],
+  [/^SELECT \* FROM "leagues" WHERE "id" = \$1$/, () => ({ rows: [league] })],
+  [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND/, () => ({ rows: matchups(league, finals) })],
+];
+const advanceItem = (body) => body.items.find((i) => i.type === 'advance_week');
+
+test('a Commissioner whose week is final gets an advance_week item due at the next week\'s first kickoff', async (t) => {
+  world(t, { leagues: [COMMISSIONED], overrides: [...readiness(COMMISSIONED, [true, true]), ...KICKOFFS_THROUGH_WEEK5] });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.deepEqual(advanceItem(body), {
+    id: 'advance_week:71:2026-4',
+    type: 'advance_week',
+    leagueId: 71,
+    leagueName: 'Winsconsota',
+    title: 'Week 4 is ready to advance',
+    detail: 'Every matchup is final. Advance to open Week 5.',
+    severity: 'timed',
+    deadlineAt: '2026-10-08T17:00:00.000Z',
+    cta: { label: 'Advance week', to: '/league/71?focus=advance-week' },
+    progress: null,
+  });
+});
+
+test('a week whose open Matchups are all played, not final, gets the item: the unsettledMatchupCount path', async (t) => {
+  // settleWeek is the only writer of a final Matchup, and it advances the week in the same transaction, so a
+  // finished but not yet advanced week has open Matchups whose starters' games are all final (status played).
+  const expectedFinal = require('../services/expectedFinal.service');
+  t.mock.method(expectedFinal, 'expectedFinalsForWeek', async ({ teamIds }) => new Map(
+    teamIds.map((id) => [Number(id), { starters: [{ gameState: 'final', availability: {} }] }]),
+  ));
+  const fake = world(t, {
+    leagues: [COMMISSIONED], overrides: [...readiness(COMMISSIONED, [false, false]), ...KICKOFFS_THROUGH_WEEK5],
+  });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body).title, 'Week 4 is ready to advance');
+  // The per-League read ran: the all-final shortcut never reads the League row.
+  assert.equal(fake.matching(/^SELECT \* FROM "leagues" WHERE "id" = \$1$/).length, 1);
+});
+
+test('the same League after that kickoff gets the item with no deadline, untimed', async (t) => {
+  world(t, {
+    leagues: [COMMISSIONED], now: '2026-10-08T17:30:00.000Z',
+    overrides: [...readiness(COMMISSIONED, [true, true]), ...KICKOFFS_THROUGH_WEEK5],
+  });
+  const item = advanceItem((await get()).body);
+  assert.equal(item.deadlineAt, null);
+  assert.equal(item.severity, 'untimed');
+  assert.equal(item.detail, 'Every matchup is final. Advance to open Week 5.');
+});
+
+test('a League in its last playoff week gets it with no deadline, untimed and the season-ending detail', async (t) => {
+  const ending = { ...COMMISSIONED, season_status: 'playoffs', current_week: 6, regular_season_weeks: 4, playoff_teams: 4 };
+  world(t, { leagues: [ending], overrides: readiness(ending, [true, true]) });
+  const item = advanceItem((await get()).body);
+  assert.equal(item.title, 'Week 6 is ready to advance');
+  assert.equal(item.detail, 'Every matchup is final. Advance to complete the season.');
+  assert.equal(item.deadlineAt, null);
+  assert.equal(item.severity, 'untimed');
+});
+
+test('a co-commissioner, a league_commissioners grant rather than the creator, gets the item too', async (t) => {
+  const co = { ...COMMISSIONED, is_owner: false };
+  world(t, { leagues: [co], overrides: [...readiness(co, [true, true]), ...KICKOFFS_THROUGH_WEEK5] });
+  assert.equal(advanceItem((await get()).body).leagueId, 71);
+});
+
+test('a member who is not a Commissioner gets no advance_week item', async (t) => {
+  const member = { ...COMMISSIONED, is_commissioner: false, is_owner: false };
+  world(t, { leagues: [member], overrides: [...readiness(member, [true, true]), ...KICKOFFS_THROUGH_WEEK5] });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
+});
+
+test('a week with one Matchup still live gets no advance_week item', async (t) => {
+  world(t, { leagues: [COMMISSIONED], overrides: [...readiness(COMMISSIONED, [true, false]), ...KICKOFFS_THROUGH_WEEK5] });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
+});
+
+test('a pick\'em-only League gets no advance_week item', async (t) => {
+  const pickem = { ...LEAGUES.pickem, is_commissioner: true, is_owner: true };
+  world(t, { leagues: [pickem], overrides: readiness(pickem, [true, true]) });
+  const { body } = await get();
+  assert.deepEqual(body.partial, []);
+  assert.equal(advanceItem(body), undefined);
+});
+
 test('an info item due today is listed but leaves out of total and dueToday', async (t) => {
   world(t, { waiverPlayers: [{ player_id: 901, available_at: '2026-10-04T18:00:00.000Z' }] });
   const { body } = await get('America/Chicago');
@@ -272,7 +385,7 @@ function assertScoped(fake, { leagues, claims }) {
 test('reads are batched and scoped: the query count is the same for 1 league and 10', async (t) => {
   // A commissioner league with join approval and pick'em on, so every read
   // runs (the slate included). No pending claim here: the next test adds one.
-  const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true };
+  const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true, regular_season_weeks: 14, playoff_teams: 4 };
   const many = Array.from({ length: 10 }, (_, i) => ({ ...run, id: 100 + i, my_team_id: 200 + i }));
   const one = world(t, { leagues: [run], overrides: [PICKEM_ON], claims: [] });
   await get();
@@ -282,15 +395,16 @@ test('reads are batched and scoped: the query count is the same for 1 league and
   await get();
   assert.equal(ten.calls.length, oneCount);
   // leagues, lineups, kickoffs, pick'em settings, the slate (games + live),
-  // picks, trades, join requests, waiver claims.
-  assert.equal(oneCount, 10);
+  // picks, trades, join requests, waiver claims, and advance_week's two reads
+  // (the current weeks' Matchups, the next week's kickoffs).
+  assert.equal(oneCount, 12);
   assertScoped(ten, { leagues: many, claims: [] });
   // Join requests only for leagues the caller runs.
   assert.match(ten.matching(/FROM "join_requests"/)[0].text, /"league_commissioners"/);
 });
 
 test('a pending claim costs three statements in its League, and none in the others', async (t) => {
-  const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true };
+  const run = { ...LEAGUES.fantasy, is_commissioner: true, join_approval: true, regular_season_weeks: 14, playoff_teams: 4 };
   const many = Array.from({ length: 10 }, (_, i) => ({ ...run, id: 100 + i, my_team_id: 200 + i }));
   // One claim per League, on its own Player, with the draft complete and no NFL team kicked off.
   const claimsFor = (leagues) => leagues.map((l, i) => ({ league_id: l.id, pending: 1, player_ids: [900 + i], newest_at: NOW }));
@@ -299,8 +413,8 @@ test('a pending claim costs three statements in its League, and none in the othe
   t.mock.restoreAll();
   const ten = world(t, { leagues: many, overrides: [PICKEM_ON], claims: claimsFor(many), waiverPlayers: [] });
   await get();
-  assert.equal(one.calls.length, 10 + 3 * 1);
-  assert.equal(ten.calls.length, 10 + 3 * 10);
+  assert.equal(one.calls.length, 12 + 3 * 1);
+  assert.equal(ten.calls.length, 12 + 3 * 10);
   assert.equal(ten.matching(/FROM "waiver_players"/).length, 10, 'one hold read per League with a claim');
   assertScoped(ten, { leagues: many, claims: claimsFor(many) });
 });

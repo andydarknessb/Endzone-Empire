@@ -289,15 +289,19 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
 /* ------------------------------------------------------------------ *
  * Batched reads for the Home endpoints. Every read covers ALL of the *
  * viewer's leagues at once (= ANY), so the query count never grows   *
- * with the number of leagues. Three calls run once per league and    *
- * are the exceptions: the lineup status's Weekly projection read     *
- * (each fantasy league with a week in play); the waiver_claims       *
- * builder's availabilityFor read (each league with a pending claim); *
- * and leagueStatuses' decorateMatchups (each fantasy league with an  *
- * open current-week matchup). Every read of league data is scoped to *
- * the viewer through teams.owner_id. The schedule reads (kickoffs,   *
- * the Pick'em slate) are public NFL facts and run once per distinct  *
- * (season, week) in play, not per league.                            *
+ * with the number of leagues. Three kinds of read run once per       *
+ * league, each only for the leagues that meet its condition: the     *
+ * lineup status's Weekly projection read (each fantasy league with a *
+ * week in play); the waiver_claims builder's availabilityFor read    *
+ * (each league with a pending claim); and the open-matchup reads,    *
+ * leagueStatuses' decorateMatchups and advance_week's readiness      *
+ * (each fantasy league with an open current-week matchup). Every     *
+ * read of league data is scoped to the viewer through                *
+ * teams.owner_id, except advance_week's readiness Matchups read: one *
+ * query, scoped by league id, season and current week to the Leagues *
+ * the viewer commissions (the Home list's ids). The schedule reads   *
+ * (kickoffs, the Pick'em slate) are public NFL facts and run once    *
+ * per distinct (season, week) in play, not per league.               *
  *                                                                    *
  * Heavier services are required lazily inside each loader: the       *
  * digest requires this module at load time, and its load graph stays *
@@ -954,7 +958,34 @@ function picksOpenItem(league, status) {
 }
 
 /**
- * The eight builders, each `(ctx) => items[]`. `ctx` carries the caller's
+ * The Leagues whose current week is ready to advance (spec #3412), as a Set of league ids: a fantasy
+ * League in season or playoffs whose current week has no unsettled Matchup, which is the answer
+ * settle.unsettledMatchupCount gives. One read covers every League's current-week Matchups; only a
+ * League with an open one asks unsettledMatchupCount. A pick'em-only League advances on the NFL
+ * calendar, so it is never ready. The advance_week Action item and the Advance reminder both read this.
+ */
+async function readyToAdvanceLeagueIds(db, leagues) {
+  const fantasy = leagues.filter((l) => fantasyWeekApplies(l));
+  if (fantasy.length === 0) return new Set();
+  const { unsettledMatchupCount } = require('./settle.service');
+  // Each League's own season and current week, by id: no other season's or week's Matchups are read.
+  const result = await db.query(
+    `SELECT "matchups"."league_id", "matchups"."final" FROM "matchups"
+     JOIN unnest($1::int[], $2::int[], $3::int[]) AS "current"("league_id", "season", "week")
+       ON "current"."league_id" = "matchups"."league_id" AND "current"."season" = "matchups"."season"
+       AND "current"."week" = "matchups"."week"`,
+    [fantasy.map((l) => l.id), fantasy.map((l) => Number(l.current_season)), fantasy.map((l) => Number(l.current_week))]
+  );
+  const ready = await Promise.all(fantasy.map(async (league) => {
+    const weekRows = result.rows.filter((m) => Number(m.league_id) === Number(league.id));
+    if (weekRows.every((m) => m.final)) return league.id;
+    return (await unsettledMatchupCount({ leagueId: league.id, week: league.current_week }, db)) === 0 ? league.id : null;
+  }));
+  return new Set(ready.filter((id) => id != null));
+}
+
+/**
+ * The nine builders, each `(ctx) => items[]`. `ctx` carries the caller's
  * league rows, the clock and memoized batched reads, so two builders that
  * share a read (the trade ones) run it once, and a builder that throws only
  * takes its own type down.
@@ -1116,6 +1147,38 @@ const ACTION_ITEM_BUILDERS = {
       createdAt: row.newest_at,
     }));
   },
+
+  // A Commissioner's fantasy League whose current week is ready to advance (spec #3412). Due at the
+  // next week's first Kickoff; untimed once that Kickoff has passed, and in the season's last week.
+  async advance_week(ctx) {
+    const { lastPlayoffWeek } = require('./season.service');
+    const commissioned = ctx.leagues.filter((l) => l.is_commissioner);
+    const readyIds = await readyToAdvanceLeagueIds(ctx.db, commissioned);
+    const ready = commissioned.filter((l) => readyIds.has(l.id));
+    const kickoffs = await loadWeekKickoffs(ctx.db, {
+      weeks: ready.filter((l) => Number(l.current_week) < lastPlayoffWeek(l))
+        .map((l) => ({ season: Number(l.current_season), week: Number(l.current_week) + 1 })),
+    });
+    return ready.map((league) => {
+      const week = Number(league.current_week);
+      const endsSeason = week >= lastPlayoffWeek(league);
+      const kickoff = endsSeason ? undefined : kickoffs.get(weekKey(league.current_season, week + 1));
+      const first = kickoff ? Math.min(...[...kickoff.byTeam.values()].map(timeOf)) : Infinity;
+      const deadlineAt = Number.isFinite(first) && first > timeOf(ctx.now) ? first : null;
+      return actionItem({
+        type: 'advance_week',
+        key: `${league.current_season}-${week}`,
+        league,
+        title: `Week ${week} is ready to advance`,
+        detail: endsSeason
+          ? 'Every matchup is final. Advance to complete the season.'
+          : `Every matchup is final. Advance to open Week ${week + 1}.`,
+        severity: deadlineAt == null ? 'untimed' : 'timed',
+        deadlineAt,
+        cta: { label: 'Advance week', to: `/league/${league.id}?focus=advance-week` },
+      });
+    });
+  },
 };
 
 /**
@@ -1196,4 +1259,5 @@ module.exports = {
   loadWeekKickoffs,
   loadLeagueTeams,
   loadSeasonMatchups,
+  readyToAdvanceLeagueIds,
 };

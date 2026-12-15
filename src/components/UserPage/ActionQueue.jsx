@@ -40,6 +40,7 @@ const KIND = {
   seats_open: 'draft',
   trade_review: 'trade',
   trade_offer: 'trade',
+  advance_week: 'gamecenter',
 };
 const FALLBACK_KIND = 'lineup';
 

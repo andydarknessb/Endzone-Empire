@@ -12,7 +12,7 @@ import { LEAGUE_ID, LEAGUE_ROW, TEAMS, setupLayoutGuard } from './layoutGuardFix
 import { buildWeek17Trophies, routeWeek17Trophies } from './trophyCaseFixtures';
 
 export const DASH_URL = `/#/league/${LEAGUE_ID}`;
-export type DashState = 'inseason' | 'gamedayUrgent' | 'gamedaySet' | 'predraft' | 'complete' | 'pickemonly';
+export type DashState = 'inseason' | 'gamedayUrgent' | 'gamedaySet' | 'predraft' | 'complete' | 'pickemonly' | 'advanceReady';
 export type DashTheme = 'light' | 'dark';
 
 /** The cursors and filled actions each state carries (the page's one lead play, or none). */
@@ -23,6 +23,7 @@ export const EXPECTED_CURSORS: Record<DashState, number> = {
   predraft: 1,
   complete: 0,
   pickemonly: 1,
+  advanceReady: 1,
 };
 
 const VIEWER_TEAM_ID = 101;
@@ -169,7 +170,8 @@ const MATCHUP_PREVIEW = [
 ].join(' ');
 
 function matchupsBody(state: DashState, teams = DASH_TEAMS) {
-  const status = state === 'gamedayUrgent' || state === 'gamedaySet' ? 'live' : state === 'complete' ? 'final' : 'scheduled';
+  const status = state === 'gamedayUrgent' || state === 'gamedaySet' ? 'live'
+    : state === 'complete' || state === 'advanceReady' ? 'final' : 'scheduled';
   const week = state === 'complete' ? 18 : WEEK;
   return [
     {
@@ -201,6 +203,16 @@ function itemsFor(state: DashState, now: number) {
         title: '14 picks still open', detail: `0 of 14 made for week ${WEEK}`, severity: 'timed',
         deadlineAt: at(now, 26 * HOUR), cta: { label: 'Make picks', to: `/league/${L}/pickem` },
         progress: { done: 0, total: 14, open: 14 },
+      }),
+    ];
+  }
+  if (state === 'advanceReady') {
+    // Every Matchup of the week is final, so the week is ready (spec #3412); the Play lands on the Advance control.
+    return [
+      item({
+        id: `advance_week:${L}:2026-${WEEK}`, type: 'advance_week', leagueId: L, leagueName: name,
+        title: `Week ${WEEK} is ready to advance`, detail: `Every matchup is final. Advance to open Week ${WEEK + 1}.`, severity: 'timed',
+        deadlineAt: at(now, 26 * HOUR), cta: { label: 'Advance week', to: `/league/${L}?focus=advance-week` },
       }),
     ];
   }
