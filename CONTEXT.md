@@ -1831,9 +1831,9 @@ device. A line never restates the facts above it and, filled in, runs no
 longer than 110 characters, so facts and line fit a phone's lock screen
 together. A Manager who turns Banter off receives the plain alert. Score
 updates, Big plays, Lineup reminders, close-matchup alerts, the draft
-starting alert and the Test alert carry it; Injury alerts and every
-transactional alert (waiver results, trade offers, IR action, draft reminders,
-Pick'em reminders) never do.
+starting alert and the Test alert carry it; Injury alerts, Advance reminders
+and every transactional alert (waiver results, trade offers, IR action, draft
+reminders, Pick'em reminders) never do.
 _Avoid_: joke, quip, trash talk (the weekly recap's register, not a term),
 commentary
 

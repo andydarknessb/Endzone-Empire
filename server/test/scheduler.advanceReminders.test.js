@@ -24,10 +24,11 @@ const SECOND_BODY = 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before 
 function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }], fail = [], kickoffs = [KICKOFF] } = {}) {
   const state = {
     leagues, ready, coCommissioners, fail, kickoffs, failKickoffReads: 0, ledger: [], sent: [], now: null,
-    readinessRequests: [], kickoffWeeksAsked: [],
+    readinessRequests: [], kickoffWeeksAsked: [], onReadiness: null, kickoffWeeks: [KICKOFF_WEEK],
   };
   t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) => {
     state.readinessRequests.push(...rows.map((l) => l.id));
+    if (state.onReadiness) state.onReadiness(rows);
     if (rows.some((l) => state.fail.includes(l.id))) throw new Error('readiness read failed');
     return new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id)));
   });
@@ -39,20 +40,21 @@ function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id
     state.kickoffWeeksAsked.push(...weeks.map((w) => w.week));
     return new Map(weeks.map(
       ({ season, week }) => [`${season}:${week}`, {
-        byTeam: new Map(week === KICKOFF_WEEK ? state.kickoffs.map((at, i) => [`T${i}`, at]) : []),
+        byTeam: new Map(state.kickoffWeeks.includes(week) ? state.kickoffs.map((at, i) => [`T${i}`, at]) : []),
         last: state.kickoffs[0] ?? null,
       }]
     ));
   });
   createFakePool([
-    [/^SELECT \* FROM "leagues"/, () => ({ rows: state.leagues })],
+    // A copy, as the real query returns: the sender's snapshot must not change under it.
+    [/^SELECT \* FROM "leagues"/, () => ({ rows: state.leagues.map((l) => ({ ...l })) })],
     [/FROM "league_commissioners"/, () => ({ rows: state.coCommissioners })],
     [/^SELECT "user_id", "prefs" FROM "notification_prefs"/, () => ({ rows: [] })],
-    // The newest-send read: each (subject, fingerprint) with its first row's time, inside the window.
-    [/^SELECT "subject", "fingerprint", MIN\("created_at"\)/, (text, [since]) => {
+    // The send read: each (subject, fingerprint) with its first row's time, for the Leagues' current-week subjects.
+    [/^SELECT "subject", "fingerprint", MIN\("created_at"\)/, (text, [subjects]) => {
       const groups = new Map();
       for (const r of state.ledger) {
-        if (r.kind !== 'advance-reminder' || r.created_at < since) continue;
+        if (r.kind !== 'advance-reminder' || !subjects.includes(r.subject)) continue;
         const key = `${r.subject}|${r.fingerprint}`;
         const seen = groups.get(key);
         if (!seen || r.created_at < seen.sent_at) groups.set(key, { subject: r.subject, fingerprint: r.fingerprint, sent_at: r.created_at });
@@ -149,7 +151,35 @@ test('a season-ending week gets its second send 24 hours after the first row was
   ]);
 });
 
-test('a League advanced between the sends gets no second', async (t) => {
+test('a stuck season-ending week sends no first send to a Commissioner appointed weeks after the first', async (t) => {
+  const state = world(t, { leagues: [{ ...LEAGUE, current_week: 16 }], ready: [7], coCommissioners: [] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  await tick(state, '2026-12-22T12:00:00Z');
+  assert.equal(state.sent.length, 2, 'the creator gets the first send and the second');
+
+  state.coCommissioners = [{ user_id: 22 }];
+  await tick(state, '2027-01-05T12:00:00Z');
+  assert.equal(state.sent.length, 2, 'the week already has its sends; a new Commissioner gets no first send fifteen days on');
+});
+
+test('a League advanced during the tick gets no second', async (t) => {
+  const OTHER = { ...LEAGUE, id: 8, name: 'Pigskin', owner_id: 33 };
+  const state = world(t, { leagues: [{ ...LEAGUE }, OTHER], ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.equal(state.sent.length, 2);
+
+  // While the first pass reads League 8's readiness, League 7 is advanced to Week 15. Week 16 has its own
+  // Kickoff in the window, so a second read for the wrong week would send.
+  state.ready = [];
+  state.kickoffWeeks = [KICKOFF_WEEK, KICKOFF_WEEK + 1];
+  state.onReadiness = (rows) => {
+    if (rows[0].id === 8) state.leagues[0] = { ...LEAGUE, current_week: 15 };
+  };
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.equal(state.sent.length, 2, 'League 7 no longer names the week its first send named');
+});
+
+test('a League advanced after its first send gets no second', async (t) => {
   const state = world(t, { ready: [7] });
   await tick(state, '2026-12-21T12:00:00Z');
 

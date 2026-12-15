@@ -17,8 +17,6 @@ const { sendAlert } = require('./pushAlerts.service');
  * Each League is handled on its own: a failure in one is logged and the rest still run.
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
-// A second send is always within a fortnight of its first; older first rows are not read.
-const LEDGER_WINDOW_MS = 14 * DAY_MS;
 const LEAGUES_SQL = `SELECT * FROM "leagues" WHERE "season_status" != 'complete'`;
 
 const facts = (league, send, extra = {}) => ({
@@ -51,12 +49,14 @@ function logFailure(league, err) {
 async function sendAdvanceReminders({ now }) {
   const nowMs = new Date(now).getTime();
 
-  // The ledger's first sends with no second yet, keyed by `${leagueId}:${season}:${week}`.
+  // The Leagues as they stand now, then the ledger's sends for their current weeks, keyed by
+  // `${leagueId}:${season}:${week}`. Read by subject, not by age: a week's sends stay in view however long its League waits.
+  const { rows: leagues } = await pool.query(LEAGUES_SQL);
   const { rows: ledger } = await pool.query(
     `SELECT "subject", "fingerprint", MIN("created_at") AS "sent_at" FROM "push_events"
-     WHERE "kind" = 'advance-reminder' AND "created_at" > $1
+     WHERE "kind" = 'advance-reminder' AND "subject" = ANY($1::text[])
      GROUP BY "subject", "fingerprint"`,
-    [new Date(nowMs - LEDGER_WINDOW_MS)]
+    [leagues.map(weekSubject)]
   );
   const firstAt = new Map();
   const secondSent = new Set();
@@ -66,7 +66,6 @@ async function sendAdvanceReminders({ now }) {
   }
 
   // First sends, one League at a time: each readiness read is several queries, and a burst would hold the worker's small pool.
-  const { rows: leagues } = await pool.query(LEAGUES_SQL);
   for (const league of leagues) {
     if (firstAt.has(weekSubject(league))) continue;
     try {
