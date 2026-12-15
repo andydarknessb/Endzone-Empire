@@ -36,7 +36,7 @@ test('nflverseSaysPracticeSquad: a DEV row counts only on the team ESPN has him 
 
 // #3422: ESPN practice squad on club A, nflverse ACT on club B at the latest week, and the depth chart as tiebreaker.
 const NOW_3422 = new Date('2026-12-15T14:00:00Z');
-const activeSnapshot = (rows) => ({ activeTeamById: latestWeekActiveTeams(rows) });
+const activeSnapshot = (rows) => ({ activeTeamById: latestWeekActiveTeams(rows), practiceSquadIds: latestWeekPracticeSquadIds(rows) });
 const depthChart = (teamCode, capturedDate = '2026-12-15') => ({ teamCode, capturedDate });
 
 test('nflverseSaysActiveElsewhere (#3422) (a): ACT on NYG at the latest week and a fresh NYG depth chart -> Active on NYG', () => {
@@ -68,6 +68,14 @@ test('nflverseSaysActiveElsewhere (#3422) (e): WSH and WAS are one club in eithe
   assert.equal(nflverseSaysActiveElsewhere(sameClub, { athleteId: 9, teamCode: 'WAS', depthChart: depthChart('WAS'), now: NOW_3422 }), null);
   const elsewhere = activeSnapshot([{ week: '7', status: 'ACT', espn_id: '9', team: 'WAS' }]);
   assert.equal(nflverseSaysActiveElsewhere(elsewhere, { athleteId: 9, teamCode: 'KC', depthChart: depthChart('WSH'), now: NOW_3422 }), 'WAS');
+});
+
+test('nflverseSaysActiveElsewhere (#3422) (f): a latest-week DEV row on his ESPN club, beside an ACT row elsewhere -> ESPN standing', () => {
+  const snapshot = activeSnapshot([
+    { week: '7', status: 'ACT', espn_id: '9', team: 'NYG' },
+    { week: '7', status: 'DEV', espn_id: '9', team: 'KC' },
+  ]);
+  assert.equal(nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: depthChart('NYG'), now: NOW_3422 }), null);
 });
 
 test('elevationDeadline: 4pm ET the day before the kickoff ET date, DST-correct', () => {

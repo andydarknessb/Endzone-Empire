@@ -90,8 +90,12 @@ const DEPTH_CHART_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 /** The club nflverse lists `athleteId` `ACT` on at the latest week when that is not `teamCode`, else null. */
 function nflverseActiveElsewhere(snapshot, { athleteId, teamCode }) {
-  const club = snapshot ? snapshot.activeTeamById.get(Number(athleteId)) : null;
-  return club && club !== normalizeNflTeam(teamCode) ? club : null;
+  if (!snapshot) return null;
+  const own = normalizeNflTeam(teamCode);
+  const club = snapshot.activeTeamById.get(Number(athleteId));
+  // A latest-week DEV row on his ESPN club is nflverse agreeing with ESPN: ESPN's practice-squad row stands.
+  if (!club || club === own || snapshot.practiceSquadIds.has(practiceSquadKey(athleteId, own))) return null;
+  return club;
 }
 
 /**

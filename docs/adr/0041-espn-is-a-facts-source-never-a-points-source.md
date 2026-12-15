@@ -166,16 +166,25 @@ nothing on the card blocks on ESPN.
   1. ESPN's roster document lists him in the `practiceSquad` group of club A.
   2. nflverse's weekly roster file lists him, by `espn_id`, as `ACT` at the
      file's latest week on club B, a club other than A. Clubs compare through
-     the Team code fold (`normalizeNflTeam`), so WSH and WAS are one club.
+     the Team code fold (`normalizeNflTeam`), so WSH and WAS are one club. A
+     latest-week `DEV` row for him on club A vetoes the move, because nflverse
+     then agrees with ESPN.
   3. His newest `player_depth_chart` row is on club B and was captured within
      48 hours. `captured_date` is a calendar day, so the row counts from the
      local day the 48-hour window opens.
   The depth chart is the tiebreaker because nflverse's latest-week row lags a
   real move: a player cut on Tuesday and signed to another club's practice
   squad on Wednesday still reads `ACT` on the old club until the next week's
-  rows land, while ESPN's depth chart drops a released player promptly. When
-  any condition fails, or the nflverse snapshot is null, ESPN's row is written
-  exactly as before. Every other ESPN status is unchanged: a `reserve` or
+  rows land. When any condition fails, or the nflverse snapshot is null,
+  ESPN's row is written exactly as before.
+  Accepted residual (2026-12-15, #3426 owns any stronger tiebreaker): the
+  depth-chart job writes a row only for a player ESPN lists on a depth chart,
+  so a player who is cut leaves his last row as the newest. Scenario: NYG cuts
+  him on 2026-12-15 (last row NYG, dated that day), KC signs him to its
+  practice squad, and nflverse still reads `ACT` on NYG. The rule reads him as
+  Active on NYG for about two days, until the 48-hour window closes, while ESPN
+  has him on KC's practice squad. Criteria (a) and (b) state the 48-hour window,
+  so the window is kept as written. Every other ESPN status is unchanged: a `reserve` or
   `suspended` row is never moved, and the #2487 override and its elevation
   window behave as they did. The roster-status unit reports these moves as
   `nflverseActive`, beside `nflversePracticeSquad`, so a run's record shows

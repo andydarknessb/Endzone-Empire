@@ -772,7 +772,7 @@ async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthD
     [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
     [PLAYERS_BY_EXTERNAL_ID, (text, params) => ({ rows: params[0].map((id) => ({ id: id + 1000, external_id: id })) })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
-    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] })],
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] }), 'client'],
     [insert('player_nfl_roster_status'), (text, params) => { written = params; return { rowCount: params[0].length }; }],
     [insert('data_sync_runs'), () => ({ rows: [{ id: 1 }] })],
     [/FROM "leagues"/, () => ({ rows: [] })],

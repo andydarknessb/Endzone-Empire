@@ -49,7 +49,7 @@ async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = 
   createFakePool([
     [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
-    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: '2026-12-15' }] })],
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: '2026-12-15' }] }), 'client'],
     [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
     [select('players'), () => ({ rows: [{ id: 11, external_id: String(MOVER_ID), name: 'Mover', position: 'WR', nfl_team: 'KC' }] }), 'client'],
     [select('leagues'), () => ({ rows: [] }), 'client'],
