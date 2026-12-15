@@ -78,7 +78,8 @@ test('tank01BoxSource: the adapter output applied through applyGameBoxScore matc
   // on every one of that player's plays. Hardcoded here rather than read back
   // off `golden.expected`, so a bad regen of the fixture (e.g. one that
   // silently drops points somewhere) cannot agree with its own wrong values.
-  const PRE_REFACTOR_WHOLE_DELTA_BY_PLAYER = { 15: 6, 11: 13.78, 13: 5, 91: 20, 92: 6 };
+  // #3411 added the WSH DEF's punt-return TD (6) to player 91: 20 becomes 26.
+  const PRE_REFACTOR_WHOLE_DELTA_BY_PLAYER = { 15: 6, 11: 13.78, 13: 5, 91: 26, 92: 6 };
   const sumByPlayer = new Map();
   for (const p of out.plays) {
     sumByPlayer.set(p.playerId, Math.round(((sumByPlayer.get(p.playerId) || 0) + p.pointsDelta) * 100) / 100);
@@ -248,4 +249,42 @@ test('tank01BoxSource: a fumble forced and recovered in the end zone by the same
   assert.equal(halton.stats.idpDefensiveTD, 1);
   assert.equal(liveBox.teamDefense.SF.defensiveTD, 1);
   assert.equal(liveBox.teamDefense.SEA.defensiveTD, 0);
+});
+
+test('tank01BoxSource: a kick return TD Tank01 already counted in defTD is credited once (w14 LAC@LV, #3411)', () => {
+  const liveBox = tank01BoxSource.fromBox(require('./fixtures/tank01-box-2026-w14-lac-lv-final.json'));
+  assert.equal(liveBox.teamDefense.LAC.defensiveTD, 1);
+  assert.equal(liveBox.teamDefense.LV.defensiveTD, 0);
+  assert.equal(liveBox.players.find((p) => p.externalId === '4038946').stats.returnTDs, 1);
+});
+
+test('tank01BoxSource: a punt return TD Tank01 left out of defTD is credited to the DEF (w12 NYG@IND, #3411)', () => {
+  const liveBox = tank01BoxSource.fromBox(require('./fixtures/tank01-box-2026-w12-nyg-ind-final.json'));
+  assert.equal(liveBox.teamDefense.NYG.defensiveTD, 1);
+  assert.equal(liveBox.teamDefense.IND.defensiveTD, 0);
+  assert.equal(liveBox.players.find((p) => p.externalId === '4427278').stats.returnTDs, 1);
+});
+
+test('tank01BoxSource: a return TD nets against the returner\'s own defTD per athlete, not per team (#3411)', () => {
+  const box = structuredClone(require('./fixtures/tank01-box-2026-w12-nyg-ind-final.json'));
+  box.DST.away.defTD = '1';
+  // Dean Lowry (2974348) is an NYG defender with a Defense block: his own defTD of 1 is a different man's TD.
+  box.playerStats['2974348'].Defense.defTD = '1';
+  const liveBox = tank01BoxSource.fromBox(box);
+  assert.equal(liveBox.teamDefense.NYG.defensiveTD, 2);
+});
+
+test('tank01BoxSource: two kick return TDs by a man whose defTD counts one credit the DEF with the one Tank01 left out (w14 LAC@LV, #3411)', () => {
+  const box = structuredClone(require('./fixtures/tank01-box-2026-w14-lac-lv-final.json'));
+  box.playerStats['4038946'].Kicking.kickReturnTD = '2';
+  const liveBox = tank01BoxSource.fromBox(box);
+  assert.equal(liveBox.teamDefense.LAC.defensiveTD, 2);
+});
+
+test('tank01BoxSource: two punt return TDs Tank01 left out both reach the DEF (w12 NYG@IND, #3411)', () => {
+  const box = structuredClone(require('./fixtures/tank01-box-2026-w12-nyg-ind-final.json'));
+  box.playerStats['4427278'].Punting.puntReturnTD = '2';
+  const liveBox = tank01BoxSource.fromBox(box);
+  assert.equal(liveBox.teamDefense.NYG.defensiveTD, 2);
+  assert.equal(liveBox.teamDefense.IND.defensiveTD, 0);
 });

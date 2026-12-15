@@ -1,5 +1,5 @@
 {
-  "_comment": "Golden for the Box source seam (#1183). expected was captured from applyGameBoxScore at origin/integration 705a7598 (pre-refactor) with pool.query stubbed; upserts are [playerId, season, week, stats, fantasyPoints] in write order. Regenerating this file is a behaviour change and needs a review, not a rerun. #1384 added `box.lineScore`: pointsAllowed is now read from the opponent's lineScore total instead of DST.*.ptsAllowed (tank01BoxSource.sideFinalScore), so lineScore.away sums to 17 and lineScore.home sums to 31 to match the DST.*.ptsAllowed values this golden already pinned — pointsAllowed and every downstream expected value are unchanged. #1386 credits an interception-return TD as idpDefensiveTD, so row 14 (defTD 1, interceptionTDs 1) now reads 1 and its points move by the defensive-TD value. #1545 changed how one sync's plays for a player are priced: pointsDelta used to be the player's whole points change stamped on every one of that player's plays; now each play carries its own marginal share (attributePlayPoints), with the residual folded onto that player's LAST play - byte-identical everywhere else, and each multi-play player's new pointsDelta values still sum to the exact number this golden pinned before (player 15: 0+6=6; player 11: 4+9.78=13.78; player 13: 3+2=5; player 91: 6+2+4+8=20; player 92: 2+4=6). #2002 stops mapping Tank01's per-player Defense.fumblesRecovered (it counts own-team recoveries) to idpFumbleRecovery: the key leaves every upsert, and row 14 (fumblesRecovered 1) moves 35.5 -> 33.5 by the IDP fumble-recovery value; the Final box now keeps whatever the Live box stored.",
+  "_comment": "Golden for the Box source seam (#1183). expected was captured from applyGameBoxScore at origin/integration 705a7598 (pre-refactor) with pool.query stubbed; upserts are [playerId, season, week, stats, fantasyPoints] in write order. Regenerating this file is a behaviour change and needs a review, not a rerun. #1384 added `box.lineScore`: pointsAllowed is now read from the opponent's lineScore total instead of DST.*.ptsAllowed (tank01BoxSource.sideFinalScore), so lineScore.away sums to 17 and lineScore.home sums to 31 to match the DST.*.ptsAllowed values this golden already pinned — pointsAllowed and every downstream expected value are unchanged. #1386 credits an interception-return TD as idpDefensiveTD, so row 14 (defTD 1, interceptionTDs 1) now reads 1 and its points move by the defensive-TD value. #1545 changed how one sync's plays for a player are priced: pointsDelta used to be the player's whole points change stamped on every one of that player's plays; now each play carries its own marginal share (attributePlayPoints), with the residual folded onto that player's LAST play - byte-identical everywhere else, and each multi-play player's new pointsDelta values still sum to the exact number this golden pinned before (player 15: 0+6=6; player 11: 4+9.78=13.78; player 13: 3+2=5; player 91: 6+2+4+8=20; player 92: 2+4=6). #2002 stops mapping Tank01's per-player Defense.fumblesRecovered (it counts own-team recoveries) to idpFumbleRecovery: the key leaves every upsert, and row 14 (fumblesRecovered 1) moves 35.5 -> 33.5 by the IDP fumble-recovery value; the Final box now keeps whatever the Live box stored. #3411 credits a DEF with the kick and punt return TDs Tank01's defTD leaves out: the WSH DEF (player 91) upsert moved defensiveTD 1 to 2 and fantasy points 21 to 27, and its defensive play moved tdDelta 1 to 2 and pointsDelta 6 to 12 (its play sum 20 to 26), for returner 4360438's punt return TD; WSH's defTD 1 stands for another man's TD, though no WSH row in this hand-built box carries it.",
   "box": {
     "gameID": "20260913_JAC@WSH",
     "gameStatus": "Live - In Progress",
@@ -427,8 +427,8 @@
         "nflTeam": "WAS",
         "opponent": "JAX",
         "type": "defensive",
-        "tdDelta": 1,
-        "pointsDelta": 6,
+        "tdDelta": 2,
+        "pointsDelta": 12,
         "isTouchdown": true
       },
       {
@@ -695,7 +695,7 @@
           "sack": 3,
           "interceptionReturn": 2,
           "fumbleRecovery": 1,
-          "defensiveTD": 1,
+          "defensiveTD": 2,
           "safety": 0,
           "blockedKick": 2,
           "pointsAllowed": 17,
@@ -703,7 +703,7 @@
           "gameTeam": "WSH",
           "gameOpponent": "JAC"
         },
-        21
+        27
       ],
       [
         92,
