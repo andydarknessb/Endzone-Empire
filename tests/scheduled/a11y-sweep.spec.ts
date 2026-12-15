@@ -36,6 +36,7 @@ import { RULES_URL, setupRulesFixture } from '../e2e/fixtures/wave5RulesFixtures
 import { ACTIVITY_URL, setupActivityFixture } from '../e2e/fixtures/wave5ActivityFixtures';
 import { POWER_RANKINGS_URL, setupPowerRankingsFixture } from '../e2e/fixtures/wave5PowerRankingsFixtures';
 import { HISTORY_URL, setupHistoryFixture } from '../e2e/fixtures/wave5HistoryFixtures';
+import { BRACKET_URL, setupBracketFixture } from '../e2e/fixtures/bracketFixtures';
 
 type SweepPage = { name: string; setup: (page: Page) => Promise<unknown>; url: string; ready: (page: Page) => Locator | Promise<Locator>; settled?: (page: Page) => Promise<unknown> };
 type Violation = { id: string; help: string; targets: string[] };
@@ -94,6 +95,7 @@ const PAGES: SweepPage[] = [
   { name: 'Activity', setup: (p) => setupActivityFixture(p, { theme: 'light' }), url: ACTIVITY_URL, ready: (p) => p.getByTestId('txn-1').or(p.getByTestId('txn-5')).first() },
   { name: 'Power rankings', setup: (p) => setupPowerRankingsFixture(p, 'light'), url: POWER_RANKINGS_URL, ready: (p) => p.getByTestId('movement').first() },
   { name: 'History', setup: (p) => setupHistoryFixture(p, { theme: 'light' }), url: HISTORY_URL, ready: (p) => p.getByTestId('season-panel-2026') },
+  { name: 'Bracket', setup: (p) => setupBracketFixture(p, { theme: 'light' }), url: BRACKET_URL, ready: (p) => p.getByRole('heading', { level: 2, name: 'Playoff bracket' }) },
   { name: 'Rankings', setup: mockAnonymousApi, url: '/rankings', ready: (p) => p.getByText('Josh Allen', { exact: true }) },
 ];
 

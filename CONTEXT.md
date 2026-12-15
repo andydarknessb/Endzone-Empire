@@ -1513,6 +1513,10 @@ show read the stored seed, so the standings show the Playoff seed once the
 bracket exists.
 _Avoid_: rank (a standings position, which can still move), playoff rank
 
+**Playoff bracket**:
+The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score.
+_Avoid_: championship bracket, winners bracket, playoff tree (re-seeding means there is no fixed tree)
+
 **Consolation bracket**:
 An optional single-elimination bracket for the top Teams that miss the playoffs,
 no more than the championship's rounds can play down to one, played in the
