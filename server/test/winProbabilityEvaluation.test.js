@@ -294,19 +294,31 @@ test('the gate fails when v2 Brier at kickoff is above v1', () => {
   assert.equal(verdict.pass, false);
 });
 
-test('a reliability bin with 20 or more rows more than 5 points off fails the gate', () => {
-  // Kickoff is fine; 20 in-game rows at p 0.75 of which only 12 won (observed
-  // 0.60, 15 points off) put the in-game 0.7 bin out of tolerance.
+test('a reliability bin of 20 or more matchups further off than 5 points plus its sampling noise fails the gate', () => {
+  // Kickoff is fine; 400 in-game matchups at p 0.75 of which 240 won (observed
+  // 0.60, 15 points off). Two standard errors of 400 matchups at 0.75 are 4.3
+  // points, so the limit is 9.3 and the in-game 0.7 bin is out.
+  const verdict = gateVerdict(evaluateShadowRows(merged(
+    week({ firstId: 300, n: 20, wins: 15, p: 0.75 }),
+    week({ firstId: 4000, n: 400, wins: 240, p: 0.75, status: 'live' }),
+  )));
+  assert.equal(check(verdict, 'kickoff_brier').pass, true);
+  assert.equal(check(verdict, 'reliability').pass, false);
+  assert.match(check(verdict, 'reliability').detail, /inGame bin 7 by 15\.0% \(limit 9\.3%\)/);
+  assert.equal(verdict.pass, false);
+});
+
+test('the same 15-point gap over 20 matchups is inside the noise and does not fail', () => {
+  // 20 matchups at p 0.75, 12 won: two standard errors are 19.4 points, so a
+  // 15-point gap is what a calibrated model does by chance (ADR 0073).
   const verdict = gateVerdict(evaluateShadowRows(merged(
     week({ firstId: 300, n: 20, wins: 15, p: 0.75 }),
     week({ firstId: 400, n: 20, wins: 12, p: 0.75, status: 'live' }),
   )));
-  assert.equal(check(verdict, 'kickoff_brier').pass, true);
-  assert.equal(check(verdict, 'reliability').pass, false);
-  assert.equal(verdict.pass, false);
+  assert.equal(check(verdict, 'reliability').pass, true);
 });
 
-test('a bin with fewer than 20 rows is not held to the 5-point tolerance', () => {
+test('a bin of fewer than 20 matchups is not held to the 5-point tolerance', () => {
   // 19 in-game rows at p 0.75, 5 won (observed 0.26): too few to judge.
   const verdict = gateVerdict(evaluateShadowRows(merged(
     week({ firstId: 500, n: 20, wins: 15, p: 0.75 }),
@@ -316,10 +328,49 @@ test('a bin with fewer than 20 rows is not held to the 5-point tolerance', () =>
   assert.equal(verdict.pass, true);
 });
 
-test('with no bin of 20 rows the reliability check fails for want of evidence', () => {
+test('with no bin of 20 matchups the reliability check fails for want of evidence', () => {
   const verdict = gateVerdict(evaluateShadowRows(week({ firstId: 700, n: 19, wins: 14, p: 0.75 })));
   assert.equal(check(verdict, 'reliability').pass, false);
   assert.match(check(verdict, 'reliability').detail, /no bin/i);
+});
+
+// A matchup writes a row every 15 minutes it is live, all graded against one
+// result, so its rows are one piece of evidence, not forty (ADR 0073).
+const liveRows = ({ matchupId, n, p, won }) => ({
+  rows: Array.from({ length: n }, (_, i) => shadowRow({
+    matchup_id: matchupId, status: 'live', captured_at: new Date(Date.UTC(2026, 9, 4, 17, 15 * i)).toISOString(),
+    home_expected_final: '100.00', away_expected_final: '100.00', mu: '0.000', sigma: '30.000', home_probability: p,
+  })),
+  results: new Map([[matchupId, won ? { homeScore: 110, awayScore: 100 } : { homeScore: 100, awayScore: 110 }]]),
+});
+
+test('a reliability bin weighs each matchup once, however many rows it wrote', () => {
+  // In game at p 0.75: 19 matchups of one row each, 15 won, and one lost
+  // matchup of 40 rows. By matchup the bin is 15 of 20, exact. By row it would
+  // be 15 of 59 (0.25), 50 points off. Red-tell: averaging rows fails this.
+  const report = evaluateShadowRows(merged(
+    week({ firstId: 900, n: 20, wins: 15, p: 0.75 }),
+    week({ firstId: 1000, n: 19, wins: 15, p: 0.75, status: 'live' }),
+    liveRows({ matchupId: 1100, n: 40, p: 0.75, won: false }),
+  ));
+  const bin = report.checkpoints.inGame.v2.reliability[7];
+  assert.equal(bin.count, 59);
+  assert.equal(bin.matchups, 20);
+  close(bin.meanPredicted, 0.75, 1e-12, 'mean predicted by matchup');
+  close(bin.observedRate, 0.75, 1e-12, 'observed rate by matchup');
+  assert.equal(check(gateVerdict(report), 'reliability').pass, true);
+});
+
+test('a bin is judged on 20 matchups, not on 20 rows from a few of them', () => {
+  // Two lost matchups of ten live rows each at p 0.75: 20 rows, 75 points
+  // off, but two matchups are too few to judge. The kickoff bin still is.
+  const verdict = gateVerdict(evaluateShadowRows(merged(
+    week({ firstId: 1200, n: 20, wins: 15, p: 0.75 }),
+    liveRows({ matchupId: 1300, n: 10, p: 0.75, won: false }),
+    liveRows({ matchupId: 1301, n: 10, p: 0.75, won: false }),
+  )));
+  assert.equal(check(verdict, 'reliability').pass, true);
+  assert.match(check(verdict, 'reliability').detail, /1 bins? of 20\+ matchups/);
 });
 
 test('a played row that is not exactly 0 or 1 fails the gate', () => {
