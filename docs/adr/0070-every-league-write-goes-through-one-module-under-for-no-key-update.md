@@ -138,10 +138,10 @@ A League write checks a client out of the pool before it waits for the League ro
 
 We decide:
 
-1. The web service sets `LEAGUE_LOCK_TIMEOUT_MS=3000` (`render.yaml`). A web write that waits more than 3 s for its League row rolls back and answers 503, code `LEAGUE_BUSY`, "This League is busy. Try again in a moment." Its client is back in the pool before another request's connect timeout runs out.
+1. The web service sets `LEAGUE_LOCK_TIMEOUT_MS=3000` (`render.yaml`). A web write that waits more than 3 s for its League row rolls back and answers 503, code `LEAGUE_BUSY`, "This League is busy. Try again in a moment." The wait for the League row ends before another request's connect timeout runs out; the lookup and the first check run before the lock and are not bounded by it.
 2. The worker sets nothing. Its League writes wait as before.
 3. The bound covers the League row only. The module issues `SET LOCAL lock_timeout` before the lock statement and sets it back to 0 after it, so the Trophy award's wait (2026-11-11 amendment) and every other wait in a body are not bounded by it. A nested write and a write that creates its League take no lock and issue neither statement.
 
 A per-League queue in the process was rejected because it orders one process's waiters only, and a larger pool because it only moves the point where the pool runs out.
 
-Consequences: a settings save or a Trade accept that arrives behind a long League write can be refused. A waiver run of 60 claims holds the row for about 3 s at production latency. The API client does not retry the refusal, and a route that catches every error itself answers its own 500 in place of the 503.
+Consequences: any web League write that arrives behind a long League write can be refused, a settings save, a Trade accept and a manager's own Pick among them. A waiver run of 60 claims holds the row for about 3 s at production latency. The API client does not retry the refusal, and a route that catches every error itself answers its own 500 in place of the 503.
