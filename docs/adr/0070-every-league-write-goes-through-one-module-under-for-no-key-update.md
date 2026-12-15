@@ -145,3 +145,10 @@ We decide:
 A per-League queue in the process was rejected because it orders one process's waiters only, and a larger pool because it only moves the point where the pool runs out.
 
 Consequences: any web League write that arrives behind a long League write can be refused, a settings save, a Trade accept and a manager's own Pick among them. A waiver run of 60 claims holds the row for about 3 s at production latency. The API client does not retry the refusal, and a route that catches every error itself answers its own 500 in place of the 503.
+
+## Amendment (2026-12-15, #3425): the role's 30 s, not 15 s, bounds the lock waits
+
+Since #3266 step 3 the `endzone_app` role carries `statement_timeout = '30s'` (`ALTER ROLE`). The web and the worker both connect as that role through the transaction-mode pooler, which drops the startup parameter `pool.js` sends. So the role's limit is the one every statement runs under, and the 15 s and 30 s values in `render.yaml` reach neither. This section corrects the 2026-11-11 amendment's "the API pool's `statement_timeout`, 15 s".
+
+- The Trophy award's wait inside rollover is cancelled at the role limit, 30 s, not at 15 s. The rest of the 2026-11-11 amendment stands.
+- The #3358 allowance (`SET LOCAL statement_timeout = 120000`) covers two call sites: the `projection_runs` delete and every statement of the availability reconcile. When the player sync or the injury sync runs the reconcile on its own unit transaction through `reconcileAfterWrite`, the allowance lasts to that unit's COMMIT, because a released savepoint keeps a `SET LOCAL`. Every other statement, the Trophy award's wait among them, is cancelled at 30 s.

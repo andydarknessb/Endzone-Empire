@@ -150,7 +150,8 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
  * `syncInjuries` to and Sleeper's `upsertSeasonStats` already uses: a
  * constant number of write statements per unit, independent of row count, so
  * the hold under 23004 stays short enough that a concurrent holder's wait
- * cannot reach pool.js's statement_timeout (15s web / 30s worker, SQLSTATE
+ * cannot reach the endzone_app role's statement_timeout (30 s; the pooler drops
+ * pool.js's, SQLSTATE
  * 57014). `ON CONFLICT DO UPDATE` raises 21000 if the same `external_id`
  * appears twice in one statement, so a duplicate key within the batch is
  * deduped in JS first (last row wins, keyed by the NUMERIC external_id - the
@@ -632,8 +633,9 @@ async function applyInjuryUnit(
   // (pg_advisory_xact_lock): the second sync waits rather than skipping. The
   // wait ends when the other sync's transaction finishes (no network I/O
   // inside either transaction, so it is short) OR when statement_timeout
-  // fires (pool.js sets it on every pooled connection, 15s web / 30s worker,
-  // and it counts lock-wait time), whichever comes first. The designation
+  // fires (the endzone_app role's, 30 s, shared by the web and the worker: the
+  // transaction-mode pooler drops the one pool.js sends; it counts lock-wait time),
+  // whichever comes first. The designation
   // write below is a SINGLE bulk statement (#929), not the ~3,000 sequential
   // single-row writes the per-player loop once took. The lock is
   // transaction-scoped, so it is held for the whole transaction: the scan,

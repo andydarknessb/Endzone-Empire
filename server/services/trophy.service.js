@@ -100,8 +100,9 @@ async function awardWeeklyTrophies({ leagueId, season, week, seasonComplete }) {
     // rather than a raw query here - ADR 0036/#1206 (check:hand-rolled-sync-run)
     // confines every pg_advisory_xact_lock call to that module.
     //
-    // BLOCKING wait, same as the reconcile: every pooled connection sets
-    // statement_timeout (pool.js), and it counts lock-wait time, so a wait
+    // BLOCKING wait, same as the reconcile: the endzone_app role's
+    // statement_timeout, 30 s (the pooler drops pool.js's), bounds it, and it
+    // counts lock-wait time, so a wait
     // blocked past the limit is CANCELLED with SQLSTATE 57014, not parked -
     // the transaction rolls back and this run's trophies (including, on the
     // season's final week, the season-level set below) are not written and
