@@ -342,6 +342,23 @@ async function getPlayoffSeeds({ leagueId }) {
 }
 
 /**
+ * The current season's stored Consolation seeds as Map(teamId -> seed). Empty
+ * until the bracket is created, and for a League whose Consolation bracket
+ * predates consolation_seeds (#2744).
+ */
+async function getConsolationSeeds({ leagueId }) {
+  const result = await pool.query(
+    `SELECT "consolation_seeds"."team_id", "consolation_seeds"."seed"
+     FROM "consolation_seeds"
+     JOIN "leagues" ON "leagues"."id" = "consolation_seeds"."league_id"
+     WHERE "consolation_seeds"."league_id" = $1
+       AND "consolation_seeds"."season" = "leagues"."current_season"`,
+    [leagueId]
+  );
+  return new Map(result.rows.map((r) => [r.team_id, r.seed]));
+}
+
+/**
  * Give every team in a matchup of the week that just opened its lineup rows
  * now, rather than at the first score sync or the first lineup view. Until
  * this ran, a team nobody had touched had no starters to sum, so its Game
@@ -397,6 +414,7 @@ module.exports = {
   generateRegularSeason,
   getStandings,
   getPlayoffSeeds,
+  getConsolationSeeds,
   materializeNewWeekLineups,
   playoffRounds,
   lastPlayoffWeek,

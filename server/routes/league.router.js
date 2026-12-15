@@ -35,6 +35,7 @@ const { listLeagueChatFeed, listCombinedDraftFeed } = require('../services/leagu
 // (#1499) mocks leagueDetailService.leagueDetail directly to test the
 // route's wiring apart from the module's own logic.
 const leagueDetailService = require('../services/leagueDetail.service');
+const leagueBracketService = require('../services/leagueBracket.service');
 const matchupDetailService = require('../services/matchupDetail.service');
 // Kept whole for the same test-seam reason as leagueDetailService above.
 const homeStatus = require('../services/homeStatus.service');
@@ -682,6 +683,23 @@ router.get('/:id/matchups', async (req, res) => {
   } catch (error) {
     console.error('Error fetching matchups', error);
     res.status(500).json({ error: 'failed to fetch matchups' });
+  }
+});
+
+// GET /api/league/:id/bracket — both brackets of the current season (#3418). Read-only.
+router.get('/:id/bracket', async (req, res) => {
+  const leagueId = intParam(req.params.id);
+  if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
+  try {
+    if (!(await isMember(pool, leagueId, req.user.id))) {
+      return res.status(403).json({ error: 'not a member of this league' });
+    }
+    const bracket = await leagueBracketService.getLeagueBracket({ leagueId });
+    if (!bracket) return res.status(404).json({ error: 'league not found' });
+    res.json(bracket);
+  } catch (error) {
+    console.error('Error fetching bracket', error);
+    res.status(500).json({ error: 'failed to fetch bracket' });
   }
 });
 
