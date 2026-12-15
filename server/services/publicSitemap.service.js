@@ -42,6 +42,7 @@ const STATIC_PUBLIC_PATHS = [
   '/strategy/week12-waiver-wire-darkness-report',
   '/strategy/week13-waiver-wire-darkness-report',
   '/strategy/week14-waiver-wire-darkness-report',
+  '/strategy/week15-waiver-wire-darkness-report',
   '/strategy/week6-start-sit-darkness-report',
   '/strategy/week7-start-sit-darkness-report',
   '/strategy/week8-start-sit-darkness-report',
