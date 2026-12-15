@@ -18,7 +18,8 @@ const TEAM_NAMES: Record<number, string> = {
   202: 'Thursday Night Regulars',
   203: 'The Mistake by the Lake',
   204: 'Hail Mary Mindset',
-  205: 'Turnover Chain Gang',
+  // About 60 characters: the name is ellipsed on one line, so a long name cannot grow its box.
+  205: 'Turnover Chain Gang of the Ancient Brotherhood of Lake Lindy Park',
   206: 'Pass Interference Pete',
 };
 

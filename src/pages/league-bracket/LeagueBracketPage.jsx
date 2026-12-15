@@ -262,21 +262,18 @@ function PlacedNode({ node, ctx, desktop }) {
   return <GameBox game={node.game} ctx={ctx} place={place}>{desktop && <Joins node={node} />}</GameBox>;
 }
 
-// The lines of a box's join, in its own frame: the stub out to the next round when it is linked into it, and the
-// line in from its feeders, with a stub from the gap to the box.
+// The lines of a box's join. They are positioned in the box's padding edge, which sits inside its 2px border, so each
+// offset is measured from there. A line is a zero-size box with a border, not a background, so a forced-colours page
+// keeps it.
+const BORDER_PX = 2;
 function Joins({ node }) {
-  const top = node.cy - node.height / 2;
+  const outerTop = node.cy - node.height / 2;
+  const middle = node.height / 2 - BORDER_PX - 1;
+  const lineSx = { position: 'absolute', width: `${CONNECTOR_PX}px`, height: 0, borderTop: `2px solid ${CONNECTOR_COLOR}` };
   return (
     <>
       {node.parentLinked && (
-        <Box
-          aria-hidden="true"
-          data-connector="out"
-          sx={{
-            position: 'absolute', left: '100%', top: `${node.height / 2 - 1}px`, width: `${CONNECTOR_PX}px`, height: '2px',
-            backgroundColor: CONNECTOR_COLOR,
-          }}
-        />
+        <Box aria-hidden="true" data-connector="out" sx={{ ...lineSx, left: `calc(100% + ${BORDER_PX}px)`, top: `${middle}px` }} />
       )}
       {node.joinFrom != null && (
         <>
@@ -284,18 +281,15 @@ function Joins({ node }) {
             aria-hidden="true"
             data-connector="in"
             sx={{
-              position: 'absolute', left: `-${CONNECTOR_PX + 1}px`, top: `${node.joinFrom - top}px`, width: '2px',
-              height: `${node.joinTo - node.joinFrom}px`, backgroundColor: CONNECTOR_COLOR,
+              position: 'absolute',
+              left: `-${CONNECTOR_PX + BORDER_PX + 1}px`,
+              top: `${node.joinFrom - outerTop - BORDER_PX}px`,
+              width: 0,
+              height: `${node.joinTo - node.joinFrom}px`,
+              borderLeft: `2px solid ${CONNECTOR_COLOR}`,
             }}
           />
-          <Box
-            aria-hidden="true"
-            data-connector="in"
-            sx={{
-              position: 'absolute', left: `-${CONNECTOR_PX}px`, top: `${node.height / 2 - 1}px`, width: `${CONNECTOR_PX}px`,
-              height: '2px', backgroundColor: CONNECTOR_COLOR,
-            }}
-          />
+          <Box aria-hidden="true" data-connector="in" sx={{ ...lineSx, left: `-${CONNECTOR_PX + BORDER_PX}px`, top: `${middle}px` }} />
         </>
       )}
     </>
@@ -346,7 +340,7 @@ function GameBox({ game, ctx, place, children }) {
       }}
     >
       <TeamRow matchupId={game.matchupId} side={home} score={game.homeScore} game={game} ctx={ctx} />
-      <TeamRow matchupId={game.matchupId} side={away} score={game.awayScore} game={game} ctx={ctx} />
+      <TeamRow matchupId={game.matchupId} side={away} score={game.awayScore} game={game} ctx={ctx} divided />
       {children}
     </Box>
   );
@@ -384,12 +378,15 @@ function ByeBox({
   );
 }
 
-function TeamRow({ matchupId, side, score, game, ctx }) {
+function TeamRow({
+  matchupId, side, score, game, ctx, divided = false,
+}) {
   const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
   const eliminated = game.final && !advanced;
   const champion = advanced && ctx.complete && ctx.championTeamId === side.teamId;
-  // On the viewer's Play-blue row the tag takes the row's ink, or its label is Play blue on Play blue.
+  // The tag's default ink (ps-ink) reads about 2:1 on the viewer's Play-blue row in the light theme, so the tag takes
+  // the row's own ink.
   const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
   return (
     <Box
@@ -401,6 +398,7 @@ function TeamRow({ matchupId, side, score, game, ctx }) {
         side={side}
         viewer={viewer}
         dim={eliminated}
+        divided={divided}
         trailing={(
           <>
             {viewer && <YouTag />}
@@ -414,33 +412,42 @@ function TeamRow({ matchupId, side, score, game, ctx }) {
 }
 
 // The viewer's row is a Play-blue fill with ink text, a pixel arrow and a You tag, as the standings' viewer row is:
-// Play blue as text on the panel is 1.9:1 in the dark theme. A row is 48px: its name on one line, and its marks and
-// score on a line beneath when the column is too narrow to hold them beside the name (the 900px desktop columns).
+// Play blue as text on the panel is 1.9:1 in the dark theme. A row is 48px and two lines: the name on the first,
+// ellipsed to one line so a long name cannot grow the box, and the marks and score on the second, right-aligned. Both
+// lines are one line high (line-height 1.2), so the two rows of a game fill its box at any width.
 function Row({
-  side, viewer, dim = false, trailing,
+  side, viewer, dim = false, trailing, divided = false,
 }) {
   return (
     <Box
       sx={{
-        display: 'flex',
-        flexWrap: 'wrap',
+        display: 'grid',
+        gridTemplateColumns: 'auto minmax(0, 1fr)',
+        gridTemplateRows: 'auto auto',
+        alignContent: 'center',
         alignItems: 'center',
         columnGap: '8px',
+        lineHeight: 1.2,
         boxSizing: 'border-box',
         minHeight: '48px',
         px: '10px',
+        borderTop: divided ? '1px solid var(--ps-rule)' : undefined,
         backgroundColor: viewer ? 'var(--ps-play)' : 'transparent',
         color: viewer ? 'var(--ps-play-ink)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
       }}
     >
-      <span style={{ flex: 'none', fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ gridColumn: 1, gridRow: 1, fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
         {side.seed ?? ''}
       </span>
-      <span style={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
+      <span style={{ gridColumn: 2, gridRow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
         {viewer && <PixelArrow size={10} />}
-        {teamNameLabel(side.name)}
+        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {teamNameLabel(side.name)}
+        </span>
       </span>
-      <span style={{ flex: 'none', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>{trailing}</span>
+      <span style={{ gridColumn: 2, gridRow: 2, justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>
+        {trailing}
+      </span>
     </Box>
   );
 }

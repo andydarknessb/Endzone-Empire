@@ -55,24 +55,45 @@ function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
   expect(p.scrollWidth, `document scrollWidth ${p.scrollWidth} vs innerWidth ${p.innerWidth}`).toBeLessThanOrEqual(p.innerWidth);
 }
 
-// The viewer's own rows (a game's, and a bye) keep their name, their marks and their score apart and inside their
-// box: at this width the marks and score wrap onto a line beneath the name, so the test is for rectangles that
-// intersect, and for a row that runs past the box it sits in.
-function viewerRows(page: Page) {
-  return page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-viewer="true"], [data-testid^="bracket-bye-201"]')).map((row) => {
-    const box = (row.dataset.viewer ? row.parentElement : row) as HTMLElement;
-    const grid = row.firstElementChild as HTMLElement;
-    const [, name, trailing] = Array.from(grid.children) as HTMLElement[];
-    const a = name.getBoundingClientRect();
-    const b = trailing.getBoundingClientRect();
-    const edge = box.getBoundingClientRect();
-    return {
-      text: (row.textContent ?? '').trim(),
-      intersects: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
-      nameOverflows: name.scrollWidth > name.clientWidth + 1,
-      leavesBox: grid.getBoundingClientRect().bottom > edge.bottom + 0.5,
-    };
-  }));
+// Every game and bye box, at this width: each row sits inside its box's border, and in each row the name and the
+// marks-and-score do not sit on top of each other. Returns the boxes that fail.
+function boxesThatDoNotFit(page: Page) {
+  return page.evaluate(() => {
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="bracket-game-"], [data-testid^="bracket-bye-"]'));
+    return boxes.flatMap((box) => {
+      const edge = box.getBoundingClientRect();
+      const rows = Array.from(box.children)
+        .filter((child) => !child.hasAttribute('data-connector'))
+        .map((child) => (child.dataset.testid?.startsWith('bracket-team-') ? child.firstElementChild : child) as HTMLElement);
+      const failures: string[] = [];
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.top < edge.top + 1.5 || r.bottom > edge.bottom - 1.5) failures.push(`${box.dataset.testid}: row ${Math.round(r.top)}-${Math.round(r.bottom)} outside ${Math.round(edge.top)}-${Math.round(edge.bottom)}`);
+        const [, name, trailing] = Array.from(row.children) as HTMLElement[];
+        const a = name.getBoundingClientRect();
+        const b = trailing.getBoundingClientRect();
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+          failures.push(`${box.dataset.testid}: name and marks overlap`);
+        }
+      }
+      return failures;
+    });
+  });
+}
+
+// Each vertical join line (2px wide, taller than a stub) sits on the gap centre, and meets exactly the two stubs out of
+// the boxes it joins: their right edges are on that centre and their centres lie within the line's span.
+function joinsThatMiss(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const outs = Array.from(document.querySelectorAll('[data-connector="out"]')).map(rect);
+    const verticals = Array.from(document.querySelectorAll('[data-connector="in"]')).map(rect).filter((r) => r.width < 3 && r.height > 3);
+    return verticals.map((v) => {
+      const cx = v.left + v.width / 2;
+      const met = outs.filter((o) => Math.abs(o.right - cx) <= 1.5 && o.top + o.height / 2 >= v.top - 1 && o.top + o.height / 2 <= v.bottom + 1);
+      return { met: met.length, height: v.height };
+    });
+  });
 }
 
 for (const theme of THEMES) {
@@ -106,22 +127,18 @@ for (const theme of THEMES) {
       }
       await expect(page.locator('section[data-testid^="bracket-round-"]')).toHaveCount(3);
 
-      // Four boxes feed round two: each draws one stub out, and the two round-two games each draw a join.
+      // Four boxes feed round two: each draws one stub out, and the two round-two games each draw a join of two
+      // lines: the vertical that meets both stubs, and the stub from the gap into the game.
       await expect(page.locator('[data-connector="out"]')).toHaveCount(4);
       await expect(page.locator('[data-connector="in"]')).toHaveCount(4);
-      for (const line of await page.locator('[data-connector]').all()) {
-        const box = await line.boundingBox();
-        expect(box?.width ?? 0).toBeGreaterThan(0);
-        expect(box?.height ?? 0).toBeGreaterThan(0);
+      const joins = await joinsThatMiss(page);
+      expect(joins).toHaveLength(2);
+      for (const join of joins) {
+        expect(join.met, `a join line of ${join.height}px meets ${join.met} stubs, not 2`).toBe(2);
       }
 
-      const rows = await viewerRows(page);
-      expect(rows.length).toBeGreaterThan(0);
-      for (const row of rows) {
-        expect(row.intersects, `viewer row "${row.text}" has its name and marks on top of each other`).toBe(false);
-        expect(row.nameOverflows, `viewer row "${row.text}" overflows its name`).toBe(false);
-        expect(row.leavesBox, `viewer row "${row.text}" runs past its box`).toBe(false);
-      }
+      const misfits = await boxesThatDoNotFit(page);
+      expect(misfits, misfits.join('; ')).toEqual([]);
 
       expectPlaySelect(await probe(page));
     });
