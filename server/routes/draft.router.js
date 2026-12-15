@@ -189,7 +189,7 @@ router.post('/league/:id/order', async (req, res) => {
   try {
     res.json(await setOrder({ leagueId, userId: req.user.id, order, randomize }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error setting draft order', error);
     res.status(500).json({ error: 'failed to set draft order' });
   }
@@ -210,7 +210,7 @@ router.post('/league/:id/pause', async (req, res) => {
   try {
     res.json(await setPaused({ leagueId, userId: req.user.id, paused }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error pausing draft', error);
     res.status(500).json({ error: 'failed to pause draft' });
   }
@@ -235,7 +235,7 @@ router.post('/league/:id/teams/:teamId/autodraft', async (req, res) => {
   try {
     res.json(await setAutodraft({ leagueId, userId: req.user.id, teamId, enabled }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error toggling autodraft', error);
     res.status(500).json({ error: 'failed to toggle autodraft' });
   }
@@ -255,7 +255,7 @@ router.post('/league/:id/clock', async (req, res) => {
   try {
     res.json(await setClock({ leagueId, userId: req.user.id, pickTimeSeconds }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error setting pick clock', error);
     res.status(500).json({ error: 'failed to set the pick clock' });
   }
@@ -303,7 +303,7 @@ router.post('/league/:id/reset', async (req, res) => {
   try {
     res.json(await reset({ leagueId, userId: req.user.id }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error resetting draft', error);
     res.status(500).json({ error: 'failed to reset the draft' });
   }
@@ -321,7 +321,7 @@ router.post('/league/:id/ready', async (req, res) => {
   try {
     res.json(await setReady({ leagueId, userId: req.user.id, ready }));
   } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     console.error('Error updating draft readiness', error);
     res.status(500).json({ error: 'failed to update readiness' });
   }
@@ -397,7 +397,7 @@ router.put('/league/:id/keepers', async (req, res) => {
     // A DraftError refusal maps first (it carries a numeric statusCode); a pg
     // foreign-key violation (23503) carries `code`, and can only come from the
     // keepers INSERT, which rolled the whole save back.
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
     if (error.code === '23503') {
       return res.status(400).json({ error: 'unknown team or player in keepers list' });
     }
