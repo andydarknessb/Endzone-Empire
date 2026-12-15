@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const request = require('supertest');
 const { signToken } = require('../modules/auth');
-const { createFakePool, select } = require('./helpers/fakePool');
+const { createFakePool } = require('./helpers/fakePool');
 const { createSocketHarness } = require('./helpers/socketHarness');
 
 /**
@@ -17,13 +17,10 @@ const { createSocketHarness } = require('./helpers/socketHarness');
  * refusal it already had.
  */
 
-const previousSecret = process.env.JWT_SECRET;
+// The socket harness below sets JWT_SECRET for this file's process; the HTTP cases sign with it.
 const previousLockTimeout = process.env.LEAGUE_LOCK_TIMEOUT_MS;
-process.env.JWT_SECRET = 'league-busy-routes-test-secret';
 process.env.LEAGUE_LOCK_TIMEOUT_MS = '3000';
 after(() => {
-  if (previousSecret === undefined) delete process.env.JWT_SECRET;
-  else process.env.JWT_SECRET = previousSecret;
   if (previousLockTimeout === undefined) delete process.env.LEAGUE_LOCK_TIMEOUT_MS;
   else process.env.LEAGUE_LOCK_TIMEOUT_MS = previousLockTimeout;
 });
@@ -125,33 +122,15 @@ test('POST /api/draft/league/:id/clock: a plain lock error keeps the route gener
 });
 
 // A manager's Pick and a commissioner's offline Pick both reach commitPick's
-// League lock first; the lock is the only statement that matters here.
+// League lock, which throws before any body read, so the lock is the whole fixture
+// beyond the offline route's own pre-check.
 function pickWorld(t, { lockError, draftType }) {
-  const league = {
-    id: LEAGUE_ID, draft_status: 'active', draft_paused: false, draft_type: draftType,
-    draft_rotation: 'snake', draft_order_overrides: null, pickem_only: false,
-    roster_limit: 4, ir_slots: 1, draft_rounds: 3, position_caps: {}, current_pick: 0,
-    pick_time_seconds: 60, autodraft_delay_seconds: 10, waiver_period_hours: 24,
-  };
-  const teams = [
-    { id: 11, name: 'Team Eleven', owner_id: 42, draft_position: 1, autodraft: false, locked: false },
-    { id: 12, name: 'Team Twelve', owner_id: 43, draft_position: 2, autodraft: false, locked: false },
-  ];
   return createFakePool([
     [/SELECT "pickem_only" FROM "leagues"/, () => ({ rows: [{ pickem_only: false }] })],
     [/^SELECT "draft_status", "draft_type"/, () => ({
       rows: [{ draft_status: 'active', draft_type: draftType, is_commissioner: true }],
     })],
-    [/^SELECT "id", "name" FROM "teams"/, () => ({ rows: [{ id: 11, name: 'Team Eleven' }] })],
-    [/^SELECT 1 FROM "leagues"/, () => ({ rows: [] })],
     ...lockFailing(lockError),
-    [select('leagues'), () => ({ rows: [{ ...league }] })],
-    [select('teams'), () => ({ rows: teams.map((row) => ({ ...row })) })],
-    [select('players'), (text, params) => ({ rows: [{ id: params[0], name: 'Pick Me', position: 'RB', nfl_team: 'KC' }] })],
-    [/^SELECT COUNT\(\*\)::int AS n FROM "team_players"/, () => ({ rows: [{ n: 0 }] })],
-    [/^SELECT COUNT\(\*\)::int AS n FROM "lineup_entries"/, () => ({ rows: [{ n: 0 }] })],
-    [/^SELECT COUNT\(\*\)::int AS n FROM "draft_picks"/, () => ({ rows: [{ n: 1 }] })],
-    [/^SELECT "pick_number" FROM "draft_picks"/, () => ({ rows: [] })],
   ]).install(t);
 }
 
