@@ -589,7 +589,7 @@ const playoffGapOf = async (t, { matchups = [], seeds = [], league = PLAYOFF_LEA
   return status;
 };
 
-test('a playoff Team that lost its round-one game and has no Matchup this week is Season over, with its regular-season standing', async (t) => {
+test('a playoff Team with no seed and no Matchup this week is Season over, with its regular-season standing', async (t) => {
   const status = await playoffGapOf(t, { matchups: LOST_ROUND_ONE });
   assert.equal(status.matchup, null);
   assert.equal(status.playoffGap, 'season_over');
@@ -616,6 +616,23 @@ test('viewerPlayoffGap: the League row carries the gap in a playoff week, and no
   assert.equal(await homeStatus.viewerPlayoffGap(fake, { userId: 7, league: PLAYOFF_LEAGUE, teamId: 11 }), 'season_over');
   assert.equal(await homeStatus.viewerPlayoffGap(fake, { userId: 7, league: PLAYOFF_LEAGUE, teamId: null }), null);
   assert.equal(await homeStatus.viewerPlayoffGap(fake, { userId: 7, league: HOME_LEAGUE, teamId: 11 }), null);
+});
+
+// The viewer's Team (11) has a Matchup in the current playoff week (15), so it is on no gap.
+const PLAYING_ROUND_TWO = [{
+  id: 932, league_id: 71, season: 2026, week: 15, home_team_id: 11, away_team_id: 12,
+  home_score: null, away_score: null, final: false, is_playoff: true, is_consolation: false,
+}];
+
+test('viewerPlayoffGap is null for a Team with a Matchup this playoff week, even one with no seed', async (t) => {
+  const fake = homeWorld(t, { matchups: PLAYING_ROUND_TWO });
+  assert.equal(await homeStatus.viewerPlayoffGap(fake, { userId: 7, league: PLAYOFF_LEAGUE, teamId: 11 }), null);
+});
+
+test('leagueStatuses gives a playoff Team with a Matchup this week a Matchup and no playoff gap', async (t) => {
+  const status = await playoffGapOf(t, { matchups: PLAYING_ROUND_TWO });
+  assert.ok(status.matchup, 'the card reads the Matchup');
+  assert.equal(status.playoffGap, undefined);
 });
 
 test('a regular-season week with no Matchup carries no playoff gap: the Bye week card stands', async (t) => {
