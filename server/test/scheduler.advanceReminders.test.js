@@ -18,12 +18,17 @@ const LEAGUE = {
 };
 const SECOND_BODY = 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before then.';
 
-function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }] } = {}) {
-  const state = { leagues, ready, coCommissioners, ledger: [], sent: [], now: null };
-  t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) =>
-    new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id))));
+// `fail`: League ids whose readiness read throws. `kickoffs`: the next week's Kickoff times (none = no schedule yet).
+function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }], fail = [], kickoffs = [KICKOFF] } = {}) {
+  const state = { leagues, ready, coCommissioners, fail, kickoffs, ledger: [], sent: [], now: null };
+  t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) => {
+    if (rows.some((l) => state.fail.includes(l.id))) throw new Error('readiness read failed');
+    return new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id)));
+  });
   t.mock.method(homeStatus, 'loadWeekKickoffs', async (db, { weeks }) => new Map(weeks.map(
-    ({ season, week }) => [`${season}:${week}`, { byTeam: new Map([['KC', KICKOFF]]), last: KICKOFF }]
+    ({ season, week }) => [`${season}:${week}`, {
+      byTeam: new Map(state.kickoffs.map((at, i) => [`T${i}`, at])), last: state.kickoffs[0] ?? null,
+    }]
   )));
   createFakePool([
     [/^SELECT \* FROM "leagues"/, () => ({ rows: state.leagues })],
@@ -147,4 +152,45 @@ test('a co-commissioner revoked between the sends gets no second; the creator st
   state.coCommissioners = [];
   await tick(state, '2026-12-23T23:30:00Z');
   assert.deepEqual(state.sent.slice(2).map((s) => s.userIds[0]), [11]);
+});
+
+test('nothing is sent after the next week\'s first Kickoff, even to a Commissioner appointed after it who has no first row', async (t) => {
+  const state = world(t, { ready: [7], coCommissioners: [] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.equal(state.sent.length, 1);
+
+  state.coCommissioners = [{ user_id: 22 }];
+  await tick(state, '2026-12-26T12:00:00Z');
+  assert.equal(state.sent.length, 1, 'the co-commissioner appointed after the Kickoff gets no first send');
+});
+
+test('a co-commissioner appointed before the Kickoff gets the first send', async (t) => {
+  const state = world(t, { ready: [7], coCommissioners: [] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  state.coCommissioners = [{ user_id: 22 }];
+  await tick(state, '2026-12-22T12:00:00Z');
+  assert.deepEqual(titles(state), [
+    [11, 'Week 14 is ready to advance'],
+    [22, 'Week 14 is ready to advance'],
+  ]);
+});
+
+test('a League whose readiness read fails does not stop the other Leagues or their sends', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const OTHER = { ...LEAGUE, id: 8, name: 'Pigskin', owner_id: 33 };
+  const state = world(t, { leagues: [LEAGUE, OTHER], ready: [8], fail: [7] });
+
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.deepEqual(state.sent.map((s) => s.payload.url), [
+    '/#/league/8?focus=advance-week',
+    '/#/league/8?focus=advance-week',
+  ]);
+});
+
+test('a next week with no Kickoffs yet sends the first reminder and no second', async (t) => {
+  const state = world(t, { ready: [7], kickoffs: [] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.equal(state.sent.length, 2);
 });
