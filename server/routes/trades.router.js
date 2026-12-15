@@ -66,6 +66,8 @@ router.post('/', async (req, res) => {
     const trade = await trades.proposeTrade({ leagueId, userId: req.user.id, receivingTeamId, playerIds });
     res.status(201).json(trade);
   } catch (error) {
+    // A coded refusal is { code, message } (ADR 0032); a codeless one keeps { error }.
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error proposing trade', error);
     res.status(500).json({ error: 'failed to propose trade' });
@@ -151,6 +153,7 @@ router.post('/:id/respond', async (req, res) => {
     });
     res.json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error responding to trade', error);
     res.status(500).json({ error: 'failed to respond to trade' });
@@ -165,6 +168,7 @@ router.post('/:id/cancel', async (req, res) => {
     const outcome = await trades.cancelTrade({ tradeId, userId: req.user.id });
     res.json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error cancelling trade', error);
     res.status(500).json({ error: 'failed to cancel trade' });
@@ -183,6 +187,7 @@ router.post('/:id/counter', async (req, res) => {
     const counter = await trades.counterTrade({ tradeId, userId: req.user.id, playerIds });
     res.status(201).json(counter);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error countering trade', error);
     res.status(500).json({ error: 'failed to counter trade' });
@@ -197,6 +202,7 @@ router.post('/:id/veto', async (req, res) => {
     const outcome = await trades.vetoTrade({ tradeId, userId: req.user.id });
     res.json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error vetoing trade', error);
     res.status(500).json({ error: 'failed to veto trade' });
@@ -215,6 +221,7 @@ router.post('/:id/decide', async (req, res) => {
     const outcome = await trades.commissionerDecide({ tradeId, userId: req.user.id, approve });
     res.json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error deciding trade', error);
     res.status(500).json({ error: 'failed to decide trade' });
