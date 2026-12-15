@@ -242,7 +242,41 @@ async function scoreLeadRecipients({ scored }, db) {
   });
 }
 
+// The Advance reminder's Kickoff, in the league's ET schedule: "Thu 6:15 PM EST".
+const KICKOFF_TIME = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+});
+// The first send says the week is ready; the second names the next Kickoff, or the season's last week.
+function advanceReminderText({ leagueId, leagueName, week, send, endsSeason, kickoffAt }) {
+  const url = `/#/league/${leagueId}?focus=advance-week`;
+  if (send === 'first') {
+    return {
+      title: `Week ${week} is ready to advance`,
+      body: `${leagueName}: every matchup is final. Advance to open Week ${week + 1}.`,
+      url,
+    };
+  }
+  return {
+    title: `${leagueName} is still on Week ${week}`,
+    body: endsSeason
+      ? 'Advance the week to complete the season.'
+      : `Week ${week + 1} kicks off ${KICKOFF_TIME.format(kickoffAt).replace(',', '')}. Advance the week before then.`,
+    url,
+  };
+}
+
 const KINDS = {
+  // Spec #3412 (CONTEXT.md, Advance reminder): every Commissioner of a League whose week is ready.
+  // The sender (advanceReminder.service) decides when; the once rule keeps each send to one row per Commissioner.
+  'advance-reminder': {
+    prefKey: 'advanceReminder',
+    recipients: async ({ leagueId, ownerId }, db) => (
+      await require('./leagueRole.service').listCommissionerUserIds(db, leagueId, ownerId)
+    ).map((userId) => ({ userId })),
+    once: ({ leagueId, season, week, send }) => ({ subject: `${leagueId}:${season}:${week}`, fingerprint: send }),
+    text: advanceReminderText,
+  },
+
   'big-play': {
     prefKey: 'touchdownCelebrations',
     recipients: bigPlayRecipients,

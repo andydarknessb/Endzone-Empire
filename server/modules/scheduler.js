@@ -1241,6 +1241,8 @@ const TICK_JOBS = [
   // minute before it. After every time-sensitive duty above, since it asks for
   // advice per team and its run time must never delay them; it logs per league.
   { name: 'override-capture', tier: 'deadline', gate: none(), run: () => captureOverrides({ loadAdvice: startSitAdvice }) },
+  // Advance reminder (spec #3412): after the deadline duties above, since its readiness reads are per League and its run time must not delay them.
+  { name: 'advance-reminders', tier: 'deadline', gate: none(), run: ({ now }) => require('../services/advanceReminder.service').sendAdvanceReminders({ now }) },
   // nflverse practice-participation poll (#1922): a poll that finds a new file is
   // up to a minute and a half of serial downloads that must never delay a
   // deadline duty. Nothing above reads what it writes within the same tick.

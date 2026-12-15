@@ -19,6 +19,8 @@ const DEFAULT_PREFS = {
   closeMatchups: true,
   draftReminders: true,
   pickemReminder: true,
+  // Commissioners only: a League's week is ready to advance (spec #3412). Other Managers never get one.
+  advanceReminder: true,
   irAlerts: true,
   injuryAlerts: true,
   scoreUpdates: true,
