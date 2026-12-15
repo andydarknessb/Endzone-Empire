@@ -131,3 +131,17 @@ We decide:
 5. The guard fails on a call to `lockLeague` outside the module. The Team insert guard (`scripts/check-team-insert-lock.js`) is lexical: it reads the insert's own function and the functions that enclose it. It stops counting a `lockLeague` call as the League lock before a Team insert. It counts a `leagueWrite` call whose callback contains the insert; a `leagueWrite` call earlier in the function, which has returned and released its lock, does not count.
 
 Rule 1's "It locks the row as its first statement" now reads: the lock precedes the body and every write the body makes. The lookup and the check must only read, so they may precede it, and a League write that creates its League has no row to lock. The rest of the decision stands.
+
+## Amendment (2026-12-15, #3273): the web bounds its wait for the League row
+
+A League write checks a client out of the pool before it waits for the League row, so each waiter holds a client for the whole wait. The web's pool is 10 with a 5 s connect timeout. Measured through a local transaction-mode pooler (#3273): with ten requests waiting on one League held for 6 s, 16 of 108 unrelated requests failed at the connect timeout.
+
+We decide:
+
+1. The web service sets `LEAGUE_LOCK_TIMEOUT_MS=3000` (`render.yaml`). A web write that waits more than 3 s for its League row rolls back and answers 503, code `LEAGUE_BUSY`, "This League is busy. Try again in a moment." Its client is back in the pool before another request's connect timeout runs out.
+2. The worker sets nothing. Its League writes wait as before.
+3. The bound covers the League row only. The module issues `SET LOCAL lock_timeout` before the lock statement and sets it back to 0 after it, so the Trophy award's wait (2026-11-11 amendment) and every other wait in a body are not bounded by it. A nested write and a write that creates its League take no lock and issue neither statement.
+
+A per-League queue in the process was rejected because it orders one process's waiters only, and a larger pool because it only moves the point where the pool runs out.
+
+Consequences: a settings save or a Trade accept that arrives behind a long League write can be refused. A waiver run of 60 claims holds the row for about 3 s at production latency. The API client does not retry the refusal, and a route that catches every error itself answers its own 500 in place of the 503.
