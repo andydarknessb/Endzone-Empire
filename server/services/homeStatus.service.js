@@ -267,6 +267,25 @@ function playoffGapOf({ teamId, season, week, seeds, matchups }) {
 }
 
 /**
+ * The viewer's playoff gap in one League (CONTEXT.md, League card): null unless the League is
+ * in its playoffs and the viewer's Team has no Matchup in the current week. leagueDetail carries
+ * it on the League row, so the dashboard, the Lineup page and the Home card say the same thing.
+ */
+async function viewerPlayoffGap(db, { userId, league, teamId }) {
+  if (teamId == null || !fantasyWeekApplies(league) || deriveLeaguePhase(league) !== LEAGUE_PHASE.PLAYOFFS) return null;
+  const [matchups, seeds] = await Promise.all([
+    loadSeasonMatchups(db, { userId, leagueIds: [league.id] }),
+    loadPlayoffSeeds(db, { leagueIds: [league.id] }),
+  ]);
+  const rows = matchups.get(league.id) || [];
+  const mine = Number(teamId);
+  const onWeek = rows.some((m) => Number(m.week) === Number(league.current_week)
+    && (Number(m.home_team_id) === mine || Number(m.away_team_id) === mine));
+  if (onWeek) return null;
+  return playoffGapOf({ teamId: mine, season: league.current_season, week: league.current_week, seeds, matchups: rows });
+}
+
+/**
  * Pure: this week's matchup from the caller's side, for the league card.
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
@@ -1302,4 +1321,5 @@ module.exports = {
   loadLeagueTeams,
   loadSeasonMatchups,
   readyToAdvanceLeagueIds,
+  viewerPlayoffGap,
 };

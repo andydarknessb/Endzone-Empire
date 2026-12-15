@@ -164,6 +164,20 @@ test('no matchup this week renders the empty state, never an error', async () =>
   expect(await screen.findByText('No matchup this week')).toBeInTheDocument();
 });
 
+// CONTEXT.md, League card: a finished Team in a playoff week reads that its season is over; a bye keeps the copy.
+test('a finished playoff Team with no matchup reads Your season is over, a bye keeps No matchup this week', async () => {
+  mockGetByUrl({ [LIST_URL]: { data: [] } });
+  renderStrip({ lineup: lineup([]), playoffGap: 'season_over' });
+  expect(await screen.findByText('Your season is over')).toBeInTheDocument();
+  expect(screen.queryByText('No matchup this week')).toBeNull();
+});
+
+test('a playoff bye with no matchup keeps No matchup this week', async () => {
+  mockGetByUrl({ [LIST_URL]: { data: [] } });
+  renderStrip({ lineup: lineup([]), playoffGap: 'playoff_bye' });
+  expect(await screen.findByText('No matchup this week')).toBeInTheDocument();
+});
+
 // #1238 AC4: the advice tile.
 test('the advice tile shows the gain and swap count when the advice names a suggestion', async () => {
   mockGetByUrl({ [LIST_URL]: { data: [] } });

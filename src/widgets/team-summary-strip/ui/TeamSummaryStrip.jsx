@@ -61,7 +61,7 @@ import { useTeamSummaryStrip } from '../model/useTeamSummaryStrip';
  * outlined Ink tags (the Bye cluster one carries the warning pictogram), never red or amber.
  */
 export default function TeamSummaryStrip({
-  leagueId, week, viewerTeamId, lineup, advice, gain, worstByeCluster, bestBall, openSlot = false,
+  leagueId, week, viewerTeamId, lineup, advice, gain, worstByeCluster, bestBall, openSlot = false, playoffGap = null,
 }) {
   const { status, viewer, opponent, winProbability, lockedStarters, totalStarters } = useTeamSummaryStrip({
     leagueId,
@@ -147,7 +147,7 @@ export default function TeamSummaryStrip({
         )}
 
         {status === 'empty' && (
-          <Box sx={{ fontSize: '15px', color: 'var(--ps-dim)' }}>No matchup this week</Box>
+          <Box sx={{ fontSize: '15px', color: 'var(--ps-dim)' }}>{playoffGap === 'season_over' ? 'Your season is over' : 'No matchup this week'}</Box>
         )}
 
         {/* Loading draws the tiles and the win probability line ready will, their figures as Skel bars in the same

@@ -4,6 +4,9 @@ const { createFakePool, insert } = require('./helpers/fakePool');
 const { longestWinStreak, comebackTeam } = require('../services/trophy.service');
 const { gradeTeams } = require('../services/draftgrade.service');
 const { sendLineupReminders, sendPickemReminders } = require('../services/digest.service');
+
+// Every Team 1-10000 has a Matchup this week, so the reminder's Matchup filter (CONTEXT.md, Lineup reminder) lets each fixture's Team through.
+const EVERY_TEAM_PLAYS = { rows: Array.from({ length: 5000 }, (_, i) => ({ home_team_id: 2 * i + 1, away_team_id: 2 * i + 2 })) };
 const { mergePrefs, validatePrefs, DEFAULT_PREFS } = require('../services/prefs.service');
 const push = require('../services/push.service');
 const projectionService = require('../services/projection.service');
@@ -85,6 +88,7 @@ test('sendLineupReminders carries forward an unresolved IR stash before checking
       bench_slots: 1,
       ir_slots: 1,
     }] })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => EVERY_TEAM_PLAYS],
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ exists: 1 }] })],
     [/^SELECT "nfl_games"\."season"/, () => ({ rows: [] })], // the week's kickoffs: none locked
     [/^SELECT "teams"\."id"/, () => ({ rows: [{
@@ -148,6 +152,7 @@ test('sendLineupReminders ignores a dropped player left in lineup history', asyn
       bench_slots: 1,
       ir_slots: 1,
     }] })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => EVERY_TEAM_PLAYS],
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ exists: 1 }] })],
     [/^SELECT "nfl_games"\."season"/, () => ({ rows: [] })], // the week's kickoffs: none locked
     [/^SELECT "teams"\."id"/, () => ({ rows: [{
@@ -198,6 +203,7 @@ test('sendLineupReminders sends best-ball teams only the unresolved IR warning',
     [/^SELECT \* FROM "leagues"/, (text) => ({
       rows: text.includes('"best_ball" = false') ? [] : [bestBallLeague],
     })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => EVERY_TEAM_PLAYS],
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ exists: 1 }] })],
     [/^SELECT "nfl_games"\."season"/, () => ({ rows: [] })], // the week's kickoffs: none locked
     [/^SELECT "teams"\."id"/, () => ({ rows: [{
@@ -269,6 +275,7 @@ function lineupReminderWorld(t, { entries, kickoffRows, teamCount = 1, ledgerDow
       bench_slots: 1,
       ir_slots: 1,
     }] })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => EVERY_TEAM_PLAYS],
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ exists: 1 }] })],
     [/^SELECT "nfl_games"\."season"/, (text, params) => {
       kickoffReads.push(params);
@@ -461,6 +468,7 @@ test('sendPickemReminders reminds a member about the open games they missed, not
   t.mock.method(pickem, 'getWeekSlate', async () => slate);
   const fake = createFakePool([
     [/^SELECT "leagues"\."id", "leagues"\."name"/, () => ({ rows: [{ id: 520, name: 'Pick League', season: 2026, week: 9 }] })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => EVERY_TEAM_PLAYS],
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ exists: 1 }] })],
     [/^SELECT "teams"\."owner_id", "users"\."email"/, () => ({ rows: [
       { owner_id: 721, email: 'missing@example.test' },

@@ -328,7 +328,7 @@ export default function VersusPanel({ leagueId, model, asOf }) {
           data-testid="matchup-preview-empty"
           sx={{ m: 0, padding: '24px 20px', flex: 1, display: 'flex', alignItems: 'center', fontSize: '16px', fontWeight: 600 }}
         >
-          No matchup this week
+          {model.playoffGap === 'season_over' ? 'Your season is over' : 'No matchup this week'}
         </Box>
       )}
     </Frame>
