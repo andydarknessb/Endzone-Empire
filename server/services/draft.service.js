@@ -1,4 +1,4 @@
-const { leagueWrite } = require('../modules/leagueWrite');
+const { leagueWrite, LeagueBusyError } = require('../modules/leagueWrite');
 const { placeOnWaiversUndoable } = require('./waiver.service');
 const { logTransaction, notify } = require('./activity.service');
 const { requireMember } = require('./leagueMembership.service');
@@ -41,9 +41,13 @@ const { DraftError } = require('./draftError');
  * no-op there. Anything without a numeric `statusCode` (a bare Error, a driver
  * error) is not a refusal either, so it takes the same generic, logged path.
  * This is the one predicate the seven draft boundaries branch on (#808).
+ *
+ * The one 5xx that is a refusal is LeagueBusyError (503): a League write that
+ * waited past its bound. Its sentence is copy a manager reads, not an invariant
+ * (#3437), so every boundary shows it instead of the generic message.
  */
 function isDraftRefusal(error) {
-  return !!error && typeof error.statusCode === 'number' && error.statusCode < 500;
+  return !!error && ((typeof error.statusCode === 'number' && error.statusCode < 500) || error instanceof LeagueBusyError);
 }
 
 

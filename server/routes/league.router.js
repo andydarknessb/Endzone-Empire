@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const pool = require('../modules/pool');
-const { leagueWrite } = require('../modules/leagueWrite');
+const { leagueWrite, LeagueBusyError } = require('../modules/leagueWrite');
 const { validateTeamName } = require('../services/teamName');
 const clock = require('../modules/clock');
 const { requireAuth } = require('../modules/auth');
@@ -393,7 +393,8 @@ router.put('/:id', async (req, res) => {
     const row = await updateLeagueSettings(pool, { leagueId, userId: req.user.id, patch: parsed.value });
     res.json(row);
   } catch (error) {
-    if (error instanceof LeagueSettingsError) {
+    // A refused League write (LeagueBusyError, #3437) answers the same way: its sentence and LEAGUE_BUSY.
+    if (error instanceof LeagueSettingsError || error instanceof LeagueBusyError) {
       return res.status(error.statusCode).json({ error: error.message, ...(error.code ? { code: error.code } : {}) });
     }
     console.error('Error updating league', error);
