@@ -1,0 +1,5656 @@
+{
+  "DST": {
+    "away": {
+      "teamAbv": "LAC",
+      "teamID": "18",
+      "defTD": "1",
+      "defensiveInterceptions": "0",
+      "sacks": "7",
+      "ydsAllowed": "400",
+      "fumblesRecovered": "0",
+      "ptsAllowed": "18",
+      "safeties": "0"
+    },
+    "home": {
+      "teamAbv": "LV",
+      "teamID": "17",
+      "defTD": "0",
+      "defensiveInterceptions": "1",
+      "sacks": "3",
+      "ydsAllowed": "368",
+      "fumblesRecovered": "0",
+      "ptsAllowed": "35",
+      "safeties": "0"
+    }
+  },
+  "Referees": "Paul King, Dale Shaw, Alan Eck, David Oliver, Tripp Sutter, Grantis Bell, Frederick Dimpfel VI",
+  "allPlayByPlay": [
+    {
+      "downAndDistance": "",
+      "play": "M.Gay kicks 58 yards from LV 35 to LAC 7. K.Mitchell pushed ob at LV 11 for 82 yards (I.Pola-Mao). PENALTY on LAC-A.Johnson, Offensive Holding, 10 yards, enforced at LAC 30.",
+      "playClock": "15:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "kickYards": "58"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 20",
+      "play": "J.Herbert pass incomplete deep left to Q.Johnston (J.McCoy).",
+      "playClock": "14:45",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 20",
+      "play": "PENALTY on LAC-D.Njoku, False Start, 5 yards, enforced at LAC 20 - No Play.",
+      "playClock": "14:40",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 15 at LAC 15",
+      "play": "O.Hampton right guard to LAC 20 for 5 yards (A.Butler; J.Chinn).",
+      "playClock": "14:40",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LAC 20",
+      "play": "J.Herbert pass short right to D.Davis to LAC 34 for 14 yards (E.Stokes).",
+      "playClock": "13:56",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "14"
+          }
+        },
+        "4362477": {
+          "Receiving": {
+            "recYds": "14",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 34",
+      "play": "O.Hampton right tackle to LAC 37 for 3 yards (Q.Walker; J.Chinn).",
+      "playClock": "13:20",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 7 at LAC 37",
+      "play": "O.Hampton right guard to LAC 38 for 1 yard (T.Stukes).",
+      "playClock": "12:46",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 6 at LAC 38",
+      "play": "J.Herbert scrambles left guard to LV 48 for 14 yards (J.Chinn).",
+      "playClock": "12:05",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "14"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 48",
+      "play": "J.Herbert pass short right to L.McConkey to LV 42 for 6 yards (J.Chinn).",
+      "playClock": "11:25",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 4 at LV 42",
+      "play": "J.Herbert pass short left to Q.Johnston to LV 32 for 10 yards (T.Johnson).",
+      "playClock": "10:48",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "10"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "recYds": "10",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 32",
+      "play": "O.Hampton left tackle to LV 24 for 8 yards (J.Chinn).",
+      "playClock": "10:10",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "8"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 2 at LV 24",
+      "play": "O.Hampton up the middle to LV 19 for 5 yards (N.Dean).",
+      "playClock": "9:30",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 19",
+      "play": "J.Herbert pass deep left to L.McConkey for 19 yards, TOUCHDOWN. C.Dicker extra point is GOOD, Center-J.Harris, Holder-J.Scott.",
+      "playClock": "8:45",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passTD": "1",
+            "passYds": "19"
+          }
+        },
+        "4362081": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recTD": "1",
+            "recYds": "19",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 64 yards from LAC 35 to LV 1. D.Young to LV 28 for 27 yards (S.Matlock; K.Williamson).",
+      "playClock": "8:45",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "64"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 28",
+      "play": "F.Mendoza pass short right to J.Bech to LV 39 for 11 yards (T.Still; D.Perryman).",
+      "playClock": "8:38",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4603186": {
+          "Receiving": {
+            "recYds": "11",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "11"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 39",
+      "play": "(No Huddle) F.Mendoza left end ran ob at LV 48 for 9 yards (T.Jefferson).",
+      "playClock": "8:06",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4837248": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "9"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 1 at LV 48",
+      "play": "Direct snap to A.Jeanty.  A.Jeanty up the middle to LAC 49 for 3 yards (T.Jefferson; D.Tomlinson).",
+      "playClock": "7:36",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 49",
+      "play": "Direct snap to A.Jeanty.  A.Jeanty pass short middle to D.Thompkins pushed ob at LAC 44 for 5 yards (D.Perryman).",
+      "playClock": "7:02",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 5 at LAC 44",
+      "play": "F.Mendoza sacked at LAC 47 for -3 yards (sack split by J.Caldwell and T.Jefferson).",
+      "playClock": "6:30",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 8 at LAC 47",
+      "play": "F.Mendoza pass short right to B.Bowers pushed ob at LAC 32 for 15 yards (C.Hart).",
+      "playClock": "5:49",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "recYds": "15",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "15"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 32",
+      "play": "A.Jeanty up the middle to LAC 21 for 11 yards (T.Jefferson).",
+      "playClock": "5:21",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "11"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 21",
+      "play": "(No Huddle) A.Jeanty left guard to LAC 17 for 4 yards (M.Wax; J.Caldwell).",
+      "playClock": "5:01",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LAC 17",
+      "play": "F.Mendoza pass incomplete short left. PENALTY on LV-S.Burford, Offensive Holding, 10 yards, enforced at LAC 17 - No Play.",
+      "playClock": "4:22",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 16 at LAC 27",
+      "play": "F.Mendoza pass incomplete short right to B.Bowers.",
+      "playClock": "4:16",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 16 at LAC 27",
+      "play": "A.Jeanty up the middle to LAC 20 for 7 yards (T.Jefferson).",
+      "playClock": "4:12",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "7"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 9 at LAC 20",
+      "play": "M.Gay 38 yard field goal is GOOD, Center-A.Ward, Holder-A.Cole.",
+      "playClock": "3:30",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "38"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "M.Gay kicks 62 yards from LV 35 to LAC 3. K.Mitchell pushed ob at LAC 26 for 23 yards (D.Laube).",
+      "playClock": "3:30",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "kickYards": "62"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 26",
+      "play": "O.Hampton up the middle to LAC 30 for 4 yards (A.Butler; B.Cleveland).",
+      "playClock": "3:25",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LAC 30",
+      "play": "J.Herbert pass deep left to Q.Johnston for 70 yards, TOUCHDOWN. C.Dicker extra point is GOOD, Center-J.Harris, Holder-J.Scott.",
+      "playClock": "2:34",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passTD": "1",
+            "passYds": "70"
+          }
+        },
+        "4362081": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "recTD": "1",
+            "recYds": "70",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 62 yards from LAC 35 to LV 3, out of bounds. PENALTY on LAC-C.Dicker, Kickoff Out of Bounds, placed at LV 40.",
+      "playClock": "2:34",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "62"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 40",
+      "play": "F.Mendoza pass incomplete deep left.",
+      "playClock": "2:34",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LV 40",
+      "play": "F.Mendoza pass incomplete short middle to B.Bowers.",
+      "playClock": "2:27",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LV 40",
+      "play": "F.Mendoza pass incomplete short right. Penalty on LAC-T.Dye, Roughing the Passer, offsetting, enforced at LV 40 - No Play. Penalty on LV-F.Mendoza, Intentional Grounding, offsetting.",
+      "playClock": "2:22",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LV 40",
+      "play": "F.Mendoza pass short middle to M.Mayer to 50 for 10 yards (T.Dye).",
+      "playClock": "2:18",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4429086": {
+          "Receiving": {
+            "recYds": "10",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "10"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at 50",
+      "play": "M.Washington right tackle to LAC 49 for 1 yard (E.Molden; M.Wax).",
+      "playClock": "1:37",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 9 at LAC 49",
+      "play": "F.Mendoza pass incomplete short middle to B.Bowers (T.Still).",
+      "playClock": "1:01",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 9 at LAC 49",
+      "play": "F.Mendoza pass incomplete deep right to B.Bowers (K.Kelly). PENALTY on LAC-K.Kelly, Unsportsmanlike Conduct, 15 yards, enforced at LAC 49.",
+      "playClock": "0:57",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 34",
+      "play": "A.Jeanty right end to LAC 26 for 8 yards (C.Murphy).",
+      "playClock": "0:52",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "8"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 2 at LAC 26",
+      "play": "A.Jeanty left guard to LAC 27 for -1 yards (M.Wax).",
+      "playClock": "0:12",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 3 at LAC 27",
+      "play": "A.Jeanty up the middle to LAC 25 for 2 yards (T.Tuipulotu; T.Tart).",
+      "playClock": "15:00",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 1 at LAC 25",
+      "play": "Direct snap to M.Mayer.  M.Mayer up the middle to LAC 24 for 1 yard (J.Caldwell; T.Tuipulotu). PENALTY on LAC-K.Mack, Defensive Offside, 6 yards, enforced at LAC 25 - No Play.",
+      "playClock": "14:19",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 19",
+      "play": "F.Mendoza pass incomplete short left.",
+      "playClock": "13:58",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 19",
+      "play": "M.Washington right guard to LAC 18 for 1 yard (J.Caldwell; T.Tuipulotu).",
+      "playClock": "13:53",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 9 at LAC 18",
+      "play": "F.Mendoza pass incomplete short middle to A.Jeanty.",
+      "playClock": "13:15",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 9 at LAC 18",
+      "play": "M.Gay 37 yard field goal is GOOD, Center-A.Ward, Holder-A.Cole.",
+      "playClock": "13:07",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "37"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "M.Gay kicks 57 yards from LV 35 to LAC 8. K.Mitchell to LAC 27 for 19 yards (T.Eichenberg).",
+      "playClock": "13:07",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "kickYards": "57"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 27",
+      "play": "K.Mitchell right end to LAC 27 for no gain (A.Butler).",
+      "playClock": "13:01",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4596334": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 27",
+      "play": "J.Herbert pass short left to D.Njoku to LAC 32 for 5 yards (T.Johnson).",
+      "playClock": "12:20",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "3123076": {
+          "Receiving": {
+            "recYds": "5",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "5"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 5 at LAC 32",
+      "play": "J.Herbert pass incomplete deep right to Q.Johnston. PENALTY on LV-M.Crosby, Roughing the Passer, 15 yards, enforced at LAC 32 - No Play.",
+      "playClock": "11:41",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 47",
+      "play": "J.Herbert pass incomplete deep left to K.Lambert-Smith.",
+      "playClock": "11:35",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4430870": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 47",
+      "play": "J.Herbert pass short right to O.Hampton to LAC 46 for -1 yards (E.Stokes; T.Johnson). PENALTY on LV-Q.Walker, Illegal Contact, 5 yards, enforced at LAC 47 - No Play.",
+      "playClock": "11:29",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 48",
+      "play": "J.Herbert scrambles right end pushed ob at LV 28 for 20 yards (T.Stukes).",
+      "playClock": "11:17",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "20"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 28",
+      "play": "J.Herbert pass incomplete deep right to D.Njoku.",
+      "playClock": "10:38",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "3123076": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LV 28",
+      "play": "J.Herbert pass short right to C.Kolar to LV 20 for 8 yards (Q.Walker).",
+      "playClock": "10:32",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "8"
+          }
+        },
+        "4241263": {
+          "Receiving": {
+            "recYds": "8",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 2 at LV 20",
+      "play": "J.Herbert pass short middle to D.Njoku to LV 1 for 19 yards (T.Stukes). Los Angeles Chargers challenged the short of the goal line ruling, and the play was Upheld. The ruling on the field stands. (Timeout #1.)",
+      "playClock": "9:48",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "3123076": {
+          "Receiving": {
+            "recYds": "19",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "19"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & Goal at LV 1",
+      "play": "PENALTY on LAC-C.Strange, False Start, 4 yards, enforced at LV 1 - No Play.",
+      "playClock": "9:11",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & Goal at LV 5",
+      "play": "O.Hampton up the middle to LV 3 for 2 yards (Q.Walker; N.Dean).",
+      "playClock": "9:11",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & Goal at LV 3",
+      "play": "O.Hampton up the middle for 3 yards, TOUCHDOWN. The Replay Official reviewed the runner broke the plane ruling, and the play was REVERSED. O.Hampton up the middle to LV 1 for 2 yards (N.Dean).",
+      "playClock": "8:35",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & Goal at LV 1",
+      "play": "J.Herbert up the middle for 1 yard, TOUCHDOWN. C.Dicker extra point is GOOD, Center-J.Harris, Holder-J.Scott.",
+      "playClock": "8:19",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "1"
+          }
+        },
+        "4362081": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 56 yards from LAC 35 to LV 9. D.Laube to LV 23 for 14 yards (G.Smith).",
+      "playClock": "8:19",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "56"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 23",
+      "play": "M.Washington up the middle to LV 37 for 14 yards (G.Smith).",
+      "playClock": "8:13",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "14"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 37",
+      "play": "M.Washington right guard to LV 48 for 11 yards (A.Mesidor; D.Jackson).",
+      "playClock": "7:44",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "11"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 48",
+      "play": "F.Mendoza pass short left to M.Mayer to LV 49 for 1 yard (T.Jefferson).",
+      "playClock": "7:10",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429086": {
+          "Receiving": {
+            "recYds": "1",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 9 at LV 49",
+      "play": "A.Jeanty left guard to LV 49 for no gain (J.Caldwell; T.Tuipulotu).",
+      "playClock": "6:30",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 9 at LV 49",
+      "play": "F.Mendoza scrambles left end pushed ob at LAC 41 for 10 yards (G.Smith). PENALTY on LAC-D.Jackson, Illegal Contact, 5 yards, enforced at LAC 41.",
+      "playClock": "5:52",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4837248": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "10"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 36",
+      "play": "F.Mendoza pass incomplete short middle to I.Thomas.",
+      "playClock": "5:31",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4045305": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 36",
+      "play": "A.Jeanty up the middle to LAC 34 for 2 yards (T.Tuipulotu; C.Murphy).",
+      "playClock": "5:27",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 8 at LAC 34",
+      "play": "F.Mendoza pass short left to A.Jeanty pushed ob at LAC 28 for 6 yards (E.Molden; C.Murphy).",
+      "playClock": "4:51",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 2 at LAC 28",
+      "play": "F.Mendoza pass short right to B.Bowers to LAC 22 for 6 yards (D.Perryman).",
+      "playClock": "4:21",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 22",
+      "play": "(No Huddle) A.Jeanty right end to LAC 26 for -4 yards (M.Wax).",
+      "playClock": "3:46",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 14 at LAC 26",
+      "play": "F.Mendoza pass short left to I.Thomas to LAC 22 for 4 yards (T.Tuipulotu).",
+      "playClock": "3:08",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4045305": {
+          "Receiving": {
+            "recYds": "4",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LAC 22",
+      "play": "F.Mendoza pass short left to J.Nailor pushed ob at LAC 15 for 7 yards (C.Hart).",
+      "playClock": "2:27",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4382466": {
+          "Receiving": {
+            "recYds": "7",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "7"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 3 at LAC 15",
+      "play": "F.Mendoza pass incomplete short middle to M.Mayer [K.Mack].",
+      "playClock": "2:12",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429086": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 15",
+      "play": "O.Hampton left end pushed ob at LAC 19 for 4 yards (N.Dean).",
+      "playClock": "2:06",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LAC 19",
+      "play": "J.Herbert pass incomplete short middle to Q.Johnston (T.Hemingway).",
+      "playClock": "2:00",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 6 at LAC 19",
+      "play": "J.Herbert pass short left to Q.Johnston to LAC 34 for 15 yards (J.Chinn; J.McCoy).",
+      "playClock": "1:56",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "15"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "recYds": "15",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 34",
+      "play": "J.Herbert pass deep right to Q.Johnston to LV 30 for 36 yards (T.Johnson).",
+      "playClock": "1:49",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "36"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "recYds": "36",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 30",
+      "play": "J.Herbert pass short right to O.Hampton to LV 23 for 7 yards (N.Dean).",
+      "playClock": "1:15",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "7"
+          }
+        },
+        "4685382": {
+          "Receiving": {
+            "recYds": "7",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 3 at LV 23",
+      "play": "J.Herbert pass incomplete deep right to C.Kolar.",
+      "playClock": "0:51",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4241263": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 3 at LV 23",
+      "play": "J.Herbert scrambles left end to LV 19 for 4 yards (N.Dean).",
+      "playClock": "0:47",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 19",
+      "play": "J.Herbert pass deep left intended for L.McConkey INTERCEPTED by J.McCoy at LV -2. Touchback.",
+      "playClock": "0:23",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "int": "1",
+            "passAttempts": "1"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "5157289": {
+          "Defense": {
+            "defensiveInterceptions": "1"
+          }
+        }
+      },
+      "teamID": "18",
+      "teamStats": {
+        "home": {
+          "defensiveInterceptions": "1"
+        }
+      }
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 20",
+      "play": "A.Jeanty right guard to LV 33 for 13 yards (K.Mack; C.Hart).",
+      "playClock": "0:18",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "13"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 33",
+      "play": "F.Mendoza pass short right to M.Mayer to LV 45 for 12 yards (T.Dye; E.Molden) [T.Tart]. PENALTY on LV, Illegal Shift, 5 yards, enforced at LV 33 - No Play.",
+      "playClock": "0:12",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 15 at LV 28",
+      "play": "A.Jeanty up the middle to LV 37 for 9 yards (R.Mickens).",
+      "playClock": "0:05",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "9"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 58 yards from LAC 35 to LV 7. D.Laube to LV 30 for 23 yards (T.Dye; M.Wax).",
+      "playClock": "15:00",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "58"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 30",
+      "play": "F.Mendoza pass short left to A.Jeanty to LV 34 for 4 yards (D.Phillips).",
+      "playClock": "14:53",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "4"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "recYds": "4",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LV 34",
+      "play": "A.Jeanty left guard to LV 35 for 1 yard (D.Phillips).",
+      "playClock": "14:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 5 at LV 35",
+      "play": "F.Mendoza pass short right to A.Jeanty to 50 for 15 yards (E.Molden). Penalty on LAC-A.Mesidor, Defensive Offside, declined.",
+      "playClock": "13:36",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "15"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "recYds": "15",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at 50",
+      "play": "F.Mendoza pass deep middle to B.Bowers pushed ob at LAC 16 for 34 yards (E.Molden).",
+      "playClock": "13:17",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4432665": {
+          "Receiving": {
+            "recYds": "34",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "34"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 16",
+      "play": "M.Washington left guard to LAC 12 for 4 yards (R.Mickens).",
+      "playClock": "12:44",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LAC 12",
+      "play": "A.Jeanty up the middle to LAC 16 for -4 yards (A.Smith).",
+      "playClock": "12:08",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LAC 16",
+      "play": "F.Mendoza pass incomplete short middle to J.Nailor.",
+      "playClock": "11:25",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4382466": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 10 at LAC 16",
+      "play": "M.Gay 34 yard field goal is GOOD, Center-A.Ward, Holder-A.Cole.",
+      "playClock": "11:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "34"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "M.Gay kicks 59 yards from LV 35 to LAC 6, out of bounds. PENALTY on LV-M.Gay, Kickoff Out of Bounds, placed at LAC 40.",
+      "playClock": "11:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "kickYards": "59"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 40",
+      "play": "O.Hampton up the middle to LAC 39 for -1 yards (T.Johnson).",
+      "playClock": "11:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 11 at LAC 39",
+      "play": "J.Herbert sacked at LAC 33 for -6 yards (sack split by T.Hemingway and Q.Walker).",
+      "playClock": "10:37",
+      "playPeriod": "Q3",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 17 at LAC 33",
+      "play": "J.Herbert pass short left to L.McConkey to LAC 38 for 5 yards (M.Koonce).",
+      "playClock": "9:54",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "5"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recYds": "5",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "4th & 12 at LAC 38",
+      "play": "J.Scott punts 44 yards to LV 18, Center-J.Harris, fair catch by D.Thompkins.",
+      "playClock": "9:13",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "3126368": {
+          "Kicking": {
+            "puntYds": "44",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 18",
+      "play": "M.Washington right guard to LV 22 for 4 yards (T.Tuipulotu; M.Wax).",
+      "playClock": "9:04",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 7 at LV 21",
+      "play": "F.Mendoza pass short left to C.Heyward pushed ob at LV 29 for 8 yards (D.Phillips).",
+      "playClock": "8:33",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4241961": {
+          "Receiving": {
+            "recYds": "8",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "8"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 29",
+      "play": "F.Mendoza pass incomplete short right to J.Nailor (D.Jackson).",
+      "playClock": "8:03",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4382466": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LV 29",
+      "play": "F.Mendoza pass short middle to M.Mayer to LV 45 for 16 yards (E.Molden).",
+      "playClock": "7:59",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429086": {
+          "Receiving": {
+            "recYds": "16",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "16"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 45",
+      "play": "A.Jeanty right end to LV 40 for -5 yards (K.Mack).",
+      "playClock": "7:20",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-5"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 15 at LV 40",
+      "play": "F.Mendoza pass incomplete deep right to J.Nailor.",
+      "playClock": "6:44",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4382466": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 15 at LV 40",
+      "play": "F.Mendoza pass deep left to T.Tucker pushed ob at LAC 41 for 19 yards (A.Smith).",
+      "playClock": "6:36",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4428718": {
+          "Receiving": {
+            "recYds": "19",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "19"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 41",
+      "play": "F.Mendoza pass short middle to A.Jeanty to LAC 37 for 4 yards (A.Smith).",
+      "playClock": "6:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "4"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "recYds": "4",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 6 at LAC 37",
+      "play": "M.Washington left tackle to LAC 35 for 2 yards (J.Eboigbe).",
+      "playClock": "5:31",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 4 at LAC 35",
+      "play": "F.Mendoza sacked at LAC 38 for -3 yards (K.Mack). FUMBLES (K.Mack) [K.Mack], touched at LAC 37, and recovers at LAC 36.",
+      "playClock": "4:49",
+      "playPeriod": "Q3",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 5 at LAC 36",
+      "play": "M.Gay 54 yard field goal is GOOD, Center-A.Ward, Holder-A.Cole.",
+      "playClock": "3:53",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "54"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "M.Gay kicks 63 yards from LV 35 to LAC 2. K.Mitchell to LAC 32 for 30 yards (C.Lindenberg).",
+      "playClock": "3:53",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "kickYards": "63"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 32",
+      "play": "J.Herbert pass short left to L.McConkey to LAC 35 for 3 yards (J.Chinn).",
+      "playClock": "3:47",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "3"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recYds": "3",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 7 at LAC 35",
+      "play": "J.Herbert pass incomplete deep left to Q.Johnston (J.McCoy).",
+      "playClock": "3:08",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 7 at LAC 35",
+      "play": "J.Herbert pass short right to L.McConkey to LV 42 for 23 yards (T.Johnson).",
+      "playClock": "3:02",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "23"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recYds": "23",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 42",
+      "play": "O.Hampton right guard to LV 40 for 2 yards (N.Dean).",
+      "playClock": "2:20",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 8 at LV 40",
+      "play": "J.Herbert pass short right to O.Gadsden to LV 34 for 6 yards (E.Stokes).",
+      "playClock": "1:41",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4595342": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 2 at LV 34",
+      "play": "J.Herbert scrambles right tackle pushed ob at LV 22 for 12 yards (N.Dean).",
+      "playClock": "1:00",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "12"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 22",
+      "play": "J.Herbert pass incomplete short left [M.Crosby].",
+      "playClock": "0:18",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LV 22",
+      "play": "J.Herbert pass short left to Q.Johnston to LV 17 for 5 yards (T.Johnson).",
+      "playClock": "0:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "5"
+          }
+        },
+        "4429025": {
+          "Receiving": {
+            "recYds": "5",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 5 at LV 17",
+      "play": "J.Herbert pass short left to O.Gadsden for 17 yards, TOUCHDOWN [Q.Walker]. TWO-POINT CONVERSION ATTEMPT. J.Herbert pass to K.Mitchell is incomplete. ATTEMPT FAILS.",
+      "playClock": "14:55",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passTD": "1",
+            "passYds": "17"
+          }
+        },
+        "4595342": {
+          "Receiving": {
+            "recTD": "1",
+            "recYds": "17",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 56 yards from LAC 35 to LV 9. D.Laube to LV 38 for 29 yards (T.Dye).",
+      "playClock": "14:55",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "56"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 38",
+      "play": "F.Mendoza sacked at LV 30 for -8 yards (K.Mack).",
+      "playClock": "14:47",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 18 at LV 30",
+      "play": "F.Mendoza pass deep middle to J.Bech to LAC 27 for 43 yards (R.Mickens). LV-J.Bech was injured during the play.",
+      "playClock": "14:10",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4603186": {
+          "Receiving": {
+            "recYds": "43",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "43"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 27",
+      "play": "F.Mendoza pass incomplete short middle to A.Jeanty.",
+      "playClock": "13:21",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 27",
+      "play": "F.Mendoza pass incomplete short middle to A.Jeanty.",
+      "playClock": "13:16",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 10 at LAC 27",
+      "play": "F.Mendoza sacked at LAC 31 for -4 yards (sack split by E.Molden and C.Murphy).",
+      "playClock": "13:13",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 14 at LAC 31",
+      "play": "M.Gay 49 yard field goal is No Good, Wide Right, Center-A.Ward, Holder-A.Cole.",
+      "playClock": "12:36",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4249087": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgYds": "49"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 39",
+      "play": "O.Hampton left tackle to LAC 39 for no gain (N.Dean).",
+      "playClock": "12:31",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LAC 39",
+      "play": "J.Herbert pass short right to L.McConkey to LAC 43 for 4 yards (T.Johnson).",
+      "playClock": "11:54",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "4"
+          }
+        },
+        "4612826": {
+          "Receiving": {
+            "recYds": "4",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 6 at LAC 43",
+      "play": "J.Herbert scrambles up the middle to LV 48 for 9 yards (E.Stokes).",
+      "playClock": "11:11",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "9"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 48",
+      "play": "O.Hampton left tackle to LV 42 for 6 yards (K.Paye).",
+      "playClock": "10:32",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "6"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 4 at LV 42",
+      "play": "O.Hampton up the middle to LV 37 for 5 yards (T.Johnson).",
+      "playClock": "9:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 37",
+      "play": "O.Hampton up the middle to LV 35 for 2 yards (K.Paye; N.Dean).",
+      "playClock": "9:09",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 8 at LV 35",
+      "play": "J.Herbert sacked at LV 36 for -1 yards (E.Stokes).",
+      "playClock": "8:27",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 9 at LV 36",
+      "play": "J.Herbert sacked at LV 42 for -6 yards (K.Paye).",
+      "playClock": "7:40",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "4th & 15 at LV 42",
+      "play": "(Punt formation) PENALTY on LAC, Delay of Game, 5 yards, enforced at LV 42 - No Play.",
+      "playClock": "6:53",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "4th & 20 at LV 47",
+      "play": "J.Scott punts 42 yards to LV 5, Center-J.Harris, downed by LAC-K.Lambert-Smith.",
+      "playClock": "6:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "3126368": {
+          "Kicking": {
+            "puntYds": "42",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 5",
+      "play": "F.Mendoza pass short middle to I.Thomas to LV 14 for 9 yards (D.Phillips).",
+      "playClock": "6:43",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4045305": {
+          "Receiving": {
+            "recYds": "9",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "9"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 1 at LV 14",
+      "play": "F.Mendoza sacked at LV 4 for -10 yards (T.Tart).",
+      "playClock": "6:16",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 11 at LV 4",
+      "play": "F.Mendoza pass incomplete short middle to A.Jeanty.",
+      "playClock": "5:47",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 11 at LV 4",
+      "play": "F.Mendoza pass incomplete short right to M.Mayer (D.Phillips).",
+      "playClock": "5:42",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429086": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4837248": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & Goal at LV 4",
+      "play": "O.Hampton up the middle for 4 yards, TOUCHDOWN. C.Dicker extra point is GOOD, Center-J.Harris, Holder-J.Scott.",
+      "playClock": "5:33",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        },
+        "4685382": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 65 yards from LAC 35 to end zone, Touchback to the LV 35.",
+      "playClock": "5:33",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "65"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 35",
+      "play": "A.Jeanty left tackle to LV 43 for 8 yards (D.Phillips; E.Molden).",
+      "playClock": "5:33",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4890973": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "8"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 2 at LV 43",
+      "play": "A.O'Connell pass incomplete short left to A.Jeanty (T.Dye).",
+      "playClock": "5:12",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4890973": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 2 at LV 43",
+      "play": "D.Laube up the middle to LV 45 for 2 yards (T.Dye).",
+      "playClock": "5:06",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4366963": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 45",
+      "play": "A.O'Connell pass short middle intended for M.Mayer INTERCEPTED by D.Phillips at LAC 44. D.Phillips to LAC 44 for no gain (M.Mayer). The Replay Official reviewed the interception ruling, and the play was REVERSED.  A.O'Connell pass incomplete short middle to M.Mayer (D.Phillips).",
+      "playClock": "4:44",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4429086": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 10 at LV 45",
+      "play": "A.O'Connell pass short left to T.Tucker pushed ob at LAC 44 for 11 yards (G.Smith).",
+      "playClock": "4:38",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "11"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "recYds": "11",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 44",
+      "play": "A.O'Connell sacked at LV 48 for -8 yards (T.Tuipulotu).",
+      "playClock": "4:32",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 18 at LV 48",
+      "play": "A.O'Connell pass incomplete short left to D.Young.",
+      "playClock": "4:05",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4401805": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 18 at LV 48",
+      "play": "A.O'Connell pass deep middle to D.Thompkins to LAC 34 for 18 yards (D.Jackson).",
+      "playClock": "4:00",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "18"
+          }
+        },
+        "4374187": {
+          "Receiving": {
+            "recYds": "18",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 34",
+      "play": "A.O'Connell pass deep right to T.Tucker for 34 yards, TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. A.O'Connell pass to J.Nailor is incomplete. ATTEMPT FAILS.",
+      "playClock": "3:32",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passTD": "1",
+            "passYds": "34"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "recTD": "1",
+            "recYds": "34",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "",
+      "play": "T.Eichenberg kicks onside 3 yards from LV 35 to LV 38. T.Dye for 38 yards, TOUCHDOWN. C.Dicker extra point is GOOD, Center-J.Harris, Holder-J.Scott.",
+      "playClock": "3:27",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429560": {
+          "Kicking": {
+            "kickYards": "onside"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "",
+      "play": "C.Dicker kicks 65 yards from LAC 35 to end zone, Touchback to the LV 35.",
+      "playClock": "3:27",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4362081": {
+          "Kicking": {
+            "kickYards": "65"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LV 35",
+      "play": "A.O'Connell pass short right to T.Tucker to LAC 48 for 17 yards (T.Still; R.Mickens).",
+      "playClock": "3:27",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "17"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "recYds": "17",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 48",
+      "play": "A.O'Connell pass short right to T.Tucker to LAC 42 for 6 yards (T.Still).",
+      "playClock": "3:07",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 4 at LAC 42",
+      "play": "A.O'Connell pass incomplete short right to T.Tucker.",
+      "playClock": "2:48",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 4 at LAC 42",
+      "play": "A.O'Connell pass short left to D.Laube pushed ob at LAC 36 for 6 yards (D.Phillips).",
+      "playClock": "2:43",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4366963": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 36",
+      "play": "PENALTY on LV-C.Rogers, False Start, 5 yards, enforced at LAC 36 - No Play.",
+      "playClock": "2:37",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 15 at LAC 41",
+      "play": "A.O'Connell pass incomplete deep right to T.Tucker (T.Still).",
+      "playClock": "2:37",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4428718": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "2nd & 15 at LAC 41",
+      "play": "A.O'Connell sacked at LAC 48 for -7 yards (D.Phillips).",
+      "playClock": "2:30",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "3rd & 22 at LAC 48",
+      "play": "A.O'Connell pass incomplete short middle.",
+      "playClock": "2:00",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4260394": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "4th & 22 at LAC 48",
+      "play": "M.Washington up the middle to LAC 27 for 21 yards (G.Smith).",
+      "playClock": "1:57",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4686658": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "21"
+          }
+        }
+      },
+      "teamID": "17"
+    },
+    {
+      "downAndDistance": "1st & 10 at LAC 27",
+      "play": "J.Herbert kneels to LAC 26 for -1 yards.",
+      "playClock": "1:44",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "2nd & 11 at LAC 26",
+      "play": "J.Herbert kneels to LAC 25 for -1 yards.",
+      "playClock": "1:03",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "18"
+    },
+    {
+      "downAndDistance": "3rd & 12 at LAC 25",
+      "play": "J.Herbert kneels to LAC 24 for -1 yards.",
+      "playClock": "0:35",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4038941": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "18"
+    }
+  ],
+  "arena": "Allegiant Stadium",
+  "arenaCapacity": "65,000",
+  "attendance": "62,411",
+  "away": "LAC",
+  "awayPts": "41",
+  "awayResult": "W",
+  "currentPeriod": "Final",
+  "gameClock": "",
+  "gameDate": "20261213",
+  "gameLocation": "Las Vegas, NV",
+  "gameStatus": "Completed",
+  "gameWeek": "Week 14",
+  "home": "LV",
+  "homePts": "18",
+  "homeResult": "L",
+  "lineScore": {
+    "away": {
+      "Q1": "14",
+      "Q2": "7",
+      "Q3": "0",
+      "Q4": "20",
+      "currentlyInPossession": "False",
+      "teamAbv": "LAC",
+      "teamID": "18",
+      "totalPts": "41"
+    },
+    "gameClock": "",
+    "home": {
+      "Q1": "3",
+      "Q2": "3",
+      "Q3": "6",
+      "Q4": "6",
+      "currentlyInPossession": "False",
+      "teamAbv": "LV",
+      "teamID": "17",
+      "totalPts": "18"
+    },
+    "period": "Final"
+  },
+  "network": "CBS",
+  "playerStats": {
+    "15151": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Josh Harris",
+      "playerID": "15151",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.28"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "16195": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "4",
+        "tfl": "0",
+        "totalTackles": "6"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tony Jefferson",
+      "playerID": "16195",
+      "snapCounts": {
+        "defSnap": "36",
+        "defSnapPct": "0.42",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.48"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "16710": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "1",
+        "passDeflections": "0",
+        "qbHits": "3",
+        "sacks": "2",
+        "soloTackles": "3",
+        "tfl": "3",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Khalil Mack",
+      "playerID": "16710",
+      "snapCounts": {
+        "defSnap": "54",
+        "defSnapPct": "0.64",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "2579621": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Denzel Perryman",
+      "playerID": "2579621",
+      "snapCounts": {
+        "defSnap": "7",
+        "defSnapPct": "0.08",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "2972342": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Adam Butler",
+      "playerID": "2972342",
+      "snapCounts": {
+        "defSnap": "30",
+        "defSnapPct": "0.52",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "2979860": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Dalvin Tomlinson",
+      "playerID": "2979860",
+      "snapCounts": {
+        "defSnap": "35",
+        "defSnapPct": "0.41",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "3045172": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Folorunso Fatukasi",
+      "playerID": "3045172",
+      "snapCounts": {
+        "defSnap": "29",
+        "defSnapPct": "0.50",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "3121003": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "8",
+        "tfl": "1",
+        "totalTackles": "8"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Taron Johnson",
+      "playerID": "3121003",
+      "snapCounts": {
+        "defSnap": "39",
+        "defSnapPct": "0.67",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "3123076": {
+      "Receiving": {
+        "longRec": "19",
+        "recAvg": "12.0",
+        "recTD": "0",
+        "recYds": "24",
+        "receptions": "2",
+        "targets": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "David Njoku",
+      "playerID": "3123076",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "29",
+        "offSnapPct": "0.50",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "3126368": {
+      "Punting": {
+        "puntAvg": "43.0",
+        "puntLong": "44",
+        "puntTouchBacks": "0",
+        "puntYds": "86",
+        "punts": "2",
+        "puntsin20": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "JK Scott",
+      "playerID": "3126368",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.28"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "3134312": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Kolton Miller",
+      "playerID": "3134312",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "85",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "3686689": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "AJ Cole",
+      "playerID": "3686689",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "3843769": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Donte Jackson",
+      "playerID": "3843769",
+      "snapCounts": {
+        "defSnap": "59",
+        "defSnapPct": "0.69",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "1",
+        "stSnapPct": "0.04"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "3916655": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "0"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Maxx Crosby",
+      "playerID": "3916655",
+      "snapCounts": {
+        "defSnap": "53",
+        "defSnapPct": "0.91",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4034530": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Chris Williams",
+      "playerID": "4034530",
+      "snapCounts": {
+        "defSnap": "16",
+        "defSnapPct": "0.28",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4038941": {
+      "Passing": {
+        "int": "1",
+        "passAttempts": "26",
+        "passAvg": "10.5",
+        "passCompletions": "18",
+        "passTD": "3",
+        "passYds": "272",
+        "qbr": "94.2",
+        "rtg": "125.8",
+        "sacked": "3-13"
+      },
+      "Rushing": {
+        "carries": "9",
+        "longRush": "20",
+        "rushAvg": "6.3",
+        "rushTD": "1",
+        "rushYds": "57"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Justin Herbert",
+      "playerID": "4038941",
+      "scoringPlays": [
+        {
+          "awayScore": "7",
+          "homeScore": "0",
+          "playerIDs": [
+            "4038941",
+            "4612826",
+            "4362081"
+          ],
+          "score": "Ladd McConkey 19 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "11 plays, 80 yards, 6:15",
+          "scorePeriod": "Q1",
+          "scoreTime": "8:45",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "14",
+          "homeScore": "3",
+          "playerIDs": [
+            "4038941",
+            "4429025",
+            "4362081"
+          ],
+          "score": "Quentin Johnston 70 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "2 plays, 74 yards, 0:56",
+          "scorePeriod": "Q1",
+          "scoreTime": "2:34",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "21",
+          "homeScore": "6",
+          "playerIDs": [
+            "4038941",
+            "4362081"
+          ],
+          "score": "Justin Herbert 1 Yd Rush (Cameron Dicker Kick)",
+          "scoreDetails": "10 plays, 73 yards, 4:48",
+          "scorePeriod": "Q2",
+          "scoreTime": "8:19",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "27",
+          "homeScore": "12",
+          "playerIDs": [
+            "4038941",
+            "4595342"
+          ],
+          "score": "Oronde Gadsden 17 Yd pass from Justin Herbert (Two-Point Pass Conversion Failed)",
+          "scoreDetails": "9 plays, 68 yards, 3:58",
+          "scorePeriod": "Q4",
+          "scoreTime": "14:55",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4038946": {
+      "Defense": {
+        "defTD": "1",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "Kicking": {
+        "kickReturnAvg": "38.0",
+        "kickReturnLong": "38",
+        "kickReturnTD": "1",
+        "kickReturnYds": "38",
+        "kickReturns": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Troy Dye",
+      "playerID": "4038946",
+      "scoringPlays": [
+        {
+          "awayScore": "41",
+          "homeScore": "18",
+          "playerIDs": [
+            "4038946",
+            "4362081"
+          ],
+          "score": "Troy Dye 38 Yd Kickoff Return (Cameron Dicker Kick)",
+          "scoreDetails": "0 plays, 0 yards, 0:05",
+          "scorePeriod": "Q4",
+          "scoreTime": "3:27",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "47",
+        "defSnapPct": "0.55",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4040842": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Kayode Awosika",
+      "playerID": "4040842",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4043169": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "4",
+        "tfl": "0",
+        "totalTackles": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jeremy Chinn",
+      "playerID": "4043169",
+      "snapCounts": {
+        "defSnap": "50",
+        "defSnapPct": "0.86",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4045305": {
+      "Receiving": {
+        "longRec": "9",
+        "recAvg": "6.5",
+        "recTD": "0",
+        "recYds": "13",
+        "receptions": "2",
+        "targets": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Ian Thomas",
+      "playerID": "4045305",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "30",
+        "offSnapPct": "0.35",
+        "stSnap": "7",
+        "stSnapPct": "0.28"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4051001": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Cole Strange",
+      "playerID": "4051001",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4239719": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Malcolm Koonce",
+      "playerID": "4239719",
+      "snapCounts": {
+        "defSnap": "28",
+        "defSnapPct": "0.48",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4240528": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "2",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "6",
+        "tfl": "1",
+        "totalTackles": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Del'Shawn Phillips",
+      "playerID": "4240528",
+      "snapCounts": {
+        "defSnap": "56",
+        "defSnapPct": "0.66",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.40"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4241263": {
+      "Receiving": {
+        "longRec": "8",
+        "recAvg": "8.0",
+        "recTD": "0",
+        "recYds": "8",
+        "receptions": "1",
+        "targets": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Charlie Kolar",
+      "playerID": "4241263",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "30",
+        "offSnapPct": "0.52",
+        "stSnap": "3",
+        "stSnapPct": "0.12"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4241961": {
+      "Receiving": {
+        "longRec": "7",
+        "recAvg": "7.0",
+        "recTD": "0",
+        "recYds": "7",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Connor Heyward",
+      "playerID": "4241961",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "15",
+        "offSnapPct": "0.18",
+        "stSnap": "15",
+        "stSnapPct": "0.60"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4243328": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Elijah Molden",
+      "playerID": "4243328",
+      "snapCounts": {
+        "defSnap": "85",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4243545": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Alex Ward",
+      "playerID": "4243545",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4243916": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Patrick Johnson",
+      "playerID": "4243916",
+      "snapCounts": {
+        "defSnap": "2",
+        "defSnapPct": "0.03",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4249087": {
+      "Kicking": {
+        "fgAttempts": "5",
+        "fgLong": "54",
+        "fgMade": "4",
+        "fgPct": "80.0",
+        "kickingPts": "12",
+        "xpAttempts": "0",
+        "xpMade": "0",
+        "fgMissed": "1",
+        "xpMissed": "0"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Matt Gay",
+      "playerID": "4249087",
+      "scoringPlays": [
+        {
+          "awayScore": "7",
+          "homeScore": "3",
+          "playerIDs": [
+            "4249087"
+          ],
+          "score": "Matt Gay 38 Yd Field Goal",
+          "scoreDetails": "11 plays, 52 yards, 5:15",
+          "scorePeriod": "Q1",
+          "scoreTime": "3:30",
+          "scoreType": "FG",
+          "team": "LV",
+          "teamID": "17"
+        },
+        {
+          "awayScore": "14",
+          "homeScore": "6",
+          "playerIDs": [
+            "4249087"
+          ],
+          "score": "Matt Gay 37 Yd Field Goal",
+          "scoreDetails": "13 plays, 42 yards, 4:27",
+          "scorePeriod": "Q2",
+          "scoreTime": "13:07",
+          "scoreType": "FG",
+          "team": "LV",
+          "teamID": "17"
+        },
+        {
+          "awayScore": "21",
+          "homeScore": "9",
+          "playerIDs": [
+            "4249087"
+          ],
+          "score": "Matt Gay 34 Yd Field Goal",
+          "scoreDetails": "8 plays, 54 yards, 3:46",
+          "scorePeriod": "Q3",
+          "scoreTime": "11:14",
+          "scoreType": "FG",
+          "team": "LV",
+          "teamID": "17"
+        },
+        {
+          "awayScore": "21",
+          "homeScore": "12",
+          "playerIDs": [
+            "4249087"
+          ],
+          "score": "Matt Gay 54 Yd Field Goal",
+          "scoreDetails": "11 plays, 46 yards, 5:11",
+          "scorePeriod": "Q3",
+          "scoreTime": "3:53",
+          "scoreType": "FG",
+          "team": "LV",
+          "teamID": "17"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "11",
+        "stSnapPct": "0.44"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4250393": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tristin McCollum",
+      "playerID": "4250393",
+      "snapCounts": {
+        "defSnap": "8",
+        "defSnapPct": "0.14",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4258194": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "2",
+        "tfl": "1",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Kwity Paye",
+      "playerID": "4258194",
+      "snapCounts": {
+        "defSnap": "47",
+        "defSnapPct": "0.81",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4259561": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "4",
+        "tfl": "1",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Eric Stokes",
+      "playerID": "4259561",
+      "snapCounts": {
+        "defSnap": "56",
+        "defSnapPct": "0.97",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4259632": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Isaiah Pola-Mao",
+      "playerID": "4259632",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "15",
+        "stSnapPct": "0.60"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4260394": {
+      "Passing": {
+        "int": "0",
+        "passAttempts": "12",
+        "passAvg": "7.7",
+        "passCompletions": "6",
+        "passTD": "1",
+        "passYds": "92",
+        "qbr": "53.9",
+        "rtg": "103.5",
+        "sacked": "2-15"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Aidan O'Connell",
+      "playerID": "4260394",
+      "scoringPlays": [
+        {
+          "awayScore": "34",
+          "homeScore": "18",
+          "playerIDs": [
+            "4260394",
+            "4428718"
+          ],
+          "score": "Tre Tucker 34 Yd pass from Aidan O'Connell (Two-Point Pass Conversion Failed)",
+          "scoreDetails": "9 plays, 65 yards, 2:01",
+          "scorePeriod": "Q4",
+          "scoreTime": "3:32",
+          "scoreType": "TD",
+          "team": "LV",
+          "teamID": "17"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "18",
+        "offSnapPct": "0.21",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4260703": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Segun Olubi",
+      "playerID": "4260703",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4360499": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tyler Linderbaum",
+      "playerID": "4360499",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "85",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4360745": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Kendall Williamson",
+      "playerID": "4360745",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "14",
+        "stSnapPct": "0.56"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4362081": {
+      "Kicking": {
+        "fgAttempts": "0",
+        "fgLong": "0",
+        "fgMade": "0",
+        "fgPct": "0.0",
+        "kickingPts": "5",
+        "xpAttempts": "5",
+        "xpMade": "5",
+        "fgMissed": "0",
+        "xpMissed": "0"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Cameron Dicker",
+      "playerID": "4362081",
+      "scoringPlays": [
+        {
+          "awayScore": "7",
+          "homeScore": "0",
+          "playerIDs": [
+            "4038941",
+            "4612826",
+            "4362081"
+          ],
+          "score": "Ladd McConkey 19 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "11 plays, 80 yards, 6:15",
+          "scorePeriod": "Q1",
+          "scoreTime": "8:45",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "14",
+          "homeScore": "3",
+          "playerIDs": [
+            "4038941",
+            "4429025",
+            "4362081"
+          ],
+          "score": "Quentin Johnston 70 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "2 plays, 74 yards, 0:56",
+          "scorePeriod": "Q1",
+          "scoreTime": "2:34",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "21",
+          "homeScore": "6",
+          "playerIDs": [
+            "4038941",
+            "4362081"
+          ],
+          "score": "Justin Herbert 1 Yd Rush (Cameron Dicker Kick)",
+          "scoreDetails": "10 plays, 73 yards, 4:48",
+          "scorePeriod": "Q2",
+          "scoreTime": "8:19",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "34",
+          "homeScore": "12",
+          "playerIDs": [
+            "4685382",
+            "4362081"
+          ],
+          "score": "Omarion Hampton 4 Yd Rush (Cameron Dicker Kick)",
+          "scoreDetails": "1 play, 4 yards, 0:03",
+          "scorePeriod": "Q4",
+          "scoreTime": "5:33",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        },
+        {
+          "awayScore": "41",
+          "homeScore": "18",
+          "playerIDs": [
+            "4038946",
+            "4362081"
+          ],
+          "score": "Troy Dye 38 Yd Kickoff Return (Cameron Dicker Kick)",
+          "scoreDetails": "0 plays, 0 yards, 0:05",
+          "scorePeriod": "Q4",
+          "scoreTime": "3:27",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.48"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4362477": {
+      "Receiving": {
+        "longRec": "14",
+        "recAvg": "14.0",
+        "recTD": "0",
+        "recYds": "14",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Derius Davis",
+      "playerID": "4362477",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "35",
+        "offSnapPct": "0.60",
+        "stSnap": "6",
+        "stSnapPct": "0.24"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4362999": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Spencer Burford",
+      "playerID": "4362999",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "63",
+        "offSnapPct": "0.74",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4366963": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Kicking": {
+        "kickReturnAvg": "22.0",
+        "kickReturnLong": "29",
+        "kickReturnTD": "0",
+        "kickReturnYds": "66",
+        "kickReturns": "3"
+      },
+      "Receiving": {
+        "longRec": "6",
+        "recAvg": "6.0",
+        "recTD": "0",
+        "recYds": "6",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "1",
+        "longRush": "2",
+        "rushAvg": "2.0",
+        "rushTD": "0",
+        "rushYds": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Dylan Laube",
+      "playerID": "4366963",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "17",
+        "offSnapPct": "0.20",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4373684": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Scott Matlock",
+      "playerID": "4373684",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "19",
+        "offSnapPct": "0.33",
+        "stSnap": "17",
+        "stSnapPct": "0.68"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4374187": {
+      "Receiving": {
+        "longRec": "18",
+        "recAvg": "11.5",
+        "recTD": "0",
+        "recYds": "23",
+        "receptions": "2",
+        "targets": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Deven Thompkins",
+      "playerID": "4374187",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "21",
+        "offSnapPct": "0.25",
+        "stSnap": "2",
+        "stSnapPct": "0.08"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4374269": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "1",
+        "tfl": "1",
+        "totalTackles": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Teair Tart",
+      "playerID": "4374269",
+      "snapCounts": {
+        "defSnap": "32",
+        "defSnapPct": "0.38",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4379416": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "2",
+        "sacks": "0.5",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Quay Walker",
+      "playerID": "4379416",
+      "snapCounts": {
+        "defSnap": "58",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4382466": {
+      "Receiving": {
+        "longRec": "7",
+        "recAvg": "7.0",
+        "recTD": "0",
+        "recYds": "7",
+        "receptions": "1",
+        "targets": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jalen Nailor",
+      "playerID": "4382466",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "54",
+        "offSnapPct": "0.64",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4401805": {
+      "Kicking": {
+        "kickReturnAvg": "27.0",
+        "kickReturnLong": "27",
+        "kickReturnTD": "0",
+        "kickReturnYds": "27",
+        "kickReturns": "1"
+      },
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Dareke Young",
+      "playerID": "4401805",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "24",
+        "offSnapPct": "0.28",
+        "stSnap": "15",
+        "stSnapPct": "0.60"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4411189": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Trey Pipkins III",
+      "playerID": "4411189",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4426340": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "8",
+        "tfl": "0",
+        "totalTackles": "10"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Nakobe Dean",
+      "playerID": "4426340",
+      "snapCounts": {
+        "defSnap": "58",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4427404": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Cam Hart",
+      "playerID": "4427404",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "0.75",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.08"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4427695": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "0"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Kyu Blu Kelly",
+      "playerID": "4427695",
+      "snapCounts": {
+        "defSnap": "13",
+        "defSnapPct": "0.15",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "3",
+        "stSnapPct": "0.12"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4428718": {
+      "Receiving": {
+        "longRec": "34",
+        "recAvg": "17.4",
+        "recTD": "1",
+        "recYds": "87",
+        "receptions": "5",
+        "targets": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tre Tucker",
+      "playerID": "4428718",
+      "scoringPlays": [
+        {
+          "awayScore": "34",
+          "homeScore": "18",
+          "playerIDs": [
+            "4260394",
+            "4428718"
+          ],
+          "score": "Tre Tucker 34 Yd pass from Aidan O'Connell (Two-Point Pass Conversion Failed)",
+          "scoreDetails": "9 plays, 65 yards, 2:01",
+          "scorePeriod": "Q4",
+          "scoreTime": "3:32",
+          "scoreType": "TD",
+          "team": "LV",
+          "teamID": "17"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "61",
+        "offSnapPct": "0.72",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4429018": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "RJ Mickens",
+      "playerID": "4429018",
+      "snapCounts": {
+        "defSnap": "39",
+        "defSnapPct": "0.46",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.48"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4429025": {
+      "Receiving": {
+        "longRec": "70",
+        "recAvg": "27.2",
+        "recTD": "1",
+        "recYds": "136",
+        "receptions": "5",
+        "targets": "8"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Quentin Johnston",
+      "playerID": "4429025",
+      "scoringPlays": [
+        {
+          "awayScore": "14",
+          "homeScore": "3",
+          "playerIDs": [
+            "4038941",
+            "4429025",
+            "4362081"
+          ],
+          "score": "Quentin Johnston 70 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "2 plays, 74 yards, 0:56",
+          "scorePeriod": "Q1",
+          "scoreTime": "2:34",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "40",
+        "offSnapPct": "0.69",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4429086": {
+      "Receiving": {
+        "longRec": "16",
+        "recAvg": "9.0",
+        "recTD": "0",
+        "recYds": "27",
+        "receptions": "3",
+        "targets": "6"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Michael Mayer",
+      "playerID": "4429086",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "0.75",
+        "stSnap": "12",
+        "stSnapPct": "0.48"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4429109": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tonka Hemingway",
+      "playerID": "4429109",
+      "snapCounts": {
+        "defSnap": "40",
+        "defSnapPct": "0.69",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4429190": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Akheem Mesidor",
+      "playerID": "4429190",
+      "snapCounts": {
+        "defSnap": "51",
+        "defSnapPct": "0.60",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4429560": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tommy Eichenberg",
+      "playerID": "4429560",
+      "snapCounts": {
+        "defSnap": "2",
+        "defSnapPct": "0.03",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4430330": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Darien Porter",
+      "playerID": "4430330",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.28"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4430870": {
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "KeAndre Lambert-Smith",
+      "playerID": "4430870",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "13",
+        "offSnapPct": "0.22",
+        "stSnap": "3",
+        "stSnapPct": "0.12"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4431442": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "2",
+        "tfl": "1",
+        "totalTackles": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tuli Tuipulotu",
+      "playerID": "4431442",
+      "snapCounts": {
+        "defSnap": "66",
+        "defSnapPct": "0.78",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4431467": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "2",
+        "totalTackles": "6"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Marlowe Wax",
+      "playerID": "4431467",
+      "snapCounts": {
+        "defSnap": "34",
+        "defSnapPct": "0.40",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4431623": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Trey Zuhn III",
+      "playerID": "4431623",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "85",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4432571": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "2",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Tarheeb Still",
+      "playerID": "4432571",
+      "snapCounts": {
+        "defSnap": "72",
+        "defSnapPct": "0.85",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4432665": {
+      "Receiving": {
+        "longRec": "34",
+        "recAvg": "18.3",
+        "recTD": "0",
+        "recYds": "55",
+        "receptions": "3",
+        "targets": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Brock Bowers",
+      "playerID": "4432665",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "44",
+        "offSnapPct": "0.52",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4433830": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Luke Grimm",
+      "playerID": "4433830",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "5",
+        "offSnapPct": "0.09",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4433889": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Caleb Rogers",
+      "playerID": "4433889",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "23",
+        "offSnapPct": "0.27",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4567138": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Justin Eboigbe",
+      "playerID": "4567138",
+      "snapCounts": {
+        "defSnap": "30",
+        "defSnapPct": "0.35",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "17",
+        "stSnapPct": "0.68"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4595342": {
+      "Receiving": {
+        "longRec": "17",
+        "recAvg": "11.5",
+        "recTD": "1",
+        "recYds": "23",
+        "receptions": "2",
+        "targets": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Oronde Gadsden",
+      "playerID": "4595342",
+      "scoringPlays": [
+        {
+          "awayScore": "27",
+          "homeScore": "12",
+          "playerIDs": [
+            "4038941",
+            "4595342"
+          ],
+          "score": "Oronde Gadsden 17 Yd pass from Justin Herbert (Two-Point Pass Conversion Failed)",
+          "scoreDetails": "9 plays, 68 yards, 3:58",
+          "scorePeriod": "Q4",
+          "scoreTime": "14:55",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "15",
+        "offSnapPct": "0.26",
+        "stSnap": "6",
+        "stSnapPct": "0.24"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4596334": {
+      "Kicking": {
+        "kickReturnAvg": "23.8",
+        "kickReturnLong": "30",
+        "kickReturnTD": "0",
+        "kickReturnYds": "95",
+        "kickReturns": "4"
+      },
+      "Rushing": {
+        "carries": "1",
+        "longRush": "0",
+        "rushAvg": "0.0",
+        "rushTD": "0",
+        "rushYds": "0"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Keaton Mitchell",
+      "playerID": "4596334",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "3",
+        "offSnapPct": "0.05",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4603186": {
+      "Receiving": {
+        "longRec": "43",
+        "recAvg": "27.0",
+        "recTD": "0",
+        "recYds": "54",
+        "receptions": "2",
+        "targets": "2"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jack Bech",
+      "playerID": "4603186",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "23",
+        "offSnapPct": "0.27",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4606683": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "DJ Glaze",
+      "playerID": "4606683",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "85",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4612077": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Bryce Cabeldue",
+      "playerID": "4612077",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "1",
+        "offSnapPct": "0.01",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4612826": {
+      "Receiving": {
+        "longRec": "23",
+        "recAvg": "10.0",
+        "recTD": "1",
+        "recYds": "60",
+        "receptions": "6",
+        "targets": "7"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Ladd McConkey",
+      "playerID": "4612826",
+      "scoringPlays": [
+        {
+          "awayScore": "7",
+          "homeScore": "0",
+          "playerIDs": [
+            "4038941",
+            "4612826",
+            "4362081"
+          ],
+          "score": "Ladd McConkey 19 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+          "scoreDetails": "11 plays, 80 yards, 6:15",
+          "scorePeriod": "Q1",
+          "scoreTime": "8:45",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "45",
+        "offSnapPct": "0.78",
+        "stSnap": "1",
+        "stSnapPct": "0.04"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4682506": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jake Slaughter",
+      "playerID": "4682506",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4682789": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Logan Taylor",
+      "playerID": "4682789",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4682818": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Nick Barrett",
+      "playerID": "4682818",
+      "snapCounts": {
+        "defSnap": "9",
+        "defSnapPct": "0.11",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4683487": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Joe Alt",
+      "playerID": "4683487",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "58",
+        "offSnapPct": "1.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4685126": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Cody Lindenberg",
+      "playerID": "4685126",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "15",
+        "stSnapPct": "0.60"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4685305": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Brandon Cleveland",
+      "playerID": "4685305",
+      "snapCounts": {
+        "defSnap": "8",
+        "defSnapPct": "0.14",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4685382": {
+      "Receiving": {
+        "longRec": "7",
+        "recAvg": "7.0",
+        "recTD": "0",
+        "recYds": "7",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "16",
+        "longRush": "8",
+        "rushAvg": "3.3",
+        "rushTD": "1",
+        "rushYds": "52"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Omarion Hampton",
+      "playerID": "4685382",
+      "scoringPlays": [
+        {
+          "awayScore": "34",
+          "homeScore": "12",
+          "playerIDs": [
+            "4685382",
+            "4362081"
+          ],
+          "score": "Omarion Hampton 4 Yd Rush (Cameron Dicker Kick)",
+          "scoreDetails": "1 play, 4 yards, 0:03",
+          "scorePeriod": "Q4",
+          "scoreTime": "5:33",
+          "scoreType": "TD",
+          "team": "LAC",
+          "teamID": "18"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "43",
+        "offSnapPct": "0.74",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4686658": {
+      "Rushing": {
+        "carries": "8",
+        "longRush": "21",
+        "rushAvg": "7.3",
+        "rushTD": "0",
+        "rushYds": "58"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Mike Washington Jr.",
+      "playerID": "4686658",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "18",
+        "offSnapPct": "0.21",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4694505": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Charles Grant",
+      "playerID": "4694505",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4697757": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Treydan Stukes",
+      "playerID": "4697757",
+      "snapCounts": {
+        "defSnap": "58",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "11",
+        "stSnapPct": "0.44"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4837248": {
+      "Defense": {
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "fumbles": "1",
+        "fumblesLost": "0",
+        "fumblesRecovered": "1"
+      },
+      "Passing": {
+        "int": "0",
+        "passAttempts": "33",
+        "passAvg": "6.4",
+        "passCompletions": "17",
+        "passTD": "0",
+        "passYds": "211",
+        "qbr": "40.7",
+        "rtg": "71.7",
+        "sacked": "5-26"
+      },
+      "Rushing": {
+        "carries": "2",
+        "longRush": "10",
+        "rushAvg": "9.5",
+        "rushTD": "0",
+        "rushYds": "19"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Fernando Mendoza",
+      "playerID": "4837248",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "67",
+        "offSnapPct": "0.79",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4878878": {
+      "gameID": "20261213_LAC@LV",
+      "longName": "Amar Johnson",
+      "playerID": "4878878",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "13",
+        "offSnapPct": "0.22",
+        "stSnap": "7",
+        "stSnapPct": "0.28"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4890973": {
+      "Passing": {
+        "int": "0",
+        "passAttempts": "1",
+        "passAvg": "5.0",
+        "passCompletions": "1",
+        "passTD": "0",
+        "passYds": "5",
+        "qbr": "12.5",
+        "rtg": "87.5",
+        "sacked": "0-0"
+      },
+      "Receiving": {
+        "longRec": "15",
+        "recAvg": "7.3",
+        "recTD": "0",
+        "recYds": "29",
+        "receptions": "4",
+        "targets": "9"
+      },
+      "Rushing": {
+        "carries": "16",
+        "longRush": "13",
+        "rushAvg": "3.4",
+        "rushTD": "0",
+        "rushYds": "54"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Ashton Jeanty",
+      "playerID": "4890973",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "52",
+        "offSnapPct": "0.61",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    },
+    "4911489": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Caleb Murphy",
+      "playerID": "4911489",
+      "snapCounts": {
+        "defSnap": "41",
+        "defSnapPct": "0.48",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.80"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "4950551": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "5",
+        "tfl": "0",
+        "totalTackles": "5"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Genesis Smith",
+      "playerID": "4950551",
+      "snapCounts": {
+        "defSnap": "53",
+        "defSnapPct": "0.62",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "13",
+        "stSnapPct": "0.52"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "5082331": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "1",
+        "totalTackles": "3"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Avery Smith",
+      "playerID": "5082331",
+      "snapCounts": {
+        "defSnap": "26",
+        "defSnapPct": "0.31",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.08"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "5089178": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jamaree Caldwell",
+      "playerID": "5089178",
+      "snapCounts": {
+        "defSnap": "26",
+        "defSnapPct": "0.31",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "5",
+        "stSnapPct": "0.20"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18"
+    },
+    "5157289": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "1",
+        "defensiveInterceptionsYards": "0",
+        "forcedFumbles": "0",
+        "interceptionTDs": "0",
+        "passDeflections": "3",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261213_LAC@LV",
+      "longName": "Jermod McCoy",
+      "playerID": "5157289",
+      "snapCounts": {
+        "defSnap": "56",
+        "defSnapPct": "0.97",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17"
+    }
+  },
+  "scoringPlays": [
+    {
+      "awayScore": "7",
+      "homeScore": "0",
+      "playerIDs": [
+        "4038941",
+        "4612826",
+        "4362081"
+      ],
+      "score": "Ladd McConkey 19 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+      "scoreDetails": "11 plays, 80 yards, 6:15",
+      "scorePeriod": "Q1",
+      "scoreTime": "8:45",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    },
+    {
+      "awayScore": "7",
+      "homeScore": "3",
+      "playerIDs": [
+        "4249087"
+      ],
+      "score": "Matt Gay 38 Yd Field Goal",
+      "scoreDetails": "11 plays, 52 yards, 5:15",
+      "scorePeriod": "Q1",
+      "scoreTime": "3:30",
+      "scoreType": "FG",
+      "team": "LV",
+      "teamID": "17"
+    },
+    {
+      "awayScore": "14",
+      "homeScore": "3",
+      "playerIDs": [
+        "4038941",
+        "4429025",
+        "4362081"
+      ],
+      "score": "Quentin Johnston 70 Yd pass from Justin Herbert (Cameron Dicker Kick)",
+      "scoreDetails": "2 plays, 74 yards, 0:56",
+      "scorePeriod": "Q1",
+      "scoreTime": "2:34",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    },
+    {
+      "awayScore": "14",
+      "homeScore": "6",
+      "playerIDs": [
+        "4249087"
+      ],
+      "score": "Matt Gay 37 Yd Field Goal",
+      "scoreDetails": "13 plays, 42 yards, 4:27",
+      "scorePeriod": "Q2",
+      "scoreTime": "13:07",
+      "scoreType": "FG",
+      "team": "LV",
+      "teamID": "17"
+    },
+    {
+      "awayScore": "21",
+      "homeScore": "6",
+      "playerIDs": [
+        "4038941",
+        "4362081"
+      ],
+      "score": "Justin Herbert 1 Yd Rush (Cameron Dicker Kick)",
+      "scoreDetails": "10 plays, 73 yards, 4:48",
+      "scorePeriod": "Q2",
+      "scoreTime": "8:19",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    },
+    {
+      "awayScore": "21",
+      "homeScore": "9",
+      "playerIDs": [
+        "4249087"
+      ],
+      "score": "Matt Gay 34 Yd Field Goal",
+      "scoreDetails": "8 plays, 54 yards, 3:46",
+      "scorePeriod": "Q3",
+      "scoreTime": "11:14",
+      "scoreType": "FG",
+      "team": "LV",
+      "teamID": "17"
+    },
+    {
+      "awayScore": "21",
+      "homeScore": "12",
+      "playerIDs": [
+        "4249087"
+      ],
+      "score": "Matt Gay 54 Yd Field Goal",
+      "scoreDetails": "11 plays, 46 yards, 5:11",
+      "scorePeriod": "Q3",
+      "scoreTime": "3:53",
+      "scoreType": "FG",
+      "team": "LV",
+      "teamID": "17"
+    },
+    {
+      "awayScore": "27",
+      "homeScore": "12",
+      "playerIDs": [
+        "4038941",
+        "4595342"
+      ],
+      "score": "Oronde Gadsden 17 Yd pass from Justin Herbert (Two-Point Pass Conversion Failed)",
+      "scoreDetails": "9 plays, 68 yards, 3:58",
+      "scorePeriod": "Q4",
+      "scoreTime": "14:55",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    },
+    {
+      "awayScore": "34",
+      "homeScore": "12",
+      "playerIDs": [
+        "4685382",
+        "4362081"
+      ],
+      "score": "Omarion Hampton 4 Yd Rush (Cameron Dicker Kick)",
+      "scoreDetails": "1 play, 4 yards, 0:03",
+      "scorePeriod": "Q4",
+      "scoreTime": "5:33",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    },
+    {
+      "awayScore": "34",
+      "homeScore": "18",
+      "playerIDs": [
+        "4260394",
+        "4428718"
+      ],
+      "score": "Tre Tucker 34 Yd pass from Aidan O'Connell (Two-Point Pass Conversion Failed)",
+      "scoreDetails": "9 plays, 65 yards, 2:01",
+      "scorePeriod": "Q4",
+      "scoreTime": "3:32",
+      "scoreType": "TD",
+      "team": "LV",
+      "teamID": "17"
+    },
+    {
+      "awayScore": "41",
+      "homeScore": "18",
+      "playerIDs": [
+        "4038946",
+        "4362081"
+      ],
+      "score": "Troy Dye 38 Yd Kickoff Return (Cameron Dicker Kick)",
+      "scoreDetails": "0 plays, 0 yards, 0:05",
+      "scorePeriod": "Q4",
+      "scoreTime": "3:27",
+      "scoreType": "TD",
+      "team": "LAC",
+      "teamID": "18"
+    }
+  ],
+  "seasonType": "Regular Season",
+  "teamIDAway": "18",
+  "teamIDHome": "17",
+  "teamStats": {
+    "away": {
+      "blockedFG": "0",
+      "blockedPunt": "0",
+      "blockedXP": "0",
+      "defensiveInterceptions": "0",
+      "defensiveOrSpecialTeamsTds": "2",
+      "defensiveTwoPointConversionReturns": "0",
+      "firstDowns": "20",
+      "firstDownsFromPenalties": "2",
+      "fourthDownEfficiency": "0-0",
+      "fumblesLost": "0",
+      "interceptionsThrown": "1",
+      "passCompletionsAndAttempts": "18-26",
+      "passTD": "3",
+      "passingFirstDowns": "9",
+      "passingYards": "259",
+      "penalties": "8-50",
+      "possession": "27:35",
+      "redZoneScoredAndAttempted": "4-5",
+      "rushTD": "2",
+      "rushingAttempts": "26",
+      "rushingFirstDowns": "9",
+      "rushingYards": "109",
+      "sacksAndYardsLost": "3-13",
+      "safeties": "0",
+      "snapCounts": {
+        "totalDefensive": "85",
+        "totalOffensive": "58",
+        "totalSpecialTeams": "25"
+      },
+      "team": "LAC",
+      "teamAbv": "LAC",
+      "teamID": "18",
+      "thirdDownEfficiency": "10-13",
+      "totalDrives": "10",
+      "totalPlays": "55",
+      "totalYards": "368",
+      "turnovers": "1",
+      "twoPointConversions": "0",
+      "yardsPerPass": "8.9",
+      "yardsPerPlay": "6.7",
+      "yardsPerRush": "4.2"
+    },
+    "home": {
+      "blockedFG": "0",
+      "blockedPunt": "0",
+      "blockedXP": "0",
+      "defensiveInterceptions": "1",
+      "defensiveOrSpecialTeamsTds": "0",
+      "defensiveTwoPointConversionReturns": "0",
+      "firstDowns": "25",
+      "firstDownsFromPenalties": "3",
+      "fourthDownEfficiency": "1-4",
+      "fumblesLost": "0",
+      "interceptionsThrown": "0",
+      "passCompletionsAndAttempts": "24-46",
+      "passTD": "1",
+      "passingFirstDowns": "15",
+      "passingYards": "267",
+      "penalties": "6-40",
+      "possession": "32:25",
+      "redZoneScoredAndAttempted": "0-4",
+      "rushTD": "0",
+      "rushingAttempts": "27",
+      "rushingFirstDowns": "7",
+      "rushingYards": "133",
+      "sacksAndYardsLost": "7-41",
+      "safeties": "0",
+      "snapCounts": {
+        "totalDefensive": "58",
+        "totalOffensive": "85",
+        "totalSpecialTeams": "25"
+      },
+      "team": "LV",
+      "teamAbv": "LV",
+      "teamID": "17",
+      "thirdDownEfficiency": "8-19",
+      "totalDrives": "10",
+      "totalPlays": "80",
+      "totalYards": "400",
+      "turnovers": "0",
+      "twoPointConversions": "0",
+      "yardsPerPass": "5.0",
+      "yardsPerPlay": "5.0",
+      "yardsPerRush": "4.9"
+    }
+  },
+  "gameID": "20261213_LAC@LV",
+  "gameStatusCode": "2"
+}

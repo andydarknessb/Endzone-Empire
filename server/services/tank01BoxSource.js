@@ -110,7 +110,7 @@ function scoreSummaryLines(box) {
 /**
  * Pure: one unwrapped Tank01 `/getNFLBoxScore` body -> the neutral Live box.
  *
- * @param {object} box  unwrapped body (see scoring.service.tank01Body)
+ * @param {object} box  unwrapped body (see tank01Feed.tank01Body)
  * @returns {object} Live box
  */
 function fromBox(box) {
@@ -118,18 +118,27 @@ function fromBox(box) {
   const playerStats = b.playerStats || {};
   const bonusByPlayer = extractPlayByPlayBonusStats(b.allPlayByPlay);
 
+  // A kick or punt return TD is the DEF's defensive TD too (CONTEXT.md **DEF**). Tank01's defTD
+  // counts some and not others, and when it does the returner's own Defense.defTD carries it
+  // (2026 w14 LAC@LV counted, w12 NYG@IND not), so a returner adds only the return TDs beyond
+  // his own defTD (#3411).
+  const returnTdCredit = {};
   const players = [];
   for (const entry of Object.values(playerStats)) {
     if (!entry || entry.playerID == null) continue;
     const externalId = String(entry.playerID);
-    players.push({
-      externalId,
-      stats: {
-        ...normalizeTank01Stats(entry),
-        ...normalizeTank01IdpStats(entry),
-        ...(bonusByPlayer.get(externalId) || {}),
-      },
-    });
+    const stats = {
+      ...normalizeTank01Stats(entry),
+      ...normalizeTank01IdpStats(entry),
+      ...(bonusByPlayer.get(externalId) || {}),
+    };
+    players.push({ externalId, stats });
+    const uncounted = stats.returnTDs - stats.idpDefensiveTD;
+    const rawTeam = entry.teamAbv || entry.team;
+    if (uncounted > 0 && rawTeam) {
+      const team = normalizeNflTeam(rawTeam);
+      returnTdCredit[team] = (returnTdCredit[team] || 0) + uncounted;
+    }
   }
 
   // One aggregate DST line per side. `blockedFG`/`blockedXP`/`blockedPunt` on a
@@ -151,6 +160,7 @@ function fromBox(box) {
       teamStats[side],
       sideScore(lineScore, opponentSide)
     );
+    teamDefense[teamCode].defensiveTD += returnTdCredit[teamCode] || 0;
   }
 
   return {
