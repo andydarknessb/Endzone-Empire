@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
-  Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, psRootSx,
+  Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, psRootSx,
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
 import { useResource } from '../../hooks/useResource';
@@ -50,7 +50,7 @@ export default function LeagueBracketPage() {
     <PageShell>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <LeagueBreadcrumb />
-        <PixelHeading level={1}>{league?.name}</PixelHeading>
+        <PixelHeading level={1}>{league?.name ?? 'Bracket'}</PixelHeading>
         {phase && (
           <Box sx={{ display: 'flex' }}>
             <StatusChip>{LEAGUE_PHASE_META[phase].label}</StatusChip>
@@ -84,7 +84,6 @@ function BracketSection({ bracket, league, leagueId, viewerTeamId }) {
   if (!bracket.created) {
     return (
       <Frame
-        data-testid="bracket-empty"
         head={<FrameHead><PixelHeading level={2}>Playoff bracket</PixelHeading></FrameHead>}
       >
         <Box sx={{ p: { xs: '14px', md: '20px' }, fontSize: '16px', color: 'var(--ps-dim)' }}>
@@ -110,7 +109,6 @@ function BracketSection({ bracket, league, leagueId, viewerTeamId }) {
             value={inConsolation ? VIEW_CONSOLATION : VIEW_PLAYOFFS}
             onChange={setView}
             aria-label="Bracket"
-            data-testid="bracket-switch"
           />
         </Box>
       )}
@@ -154,19 +152,18 @@ function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, champion
       head={<FrameHead><PixelHeading id={headingId} level={2}>{label}</PixelHeading></FrameHead>}
     >
       <Box sx={{ p: { xs: '14px', md: '20px' }, display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
-        {phone && (
-          <Box sx={{ alignSelf: 'flex-start' }}>
+        {phone && count > 1 && (
+          <Box sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
             <SegmentedControl
               options={rounds.map((r) => ({ value: String(r.round), label: roundName(r.round, count) }))}
               value={String(picked)}
               onChange={(value) => setPicked(Number(value))}
               aria-label="Round"
-              data-testid="bracket-round-picker"
+              scrollable
             />
           </Box>
         )}
         <Box
-          data-testid="bracket-rounds"
           sx={{
             display: 'grid',
             gridTemplateColumns: phone ? 'minmax(0, 1fr)' : `repeat(${count}, minmax(0, 1fr))`,
@@ -237,7 +234,6 @@ function RoundColumn({ round, next, ctx, connectors }) {
       {Array.from({ length: slots }).map((_, i) => (
         <Box
           key={i}
-          data-testid={`bracket-open-${round.round}`}
           sx={{ minHeight: '44px', display: 'flex', alignItems: 'center', px: '10px', border: '2px dashed var(--ps-rule)', color: 'var(--ps-dim)', fontSize: '15px' }}
         >
           {`Set after Week ${round.week - 1}`}
@@ -297,7 +293,6 @@ function TeamRow({ matchupId, side, score, game, ctx }) {
     <Box
       data-testid={`bracket-team-${matchupId}-${side.teamId}`}
       data-viewer={side.teamId === ctx.viewerTeamId ? 'true' : undefined}
-      data-advanced={advanced ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
     >
       <Row
@@ -315,6 +310,8 @@ function TeamRow({ matchupId, side, score, game, ctx }) {
   );
 }
 
+// The viewer's row is a Play-blue fill with ink text and a You tag, as the standings' viewer row is: Play blue
+// as text on the panel is 1.9:1 in the dark theme.
 function Row({
   side, viewer, dim = false, trailing,
 }) {
@@ -328,15 +325,17 @@ function Row({
         minHeight: '44px',
         px: '10px',
         py: '4px',
-        color: viewer ? 'var(--ps-play)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
+        backgroundColor: viewer ? 'var(--ps-play)' : 'transparent',
+        color: viewer ? 'var(--ps-play-ink)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
       }}
     >
-      <span style={{ fontSize: '14px', color: 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
         {side.seed ?? ''}
       </span>
       <span style={{ minWidth: 0, overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
         {viewer && <PixelArrow size={10} />}
         {teamNameLabel(side.name)}
+        {viewer && <YouTag />}
       </span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>{trailing}</span>
     </Box>
@@ -347,7 +346,6 @@ function Connector() {
   return (
     <Box
       aria-hidden="true"
-      data-connector="true"
       sx={{ position: 'absolute', left: '100%', top: '50%', width: '24px', height: '2px', backgroundColor: 'var(--ps-rule)' }}
     />
   );

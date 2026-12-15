@@ -205,6 +205,7 @@ test('a complete season marks the champion Champion, and the viewer\'s Team carr
   await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
   expect(within(screen.getByTestId('bracket-team-5-1')).getByText('Champion')).toBeInTheDocument();
   expect(screen.getByTestId('bracket-team-5-1')).toHaveAttribute('data-viewer', 'true');
+  expect(within(screen.getByTestId('bracket-team-5-1')).getByText('You')).toBeInTheDocument();
   expect(screen.getByTestId('bracket-team-3-1')).toHaveAttribute('data-viewer', 'true');
   expect(screen.getByTestId('bracket-team-3-6')).not.toHaveAttribute('data-viewer', 'true');
 });

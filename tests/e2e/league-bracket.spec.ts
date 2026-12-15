@@ -18,6 +18,8 @@ import { BRACKET_URL, setupBracketFixture } from './fixtures/bracketFixtures';
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
+  // The narrowest width the app supports (320): the round picker must still fit without widening the page.
+  narrow: { width: 320, height: 640 },
 } as const;
 type ViewportName = keyof typeof VIEWPORTS;
 type Theme = 'light' | 'dark';
@@ -47,8 +49,9 @@ function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
 }
 
 for (const theme of THEMES) {
-  test(`Bracket phone ${theme}: one round, the one being played, targets at least 44px, no sideways scroll`, async ({ page }) => {
-    await open(page, 'phone', theme);
+  for (const viewport of ['phone', 'narrow'] as const) {
+  test(`Bracket ${viewport} ${theme}: one round, the one being played, targets at least 44px, no sideways scroll`, async ({ page }) => {
+    await open(page, viewport, theme);
 
     const columns = page.locator('section[data-testid^="bracket-round-"]');
     await expect(columns).toHaveCount(1);
@@ -65,6 +68,7 @@ for (const theme of THEMES) {
 
     expectPlaySelect(await probe(page));
   });
+  }
 
   test(`Bracket desktop ${theme}: every round's heading visible at once, no sideways scroll`, async ({ page }) => {
     await open(page, 'desktop', theme);
