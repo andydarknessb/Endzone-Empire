@@ -126,7 +126,8 @@ test('marks the Team that advanced, even when it scored less, and never derives 
   renderBracket();
 
   await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
-  expect(screen.getByTestId('bracket-game-1')).toHaveAttribute('href', '/league/1/matchups/1');
+  // The game link is named by its printed text: both Teams, the advance mark and the scores.
+  expect(screen.getByRole('link', { name: /Charlie.*Foxtrot.*Advanced/ })).toHaveAttribute('href', '/league/1/matchups/1');
   expect(within(screen.getByTestId('bracket-team-1-6')).getByText('Advanced')).toBeInTheDocument();
   expect(within(screen.getByTestId('bracket-team-1-3')).queryByText('Advanced')).not.toBeInTheDocument();
   expect(screen.getByTestId('bracket-team-1-3')).toHaveAttribute('data-eliminated', 'true');
@@ -208,6 +209,61 @@ test('a complete season marks the champion Champion, and the viewer\'s Team carr
   expect(within(screen.getByTestId('bracket-team-5-1')).getByText('You')).toBeInTheDocument();
   expect(screen.getByTestId('bracket-team-3-1')).toHaveAttribute('data-viewer', 'true');
   expect(screen.getByTestId('bracket-team-3-6')).not.toHaveAttribute('data-viewer', 'true');
+});
+
+test('the connectors join each round-one box to the round-two game it feeds, and the played games into the next round', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  // Four boxes feed round two (two byes, two games): one stub each. Two round-two games each take a join line and its stub.
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(document.querySelectorAll('[data-connector="out"]')).toHaveLength(4);
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(document.querySelectorAll('[data-connector="in"]')).toHaveLength(4);
+});
+
+test('the heading names the Bracket when the league row cannot be read', async () => {
+  mockGetByUrl({
+    '/api/league/1': { reject: new Error('league unavailable') },
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+  });
+  renderBracket();
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Bracket' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: 'Playoff bracket' })).toBeInTheDocument();
+});
+
+test('a one-round bracket on a phone draws its round and offers no round picker', async () => {
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return false; },
+  });
+  try {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      '/api/league/1/bracket': bracketResponse({
+        playoff: { seeds: seeds([1, 2]), rounds: [{ round: 1, week: 4, games: [game(1, 1, 2, 80, 70, 1)], byeTeamIds: [] }] },
+      }),
+    });
+    renderBracket();
+
+    expect(await screen.findByRole('heading', { level: 3, name: 'Final' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  } finally {
+    if (original) window.matchMedia = original;
+    else delete window.matchMedia;
+  }
 });
 
 test('a failed bracket read renders one alert with the failure message', async () => {

@@ -463,7 +463,8 @@ test.each([
 
 test.each([
   ['in the regular season', { draft_status: 'complete', season_status: 'regular' }],
-  ["a pick'em-only league", { pickem_only: true, season_status: 'playoffs' }],
+  // Complete, so the phase filter passes and fantasyOnly is the only guard left: deleting it turns this red.
+  ["a pick'em-only league", { pickem_only: true, season_status: 'complete' }],
 ])('a League %s does not list Bracket', async (_phase, league) => {
   renderWidget(league);
   await screen.findByTestId('quick-actions');

@@ -276,6 +276,8 @@ const PAIRINGS = [
   pairing('ps-play-ink', 'ps-play', AA_TEXT, 'play card name and foot label on the Play blue'),
   pairing('ps-play-ink', 'ps-play-field', AA_TEXT, 'play card pictogram on its field band'),
   pairing('ps-play-dim', 'ps-play', AA_TEXT, 'play card league line and lock note on the Play blue'),
+  // The bracket's viewer row (LeagueBracketPage): its Team name, seed, Advanced/Champion tag and You tag, all ink on the Play-blue fill.
+  pairing('ps-play-ink', 'ps-play', AA_TEXT, 'bracket viewer row text and tags on the Play-blue fill'),
   pairing('ps-play-dim', 'ps-play-field', AA_TEXT, 'play card hash marks on its field band'),
   pairing('ps-on-accent', 'ps-accent', AA_TEXT, 'Home filled button label on accent'),
   pairing('ps-on-danger', 'ps-danger', AA_TEXT, 'urgent strip text on danger'),

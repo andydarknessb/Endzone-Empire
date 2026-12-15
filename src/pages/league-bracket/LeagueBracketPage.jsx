@@ -1,21 +1,31 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
   Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, psRootSx,
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
-import { useResource } from '../../hooks/useResource';
+import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib';
+import apiClient from '../../api/apiClient';
+import { readHttpFailure } from '../../lib/httpFailure';
 import { useLeague } from '../../hooks/useLeague';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
-import { deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib/leaguePhase';
-import { teamNameLabel } from '../../shared/lib';
+import { layoutBracket, ROW_PX } from './bracketLayout';
 
-// The bracket is read once per mount and cached for a minute, like the league row it sits beside.
-const TTL_MS = 60000;
+/*
+ * BELOW-ISLAND EDGES, each named with its reason:
+ *   - components/LeagueBreadcrumb: the back link every league subpage shows.
+ *   - hooks/useLeague: the league row (name, phase, the current week) and the viewer's own Team.
+ *   - api/apiClient: the one bracket read. It is a plain request, not a cached resource: ADR 0059 keeps this
+ *     endpoint off the cached-read list, and only this page reads it.
+ */
 
 const VIEW_PLAYOFFS = 'playoffs';
 const VIEW_CONSOLATION = 'consolation';
+
+// Half the gap between two round columns: each connector stub spans it.
+const CONNECTOR_PX = 12;
+const CONNECTOR_COLOR = 'var(--ps-rule)';
 
 /**
  * The Bracket screen, on `/league/:leagueId/bracket` (fantasy Leagues only). Read-only: it draws what
@@ -25,11 +35,7 @@ const VIEW_CONSOLATION = 'consolation';
 export default function LeagueBracketPage() {
   const { leagueId } = useParams();
   const { league, viewerTeamId, loading: leagueLoading } = useLeague(leagueId);
-  const { data: bracket, loading, error } = useResource(
-    leagueId != null ? ['league-bracket', leagueId] : null,
-    `/api/league/${leagueId}/bracket`,
-    { ttl: TTL_MS },
-  );
+  const { bracket, loading, error } = useLeagueBracket(leagueId);
 
   if (loading || leagueLoading) {
     return (
@@ -78,14 +84,30 @@ export default function LeagueBracketPage() {
   );
 }
 
+// One plain read per mount. Nothing is cached, so a week advanced a moment ago shows on the next visit.
+function useLeagueBracket(leagueId) {
+  const [state, setState] = useState({ bracket: null, loading: true, error: null });
+  useEffect(() => {
+    let current = true;
+    setState({ bracket: null, loading: true, error: null });
+    apiClient.get(`/api/league/${leagueId}/bracket`)
+      .then((res) => { if (current) setState({ bracket: res.data, loading: false, error: null }); })
+      .catch((err) => {
+        if (current) {
+          setState({ bracket: null, loading: false, error: readHttpFailure(err).message || err?.message || 'Request failed' });
+        }
+      });
+    return () => { current = false; };
+  }, [leagueId]);
+  return state;
+}
+
 function BracketSection({ bracket, league, leagueId, viewerTeamId }) {
   const [view, setView] = useState(VIEW_PLAYOFFS);
 
   if (!bracket.created) {
     return (
-      <Frame
-        head={<FrameHead><PixelHeading level={2}>Playoff bracket</PixelHeading></FrameHead>}
-      >
+      <Frame head={<FrameHead><PixelHeading level={2}>Playoff bracket</PixelHeading></FrameHead>}>
         <Box sx={{ p: { xs: '14px', md: '20px' }, fontSize: '16px', color: 'var(--ps-dim)' }}>
           {`The bracket is set when Week ${bracket.regularSeasonWeeks} is advanced.`}
         </Box>
@@ -137,11 +159,11 @@ function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, champion
     leagueId,
     viewerTeamId,
     seedOf,
-    seedCount: seeds.length,
     count,
     complete: league?.season_status === 'complete',
     championTeamId,
   };
+  const layout = layoutBracket(rounds);
   const [picked, setPicked] = useState(() => pickRound(rounds, league));
   const shown = phone ? rounds.filter((r) => r.round === picked) : rounds;
 
@@ -175,9 +197,10 @@ function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, champion
             <RoundColumn
               key={round.round}
               round={round}
-              next={rounds.find((r) => r.round === round.round + 1) ?? null}
+              nodes={layout.nodes.filter((node) => node.round === round.round)}
+              rows={layout.rows}
               ctx={ctx}
-              connectors={!phone}
+              desktop={!phone}
             />
           ))}
         </Box>
@@ -201,49 +224,105 @@ function roundName(round, count) {
   return `Round ${round}`;
 }
 
-function RoundColumn({ round, next, ctx, connectors }) {
+// On a desktop the boxes are placed on the round's column by layoutBracket; on a phone they flow, one round at a
+// time, with no connectors.
+function RoundColumn({
+  round, nodes, rows, ctx, desktop,
+}) {
   const name = roundName(round.round, ctx.count);
-  const nextTeams = new Set((next?.games ?? []).flatMap((g) => [g.homeTeamId, g.awayTeamId]));
-  // A round not yet played shows as many empty slots as its bracket size implies; at least one.
-  const slots = round.games.length === 0 ? Math.max(1, Math.ceil(ctx.seedCount / 2 ** round.round)) : 0;
-
   return (
     <Box component="section" data-testid={`bracket-round-${round.round}`} sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <Box>
+      <Box sx={{ minHeight: '52px' }}>
         <Box component="h3" sx={{ m: 0, fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ps-dim)' }}>
           {name}
         </Box>
         <Box component="p" sx={{ m: 0, fontSize: '14px', color: 'var(--ps-dim)' }}>{`Week ${round.week}`}</Box>
       </Box>
-      {round.games.map((game) => (
-        <GameBox
-          key={game.matchupId}
-          game={game}
-          ctx={ctx}
-          connects={connectors && (nextTeams.has(game.homeTeamId) || nextTeams.has(game.awayTeamId))}
-        />
-      ))}
-      {round.byeTeamIds.map((teamId) => (
-        <ByeBox
-          key={teamId}
-          teamId={teamId}
-          ctx={ctx}
-          connects={connectors && nextTeams.has(teamId)}
-        />
-      ))}
-      {Array.from({ length: slots }).map((_, i) => (
-        <Box
-          key={i}
-          sx={{ minHeight: '44px', display: 'flex', alignItems: 'center', px: '10px', border: '2px dashed var(--ps-rule)', color: 'var(--ps-dim)', fontSize: '15px' }}
-        >
-          {`Set after Week ${round.week - 1}`}
-        </Box>
-      ))}
+      <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {nodes.map((node) => <PlacedNode key={node.key} node={node} ctx={ctx} desktop={desktop} />)}
+      </Box>
     </Box>
   );
 }
 
-function GameBox({ game, ctx, connects }) {
+function PlacedNode({ node, ctx, desktop }) {
+  const place = desktop
+    ? {
+      position: 'absolute',
+      top: `${node.cy - node.height / 2}px`,
+      left: 0,
+      right: 0,
+      height: `${node.height}px`,
+    }
+    : {};
+  if (node.kind === 'open') return <OpenSlot week={node.week} place={place} />;
+  if (node.kind === 'bye') {
+    return <ByeBox teamId={node.teamId} ctx={ctx} place={place}>{desktop && <Joins node={node} />}</ByeBox>;
+  }
+  return <GameBox game={node.game} ctx={ctx} place={place}>{desktop && <Joins node={node} />}</GameBox>;
+}
+
+// The lines of a box's join, in its own frame: the stub out to the next round when it is linked into it, and the
+// line in from its feeders, with a stub from the gap to the box.
+function Joins({ node }) {
+  const top = node.cy - node.height / 2;
+  return (
+    <>
+      {node.parentLinked && (
+        <Box
+          aria-hidden="true"
+          data-connector="out"
+          sx={{
+            position: 'absolute', left: '100%', top: `${node.height / 2 - 1}px`, width: `${CONNECTOR_PX}px`, height: '2px',
+            backgroundColor: CONNECTOR_COLOR,
+          }}
+        />
+      )}
+      {node.joinFrom != null && (
+        <>
+          <Box
+            aria-hidden="true"
+            data-connector="in"
+            sx={{
+              position: 'absolute', left: `-${CONNECTOR_PX + 1}px`, top: `${node.joinFrom - top}px`, width: '2px',
+              height: `${node.joinTo - node.joinFrom}px`, backgroundColor: CONNECTOR_COLOR,
+            }}
+          />
+          <Box
+            aria-hidden="true"
+            data-connector="in"
+            sx={{
+              position: 'absolute', left: `-${CONNECTOR_PX}px`, top: `${node.height / 2 - 1}px`, width: `${CONNECTOR_PX}px`,
+              height: '2px', backgroundColor: CONNECTOR_COLOR,
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function OpenSlot({ week, place }) {
+  return (
+    <Box
+      sx={{
+        ...place,
+        minHeight: '48px',
+        boxSizing: 'border-box',
+        display: 'flex',
+        alignItems: 'center',
+        px: '10px',
+        border: '2px dashed var(--ps-rule)',
+        color: 'var(--ps-dim)',
+        fontSize: '15px',
+      }}
+    >
+      {`Set after Week ${week - 1}`}
+    </Box>
+  );
+}
+
+function GameBox({ game, ctx, place, children }) {
   const home = sideOf(game.homeTeamId, ctx);
   const away = sideOf(game.awayTeamId, ctx);
 
@@ -255,7 +334,9 @@ function GameBox({ game, ctx, connects }) {
       to={`/league/${ctx.leagueId}/matchups/${game.matchupId}`}
       data-testid={`bracket-game-${game.matchupId}`}
       sx={{
-        position: 'relative',
+        ...place,
+        position: place.position ?? 'relative',
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         minHeight: '44px',
@@ -266,41 +347,63 @@ function GameBox({ game, ctx, connects }) {
     >
       <TeamRow matchupId={game.matchupId} side={home} score={game.homeScore} game={game} ctx={ctx} />
       <TeamRow matchupId={game.matchupId} side={away} score={game.awayScore} game={game} ctx={ctx} />
-      {connects && <Connector />}
+      {children}
     </Box>
   );
 }
 
-function ByeBox({ teamId, ctx, connects }) {
+function ByeBox({
+  teamId, ctx, place, children,
+}) {
   const side = sideOf(teamId, ctx);
   return (
     <Box
       data-testid={`bracket-bye-${teamId}`}
-      sx={{ position: 'relative', minHeight: '44px', border: '2px solid var(--ps-rule)', display: 'flex', flexDirection: 'column' }}
+      sx={{
+        ...place,
+        position: place.position ?? 'relative',
+        boxSizing: 'border-box',
+        minHeight: '44px',
+        border: '2px solid var(--ps-rule)',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
-      <Row side={side} viewer={teamId === ctx.viewerTeamId} trailing={<span>Bye</span>} />
-      {connects && <Connector />}
+      <Row
+        side={side}
+        viewer={teamId === ctx.viewerTeamId}
+        trailing={(
+          <>
+            {teamId === ctx.viewerTeamId && <YouTag />}
+            <span>Bye</span>
+          </>
+        )}
+      />
+      {children}
     </Box>
   );
 }
 
 function TeamRow({ matchupId, side, score, game, ctx }) {
+  const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
   const eliminated = game.final && !advanced;
   const champion = advanced && ctx.complete && ctx.championTeamId === side.teamId;
-  const mark = advanced ? <Tag>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
+  // On the viewer's Play-blue row the tag takes the row's ink, or its label is Play blue on Play blue.
+  const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
   return (
     <Box
       data-testid={`bracket-team-${matchupId}-${side.teamId}`}
-      data-viewer={side.teamId === ctx.viewerTeamId ? 'true' : undefined}
+      data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
     >
       <Row
         side={side}
-        viewer={side.teamId === ctx.viewerTeamId}
+        viewer={viewer}
         dim={eliminated}
         trailing={(
           <>
+            {viewer && <YouTag />}
             {mark}
             <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{score}</span>
           </>
@@ -310,44 +413,35 @@ function TeamRow({ matchupId, side, score, game, ctx }) {
   );
 }
 
-// The viewer's row is a Play-blue fill with ink text and a You tag, as the standings' viewer row is: Play blue
-// as text on the panel is 1.9:1 in the dark theme.
+// The viewer's row is a Play-blue fill with ink text, a pixel arrow and a You tag, as the standings' viewer row is:
+// Play blue as text on the panel is 1.9:1 in the dark theme. A row is 48px: its name on one line, and its marks and
+// score on a line beneath when the column is too narrow to hold them beside the name (the 900px desktop columns).
 function Row({
   side, viewer, dim = false, trailing,
 }) {
   return (
     <Box
       sx={{
-        display: 'grid',
-        gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+        display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
-        gap: '10px',
-        minHeight: '44px',
+        columnGap: '8px',
+        boxSizing: 'border-box',
+        minHeight: '48px',
         px: '10px',
-        py: '4px',
         backgroundColor: viewer ? 'var(--ps-play)' : 'transparent',
         color: viewer ? 'var(--ps-play-ink)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
       }}
     >
-      <span style={{ fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ flex: 'none', fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
         {side.seed ?? ''}
       </span>
-      <span style={{ minWidth: 0, overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
+      <span style={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
         {viewer && <PixelArrow size={10} />}
         {teamNameLabel(side.name)}
-        {viewer && <YouTag />}
       </span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>{trailing}</span>
+      <span style={{ flex: 'none', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '15px' }}>{trailing}</span>
     </Box>
-  );
-}
-
-function Connector() {
-  return (
-    <Box
-      aria-hidden="true"
-      sx={{ position: 'absolute', left: '100%', top: '50%', width: '24px', height: '2px', backgroundColor: 'var(--ps-rule)' }}
-    />
   );
 }
 

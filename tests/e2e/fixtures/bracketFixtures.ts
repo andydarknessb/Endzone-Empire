@@ -53,7 +53,8 @@ export const BRACKET = {
       {
         round: 2,
         week: REGULAR_WEEKS + 2,
-        games: [game(803, 201, 206, 88.2, 61.5, null), game(804, 202, 205, 74.9, 70.3, null)],
+        // The viewer's Team (201) has won its game: the viewer-advanced state the sweep and the layout checks render.
+        games: [game(803, 201, 206, 88.2, 61.5, 201), game(804, 202, 205, 74.9, 70.3, null)],
         byeTeamIds: [],
       },
       { round: 3, week: REGULAR_WEEKS + 3, games: [], byeTeamIds: [] },
