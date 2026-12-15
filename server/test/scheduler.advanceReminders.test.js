@@ -12,6 +12,7 @@ const scheduler = require('../modules/scheduler');
 // row per Commissioner, exactly as in production.
 const JOB = scheduler.TICK_JOBS.find((job) => job.name === 'advance-reminders');
 const KICKOFF = new Date('2026-12-24T23:15:00Z'); // Thursday 6:15 PM EST, Week 15's first Kickoff
+const KICKOFF_WEEK = 15; // the week that kicks off at KICKOFF; a read for any other week finds no Kickoffs
 const LEAGUE = {
   id: 7, name: 'Gridiron', owner_id: 11, current_season: 2026, current_week: 14,
   regular_season_weeks: 14, playoff_teams: 4,
@@ -21,8 +22,12 @@ const SECOND_BODY = 'Week 15 kicks off Thu 6:15 PM EST. Advance the week before 
 // `fail`: League ids whose readiness read throws. `kickoffs`: the next week's Kickoff times (none = no schedule yet).
 // `failKickoffReads`: how many of the next Kickoff reads throw.
 function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id: 22 }], fail = [], kickoffs = [KICKOFF] } = {}) {
-  const state = { leagues, ready, coCommissioners, fail, kickoffs, failKickoffReads: 0, ledger: [], sent: [], now: null };
+  const state = {
+    leagues, ready, coCommissioners, fail, kickoffs, failKickoffReads: 0, ledger: [], sent: [], now: null,
+    readinessRequests: [], kickoffWeeksAsked: [],
+  };
   t.mock.method(homeStatus, 'readyToAdvanceLeagueIds', async (db, rows) => {
+    state.readinessRequests.push(...rows.map((l) => l.id));
     if (rows.some((l) => state.fail.includes(l.id))) throw new Error('readiness read failed');
     return new Set(rows.map((l) => l.id).filter((id) => state.ready.includes(id)));
   });
@@ -31,9 +36,11 @@ function world(t, { leagues = [LEAGUE], ready = [], coCommissioners = [{ user_id
       state.failKickoffReads -= 1;
       throw new Error('kickoff read failed');
     }
+    state.kickoffWeeksAsked.push(...weeks.map((w) => w.week));
     return new Map(weeks.map(
       ({ season, week }) => [`${season}:${week}`, {
-        byTeam: new Map(state.kickoffs.map((at, i) => [`T${i}`, at])), last: state.kickoffs[0] ?? null,
+        byTeam: new Map(week === KICKOFF_WEEK ? state.kickoffs.map((at, i) => [`T${i}`, at]) : []),
+        last: state.kickoffs[0] ?? null,
       }]
     ));
   });
@@ -171,16 +178,36 @@ test('nothing is sent after the next week\'s first Kickoff, even to a Commission
   assert.equal(state.sent.length, 1, 'the co-commissioner appointed after the Kickoff gets no first send');
 });
 
-test('a co-commissioner appointed before the Kickoff gets the first send', async (t) => {
+test('a co-commissioner appointed after the first send gets no first send, and reaches the second', async (t) => {
   const state = world(t, { ready: [7], coCommissioners: [] });
   await tick(state, '2026-12-21T12:00:00Z');
 
   state.coCommissioners = [{ user_id: 22 }];
   await tick(state, '2026-12-22T12:00:00Z');
-  assert.deepEqual(titles(state), [
-    [11, 'Week 14 is ready to advance'],
-    [22, 'Week 14 is ready to advance'],
+  assert.equal(state.sent.length, 1, 'the first send is not repeated to a Commissioner appointed later');
+
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual(titles(state).slice(1), [
+    [11, 'Gridiron is still on Week 14'],
+    [22, 'Gridiron is still on Week 14'],
   ]);
+});
+
+test('a League that already holds its first send makes no readiness read', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  assert.deepEqual(state.readinessRequests, [7]);
+
+  state.readinessRequests = [];
+  await tick(state, '2026-12-21T13:00:00Z');
+  assert.deepEqual(state.readinessRequests, []);
+});
+
+test('the second send reads the Kickoff of the week after the one it names', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual([...new Set(state.kickoffWeeksAsked)], [KICKOFF_WEEK]);
 });
 
 test('a League whose readiness read fails does not stop the other Leagues or their sends', async (t) => {

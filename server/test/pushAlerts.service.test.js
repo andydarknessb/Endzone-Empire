@@ -815,6 +815,20 @@ test('advance-reminder: a repeat of the same send writes no push; the second sen
   assert.equal(state.sent.length, 4);
 });
 
+test('advance-reminder: a repeated second writes no push', async (t) => {
+  const state = world(t, { handlers: ADVANCE_HANDLERS });
+  const kickoffAt = new Date('2026-12-24T23:15:00Z');
+
+  await advance('second', { kickoffAt });
+  await advance('second', { kickoffAt });
+
+  assert.deepEqual(to(state), [11, 22]);
+  assert.deepEqual(state.inserts(), [
+    [11, 'advance-reminder', '7:2026:14', 'second'],
+    [22, 'advance-reminder', '7:2026:14', 'second'],
+  ]);
+});
+
 test('advance-reminder: a commissioner with advanceReminder off gets nothing and writes no row', async (t) => {
   const state = world(t, { handlers: ADVANCE_HANDLERS, prefs: { 22: off('advanceReminder') } });
 
