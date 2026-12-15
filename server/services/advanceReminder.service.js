@@ -32,8 +32,9 @@ async function sendAdvanceReminders({ now }, db = pool) {
   const nowMs = new Date(now).getTime();
   const { rows: leagues } = await db.query(`SELECT * FROM "leagues" WHERE "season_status" != 'complete'`);
 
-  const ready = await homeStatus.readyToAdvanceLeagueIds(db, leagues);
+  // One League at a time: each readiness read is several queries, and a burst of them would hold the worker's small pool.
   for (const league of leagues) {
+    const ready = await homeStatus.readyToAdvanceLeagueIds(db, [league]);
     if (ready.has(league.id)) await sendAlert({ kind: 'advance-reminder', ...facts(league, 'first') });
   }
 
@@ -63,7 +64,7 @@ async function sendAdvanceReminders({ now }, db = pool) {
   }
 
   const regular = waiting.filter((w) => !w.endsSeason);
-  const kickoffs = regular.length === 0 ? new Map() : await homeStatus.loadWeekKickoffs(db, {
+  const kickoffs = await homeStatus.loadWeekKickoffs(db, {
     weeks: regular.map(({ league }) => ({ season: Number(league.current_season), week: Number(league.current_week) + 1 })),
   });
 
@@ -72,9 +73,8 @@ async function sendAdvanceReminders({ now }, db = pool) {
       if (nowMs >= sentMs + DAY_MS) await sendAlert({ kind: 'advance-reminder', ...facts(league, 'second', { endsSeason }) });
       continue;
     }
-    // weekKey in homeStatus is `${season}:${week}`.
-    const byTeam = (kickoffs.get(`${Number(league.current_season)}:${Number(league.current_week) + 1}`) || {}).byTeam;
-    if (!byTeam || byTeam.size === 0) continue;
+    // Every requested week has an entry (weekKey is `${season}:${week}`); no Kickoff leaves the minimum at Infinity, which sends nothing.
+    const { byTeam } = kickoffs.get(`${Number(league.current_season)}:${Number(league.current_week) + 1}`);
     const kickoffMs = Math.min(...[...byTeam.values()].map((at) => new Date(at).getTime()));
     const opensMs = kickoffMs - DAY_MS;
     if (sentMs < opensMs && nowMs >= opensMs && nowMs < kickoffMs) {

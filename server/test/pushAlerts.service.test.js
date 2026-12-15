@@ -754,7 +754,11 @@ test('ledger: a ledger error fails closed: nobody is sent and nobody is fresh', 
 // ------------------------------------------------------- advance reminder
 
 const ADVANCE = { leagueId: 7, ownerId: 11, leagueName: 'Gridiron', season: 2026, week: 14 };
-const ADVANCE_HANDLERS = [[/FROM "league_commissioners"/, () => ({ rows: [{ user_id: 22 }] })]];
+// User 33 owns a team in the league but is no Commissioner: nothing may send to him.
+const ADVANCE_HANDLERS = [
+  [/FROM "league_commissioners"/, () => ({ rows: [{ user_id: 22 }] })],
+  [/FROM "teams"/, () => ({ rows: [{ owner_id: 11 }, { owner_id: 33 }] })],
+];
 const advance = (send = 'first', extra = {}) => sendAlert({ kind: 'advance-reminder', ...ADVANCE, send, ...extra });
 const ADVANCE_URL = '/#/league/7?focus=advance-week';
 

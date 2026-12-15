@@ -139,3 +139,12 @@ test('a League advanced between the sends gets no second', async (t) => {
   await tick(state, '2026-12-23T23:30:00Z');
   assert.equal(state.sent.length, 2, 'the week the first send named is no longer the current week');
 });
+
+test('a co-commissioner revoked between the sends gets no second; the creator still does', async (t) => {
+  const state = world(t, { ready: [7] });
+  await tick(state, '2026-12-21T12:00:00Z');
+
+  state.coCommissioners = [];
+  await tick(state, '2026-12-23T23:30:00Z');
+  assert.deepEqual(state.sent.slice(2).map((s) => s.userIds[0]), [11]);
+});
