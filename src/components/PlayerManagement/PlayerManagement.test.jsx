@@ -1876,6 +1876,129 @@ describe("roster moves from the row (#1974)", () => {
 });
 
 // #3061: the page head says why roster moves are closed, as one visible line; the drafting note links to the Draft room.
+// #3341: a landed add or a refused one hands focus back to its Add button, or to the pool top once the row has left the list.
+// Chromium blurs the pressed Add once it is disabled and jsdom does not, so focus is moved to the body first, as the Watch cases do.
+describe("Add focus hand-off (#3341)", () => {
+  const ROUTE = { route: "/player?league=1", path: "/player" };
+  const freeAgent = () => player({ id: 8, name: "Free Agent" });
+  const myTeam = () => player({ id: 8, name: "Free Agent", availability: { state: "my_team", teamId: null, teamName: null, availableAt: null } });
+  const rostered = () => player({ id: 8, name: "Free Agent", availability: { state: "rostered", teamId: 2, teamName: "Other Team", availableAt: null } });
+
+  // The add's POST is held until the test settles it, so the re-read the add makes can be set up first.
+  function holdPost() {
+    const settle = {};
+    apiClient.post.mockImplementation(() => new Promise((resolve, reject) => { settle.resolve = resolve; settle.reject = reject; }));
+    return settle;
+  }
+
+  async function pressAddAndBlur(name) {
+    const add = await screen.findByRole("button", { name: `Add ${name}` });
+    await userEvent.click(add);
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
+    const search = screen.getByLabelText("Search this list");
+    act(() => { search.focus(); search.blur(); });
+    expect(document.body).toHaveFocus();
+    return add;
+  }
+
+  test("A: a landed add keeps focus on its button, now labelled Drop", async () => {
+    mockBrowser({ players: [freeAgent()] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    const add = await pressAddAndBlur("Free Agent");
+
+    mockBrowser({ players: [myTeam()] });
+    await act(async () => settle.resolve({}));
+
+    await waitFor(() => expect(add).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Drop Free Agent" })).toBe(add);
+  });
+
+  test("B: a 409 that leaves the Player rostered on another Team moves focus to the pool top", async () => {
+    mockBrowser({ players: [freeAgent()] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    await pressAddAndBlur("Free Agent");
+
+    mockBrowser({ players: [rostered()] });
+    await act(async () => settle.reject(refusedWith));
+
+    expect(await screen.findByRole("link", { name: "Trade for Free Agent" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("player-pool-top")).toHaveFocus());
+  });
+
+  test("C: a 409 that leaves the Player a free agent returns focus to the enabled Add", async () => {
+    mockBrowser({ players: [freeAgent()] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    const add = await pressAddAndBlur("Free Agent");
+
+    await act(async () => settle.reject(refusedWith));
+
+    await waitFor(() => expect(add).toBeEnabled());
+    await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  test("D: a landed add that the Free agents filter takes out of the list moves focus to the pool top", async () => {
+    const other = player({ id: 4, name: "Other Player" });
+    mockBrowser({ players: [freeAgent(), other] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, { route: "/player?league=1&availability=free_agent", path: "/player" });
+    await pressAddAndBlur("Free Agent");
+
+    mockBrowser({ players: [other] });
+    await act(async () => settle.resolve({}));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Add Free Agent" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("player-pool-top")).toHaveFocus());
+  });
+
+  test("E: a failed add that is not a 409 returns focus to the enabled Add", async () => {
+    mockBrowser({ players: [freeAgent()] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    const add = await pressAddAndBlur("Free Agent");
+
+    await act(async () => settle.reject({ response: { status: 500 } }));
+
+    await waitFor(() => expect(add).toBeEnabled());
+    await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  test("F: focus the manager moves to while the add is in flight is not pulled back", async () => {
+    mockBrowser({ players: [freeAgent()] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    const add = await screen.findByRole("button", { name: "Add Free Agent" });
+    await userEvent.click(add);
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
+    const search = screen.getByLabelText("Search this list");
+    act(() => { search.focus(); });
+
+    await act(async () => settle.resolve({}));
+
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(search).toHaveFocus();
+  });
+
+  test("G: a Claim press hands focus on from nothing, so focus stays on the body", async () => {
+    const waiver = player({ id: 5, name: "Waiver Guy", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } });
+    mockBrowser({ leagues: [priorityLeague], players: [waiver] });
+    const settle = holdPost();
+    renderWithProviders(<SnackbarProvider><PlayerManagement /></SnackbarProvider>, ROUTE);
+    await userEvent.click(await screen.findByRole("button", { name: "Claim Waiver Guy" }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
+    const search = screen.getByLabelText("Search this list");
+    act(() => { search.focus(); search.blur(); });
+    expect(document.body).toHaveFocus();
+
+    await act(async () => settle.resolve({}));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Claim Waiver Guy" })).toBeEnabled());
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe("phase note in the page head (#3061)", () => {
   const freeAgents = [player({ id: 8, name: "Free Agent" })];
 

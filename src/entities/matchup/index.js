@@ -40,7 +40,8 @@ export {
 } from './model/matchupModel';
 export { matchupBoard, matchupPhase } from './model/matchupBoard';
 export { matchupFace } from './model/matchupFace';
-export { allWeekSettled } from './model/allWeekSettled';
+export { allWeekSettled, unsettledMatchupLabels } from './model/allWeekSettled';
+export { useAdvanceGate } from './model/useAdvanceGate';
 export { playersRemaining, yetToPlay } from './model/playersRemaining';
 export {
   playsFromScoreEvent, deltasFor, matchupPlaySide, playLabel, formatSignedPoints,

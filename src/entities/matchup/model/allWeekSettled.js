@@ -10,6 +10,24 @@ import { matchupPhase } from './matchupBoard';
  * @param {number|string} week
  */
 export function allWeekSettled(matchups, week) {
-  const mine = (Array.isArray(matchups) ? matchups : []).filter((m) => Number(m.week) === Number(week));
-  return mine.length > 0 && mine.every((m) => m.final === true || matchupPhase(m.status).settled);
+  const mine = thisWeek(matchups, week);
+  return mine.length > 0 && mine.every(isSettled);
+}
+
+/**
+ * The labels ("Eagles vs Giants") of the week's Matchups that are not settled, for the
+ * Advance control to name before a Commissioner forces the week (#3268). A side with no name reads as Team.
+ */
+export function unsettledMatchupLabels(matchups, week) {
+  return thisWeek(matchups, week)
+    .filter((m) => !isSettled(m))
+    .map((m) => `${m.home?.name ?? 'Team'} vs ${m.away?.name ?? 'Team'}`);
+}
+
+function thisWeek(matchups, week) {
+  return (Array.isArray(matchups) ? matchups : []).filter((m) => Number(m.week) === Number(week));
+}
+
+function isSettled(m) {
+  return m.final === true || matchupPhase(m.status).settled;
 }

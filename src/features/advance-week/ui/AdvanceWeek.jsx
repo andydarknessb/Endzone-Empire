@@ -38,26 +38,35 @@ import { PsButton, PsLinkButton, psRootSx, pixelSx } from '../../../shared/ui/pl
  *
  * `disabledReason` (optional, #2330): a sentence that disables the button and is
  * shown beside it, linked with aria-describedby. Unset leaves the control as it
- * was. The caller decides when the week may not advance (see `allWeekSettled`). `onRetry` adds a "Try again" control to the reason, for a reason that is a failed check.
+ * was. The caller decides when the week may not advance (see `useAdvanceGate`). `onRetry` adds a "Try again" control to the reason, for a reason that is a failed check.
+ *
+ * `notFinal` (optional, #3268): the labels of the week's games that are not final. Non-empty, the button stays
+ * enabled behind a confirm that names them and says they lock as they stand, and Confirm forces the advance
+ * (the server refuses an unforced advance while any game is not final). Empty or absent, the control is as above.
  *
  * Used by the League Dashboard's commissioner strip (#2330) and by the Commissioner console, in the shared Play-select controls.
  * The button is a ghost (on the dashboard the page's one filled action is the lead play in Your move, never this),
  * the sentence and the reason are Archivo on the frame, and the confirm dialog is a double-ruled frame.
  */
 export default function AdvanceWeek({
-  leagueId, currentWeek, onAdvanced, disabledReason, onRetry,
+  leagueId, currentWeek, onAdvanced, disabledReason, onRetry, notFinal = [],
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
   const nextWeek = Number(currentWeek) + 1;
+  const forcing = notFinal.length > 0;
+  const blocked = !forcing && !!disabledReason;
 
   const handleConfirm = async () => {
     setBusy(true);
     setError(null);
     try {
-      await apiClient.post(`/api/scoring/league/${leagueId}/advance-week`, { week: Number(currentWeek) });
+      await apiClient.post(
+        `/api/scoring/league/${leagueId}/advance-week`,
+        forcing ? { week: Number(currentWeek), force: true } : { week: Number(currentWeek) },
+      );
       setOpen(false);
       if (typeof onAdvanced === 'function') onAdvanced();
     } catch (err) {
@@ -73,8 +82,10 @@ export default function AdvanceWeek({
     }
   };
 
-  const sentence = disabledReason
-    || `Advancing closes Week ${currentWeek} matchups and opens Week ${nextWeek}. You'll be asked to confirm.`;
+  const count = notFinal.length;
+  const sentence = forcing
+    ? `${count} ${count === 1 ? 'game' : 'games'} of Week ${currentWeek} ${count === 1 ? 'is' : 'are'} not final.`
+    : disabledReason || `Advancing closes Week ${currentWeek} matchups and opens Week ${nextWeek}. You'll be asked to confirm.`;
   return (
     <Box
       data-testid="advance-week"
@@ -85,19 +96,19 @@ export default function AdvanceWeek({
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ fontSize: '15px', fontWeight: 600 }}>Advance week</Box>
         <Box
-          id={disabledReason ? 'advance-week-disabled-reason' : undefined}
+          id={blocked ? 'advance-week-disabled-reason' : undefined}
           sx={{ fontSize: '14px', color: 'var(--ps-dim)', maxWidth: '60ch' }}
         >
           {sentence}
         </Box>
-        {disabledReason && onRetry && (
+        {blocked && onRetry && (
           <PsLinkButton onClick={onRetry} aria-label={`Try checking Week ${currentWeek} games again`}>Try again</PsLinkButton>
         )}
       </Box>
       <PsButton
         variant="ghost"
-        disabled={busy || !!disabledReason}
-        describedBy={disabledReason ? 'advance-week-disabled-reason' : undefined}
+        disabled={busy || blocked}
+        describedBy={blocked ? 'advance-week-disabled-reason' : undefined}
         onClick={() => {
           setError(null);
           setOpen(true);
@@ -123,6 +134,14 @@ export default function AdvanceWeek({
         </Box>
         <Box id="advance-week-dialog-description" sx={{ padding: '16px 20px', fontSize: '16px', maxWidth: '60ch' }}>
           {`This closes Week ${currentWeek} matchups and opens Week ${nextWeek}. Week ${currentWeek} is scored as played, and this cannot be undone from here.`}
+          {forcing && (
+            <>
+              <Box component="ul" sx={{ margin: '8px 0', paddingLeft: '20px' }}>
+                {notFinal.map((label) => <li key={label}>{label}</li>)}
+              </Box>
+              <Box>Scores, trophies and (in the last regular week) playoff seeds lock as they stand.</Box>
+            </>
+          )}
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '0 20px 16px' }}>
           <PsButton variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</PsButton>

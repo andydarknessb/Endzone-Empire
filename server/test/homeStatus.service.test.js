@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const homeStatus = require('../services/homeStatus.service');
 const expectedFinalService = require('../services/expectedFinal.service');
+const { normalCdf } = require('../services/winProbability');
 const projectionService = require('../services/projection.service');
 const { createFakePool } = require('./helpers/fakePool');
 
@@ -415,8 +416,8 @@ function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], 
     return { startVerdictFor: () => verdict };
   });
   t.mock.method(expectedFinalService, 'expectedFinalsForWeek', async () => new Map([
-    [11, { expectedFinal: 118.6, playersRemaining: 4, yetToPlay: 2, statusReliable: true, firstKickoffAt: '2026-10-04T17:00:00.000Z', syncedAt: null, starters: [{ gameState: 'in_progress', availability: { available: true, reason: null } }], bench: [] }],
-    [12, { expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1, statusReliable: true, firstKickoffAt: '2026-10-04T17:00:00.000Z', syncedAt: null, starters: [{ gameState: 'in_progress', availability: { available: true, reason: null } }], bench: [] }],
+    [11, { expectedFinal: 118.6, playersRemaining: 4, yetToPlay: 2, varianceRemaining: 100, uncertainStartersWithoutInterval: 0, statusReliable: true, firstKickoffAt: '2026-10-04T17:00:00.000Z', syncedAt: null, starters: [{ gameState: 'in_progress', availability: { available: true, reason: null } }], bench: [] }],
+    [12, { expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1, varianceRemaining: 44, uncertainStartersWithoutInterval: 0, statusReliable: true, firstKickoffAt: '2026-10-04T17:00:00.000Z', syncedAt: null, starters: [{ gameState: 'in_progress', availability: { available: true, reason: null } }], bench: [] }],
   ]));
   return createFakePool([
     ...overrides,
@@ -536,7 +537,8 @@ test('leagueStatuses reads the matchup from the home side, and a null score stay
     opponent: { teamId: 12, name: 'Frozen Tundra FC' },
     my: { score: null, expectedFinal: 118.6, playersRemaining: 4, yetToPlay: 2 },
     opp: { score: 71.2, expectedFinal: 104.1, playersRemaining: 3, yetToPlay: 1 },
-    winProbability: null,
+    // v2, as the viewer's share: Phi(margin / sigma), sigma the root of the two variances left (100 + 44).
+    winProbability: normalCdf((118.6 - 104.1) / 12),
     isPlayoff: false,
     isConsolation: false,
     viewerIsHome: true,
@@ -560,6 +562,9 @@ test('leagueStatuses says for each viewer whether a playoff Matchup is level-dec
   assert.equal(home.viewerIsHome, true);
   const away = await matchupAs(12);
   assert.equal(away.viewerIsHome, false);
+  // The win probability is the viewer's own share, whichever side they are.
+  assert.ok(home.winProbability > 0.5);
+  assert.ok(Math.abs(home.winProbability + away.winProbability - 1) < 1e-12);
 });
 
 test('the season matchups read selects is_consolation beside is_playoff (#3343)', async (t) => {

@@ -933,6 +933,10 @@ test('before the draft no lineup is read and the card says lineups open after it
   expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/team/lineup'));
   expect(screen.queryByTestId('my-team-starters')).not.toBeInTheDocument();
   expect(await screen.findByTestId('stat-capacity')).toHaveTextContent('100/100');
+  // No grade or value read is made before the draft, so those tiles are absent, not skeletons, and the card is not busy (#3294).
+  await waitFor(() => expect(screen.getByTestId('my-team-summary')).toHaveAttribute('aria-busy', 'false'));
+  expect(screen.queryByTestId('stat-draft-grade')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('stat-roster-value')).not.toBeInTheDocument();
 });
 
 test('wide seats the numbers and status beside the starters', async () => {

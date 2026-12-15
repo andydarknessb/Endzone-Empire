@@ -1588,7 +1588,10 @@ before the pool ends. A failed live score announcement skips none of those
 steps. A failure in the follow-up is logged with league and week, and the next
 Advance week re-judges any pending Called shot; the Advance that completes the
 season has no next one, so it tells the judging the season is complete and it
-settles every shot at once.
+settles every shot at once. The action is refused while any Matchup of the
+week is not yet played (its Matchup status is scheduled, live or unknown)
+unless the League's Commissioner forces it, and a forced Advance is written to
+the League's activity log.
 
 **Settle follow-up**:
 The work that follows a Settle pass, in one fixed order: power rankings
@@ -1626,8 +1629,9 @@ _Avoid_: still to play, not started (as a count)
 
 **Win probability**:
 A Team's chance of winning its Matchup as best known now, from both sides'
-Expected finals and the scores so far, sharpening as games finish and settling
-to 1 or 0 (0.5 on a tie) by the scores once the Matchup is played or final. Distinct
+Expected finals and how much game time their starters have left, sharpening as
+games finish and settling to 1 or 0 (0.5 on a tie) by the scores once the
+Matchup is played or final. The server states it beside the Expected finals. Distinct
 from the home side's win probability inside an NFL game's Situation, which is
 ESPN's.
 _Avoid_: odds (the odds bar is its display), win chance, WP

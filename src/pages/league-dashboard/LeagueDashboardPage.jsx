@@ -262,7 +262,12 @@ function DashboardBody({
   const showPickem = fantasy && seasonLive && pickemSettings.settings?.enabled === true;
 
   const trophy = useTrophies(leagueId);
-  const trophyCount = !trophy.loading && !trophy.error ? trophy.visibleTrophies.length : 0;
+  // The count is the League's current season (#3288): the read holds every season's trophies, so after a rollover
+  // the new season can read 0 while older trophies still reach the trophy case.
+  const trophyTotal = !trophy.loading && !trophy.error ? trophy.trophies.length : 0;
+  const trophyCount = trophyTotal
+    ? trophy.trophies.filter((t) => t.season === league.current_season).length
+    : 0;
 
   // Your move: this league's open plays from the user's action items (GET /api/user/action-items), the
   // page's one cursor and one filled action. The entity groups them (one Play per shared lock, earliest
@@ -390,8 +395,8 @@ function DashboardBody({
     omit.push('activity');
   }
   const foldPlaybook = fantasy && seasonLive;
-  const trailing = foldPlaybook && trophyCount > 0
-    ? [{ key: 'trophies', label: `Trophy case (${trophyCount})`, to: `/league/${leagueId}/trophies` }]
+  const trailing = foldPlaybook && trophyTotal > 0
+    ? [{ key: 'trophies', label: trophyCount > 0 ? `Trophy case (${trophyCount})` : 'Trophy case', to: `/league/${leagueId}/trophies` }]
     : undefined;
 
   const commissionerStrip = (
@@ -454,7 +459,8 @@ function DashboardBody({
     </Box>
   );
 
-  const recap = fantasy && (
+  // The recap is read only once the draft is over (#3294): before it there is no recap to fetch.
+  const recap = draftComplete && (
     <Box component="section" data-testid="slot-recap" sx={EMPTY_HIDDEN_SX}>
       <RecapPanel leagueId={leagueId} />
     </Box>
@@ -529,7 +535,7 @@ function DashboardBody({
             standing={viewerRow && { ...viewerRow, season: league.current_season }}
           />
         )
-        : !foldPlaybook && <TrophyLink leagueId={leagueId} count={trophyCount} />}
+        : !foldPlaybook && <TrophyLink leagueId={leagueId} count={trophyCount} total={trophyTotal} />}
     </Box>
   );
 

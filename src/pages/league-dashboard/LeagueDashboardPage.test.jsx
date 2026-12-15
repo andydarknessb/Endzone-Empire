@@ -602,6 +602,33 @@ test.each([
   expect(cssFor(rail)).not.toMatch(/position:\s*sticky/);
 });
 
+// Red-tell (#3294): before the draft there are no draft grades, power rankings or recap to read, so the page
+// asks for none, from its first render. An in-season League still asks for each of the three, once.
+test.each([
+  ['pre-draft', () => layoutV2League({ draft_status: 'pending' })],
+  ['drafting', () => layoutV2League({ draft_status: 'active' })],
+])('%s: no draft-grades, power-rankings or recap GET is ever sent', async (_phase, build) => {
+  mockGets({ '/api/league/1': build() });
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  expect(urls.filter((url) => /\/(draft-grades|power-rankings|recap)$/.test(url))).toEqual([]);
+});
+
+test('in season: the draft-grades, power-rankings and recap reads are each sent once', async () => {
+  mockGets({ '/api/league/1': layoutV2League() });
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+  const urls = apiClient.get.mock.calls.map(([url]) => url);
+  for (const url of ['/api/league/1/draft-grades', '/api/scoring/league/1/power-rankings', '/api/scoring/league/1/recap']) {
+    expect(urls.filter((u) => u === url)).toHaveLength(1);
+  }
+});
+
 // Red-tell (#1993): the rail tracks the standings. A Play-select standings row measures 44px
 // and a two-line activity row about 59px (3:4), so the card shows ceil(teams * 3 / 4) rows.
 // One row per Team (an earlier `min(teams, 12)`) turns every case red; the old
@@ -1733,7 +1760,7 @@ const quickActionsTeams = [
 // pass straight through to leagueDetail (league columns, teams, viewerTeamId).
 const quickActionsLeague = (overrides = {}) =>
   leagueDetail({
-    league: { draft_status: 'complete', season_status: 'regular', current_week: 3 },
+    league: { draft_status: 'complete', season_status: 'regular', current_week: 3, current_season: 2026 },
     teams: quickActionsTeams,
     viewerTeamId: 1,
     ...overrides,
@@ -1926,6 +1953,55 @@ test('quick-actions: the trophy link opens the live trophy case, not the empty a
   expect(within(room).getByText('Weekly High')).toBeInTheDocument();
   expect(within(room).getByText('Closest Game')).toBeInTheDocument();
   expect(screen.queryByText('The Hall of Fame is empty.')).not.toBeInTheDocument();
+});
+
+// The trophy case link counts the League's current season (#3288). After a rollover the new season may have no
+// award yet: the link stays, bare, while older trophies remain reachable.
+const quickActions2027 = () => quickActionsLeague({
+  league: { draft_status: 'complete', season_status: 'regular', current_week: 3, current_season: 2027 },
+});
+
+test('quick-actions: a rolled-over season with no award yet reads the bare Trophy case link', async () => {
+  mockGets({ '/api/league/1': quickActions2027(), '/api/league/1/trophies': quickActionsTrophies() });
+  renderPage();
+
+  const nav = await screen.findByRole('navigation', { name: 'Playbook' });
+  const link = await within(nav).findByRole('link', { name: 'Trophy case' });
+  expect(link.getAttribute('href')).toBe('/league/1/trophies');
+  expect(within(nav).queryByRole('link', { name: /^Trophy case \(/ })).not.toBeInTheDocument();
+});
+
+test("quick-actions: the count is the current season's awards, not every season's", async () => {
+  const current = { id: 3, season: 2027, week: 1, type: 'weekly_high', label: 'Weekly High', team_id: 1, team_name: 'MyBallsHurts' };
+  mockGets({
+    '/api/league/1': quickActions2027(),
+    '/api/league/1/trophies': { data: [...quickActionsTrophies().data, current] },
+  });
+  renderPage();
+
+  const nav = await screen.findByRole('navigation', { name: 'Playbook' });
+  await within(nav).findByRole('link', { name: 'Trophy case (1)' });
+});
+
+test('trophy link: a rolled-over season with no award yet keeps the bare label outside the Playbook', async () => {
+  mockGets({
+    '/api/league/1': pickemOnlyLeague({ current_season: 2027 }),
+    '/api/league/1/trophies': quickActionsTrophies(),
+  });
+  renderPage();
+
+  const link = await screen.findByTestId('trophy-link');
+  expect(link).toHaveAttribute('aria-label', 'Trophy case');
+  expect(within(link).getByText('Trophy case')).toBeInTheDocument();
+});
+
+test('trophy link: a League with no trophy in any season renders no link', async () => {
+  mockGets({ '/api/league/1': quickActions2027() });
+  renderPage();
+
+  await screen.findByRole('navigation', { name: 'Playbook' });
+  expect(screen.queryByRole('link', { name: /^Trophy case/ })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('trophy-link')).not.toBeInTheDocument();
 });
 
 test('quick-actions: a pre-draft commissioner fixture adds Draft Settings and the League group holds the four league tiles', async () => {
@@ -2214,7 +2290,7 @@ test('cutover: a fantasy member composes the chat launcher, recap and trophy cas
   // inSeasonLeague() is a member (is_commissioner false, no invite_code) with a
   // draft-complete, in-season, 12-team league.
   mockGets({
-    '/api/league/1': inSeasonLeague(),
+    '/api/league/1': inSeasonLeague({ current_season: 2026 }),
     '/api/scoring/league/1/recap': {
       data: { season: 2026, week: 2, data: { generatedAt: '2026-10-13T14:00:00.000Z', narrative: 'A recap.', facts: {} } },
     },
@@ -3656,17 +3732,23 @@ describe('Advance week', () => {
   // The server marks a finished, unadvanced game 'played'; only advancing writes 'final'.
   const finalRows = () => mpViewerPaired.map((r) => ({ ...r, status: 'played', final: false, home_score: 100, away_score: 90 }));
 
-  test('with a game still to settle it is disabled and the reason is text', async () => {
+  test('with a game still to settle it stays enabled, counts it, and Confirm forces the advance (#3268)', async () => {
+    apiClient.post.mockResolvedValue({ data: {} });
     const rows = [{ ...mpViewerPaired[0], status: 'live' }, ...finalRows().slice(1)];
     mockGets({ '/api/league/1': advanceLeague(), [MP_LIST_URL]: mpMatchupsList(rows), ...actionItems([]) });
     renderPage();
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
-    await waitFor(() => expect(button).toBeDisabled());
-    const reason = screen.getByText('Opens when every Week 1 game is final');
-    expect(button).toHaveAttribute('aria-describedby', reason.id);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText('1 game of Week 1 is not final.')).toBeInTheDocument();
     // Never a filled action: the one filled foot is the lead play's.
     expect(button).not.toHaveAttribute('data-filled');
+
+    await userEvent.click(button);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/1/advance-week', { week: 1, force: true }));
   });
 
   test('a week already marked final (final: true) opens it too', async () => {
@@ -3703,7 +3785,7 @@ describe('Advance week', () => {
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
     await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText('Opens when every Week 1 game is final')).not.toBeInTheDocument();
+    expect(screen.queryByText(/ games? of Week 1 (is|are) not final\./)).not.toBeInTheDocument();
   });
 
   test('confirming posts the week and the league re-reads', async () => {
@@ -3918,13 +4000,15 @@ describe('live updates', () => {
 
     const button = await screen.findByRole('button', { name: 'Advance to Week 2' });
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
-    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText('1 game of Week 1 is not final.')).toBeInTheDocument();
     act(() => {
       sockets.forEach((socket) => socket.fire('scores:updated', {
         leagueId: 1, season: 2026, week: 1, scored: [{ matchupId: 55, status: 'played', homeScore: 118.4, awayScore: 96.2 }], plays: [],
       }));
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Advance to Week 2' })).toBeEnabled());
+    expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
   });
 });
 

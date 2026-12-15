@@ -8,6 +8,10 @@
 // then moved into the Matchup entity (#2142): a surface reads the Win
 // probability off `matchupBoard` and prices nothing itself. The arithmetic and
 // return shape are unchanged; only its address moved.
+//
+// Since v2 left shadow (server/services/winProbability.js) this is the fallback:
+// `matchupBoard` reads the server's figure for an open Matchup and prices v1
+// only where the server states none.
 
 // Spread (in fantasy points) of the expected-margin logistic. Roughly one
 // standard deviation of a weekly matchup margin; larger = flatter/less certain.

@@ -524,7 +524,19 @@ router.post('/league/:id/advance-week', async (req, res) => {
     const expectedWeek = bodyWeek === undefined
       ? (await pool.query(`SELECT "current_week" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0]?.current_week
       : bodyWeek;
-    const { scored, advance } = await settleSvc.settleWeek({ leagueId, expectedWeek });
+    // The Commissioner's override (#3268) is read only after the commissioner check above.
+    const force = req.body && req.body.force;
+    if (force !== undefined && typeof force !== 'boolean') {
+      return res.status(400).json({ error: 'force must be a boolean' });
+    }
+    const notFinal = await settleSvc.unsettledMatchupCount({ leagueId, week: expectedWeek }, pool);
+    if (notFinal > 0 && force !== true) {
+      return res.status(409).json({ error: `Week ${expectedWeek} has ${notFinal} games not final` });
+    }
+    const forced = force === true && notFinal > 0 ? { notFinal } : undefined;
+    const { scored, advance } = await settleSvc.settleWeek(
+      forced ? { leagueId, expectedWeek, forced } : { leagueId, expectedWeek }
+    );
     res.json({ scored, ...advance });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });

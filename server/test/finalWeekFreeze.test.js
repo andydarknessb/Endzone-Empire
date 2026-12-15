@@ -629,6 +629,32 @@ test('#106 after settleWeek the acquired player is on the new week bench', async
   world.fake.assertClean();
 });
 
+test('#3268 a forced advance logs one commissioner row naming the unfinished games', async (t) => {
+  const world = createWorld({ bestBall: false, week8Final: false });
+  world.fake.install(t);
+  t.mock.method(matchupScoring, 'scoreMatchupsInTransaction', async () => null);
+  t.mock.method(settleFollowUpSvc, 'settleFollowUp', async () => {});
+
+  await settleWeek({ leagueId: LEAGUE_ID, forced: { notFinal: 2 } });
+
+  assert.deepEqual(world.state.transactions, [
+    [LEAGUE_ID, null, 'commissioner', '{"action":"force_advance_week","week":8,"notFinal":2}'],
+  ]);
+  world.fake.assertClean();
+});
+
+test('#3268 an advance with no forced flag logs no commissioner row', async (t) => {
+  const world = createWorld({ bestBall: false, week8Final: false });
+  world.fake.install(t);
+  t.mock.method(matchupScoring, 'scoreMatchupsInTransaction', async () => null);
+  t.mock.method(settleFollowUpSvc, 'settleFollowUp', async () => {});
+
+  await settleWeek({ leagueId: LEAGUE_ID });
+
+  assert.deepEqual(world.state.transactions, []);
+  world.fake.assertClean();
+});
+
 test('#106 a frozen week is not a copy-forward source that benches the roster', async (t) => {
   // benchAcquiredPlayer materializes the current week first so it is never a
   // lone row that the next copy-forward reads as its source. The freeze makes

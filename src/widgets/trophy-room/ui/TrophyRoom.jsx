@@ -38,15 +38,18 @@ function Sprite({ kind, scale = 3 }) {
  * Mid-season the trophy room is one link, not a frame ("Trophy case · 6 awards this season"): a
  * tertiary-edge row to the league's trophy case page, which reads the same live trophies this count
  * does. League History reads the season archive and never carries the live season's awards, so it
- * cannot show them. Renders nothing without a trophy.
+ * cannot show them. `count` is this season's awards and `total` every season's: it renders nothing
+ * without a trophy in any season, and names the count only when this season has one.
  */
-export function TrophyLink({ leagueId, count }) {
-  if (!count) return null;
+export function TrophyLink({ leagueId, count, total }) {
+  if (!total) return null;
+  const noun = count === 1 ? 'award' : 'awards';
+  const label = count > 0 ? `Trophy case, ${count} ${noun} this season` : 'Trophy case';
   return (
     <Box
       component={RouterLink}
       to={`/league/${leagueId}/trophies`}
-      aria-label={`Trophy case, ${count} ${count === 1 ? 'award' : 'awards'} this season`}
+      aria-label={label}
       data-testid="trophy-link"
       sx={{
         border: '2px solid var(--ps-frame-2)',
@@ -64,7 +67,7 @@ export function TrophyLink({ leagueId, count }) {
         textDecoration: 'none',
       }}
     >
-      <span>{`Trophy case · ${count} ${count === 1 ? 'award' : 'awards'} this season`}</span>
+      <span>{count > 0 ? `Trophy case · ${count} ${noun} this season` : 'Trophy case'}</span>
       <PixelArrow />
     </Box>
   );
