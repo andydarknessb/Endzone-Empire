@@ -1028,7 +1028,7 @@ function buildFullStatUpdates({ rows, crosswalk, knownPlayersByExternalId }) {
  * scores (`scoresByGameId`); a game missing from it yields no DST rows —
  * better no row than one scored with pointsAllowed 0, which the tiers would
  * pay 10 points for. `playerRows` (the same game's player rows) feed
- * defensiveTD's fumble-return TDs; omitted, only def_tds counts.
+ * defensiveTD's fumble-return TDs; omitted, only def_tds and special_teams_tds count.
  */
 function buildDstStatUpdates({ teamRows, playerRows, scoresByGameId }) {
   const num = (v) => {
@@ -1062,7 +1062,9 @@ function buildDstStatUpdates({ teamRows, playerRows, scoresByGameId }) {
         // fumble_recovery_opp too) (#1386 f1, #2218).
         // ponytail: a defender scoring on a teammate's fumbled return (own recovery by
         // the defense) is not counted; upgrade path is play-by-play.
-        defensiveTD: num(row.def_tds) + (playerRows || [])
+        // A DEF is defense and special teams (CONTEXT.md), so a kick, punt or blocked-kick
+        // return TD counts too; no 2024-2026 row carries one in both columns.
+        defensiveTD: num(row.def_tds) + num(row.special_teams_tds) + (playerRows || [])
           .filter((p) => p.team === row.team && num(p.fumble_recovery_opp) > 0)
           .reduce((sum, p) => sum + num(p.fumble_recovery_tds), 0),
         safety: num(row.def_safeties),

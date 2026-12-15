@@ -310,6 +310,11 @@ _Avoid_: athlete, asset
 
 **DEF**:
 A team's defense and special teams, rostered and started as a single player.
+A kick, punt or blocked-kick return touchdown scores as the DEF's defensive TD
+(ruling, 2026-12-15), beside the returner's own return TD. The nflverse
+correction counts every one (`special_teams_tds`); the ESPN and Tank01 boxes
+credit only the ones their own defensive-TD figure includes, so a DEF's score
+can rise at the correction.
 _Avoid_: D/ST, defense (ambiguous against both the scoring category and IDP)
 
 **Points allowed**:
