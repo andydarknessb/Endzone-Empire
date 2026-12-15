@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Dialog } from '@mui/material';
 import apiClient from '../../../api/apiClient';
 import { readHttpFailure } from '../../../lib/httpFailure';
@@ -40,6 +40,8 @@ import { PsButton, PsLinkButton, psRootSx, pixelSx } from '../../../shared/ui/pl
  * shown beside it, linked with aria-describedby. Unset leaves the control as it
  * was. The caller decides when the week may not advance (see `useAdvanceGate`). `onRetry` adds a "Try again" control to the reason, for a reason that is a failed check.
  *
+ * `landed` (optional, #3412): set when a Play's Advance week button brought the viewer here
+ * (?focus=advance-week), so the control scrolls itself into view.
  * `notFinal` (optional, #3268): the labels of the week's games that are not final. Non-empty, the button stays
  * enabled behind a confirm that names them and says they lock as they stand, and Confirm forces the advance
  * (the server refuses an unforced advance while any game is not final). Empty or absent, the control is as above.
@@ -49,11 +51,15 @@ import { PsButton, PsLinkButton, psRootSx, pixelSx } from '../../../shared/ui/pl
  * the sentence and the reason are Archivo on the frame, and the confirm dialog is a double-ruled frame.
  */
 export default function AdvanceWeek({
-  leagueId, currentWeek, onAdvanced, disabledReason, onRetry, notFinal = [],
+  leagueId, currentWeek, onAdvanced, disabledReason, onRetry, notFinal = [], landed = false,
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const controlRef = useRef(null);
+  useEffect(() => {
+    if (landed) controlRef.current?.scrollIntoView({ block: 'center' });
+  }, [landed]);
 
   const nextWeek = Number(currentWeek) + 1;
   const forcing = notFinal.length > 0;
@@ -88,6 +94,7 @@ export default function AdvanceWeek({
     : disabledReason || `Advancing closes Week ${currentWeek} matchups and opens Week ${nextWeek}. You'll be asked to confirm.`;
   return (
     <Box
+      ref={controlRef}
       data-testid="advance-week"
       sx={{
         width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 16px',

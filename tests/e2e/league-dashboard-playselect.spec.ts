@@ -178,6 +178,15 @@ for (const viewport of ['desktop', 'phone'] as const) {
   });
 }
 
+// A Play's "Advance week" button lands on the Advance control, in view (spec #3412).
+for (const viewport of ['desktop', 'phone'] as const) {
+  test(`advanceReady ${viewport}: the Advance week Play's button lands on the Advance control in view`, async ({ page }) => {
+    await openDashboard(page, 'advanceReady', viewport);
+    await page.locator('.cursor').getByRole('link', { name: /Advance week/ }).click();
+    await expect(page.getByRole('button', { name: 'Advance to Week 7' })).toBeInViewport();
+  });
+}
+
 test('desktop gamedaySet: My team reads Lineup set with the check', async ({ page }) => {
   await openDashboard(page, 'gamedaySet', 'desktop');
   await expect(page.getByTestId('my-team-lineup-status')).toContainText('Lineup set');

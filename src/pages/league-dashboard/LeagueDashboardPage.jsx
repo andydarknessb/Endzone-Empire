@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { useLeague } from '../../hooks/useLeague';
 import { ErrorPanel, MENU_PANEL_VARS, psRootSx } from '../../shared/ui/playselect';
@@ -209,6 +209,8 @@ function DashboardBody({
   leagueId, league, teams, viewerTeamId,
 }) {
   const theme = useTheme();
+  // A Play's "Advance week" button lands here with ?focus=advance-week (spec #3412): the Advance control scrolls into view.
+  const landedOnAdvance = new URLSearchParams(useLocation().search).get('focus') === 'advance-week';
   const phone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   // Set by Recent activity once its feed resolves short of the standings (#1998); false while loading,
   // so the row starts two columns.
@@ -403,6 +405,7 @@ function DashboardBody({
     <Box component="section" data-testid="slot-commissioner-strip" sx={EMPTY_HIDDEN_SX}>
       <CommissionerStrip
         leagueId={leagueId}
+        landed={landedOnAdvance}
         invite={inviteInStrip ? invite : undefined}
         onAdvanced={() => {
           invalidateLineups(leagueId);

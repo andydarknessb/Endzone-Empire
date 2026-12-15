@@ -269,14 +269,16 @@ _Avoid_: auto-lineup
 **Action item**:
 One thing a Manager must do in one of their leagues, computed on the server
 from that league's current state (`GET /api/user/action-items`), typed, and
-carrying the deadline it is due by where it has one. There are eight types:
+carrying the deadline it is due by where it has one. There are nine types:
 `draft_live` (the league's draft is live), `lineup_problem` (a lineup problem
 before the lock), `picks_open` (pick'em picks still to make), `trade_review`
 (an accepted trade in its veto window the Manager has not voted on),
 `seats_open` (a Commissioner's league short of teams before its draft),
 `trade_offer` (a pending trade offered to the Manager's Team),
-`join_requests` (join requests awaiting a Commissioner) and `waiver_claims`
-(pending claims before their Clear time). An Action item resolves when the
+`join_requests` (join requests awaiting a Commissioner), `waiver_claims`
+(pending claims before their Clear time) and `advance_week` (a Commissioner's
+league whose current week is ready to advance, due at the next week's first
+Kickoff). An Action item resolves when the
 underlying state resolves (the lineup is fixed, the pick made, the vote cast),
 never when a notification is read, so it is not read or dismissed, only
 refetched. On Home the Manager's open Action items, ranked blocking, then timed
@@ -1591,7 +1593,10 @@ season has no next one, so it tells the judging the season is complete and it
 settles every shot at once. The action is refused while any Matchup of the
 week is not yet played (its Matchup status is scheduled, live or unknown)
 unless the League's Commissioner forces it, and a forced Advance is written to
-the League's activity log.
+the League's activity log. A week is ready to advance once every Matchup of it
+is played. Only a Commissioner advances a fantasy League's week: the app never
+does it on its own, it tells every Commissioner the week is ready (the
+`advance_week` Action item and the Advance reminder).
 
 **Settle follow-up**:
 The work that follows a Settle pass, in one fixed order: power rankings

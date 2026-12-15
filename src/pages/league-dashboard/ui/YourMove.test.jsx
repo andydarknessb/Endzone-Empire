@@ -46,7 +46,32 @@ const waivers = {
   deadlineAt: '2099-10-21T07:00:00.000Z',
 };
 
+// A Commissioner's week ready to advance (spec #3412): due at the next week's first kickoff.
+const advance = (deadlineAt = LOCK) => ({
+  id: 'advance_week:1:2026-14',
+  type: 'advance_week',
+  title: 'Week 14 is ready to advance',
+  detail: 'Every matchup is final. Advance to open Week 15.',
+  cta: { label: 'Advance week', to: '/league/1?focus=advance-week' },
+  deadlineAt,
+});
+
 describe('YourMove', () => {
+  test('a ready week is a Play named for its week, whose button lands on the Advance control', () => {
+    const { container } = renderWithProviders(
+      <YourMove lead={{ feet: [advance()] }} rest={[]} badge={1} />
+    );
+    expect(screen.getByRole('heading', { level: 3, name: 'Week 14 is ready to advance' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Advance week/ })).toHaveAttribute('href', '/league/1?focus=advance-week');
+    expect(cursors(container)).toHaveLength(1);
+  });
+
+  test('an Advance week item that shares a lock with picks is named "Picks and advance week"', () => {
+    renderWithProviders(<YourMove lead={{ feet: [picks(), advance()] }} rest={[]} badge={1} />);
+    const group = screen.getByRole('group', { name: 'Picks and advance week' });
+    expect(within(group).getAllByRole('link').map((foot) => foot.textContent)).toEqual(['Make picks', 'Advance week']);
+  });
+
   test('the lead is the one cursor and the one filled foot, whatever else is due', () => {
     const { container } = renderWithProviders(
       <YourMove lead={{ feet: [lineup()] }} rest={[{ feet: [waivers] }]} badge={2} />

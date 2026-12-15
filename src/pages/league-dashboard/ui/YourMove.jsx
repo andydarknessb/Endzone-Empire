@@ -23,6 +23,7 @@ const KIND = {
   trade_offer: 'trade',
   join_requests: 'join',
   waiver_claims: 'waivers',
+  advance_week: 'gamecenter',
 };
 const FALLBACK_KIND = 'lineup';
 
