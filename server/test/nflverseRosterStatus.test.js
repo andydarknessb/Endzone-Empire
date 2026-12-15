@@ -70,6 +70,14 @@ test('nflverseSaysActiveElsewhere (#3422) (e): WSH and WAS are one club in eithe
   assert.equal(nflverseSaysActiveElsewhere(elsewhere, { athleteId: 9, teamCode: 'KC', depthChart: depthChart('WSH'), now: NOW_3422 }), 'WAS');
 });
 
+test('nflverseSaysActiveElsewhere (#3422): the 48-hour window opens on the local day two days before now (day edges)', () => {
+  // Pins DEPTH_CHART_WINDOW_MS: at now = 2026-12-15 14:00Z the window opens on 2026-12-13, so 12-13 counts and 12-12 does not.
+  const snapshot = activeSnapshot([{ week: '7', status: 'ACT', espn_id: '9', team: 'NYG' }]);
+  const decide = (capturedDate) => nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: depthChart('NYG', capturedDate), now: NOW_3422 });
+  assert.equal(decide('2026-12-13'), 'NYG', 'two days back is inside the window');
+  assert.equal(decide('2026-12-12'), null, 'three days back is outside it');
+});
+
 test('nflverseSaysActiveElsewhere (#3422) (f): a latest-week DEV row on his ESPN club, beside an ACT row elsewhere -> ESPN standing', () => {
   const snapshot = activeSnapshot([
     { week: '7', status: 'ACT', espn_id: '9', team: 'NYG' },

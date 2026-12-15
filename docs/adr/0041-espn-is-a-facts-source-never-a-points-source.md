@@ -182,8 +182,9 @@ nothing on the card blocks on ESPN.
   so a player who is cut leaves his last row as the newest. Scenario: NYG cuts
   him on 2026-12-15 (last row NYG, dated that day), KC signs him to its
   practice squad, and nflverse still reads `ACT` on NYG. The rule reads him as
-  Active on NYG for about two days, until the 48-hour window closes, while ESPN
-  has him on KC's practice squad. Criteria (a) and (b) state the 48-hour window,
+  Active on NYG for up to about three days after the cut, because the window
+  works in whole calendar days and the cut day's row stays inside it until
+  about three days have passed, while ESPN has him on KC's practice squad. Criteria (a) and (b) state the 48-hour window,
   so the window is kept as written. Every other ESPN status is unchanged: a `reserve` or
   `suspended` row is never moved, and the #2487 override and its elevation
   window behave as they did. The roster-status unit reports these moves as

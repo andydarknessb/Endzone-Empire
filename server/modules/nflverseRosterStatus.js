@@ -102,7 +102,7 @@ function nflverseActiveElsewhere(snapshot, { athleteId, teamCode }) {
  * The club ESPN's practice-squad row for `athleteId` reads as Active on (#3422), or null when ESPN's row stands.
  * All three must hold: nflverse lists him `ACT` at the latest week on a club other than `teamCode`, his newest
  * `depthChart` row (`{ teamCode, capturedDate }`, `YYYY-MM-DD`) is on that club, and that row is inside 48 hours.
- * `snapshot` is `{ activeTeamById }` (null when nflverse could not be read).
+ * `snapshot` is `{ activeTeamById, practiceSquadIds }` (null when nflverse could not be read).
  */
 function nflverseSaysActiveElsewhere(snapshot, { athleteId, teamCode, depthChart, now }) {
   const club = nflverseActiveElsewhere(snapshot, { athleteId, teamCode });

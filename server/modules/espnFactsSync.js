@@ -300,7 +300,8 @@ function applyRosterStatusUnit(capturedDate, now = new Date()) {
 
 /**
  * nflverse's weekly roster file as the second opinion `applyRosterStatusUnit`
- * reads (#2487): the ESPN ids it lists DEV at its latest week, the file's own
+ * reads (#2487, #3422): the ESPN ids it lists DEV at its latest week, the ids
+ * it lists ACT at its latest week by club (`activeTeamById`), the file's own
  * clock, and each team's next kickoff (the earliest `nfl_games` row from 5 hours
  * ago on). Fetched once per run of each job that reads it (the roster-status run and the player sync), outside any transaction (ADR 0036). Any
  * failure is logged and resolves `null`: the run then writes ESPN's statuses
