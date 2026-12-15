@@ -42,6 +42,7 @@ import week11WaiverWireDarknessReport from './week11-waiver-wire-darkness-report
 import week12WaiverWireDarknessReport from './week12-waiver-wire-darkness-report.meta';
 import week13WaiverWireDarknessReport from './week13-waiver-wire-darkness-report.meta';
 import week14WaiverWireDarknessReport from './week14-waiver-wire-darkness-report.meta';
+import week15WaiverWireDarknessReport from './week15-waiver-wire-darkness-report.meta';
 import week6StartSitDarknessReport from './week6-start-sit-darkness-report.meta';
 import week7StartSitDarknessReport from './week7-start-sit-darkness-report.meta';
 import week8StartSitDarknessReport from './week8-start-sit-darkness-report.meta';
@@ -83,6 +84,7 @@ const BODY_LOADERS = {
   'week12-waiver-wire-darkness-report': () => import('./week12-waiver-wire-darkness-report'),
   'week13-waiver-wire-darkness-report': () => import('./week13-waiver-wire-darkness-report'),
   'week14-waiver-wire-darkness-report': () => import('./week14-waiver-wire-darkness-report'),
+  'week15-waiver-wire-darkness-report': () => import('./week15-waiver-wire-darkness-report'),
   'week6-start-sit-darkness-report': () => import('./week6-start-sit-darkness-report'),
   'week7-start-sit-darkness-report': () => import('./week7-start-sit-darkness-report'),
   'week8-start-sit-darkness-report': () => import('./week8-start-sit-darkness-report'),
@@ -124,6 +126,7 @@ const ARTICLES = [
   week12WaiverWireDarknessReport,
   week13WaiverWireDarknessReport,
   week14WaiverWireDarknessReport,
+  week15WaiverWireDarknessReport,
   week6StartSitDarknessReport,
   week7StartSitDarknessReport,
   week8StartSitDarknessReport,
