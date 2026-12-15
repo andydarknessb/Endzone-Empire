@@ -166,4 +166,4 @@ async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, 
   return result;
 }
 
-module.exports = { leagueWrite };
+module.exports = { leagueWrite, LeagueBusyError };

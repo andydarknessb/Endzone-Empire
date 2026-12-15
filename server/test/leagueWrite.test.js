@@ -328,8 +328,8 @@ test('a nested write takes neither a lookup nor a check', async (t) => {
   fake.assertClean();
 });
 
-test('the module exports leagueWrite alone', () => {
-  assert.deepEqual(Object.keys(require('../modules/leagueWrite')), ['leagueWrite']);
+test('the module exports leagueWrite and LeagueBusyError alone', () => {
+  assert.deepEqual(Object.keys(require('../modules/leagueWrite')), ['leagueWrite', 'LeagueBusyError']);
 });
 
 const CREATED = { id: 9, name: 'New League' };

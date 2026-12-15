@@ -9,6 +9,7 @@ const {
   startPlan,
 } = require('../services/draftValidation.service');
 const { DraftError, isDraftRefusal } = require('../services/draft.service');
+const { LeagueBusyError } = require('../modules/leagueWrite');
 
 // --- positionCapsFeasible ---------------------------------------------------
 
@@ -298,6 +299,12 @@ test('startPlan: the auction refusal is a refusal once wrapped as a DraftError, 
   const plan = startPlan({ ...baseLeague, draft_type: 'auction' }, startTeams, []);
   const wrapped = new DraftError(plan.error.status, plan.error.message);
   assert.equal(isDraftRefusal(wrapped), true);
+  assert.equal(isDraftRefusal(new DraftError(500, 'internal')), false);
+});
+
+test('isDraftRefusal: a refused League write is a refusal; any other 5xx stays an internal fault (#3437)', () => {
+  assert.equal(isDraftRefusal(new LeagueBusyError()), true);
+  assert.equal(isDraftRefusal(Object.assign(new Error('x'), { statusCode: 503 })), false);
   assert.equal(isDraftRefusal(new DraftError(500, 'internal')), false);
 });
 
