@@ -1696,8 +1696,10 @@ Matchups): **Perfect Lineup**, when nothing was left on the bench; and
 week as played, one bench player into a starting slot he is eligible for,
 replacing that starter or filling an empty seat, would have put its total
 strictly above the opponent's score of record (the largest such gain is the one
-named). Both use Hindsight's population and pricer, so an IR occupant is never
-a candidate. A stat correction never awards, revokes or changes either.
+named). A level non-consolation playoff Matchup is decided for its home Team, so
+its home Team never holds it and its away Team lost on the home Team tiebreak.
+Both use Hindsight's population and pricer, so an IR occupant is never a
+candidate. A stat correction never awards, revokes or changes either.
 _Avoid_: achievement, award (fine in copy, not as the term), XP, badge (the
 UI chip that shows a tag, not a trophy)
 
@@ -1745,7 +1747,9 @@ after that week's last Kickoff). It is seen once across every device the
 Manager uses, counted from the moment it starts, skipped or not; a later stat
 correction never replays or reverses it. It carries the Team identity of both
 sides, the scores and, for a regular-season Matchup, the Record; a playoff
-Matchup carries no Record. A Manager with several Teams is owed one per Team.
+Matchup carries no Record. A level non-consolation playoff Matchup is a win for
+its home Team (the home Team tiebreak) and a loss for its away Team. A Manager
+with several Teams is owed one per Team.
 After the result it closes with one card naming the Team's Trophies for
 the week and its Called shot result, read from the records written at
 Advance week (ADR 0052, amended). Distinct from the touchdown cutscene (one
