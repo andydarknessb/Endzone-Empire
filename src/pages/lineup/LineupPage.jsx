@@ -709,6 +709,7 @@ export default function LineupPage() {
                       worstByeCluster={worstCluster}
                       bestBall={bestBall}
                       openSlot={openSlot}
+                      playoffGap={league?.viewerPlayoffGap ?? null}
                     />
 
                     {transactionsLocked && (

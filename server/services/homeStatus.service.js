@@ -252,6 +252,40 @@ function pickemStatus({ slate, made = new Set(), picks = [], mode = 'straight', 
 }
 
 /**
+ * Pure: why a playoff week has no Matchup for the viewer's Team (CONTEXT.md, League card):
+ * a bye when the Team holds a seed in its bracket and has not yet played there, else
+ * Season over. shortcut: a League whose seeds were never stored reads each no-Matchup Team
+ * as Season over, drop when those seasons end.
+ */
+function playoffGapOf({ teamId, season, week, seeds, matchups }) {
+  const { playedEarlierPlayoff } = require('./settle.service');
+  const seed = seeds.find((s) => Number(s.season) === Number(season) && Number(s.team_id) === Number(teamId));
+  if (!seed) return 'season_over';
+  const consolation = Boolean(seed.consolation);
+  if (playedEarlierPlayoff(matchups, Number(teamId), Number(week), consolation)) return 'season_over';
+  return consolation ? 'consolation_bye' : 'playoff_bye';
+}
+
+/**
+ * The viewer's playoff gap in one League (CONTEXT.md, League card): null unless the League is
+ * in its playoffs and the viewer's Team has no Matchup in the current week. leagueDetail carries
+ * it on the League row, so the dashboard, the Lineup page and the Home card say the same thing.
+ */
+async function viewerPlayoffGap(db, { userId, league, teamId }) {
+  if (teamId == null || !fantasyWeekApplies(league) || deriveLeaguePhase(league) !== LEAGUE_PHASE.PLAYOFFS) return null;
+  const [matchups, seeds] = await Promise.all([
+    loadSeasonMatchups(db, { userId, leagueIds: [league.id] }),
+    loadPlayoffSeeds(db, { leagueIds: [league.id] }),
+  ]);
+  const rows = matchups.get(league.id) || [];
+  const mine = Number(teamId);
+  const onWeek = rows.some((m) => Number(m.week) === Number(league.current_week)
+    && (Number(m.home_team_id) === mine || Number(m.away_team_id) === mine));
+  if (onWeek) return null;
+  return playoffGapOf({ teamId: mine, season: league.current_season, week: league.current_week, seeds, matchups: rows });
+}
+
+/**
  * Pure: this week's matchup from the caller's side, for the league card.
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
@@ -558,6 +592,19 @@ async function loadLeagueTeams(db, { userId, leagueIds }) {
   return byLeague;
 }
 
+/** The playoff and Consolation seeds of these leagues, as rows { league_id, season, team_id, consolation }. */
+async function loadPlayoffSeeds(db, { leagueIds }) {
+  const result = await db.query(
+    `SELECT "league_id", "season", "team_id", FALSE AS "consolation" FROM "playoff_seeds"
+     WHERE "league_id" = ANY($1)
+     UNION ALL
+     SELECT "league_id", "season", "team_id", TRUE AS "consolation" FROM "consolation_seeds"
+     WHERE "league_id" = ANY($1)`,
+    [leagueIds]
+  );
+  return result.rows;
+}
+
 /** This season's matchups for these leagues (the viewer's leagues only), as Map<leagueId, rows[]>. */
 async function loadSeasonMatchups(db, { userId, leagueIds }) {
   const result = await db.query(
@@ -680,13 +727,15 @@ async function leagueStatuses(db, { userId, leagues, now }) {
     const live = leagues.filter((l) => phaseOf.get(l.id) === LEAGUE_PHASE.DRAFTING && l.draft_status === 'active');
     const running = leagues.filter((l) => phaseOf.get(l.id) !== LEAGUE_PHASE.COMPLETE);
 
-    const [pickemIds, teams, matchups, lineups, draftOrders] = await Promise.all([
+    const playoffIds = fantasy.filter((l) => phaseOf.get(l.id) === LEAGUE_PHASE.PLAYOFFS).map((l) => l.id);
+    const [pickemIds, teams, matchups, lineups, draftOrders, seeds] = await Promise.all([
       settle(loadPickemLeagueIds(db, { userId, leagues: running })),
       settle(fantasy.length ? loadLeagueTeams(db, { userId, leagueIds: fantasyIds }) : Promise.resolve(new Map())),
       settle(fantasy.length ? loadSeasonMatchups(db, { userId, leagueIds: fantasyIds }) : Promise.resolve(new Map())),
       settle(loadLineupStatuses(db, { userId, leagues: fantasy, now })),
       // Pick order for the drafts on the clock, in the draft room's own order.
       settle(live.length ? loadDraftOrders(db, live.map((l) => l.id)) : Promise.resolve(null)),
+      settle(playoffIds.length ? loadPlayoffSeeds(db, { leagueIds: playoffIds }) : Promise.resolve([])),
     ]);
     // A league's Pick'em is on for sure when it is pick'em-only; a fantasy
     // league's answer needs the settings read, so a failed read throws here
@@ -735,6 +784,12 @@ async function leagueStatuses(db, { userId, leagues, now }) {
               teamNameById: new Map(leagueTeams.map((t) => [Number(t.id), t.name])),
             })
             : null;
+          if (!thisWeek && phase === LEAGUE_PHASE.PLAYOFFS) {
+            status.playoffGap = playoffGapOf({
+              teamId: league.my_team_id, season: league.current_season, week: league.current_week,
+              seeds: need(seeds), matchups: seasonMatchups,
+            });
+          }
           status.lineup = need(lineups).get(league.id);
         } else if (isPickemOnly(league) && phase !== LEAGUE_PHASE.COMPLETE) {
           status.week = Number(league.current_week);
@@ -1006,11 +1061,17 @@ const ACTION_ITEM_BUILDERS = {
       }));
   },
 
-  // The same lineupStatus the league card shows (best ball: IR problems only).
+  // The same lineupStatus the league card shows (best ball: IR problems only). A Team with no
+  // Matchup this week (a bye, a playoff bye, a finished season) has no lineup to set (CONTEXT.md, Action item).
   async lineup_problem(ctx) {
     const fantasy = ctx.leagues.filter((l) => fantasyWeekApplies(l));
     const statuses = await ctx.once('lineups', () => loadLineupStatuses(ctx.db, { userId: ctx.userId, leagues: fantasy, now: ctx.now }));
-    return fantasy.map((league) => lineupProblemItem(league, statuses.get(league.id))).filter(Boolean);
+    const matchups = await ctx.once('seasonMatchups', () => loadSeasonMatchups(ctx.db, { userId: ctx.userId, leagueIds: fantasy.map((l) => l.id) }));
+    return fantasy
+      .filter((league) => (matchups.get(league.id) || []).some((m) => Number(m.week) === Number(league.current_week)
+        && (Number(m.home_team_id) === Number(league.my_team_id) || Number(m.away_team_id) === Number(league.my_team_id))))
+      .map((league) => lineupProblemItem(league, statuses.get(league.id)))
+      .filter(Boolean);
   },
 
   // The same pickemStatus the league card shows, while the season runs.
@@ -1260,4 +1321,5 @@ module.exports = {
   loadLeagueTeams,
   loadSeasonMatchups,
   readyToAdvanceLeagueIds,
+  viewerPlayoffGap,
 };

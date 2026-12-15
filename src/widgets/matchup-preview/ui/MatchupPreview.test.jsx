@@ -105,6 +105,19 @@ const listOf = (viewerRow) => ({
 
 const LIST_URL = '/api/league/1/matchups?week=1';
 
+// CONTEXT.md, League card: a finished Team's empty card says its season is over; a playoff bye keeps the copy.
+test('a finished playoff Team with no matchup reads Your season is over', async () => {
+  mockNamed({ '/api/league/1': leagueResponse({ viewerPlayoffGap: 'season_over' }), [LIST_URL]: { data: [] } });
+  renderWithProviders(<MatchupPreview leagueId={1} />);
+  expect(await screen.findByText('Your season is over')).toBeInTheDocument();
+});
+
+test('a playoff bye with no matchup keeps No matchup this week', async () => {
+  mockNamed({ '/api/league/1': leagueResponse({ viewerPlayoffGap: 'playoff_bye' }), [LIST_URL]: { data: [] } });
+  renderWithProviders(<MatchupPreview leagueId={1} />);
+  expect(await screen.findByText('No matchup this week')).toBeInTheDocument();
+});
+
 const renderCard = (viewerRow, league = {}) => {
   mockNamed({ '/api/league/1': leagueResponse(league), [LIST_URL]: listOf(viewerRow) });
   return renderWithProviders(<MatchupPreview leagueId={1} />);

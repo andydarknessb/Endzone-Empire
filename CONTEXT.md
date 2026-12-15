@@ -278,7 +278,9 @@ before the lock), `picks_open` (pick'em picks still to make), `trade_review`
 `join_requests` (join requests awaiting a Commissioner), `waiver_claims`
 (pending claims before their Clear time) and `advance_week` (a Commissioner's
 league whose current week is ready to advance, due at the next week's first
-Kickoff). An Action item resolves when the
+Kickoff). A Team with no Matchup in the League's current week gets no
+`lineup_problem` item, whether that is a regular-season bye, a playoff bye or a
+finished season. An Action item resolves when the
 underlying state resolves (the lineup is fixed, the pick made, the vote cast),
 never when a notification is read, so it is not read or dismissed, only
 refetched. On Home the Manager's open Action items, ranked blocking, then timed
@@ -300,7 +302,12 @@ _Avoid_: to-do, to-do list, task, move (as a name for the card)
 **League card**:
 One card per League on Home, stating the league's phase and, in season, this
 week's Matchup or pick'em status; on game day a live Matchup or slate leads as
-a tile.
+a tile. In a playoff week with no Matchup for the viewer's Team the card reads
+**Playoff bye** (the Team holds a Playoff seed and has not yet played a game in
+the bracket), **Consolation bye** (the same for a Consolation seed, in the
+consolation bracket), or **Season over** (every other Team), with the second line
+"Regular season: {rank} of {n}." for Season over. A regular-season week with no
+Matchup still reads Bye week.
 _Avoid_: league status card
 
 ### The NFL layer
@@ -1880,7 +1887,8 @@ _Avoid_: notification detail, alert page, push preview
 **Lineup reminder**:
 A Push alert sent when a starter's Kickoff is near and the Manager's Lineup
 has a problem: an empty Slot, a starter on bye, or a starter with an Injury
-designation. Never sent when there is nothing to fix.
+designation. Never sent when there is nothing to fix, and never to a Team with
+no Matchup this week (a bye, a playoff bye or a finished season).
 _Avoid_: lineup nudge, set-your-lineup
 
 **Advance reminder**:

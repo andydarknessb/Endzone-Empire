@@ -172,8 +172,12 @@ async function leagueDetail({ leagueId, viewer }, { db = pool } = {}) {
 
   // viewerTeamId is how a consumer answers "which of these is me" without
   // holding another manager's account ID (#112): teamId === viewerTeamId.
+  const viewerTeamId = viewerTeamIdOf(teamsResult.rows, viewer);
+  // The viewer's playoff gap rides on the League row when set (CONTEXT.md, League card).
+  const playoffGap = await require('./homeStatus.service').viewerPlayoffGap(db, { userId: viewer, league, teamId: viewerTeamId });
+  if (playoffGap) league.viewerPlayoffGap = playoffGap;
   return {
-    viewerTeamId: viewerTeamIdOf(teamsResult.rows, viewer),
+    viewerTeamId,
     league,
     teams,
   };

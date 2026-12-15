@@ -312,6 +312,8 @@ export function useMatchupPreview(leagueId) {
 
   return {
     week, status, busy, matchupId, viewer, opponent, game, narrative: myMatchup?.narrative ?? null, lastWeek, refetch: list.refetch,
+    // The viewer's playoff gap (CONTEXT.md, League card): 'season_over' words the empty state; a bye keeps "No matchup this week".
+    playoffGap: league?.viewerPlayoffGap ?? null,
   };
 }
 

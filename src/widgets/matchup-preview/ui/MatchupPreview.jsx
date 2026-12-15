@@ -39,7 +39,7 @@ import useMatchupPreview from '../model/useMatchupPreview';
  */
 export default function MatchupPreview({ leagueId }) {
   const {
-    week, status, busy, matchupId, viewer, opponent, game, narrative, refetch,
+    week, status, busy, matchupId, viewer, opponent, game, narrative, refetch, playoffGap,
   } = useMatchupPreview(leagueId);
   const title = week != null ? `Week ${week} Matchup` : 'Matchup';
   const started = game.hasStarted === true;
@@ -100,7 +100,7 @@ export default function MatchupPreview({ leagueId }) {
       )}
 
       {status === 'empty' && (
-        <Box sx={{ p: '16px', fontSize: '15px', color: 'var(--ps-dim)' }}>No matchup this week</Box>
+        <Box sx={{ p: '16px', fontSize: '15px', color: 'var(--ps-dim)' }}>{playoffGap === 'season_over' ? 'Your season is over' : 'No matchup this week'}</Box>
       )}
 
       {status === 'ready' && (

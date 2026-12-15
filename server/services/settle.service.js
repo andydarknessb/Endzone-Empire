@@ -451,4 +451,4 @@ function playedEarlierPlayoff(matchups, teamId, week, consolation = false) {
   );
 }
 
-module.exports = { settleWeek, unsettledMatchupCount, correctWeek, rescoreLive, trackFollowUp, drainFollowUps, FOLLOW_UP_DRAIN_MS };
+module.exports = { settleWeek, unsettledMatchupCount, correctWeek, rescoreLive, trackFollowUp, drainFollowUps, FOLLOW_UP_DRAIN_MS, playedEarlierPlayoff };
