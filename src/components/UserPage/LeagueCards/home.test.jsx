@@ -1,8 +1,52 @@
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderWithProviders } from '../../../test-utils/renderWithProviders';
+import LeagueCards from './LeagueCards';
 import { LeagueLinks } from './League';
 import { PickemTile, ScoreTile } from './Tiles';
+
+// A playoff week in which the viewer's Team has no Matchup (CONTEXT.md, League card): the copy
+// says why. The status is the one GET /api/league?include=status returns.
+describe('a fantasy card with no Matchup', () => {
+  const league = (statusOverrides = {}) => ({
+    id: 71, name: 'Thursday Night Regulars', my_team_id: 10, my_team_name: 'Polk High Legends',
+    draft_status: 'complete', season_status: 'playoffs', current_week: 15, is_owner: true, is_commissioner: true,
+    team_count: 12, max_teams: 12,
+    status: {
+      phase: 'playoffs', week: 15, record: { wins: 9, losses: 5, ties: 0 }, standing: { rank: 6, of: 12 },
+      matchup: null, lineup: null, ...statusOverrides,
+    },
+    statusError: false,
+  });
+  const renderCard = (row) => render(<LeagueCards leagues={[row]} />, {
+    wrapper: ({ children }) => <MemoryRouter useTransitions={false}>{children}</MemoryRouter>,
+  });
+
+  test('a Team whose season is over reads Season over, with its regular-season standing', () => {
+    renderCard(league({ playoffGap: 'season_over' }));
+    expect(screen.getByText('Season over')).toBeInTheDocument();
+    expect(screen.getByText('Regular season: 6th of 12.')).toBeInTheDocument();
+    expect(screen.queryByText('Bye week')).toBeNull();
+  });
+
+  test('a seeded Team on a playoff bye reads Playoff bye, its second line unchanged', () => {
+    renderCard(league({ playoffGap: 'playoff_bye' }));
+    expect(screen.getByText('Playoff bye')).toBeInTheDocument();
+    expect(screen.getByText('No matchup this week.')).toBeInTheDocument();
+  });
+
+  test('a Consolation seed on a bye reads Consolation bye', () => {
+    renderCard(league({ playoffGap: 'consolation_bye' }));
+    expect(screen.getByText('Consolation bye')).toBeInTheDocument();
+  });
+
+  test('a regular-season week with no Matchup keeps the Bye week copy', () => {
+    renderCard(league({ phase: 'in-season', week: 6 }));
+    expect(screen.getByText('Bye week')).toBeInTheDocument();
+    expect(screen.queryByText('Season over')).toBeNull();
+  });
+});
 
 describe('LeagueLinks', () => {
   test('runs Matchup, Lineup, Picks, Waivers, Dashboard whatever order it is given, and drops the rest', () => {

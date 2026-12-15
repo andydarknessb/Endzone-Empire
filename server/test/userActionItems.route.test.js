@@ -6,6 +6,7 @@ const { createFakePool } = require('./helpers/fakePool');
 const { signToken } = require('../modules/auth');
 const userRouter = require('../routes/user.router');
 const clock = require('../modules/clock');
+const projectionService = require('../services/projection.service');
 
 /**
  * GET /api/user/action-items (Home v2, contract A): the caller's to-do list
@@ -86,9 +87,15 @@ const PICKEM_ON = [/FROM "pickem_settings"/, (text, params) => ({
   rows: params[1].map((id) => ({ league_id: id, enabled: true })),
 })];
 
+// The viewer's Team 11 has a Matchup in week 4 by default: a lineup item needs one (CONTEXT.md, Action item).
+const WEEK_FOUR_MATCHUPS = [{
+  id: 901, league_id: 71, season: 2026, week: 4, home_team_id: 11, away_team_id: 12,
+  home_score: null, away_score: null, final: false, is_playoff: false, is_consolation: false,
+}];
+
 function world(t, {
   leagues = Object.values(LEAGUES), overrides = [], lineupRows = LINEUP_ROWS, trades = TRADE_ROWS,
-  claims = WAIVER_ROWS, waiverPlayers = WAIVER_PLAYERS, now = NOW,
+  claims = WAIVER_ROWS, waiverPlayers = WAIVER_PLAYERS, matchups = WEEK_FOUR_MATCHUPS, now = NOW,
 } = {}) {
   t.mock.method(clock, 'now', () => new Date(now));
   const fake = createFakePool([
@@ -116,6 +123,8 @@ function world(t, {
     [/FROM "waiver_claims"/, () => ({ rows: claims })],
     // advance_week's readiness read: no open Matchups anywhere unless a test says so.
     [/^SELECT "matchups"\."league_id", "matchups"\."final" FROM "matchups"/, () => ({ rows: [] })],
+    // The season's Matchups of the viewer's Leagues (loadSeasonMatchups).
+    [/^SELECT "matchups"\."id", "matchups"\."league_id"/, () => ({ rows: matchups })],
   ]);
   fake.install(t);
   return fake;
@@ -127,6 +136,32 @@ const get = (...args) => {
   const req = request(app).get('/api/user/action-items').set('Authorization', authed());
   return tz === undefined ? req : req.query({ tz });
 };
+
+// A playoff week in which four Teams each start a Player who is Out and have an empty FLEX.
+// Team 11 lost its round-one game, Team 12 is outside the bracket with no consolation game,
+// Team 13 is a seeded Team on a bye, and Team 14 has a Matchup this week.
+test('a playoff Team with no Matchup this week gets no lineup_problem item; a Team with a Matchup still gets one (CONTEXT.md, Action item)', async (t) => {
+  const playoffLeague = (id, myTeamId) => ({ ...base, id, name: `Bracket ${id}`, season_status: 'playoffs', my_team_id: myTeamId });
+  const leagues = [playoffLeague(81, 11), playoffLeague(82, 12), playoffLeague(83, 13), playoffLeague(84, 14)];
+  const lineupRows = [11, 12, 13, 14].map((team_id) => ({
+    team_id, player_id: 901, slot: 'QB', name: 'Quarterback', injury_status: 'Out', ir_attested: false, nfl_team: 'KC', on_bye: false,
+  }));
+  const matchups = [
+    { id: 911, league_id: 81, season: 2026, week: 3, home_team_id: 11, away_team_id: 15, home_score: '90.00', away_score: '95.00', final: true, is_playoff: true, is_consolation: false },
+    { id: 914, league_id: 84, season: 2026, week: 4, home_team_id: 14, away_team_id: 16, home_score: null, away_score: null, final: false, is_playoff: true, is_consolation: false },
+  ];
+  const seeds = [{ league_id: 83, season: 2026, team_id: 13, seed: 1, consolation: false }];
+  t.mock.method(projectionService, 'getWeeklyProjections', async () => ({
+    startVerdictFor: (playerId) => (playerId === 901
+      ? { outcome: 'unavailable', reason: 'out', numberTrusted: true }
+      : { outcome: 'recommendable', reason: null, numberTrusted: true }),
+  }));
+  world(t, { leagues, lineupRows, matchups, claims: [], overrides: [[/FROM "playoff_seeds"/, () => ({ rows: seeds })]] });
+  const res = await get();
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const ids = res.body.items.filter((item) => item.type === 'lineup_problem').map((item) => item.id);
+  assert.deepEqual(ids, ['lineup_problem:84:2026-4']);
+});
 
 test('every item type, in severity order and by deadline within a tier', async (t) => {
   world(t);
@@ -395,9 +430,10 @@ test('reads are batched and scoped: the query count is the same for 1 league and
   await get();
   assert.equal(ten.calls.length, oneCount);
   // leagues, lineups, kickoffs, pick'em settings, the slate (games + live),
-  // picks, trades, join requests, waiver claims, and advance_week's two reads
-  // (the current weeks' Matchups, the next week's kickoffs).
-  assert.equal(oneCount, 12);
+  // picks, trades, join requests, waiver claims, advance_week's two reads
+  // (the current weeks' Matchups, the next week's kickoffs), and the season's
+  // Matchups the lineup_problem rule reads (no Team with no Matchup this week).
+  assert.equal(oneCount, 13);
   assertScoped(ten, { leagues: many, claims: [] });
   // Join requests only for leagues the caller runs.
   assert.match(ten.matching(/FROM "join_requests"/)[0].text, /"league_commissioners"/);
@@ -413,8 +449,8 @@ test('a pending claim costs three statements in its League, and none in the othe
   t.mock.restoreAll();
   const ten = world(t, { leagues: many, overrides: [PICKEM_ON], claims: claimsFor(many), waiverPlayers: [] });
   await get();
-  assert.equal(one.calls.length, 12 + 3 * 1);
-  assert.equal(ten.calls.length, 12 + 3 * 10);
+  assert.equal(one.calls.length, 13 + 3 * 1);
+  assert.equal(ten.calls.length, 13 + 3 * 10);
   assert.equal(ten.matching(/FROM "waiver_players"/).length, 10, 'one hold read per League with a claim');
   assertScoped(ten, { leagues: many, claims: claimsFor(many) });
 });

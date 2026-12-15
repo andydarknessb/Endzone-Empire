@@ -130,11 +130,19 @@ async function sendLineupReminders() {
        WHERE "teams"."league_id" = $1`,
       [leagueId]
     );
+    // A Team with no Matchup this week (a bye, a playoff bye, a finished season) has no lineup to set (CONTEXT.md, Lineup reminder).
+    const weekMatchups = await pool.query(
+      `SELECT "home_team_id", "away_team_id" FROM "matchups"
+       WHERE "league_id" = $1 AND "season" = $2 AND "week" = $3`,
+      [leagueId, season, week]
+    );
+    const onMatchup = new Set(weekMatchups.rows.flatMap((m) => [Number(m.home_team_id), Number(m.away_team_id)]));
     const wanted = new Set(
       await usersWanting(teams.rows.map((t) => t.owner_id), 'lineupReminder')
     );
 
     for (const team of teams.rows) {
+      if (!onMatchup.has(Number(team.id))) continue;
       if (!wanted.has(team.owner_id)) continue;
 
       // withTransaction owns connect/BEGIN/COMMIT-or-guarded-ROLLBACK and the

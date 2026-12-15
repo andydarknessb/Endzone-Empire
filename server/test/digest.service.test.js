@@ -74,6 +74,7 @@ test('sendLineupReminders: a K seat spent by an off-roster row is not reported e
     [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ '?column?': 1 }] })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
     [/FROM "teams"/, () => ({ rows: [{ id: 3, name: 'T', owner_id: 5, email: 'o@example.test' }] })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => ({ rows: [{ home_team_id: 3, away_team_id: 9 }] })],
     [/FROM "notification_prefs"/, () => ({ rows: [] })],
     [/FROM "lineup_entries"/, (text) => ({ rows: /LEFT JOIN "team_players"/.test(text) ? [spared] : [] })],
   ]).install(t);
@@ -82,4 +83,30 @@ test('sendLineupReminders: a K seat spent by an off-roster row is not reported e
 
   assert.equal(alerts.length, 1, 'the team has other empty seats, so a reminder is raised');
   assert.equal(alerts[0].problems.some((p) => /empty K slot/.test(p)), false, 'the spent K seat is filled');
+});
+
+// Four Teams with empty starting seats; only Team 1 has a Matchup this week, so only Team 1 is reminded
+// (CONTEXT.md, Lineup reminder: a Team with no Matchup this week gets none).
+test('sendLineupReminders: a Team with no Matchup this week is not reminded', async (t) => {
+  t.mock.method(lineupService, 'materializeLineup', async () => {});
+  t.mock.method(projectionService, 'getWeeklyProjections', async () => ({
+    startVerdictFor: () => ({ outcome: 'recommendable', reason: null, numberTrusted: true }),
+  }));
+  const alerts = [];
+  t.mock.method(pushAlerts, 'sendAlert', async (args) => { alerts.push(args); return { fresh: [] }; });
+  const league = { id: 1, current_season: 2026, current_week: 8, best_ball: false, scoring_preset: 'half_ppr', roster_positions: null };
+  const teams = [1, 2, 3, 4].map((id) => ({ id, name: `T${id}`, owner_id: 10 + id, email: `o${id}@example.test` }));
+  createFakePool([
+    [/FROM "leagues"/, () => ({ rows: [league] })],
+    [/^SELECT 1 FROM "nfl_games"/, () => ({ rows: [{ '?column?': 1 }] })],
+    [/FROM "nfl_games"/, () => ({ rows: [] })],
+    [/FROM "teams"/, () => ({ rows: teams })],
+    [/^SELECT "home_team_id", "away_team_id" FROM "matchups"/, () => ({ rows: [{ home_team_id: 1, away_team_id: 9 }] })],
+    [/FROM "notification_prefs"/, () => ({ rows: [] })],
+    [/FROM "lineup_entries"/, () => ({ rows: [] })],
+  ]).install(t);
+
+  await sendLineupReminders();
+
+  assert.deepEqual(alerts.map((a) => a.team.id), [1]);
 });

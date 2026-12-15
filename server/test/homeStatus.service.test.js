@@ -410,7 +410,7 @@ const HOME_LEAGUE = {
 // The Weekly projection reads the league cards and the to-do list make, one
 // per league, with the verdict the stored run gives the lone starter.
 const projectionCalls = [];
-function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], verdict = HEALTHY, overrides = [] } = {}) {
+function homeWorld(t, { matchups = [], seeds = [], kickoffs = [], trades = [], claims = [], verdict = HEALTHY, overrides = [] } = {}) {
   t.mock.method(projectionService, 'getWeeklyProjections', async (args) => {
     projectionCalls.push(args);
     return { startVerdictFor: () => verdict };
@@ -426,6 +426,7 @@ function homeWorld(t, { matchups = [], kickoffs = [], trades = [], claims = [], 
       { id: 11, league_id: 71, name: 'Cheese Curds' },
       { id: 12, league_id: 71, name: 'Frozen Tundra FC' },
     ] })],
+    [/FROM "playoff_seeds"/, () => ({ rows: seeds })],
     [/FROM "matchups"/, () => ({ rows: matchups })],
     // One KC quarterback and no FLEX: a lineup with a problem.
     [/FROM "source"/, () => ({ rows: [
@@ -512,7 +513,7 @@ test('three pending claims: the deadline is the earliest Clear time among them, 
 test('a viewer with no pending claim costs no Availability reads', async (t) => {
   const fake = homeWorld(t, { claims: [] });
   await homeStatus.actionItems(fake, { userId: 7, now: HOME_NOW, tz: 'UTC' });
-  assert.equal(fake.calls.length, 6, 'the same six statements: the claims read adds none');
+  assert.equal(fake.calls.length, 7, 'the same seven statements (six, plus the season Matchups the lineup rule reads): the claims read adds none');
   assert.equal(fake.matching(/FROM "waiver_players"/).length, 0);
   assert.equal(fake.matching(/^SELECT "team_id", "player_id" FROM "team_players"/).length, 0);
 });
@@ -575,8 +576,54 @@ test('the season matchups read selects is_consolation beside is_playoff (#3343)'
   assert.match(read.text, /"matchups"\."is_consolation"/);
 });
 
+// The playoff gap (CONTEXT.md, League card): a playoff week with no Matchup for the viewer's Team
+// (team 11). Its round-one game, when there is one, is week 14, against team 12.
+const PLAYOFF_LEAGUE = { ...HOME_LEAGUE, season_status: 'playoffs', current_week: 15 };
+const LOST_ROUND_ONE = [{
+  id: 930, league_id: 71, season: 2026, week: 14, home_team_id: 11, away_team_id: 12,
+  home_score: '90.00', away_score: '95.00', final: true, is_playoff: true, is_consolation: false,
+}];
+const playoffGapOf = async (t, { matchups = [], seeds = [], league = PLAYOFF_LEAGUE }) => {
+  const fake = homeWorld(t, { matchups, seeds });
+  const { status } = (await homeStatus.leagueStatuses(fake, { userId: 7, leagues: [league], now: HOME_NOW })).get(71);
+  return status;
+};
+
+test('a playoff Team that lost its round-one game and has no Matchup this week is Season over, with its regular-season standing', async (t) => {
+  const status = await playoffGapOf(t, { matchups: LOST_ROUND_ONE });
+  assert.equal(status.matchup, null);
+  assert.equal(status.playoffGap, 'season_over');
+  assert.equal(status.standing.of, 2);
+});
+
+test('a seeded playoff Team with no earlier game in its bracket is on a Playoff bye', async (t) => {
+  const seeds = [{ league_id: 71, season: 2026, team_id: 11, seed: 2, consolation: false }];
+  assert.equal((await playoffGapOf(t, { seeds })).playoffGap, 'playoff_bye');
+});
+
+test('a Consolation seed with no earlier consolation game is on a Consolation bye', async (t) => {
+  const seeds = [{ league_id: 71, season: 2026, team_id: 11, seed: 1, consolation: true }];
+  assert.equal((await playoffGapOf(t, { seeds })).playoffGap, 'consolation_bye');
+});
+
+test('a seeded Team that already played its round in the bracket is Season over, not on a bye', async (t) => {
+  const seeds = [{ league_id: 71, season: 2026, team_id: 11, seed: 2, consolation: false }];
+  assert.equal((await playoffGapOf(t, { matchups: LOST_ROUND_ONE, seeds })).playoffGap, 'season_over');
+});
+
+test('a regular-season week with no Matchup carries no playoff gap: the Bye week card stands', async (t) => {
+  const status = await playoffGapOf(t, { league: HOME_LEAGUE });
+  assert.equal(status.matchup, null);
+  assert.equal(status.playoffGap, undefined);
+});
+
 test('actionItems orders a timed item with no deadline after the dated timed items', async (t) => {
   const fake = homeWorld(t, {
+    // Team 11 has a Matchup this week, so its lineup problem is raised (CONTEXT.md, Action item).
+    matchups: [{
+      id: 921, league_id: 71, season: 2026, week: 4, home_team_id: 11, away_team_id: 12,
+      home_score: null, away_score: null, final: false, is_playoff: false, is_consolation: false,
+    }],
     // No kickoffs for the week: the lineup problem has no lock, so no deadline.
     kickoffs: [],
     trades: [{
