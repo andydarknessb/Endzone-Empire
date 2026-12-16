@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Snackbar, Alert, Box, Button, IconButton } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { visuallyHidden } from '@mui/utils';
@@ -30,6 +31,18 @@ const SnackbarContext = createContext(() => {});
 // long enough that a screen reader has registered the clear.
 const ANNOUNCE_DELAY_MS = 120;
 
+// The dialog a toast raised now should sit in: the last open modal's dialog that assistive tech still reaches. A modal
+// hides everything outside it (aria-hidden) and its focus trap pulls Tab back in, so a toast left in the app root is
+// neither announced nor reachable while a dialog is open (#3446). A modal stacked over another hides the lower one,
+// so the top of the stack is the one left.
+function openModalDialog() {
+  let top = null;
+  for (const dialog of document.querySelectorAll('.MuiModal-root [role="dialog"]')) {
+    if (!dialog.closest('[aria-hidden="true"]')) top = dialog;
+  }
+  return top;
+}
+
 
 export function useSnackbar() {
   return useContext(SnackbarContext);
@@ -43,7 +56,37 @@ export function SnackbarProvider({ children }) {
   const announceTimer = useRef(null);
   const liveText = useRef('');
   const statusId = useId();
+  // The toast and both regions are one node, moved into the open modal's dialog and back (#3446). Home is the inline
+  // slot below, or the dialog the toast was raised in. The node stays mounted, so nothing remounts or resets on a move.
+  const [home] = useState(() => document.createElement('div'));
+  const slot = useRef(null);
+  const host = useRef(null);
+  const watcher = useRef(null);
   useEffect(() => () => clearTimeout(announceTimer.current), []);
+
+  // Moves the toast into a dialog, or back inline with null. It watches the body only while the toast is in a dialog,
+  // so the dialog's removal is noticed and the toast returns to the page with its timer still running.
+  const placeToast = useCallback((dialog) => {
+    host.current = dialog;
+    if (dialog) {
+      if (home.parentNode !== dialog) dialog.appendChild(home);
+      watcher.current.observe(document.body, { childList: true, subtree: true });
+    } else {
+      watcher.current.disconnect();
+      if (home.parentNode !== slot.current) slot.current.appendChild(home);
+    }
+  }, [home]);
+
+  useLayoutEffect(() => {
+    slot.current.appendChild(home);
+    watcher.current = new MutationObserver(() => {
+      if (host.current && !host.current.isConnected) placeToast(null);
+    });
+    return () => {
+      watcher.current.disconnect();
+      home.remove();
+    };
+  }, [home, placeToast]);
 
   const notify = useCallback((message, options = {}) => {
     setSnack({
@@ -57,6 +100,8 @@ export function SnackbarProvider({ children }) {
       key: Date.now(),
     });
     setOpen(true);
+    // Moved before the text is set below, so the text lands in the dialog that holds the regions.
+    placeToast(openModalDialog());
     // The regions are already in the page, so setting their text is the change a screen reader announces. The same
     // sentence again is no change: clear it and set it after a beat.
     const text = `${message}${options.actionLabel ? `. ${options.actionLabel} available.` : ''}`;
@@ -69,7 +114,7 @@ export function SnackbarProvider({ children }) {
       setLive(next);
     }
     liveText.current = text;
-  }, []);
+  }, [placeToast]);
 
   const handleClose = (event, reason) => {
     if (reason === 'clickaway') return;
@@ -93,42 +138,48 @@ export function SnackbarProvider({ children }) {
   return (
     <SnackbarContext.Provider value={notify}>
       {children}
-      <Box component="div" id={statusId} data-testid="toast-status" aria-live="polite" aria-atomic="true" sx={visuallyHidden}>{live.status}</Box>
-      <Box component="div" data-testid="toast-alert" aria-live="assertive" aria-atomic="true" sx={visuallyHidden}>{live.alert}</Box>
-      <Snackbar
-        key={snack?.key}
-        open={open}
-        autoHideDuration={snack?.duration}
-        onClose={handleClose}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          severity={snack?.severity || 'success'}
-          variant="filled"
-          // The live region is the message text alone (below), never the Alert root: its Undo and Dismiss buttons
-          // sit outside it (spec #2347 ruling 4, live regions hold text only).
-          role="presentation"
-          onClose={handleClose}
-          sx={{ alignItems: 'center', '& .MuiAlert-message': { whiteSpace: 'pre-line' } }}
-          action={
-            <>
-              {snack?.actionLabel && (
-                // The visible message is aria-hidden, so the button says what it undoes through its description, the
-                // status region's sentence (its name stays "Undo": label-in-name).
-                <Button color="inherit" size="small" aria-describedby={statusId} onClick={handleAction} sx={{ fontWeight: 700, ...MIN_TOUCH_TARGET_SX }}>
-                  {snack.actionLabel}
-                </Button>
-              )}
-              <IconButton aria-label="Dismiss notification" color="inherit" size="small" onClick={handleClose} sx={MIN_TOUCH_TARGET_SX}>
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </>
-          }
-        >
-          {/* Hidden from assistive tech: the status region above is the one copy a screen reader gets. */}
-          <Box component="span" aria-hidden="true">{snack?.message}</Box>
-        </Alert>
-      </Snackbar>
+      <Box ref={slot} sx={{ display: 'contents' }} />
+      {createPortal(
+        <>
+          <Box component="div" id={statusId} data-testid="toast-status" aria-live="polite" aria-atomic="true" sx={visuallyHidden}>{live.status}</Box>
+          <Box component="div" data-testid="toast-alert" aria-live="assertive" aria-atomic="true" sx={visuallyHidden}>{live.alert}</Box>
+          <Snackbar
+            key={snack?.key}
+            open={open}
+            autoHideDuration={snack?.duration}
+            onClose={handleClose}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          >
+            <Alert
+              severity={snack?.severity || 'success'}
+              variant="filled"
+              // The live region is the message text alone (below), never the Alert root: its Undo and Dismiss buttons
+              // sit outside it (spec #2347 ruling 4, live regions hold text only).
+              role="presentation"
+              onClose={handleClose}
+              sx={{ alignItems: 'center', '& .MuiAlert-message': { whiteSpace: 'pre-line' } }}
+              action={
+                <>
+                  {snack?.actionLabel && (
+                    // The visible message is aria-hidden, so the button says what it undoes through its description, the
+                    // status region's sentence (its name stays "Undo": label-in-name).
+                    <Button color="inherit" size="small" aria-describedby={statusId} onClick={handleAction} sx={{ fontWeight: 700, ...MIN_TOUCH_TARGET_SX }}>
+                      {snack.actionLabel}
+                    </Button>
+                  )}
+                  <IconButton aria-label="Dismiss notification" color="inherit" size="small" onClick={handleClose} sx={MIN_TOUCH_TARGET_SX}>
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </>
+              }
+            >
+              {/* Hidden from assistive tech: the status region above is the one copy a screen reader gets. */}
+              <Box component="span" aria-hidden="true">{snack?.message}</Box>
+            </Alert>
+          </Snackbar>
+        </>,
+        home
+      )}
     </SnackbarContext.Provider>
   );
 }
