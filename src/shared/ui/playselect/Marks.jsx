@@ -57,13 +57,15 @@ const TAG_SX = {
 };
 
 /** An activity kind tag (ADD, DROP, TRADE, WAIVER...): a 2px Rule box, Archivo 13px 700 uppercase. */
-export function Tag({ children, full = false, ...rest }) {
+// `color` (optional) paints the label and its edge, for a Tag on a fill whose ink is not Ink (a Play-blue row).
+export function Tag({ children, full = false, color, ...rest }) {
   return (
     <Box
       component="span"
       {...rest}
       sx={{
         ...TAG_SX, minWidth: full ? undefined : '72px', width: full ? '100%' : undefined, minHeight: '28px', padding: '4px 8px',
+        ...(color ? { color, borderColor: color } : null),
       }}
     >
       {children}

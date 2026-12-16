@@ -1,0 +1,159 @@
+/**
+ * The Bracket screen on Play-select (spec #3417, ticket 2/4). jsdom has no layout engine, so this mirrors
+ * league-wave5-history.spec.ts: a `page.route` stub of the league row and the bracket read on the layout-guard
+ * harness (fixtures/bracketFixtures.ts), headless Chromium, DOM probes.
+ *
+ * Every case asserts:
+ *  - zero `.cursor` and zero `[data-variant="fill"]` (the page has no cursor and no filled action);
+ *  - no sideways scroll on the document.
+ * On a phone (390 and the 320 floor) one round shows, the one being played, and every link and control in the
+ * frame is at least 44px tall. On the desktop (900, 1024 and 1440) every round's heading shows at once, the
+ * connectors are drawn, and the viewer's row (Play blue, with its Advanced tag) does not run into its trailing
+ * group.
+ *
+ * Not covered here: behaviour (LeagueBracketPage.test.jsx), colour pairs (src/theme/tokens.contrast.test.js).
+ */
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { BRACKET_URL, setupBracketFixture } from './fixtures/bracketFixtures';
+
+const VIEWPORTS = {
+  // The breakpoint itself: 900 is the first desktop width, where the three-round columns are narrowest.
+  breakpoint: { width: 900, height: 800 },
+  tablet: { width: 1024, height: 768 },
+  desktop: { width: 1440, height: 900 },
+  phone: { width: 390, height: 844 },
+  // The narrowest width the app supports (320): the round picker must still fit without widening the page.
+  narrow: { width: 320, height: 640 },
+} as const;
+type ViewportName = keyof typeof VIEWPORTS;
+type Theme = 'light' | 'dark';
+const THEMES: Theme[] = ['dark', 'light'];
+const DESKTOPS: ViewportName[] = ['breakpoint', 'tablet', 'desktop'];
+const PHONES: ViewportName[] = ['phone', 'narrow'];
+
+async function open(page: Page, viewport: ViewportName, theme: Theme) {
+  await setupBracketFixture(page, { theme });
+  await page.setViewportSize(VIEWPORTS[viewport]);
+  await page.goto(BRACKET_URL);
+  await expect(page.getByRole('heading', { level: 2, name: 'Playoff bracket' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+}
+
+function probe(page: Page) {
+  return page.evaluate(() => ({
+    cursors: document.querySelectorAll('.cursor').length,
+    filled: document.querySelectorAll('[data-variant="fill"]').length,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+}
+
+function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
+  expect(p.cursors, 'The bracket draws no cursor').toBe(0);
+  expect(p.filled, 'The bracket draws no filled action').toBe(0);
+  expect(p.scrollWidth, `document scrollWidth ${p.scrollWidth} vs innerWidth ${p.innerWidth}`).toBeLessThanOrEqual(p.innerWidth);
+}
+
+// Every game and bye box, at this width: each row sits inside its box's border, and in each row the name and the
+// marks-and-score do not sit on top of each other. Returns the boxes that fail.
+function boxesThatDoNotFit(page: Page) {
+  return page.evaluate(() => {
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="bracket-game-"], [data-testid^="bracket-bye-"]'));
+    return boxes.flatMap((box) => {
+      const edge = box.getBoundingClientRect();
+      const rows = Array.from(box.children)
+        .filter((child) => !child.hasAttribute('data-connector'))
+        .map((child) => (child.dataset.testid?.startsWith('bracket-team-') ? child.firstElementChild : child) as HTMLElement);
+      const failures: string[] = [];
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.top < edge.top + 1.5 || r.bottom > edge.bottom - 1.5) failures.push(`${box.dataset.testid}: row ${Math.round(r.top)}-${Math.round(r.bottom)} outside ${Math.round(edge.top)}-${Math.round(edge.bottom)}`);
+        const [, name, trailing] = Array.from(row.children) as HTMLElement[];
+        const a = name.getBoundingClientRect();
+        const b = trailing.getBoundingClientRect();
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+          failures.push(`${box.dataset.testid}: name and marks overlap`);
+        }
+      }
+      return failures;
+    });
+  });
+}
+
+// Each vertical join line (2px wide, taller than a stub) sits on the gap centre, and meets exactly the two stubs out of
+// the boxes it joins: their right edges are on that centre and their centres lie within the line's span.
+function joinsThatMiss(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const outs = Array.from(document.querySelectorAll('[data-connector="out"]')).map(rect);
+    const verticals = Array.from(document.querySelectorAll('[data-connector="in"]')).map(rect).filter((r) => r.width < 3 && r.height > 3);
+    return verticals.map((v) => {
+      const cx = v.left + v.width / 2;
+      const met = outs.filter((o) => Math.abs(o.right - cx) <= 1.5 && o.top + o.height / 2 >= v.top - 1 && o.top + o.height / 2 <= v.bottom + 1);
+      return { met: met.length, height: v.height };
+    });
+  });
+}
+
+for (const theme of THEMES) {
+  for (const viewport of PHONES) {
+    test(`Bracket ${viewport} ${theme}: one round, the one being played, targets at least 44px, no sideways scroll`, async ({ page }) => {
+      await open(page, viewport, theme);
+
+      const columns = page.locator('section[data-testid^="bracket-round-"]');
+      await expect(columns).toHaveCount(1);
+      await expect(columns.getByRole('heading', { level: 3, name: 'Semifinals', exact: true })).toBeVisible();
+
+      const frame = page.getByTestId('bracket-frame');
+      const controls = frame.locator('a, [role="radio"]');
+      const count = await controls.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i += 1) {
+        const box = await controls.nth(i).boundingBox();
+        expect(box?.height ?? 0, `control ${i} is ${box?.height}px tall`).toBeGreaterThanOrEqual(44);
+      }
+
+      expectPlaySelect(await probe(page));
+    });
+  }
+
+  for (const viewport of DESKTOPS) {
+    test(`Bracket ${viewport} ${theme}: every round's heading shows, connectors are drawn, the viewer's row keeps its name clear, no sideways scroll`, async ({ page }) => {
+      await open(page, viewport, theme);
+
+      for (const name of ['Round 1', 'Semifinals', 'Final']) {
+        await expect(page.getByRole('heading', { level: 3, name, exact: true })).toBeVisible();
+      }
+      await expect(page.locator('section[data-testid^="bracket-round-"]')).toHaveCount(3);
+
+      // Four boxes feed round two: each draws one stub out, and the two round-two games each draw a join of two
+      // lines: the vertical that meets both stubs, and the stub from the gap into the game.
+      await expect(page.locator('[data-connector="out"]')).toHaveCount(4);
+      await expect(page.locator('[data-connector="in"]')).toHaveCount(4);
+      const joins = await joinsThatMiss(page);
+      expect(joins).toHaveLength(2);
+      for (const join of joins) {
+        expect(join.met, `a join line of ${join.height}px meets ${join.met} stubs, not 2`).toBe(2);
+      }
+
+      const misfits = await boxesThatDoNotFit(page);
+      expect(misfits, misfits.join('; ')).toEqual([]);
+
+      expectPlaySelect(await probe(page));
+    });
+  }
+}
+
+// Permanent negative control: a sideways-scrolling element must trip the width predicate, so a green run above
+// cannot come from a probe that can never go red.
+test('negative control: an overwide element trips the scrollWidth predicate', async ({ page }) => {
+  await open(page, 'phone', 'dark');
+  await page.evaluate(() => {
+    const wide = document.createElement('div');
+    wide.style.cssText = 'width:2000px;height:1px';
+    document.body.appendChild(wide);
+  });
+  const p = await probe(page);
+  expect(p.scrollWidth).toBeGreaterThan(p.innerWidth);
+});

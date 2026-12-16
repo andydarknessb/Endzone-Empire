@@ -70,6 +70,7 @@ const GROUPS = [
       { key: 'lineup', label: 'Set Lineup', slug: 'lineup', fantasyOnly: true, phases: [LEAGUE_PHASE.IN_SEASON, LEAGUE_PHASE.PLAYOFFS] },
       { key: 'game-center', label: 'Game Center', slug: 'game-center', fantasyOnly: true, phases: UNFINISHED_PHASES },
       { key: 'pickem', label: "Pick'em", slug: 'pickem', phases: UNFINISHED_PHASES },
+      { key: 'bracket', label: 'Bracket', slug: 'bracket', fantasyOnly: true, phases: [LEAGUE_PHASE.PLAYOFFS, LEAGUE_PHASE.COMPLETE] },
     ],
   },
   {
@@ -187,6 +188,8 @@ function describeCard(key, ctx) {
         status: weekLabel ? `${weekLabel} picks lock at kickoff` : 'Make your weekly picks',
         recommended: false,
       };
+    case 'bracket':
+      return { status: 'Playoff seeds and every round', recommended: false };
     case 'waivers':
       if (transactionsLocked) {
         return { status: TRANSACTIONS_LOCKED_COPY, recommended: false };

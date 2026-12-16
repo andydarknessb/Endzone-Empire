@@ -39,6 +39,7 @@ const KIND = {
   activity: 'activity',
   'power-rankings': 'rankings',
   history: 'history',
+  bracket: 'bracket',
   rules: 'rules',
   'draft-settings': 'settings',
 };

@@ -444,3 +444,30 @@ test("a pick'em-only league in season shows Pick'em with no Recommended badge", 
   expect(within(tile('pickem')).getByText('Week 6 picks lock at kickoff')).toBeInTheDocument();
   expect(within(tile('pickem')).queryByText('Recommended')).not.toBeInTheDocument();
 });
+
+// --- Bracket (spec #3417): the playoffs and complete phases only ---------------
+
+// Red-tell: removing the Bracket entry turns the presence cases red; removing its phases turns the regular-season case red.
+test.each([
+  ['in the playoffs', { draft_status: 'complete', season_status: 'playoffs' }],
+  ['complete', { draft_status: 'complete', season_status: 'complete' }],
+])('a fantasy League %s lists Bracket, linking to its bracket', async (_phase, league) => {
+  renderWidget(league);
+  await screen.findByTestId('quick-actions');
+
+  expect(tile('bracket')).toHaveTextContent('Bracket');
+  expect(tile('bracket').getAttribute('href')).toMatch(/\/league\/1\/bracket$/);
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(screen.getByTestId('quick-action-plate-bracket').querySelector('svg')).not.toBeNull();
+});
+
+test.each([
+  ['in the regular season', { draft_status: 'complete', season_status: 'regular' }],
+  // Complete, so the phase filter passes and fantasyOnly is the only guard left: deleting it turns this red.
+  ["a pick'em-only league", { pickem_only: true, season_status: 'complete' }],
+])('a League %s does not list Bracket', async (_phase, league) => {
+  renderWidget(league);
+  await screen.findByTestId('quick-actions');
+
+  expect(screen.queryByTestId('quick-action-bracket')).not.toBeInTheDocument();
+});
