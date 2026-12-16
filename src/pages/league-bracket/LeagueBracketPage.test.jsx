@@ -24,6 +24,8 @@ jest.mock('../../shared/lib', () => ({
 beforeEach(() => {
   // Both reads are shared cached resources (ADR 0004) that outlive a test, so they are cleared whole.
   invalidate(undefined, { reload: false });
+  // The CHAMPION moment's viewing record lives in browser storage: each test starts with none.
+  window.localStorage.clear();
   // CRA resets mocks before each test, so the feed's stand-in is armed here, not at module load.
   subscribeToScoreFeed.mockImplementation(() => () => {});
 });
@@ -194,23 +196,25 @@ test('before the bracket is created it says when it will be set, with no rounds 
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 });
 
+const COMPLETE_SEASON = {
+  seeds: SIX_TEAM_PLAYOFF.seeds,
+  rounds: [
+    SIX_TEAM_PLAYOFF.rounds[0],
+    {
+      round: 2,
+      week: 5,
+      games: [game(3, 1, 6, 70, 60, 1), game(4, 2, 5, 55, 65, 5)],
+      byeTeamIds: [],
+    },
+    { round: 3, week: 6, games: [game(5, 1, 5, 100, 100, 1)], byeTeamIds: [] },
+  ],
+};
+
 test('a complete season marks the champion Champion, and the viewer\'s Team carries the viewer mark', async () => {
-  const complete = {
-    seeds: SIX_TEAM_PLAYOFF.seeds,
-    rounds: [
-      SIX_TEAM_PLAYOFF.rounds[0],
-      {
-        round: 2,
-        week: 5,
-        games: [game(3, 1, 6, 70, 60, 1), game(4, 2, 5, 55, 65, 5)],
-        byeTeamIds: [],
-      },
-      { round: 3, week: 6, games: [game(5, 1, 5, 100, 100, 1)], byeTeamIds: [] },
-    ],
-  };
   mockGetByUrl({
     '/api/league/1': leagueResponse({ season_status: 'complete' }),
-    '/api/league/1/bracket': bracketResponse({ playoff: complete, championTeamId: 1 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: COMPLETE_SEASON, championTeamId: 1 }),
+    '/api/league/1/matchups?week=4': { data: [] },
   });
   renderBracket();
 
@@ -452,4 +456,118 @@ test('below 900px hovering a Team\'s row marks nothing beyond the viewer\'s path
     if (original) window.matchMedia = original;
     else delete window.matchMedia;
   }
+});
+
+// Round two's game 12 takes both round-one games, so this bracket has connectors in it: the Consolation's draw-in is
+// then a real check, not an empty one.
+const LINKED_CONSOLATION = {
+  seeds: seeds([7, 8, 9, 10]),
+  rounds: [
+    { round: 1, week: 4, games: [game(10, 7, 10, 60, 50, 7), game(11, 8, 9, 70, 65, 8)], byeTeamIds: [] },
+    { round: 2, week: 5, games: [game(12, 7, 8, 0, 0)], byeTeamIds: [] },
+  ],
+};
+
+const connectors = () => Array.from(document.querySelectorAll('[data-connector]')); // eslint-disable-line testing-library/no-node-access
+
+test('the connectors draw in on the first render of a bracket, and a switch shows them at once', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF, consolation: LINKED_CONSOLATION }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(connectors().length).toBeGreaterThan(0);
+  connectors().forEach((connector) => expect(connector).toHaveClass('draw-in'));
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+  expect(connectors().length).toBeGreaterThan(0);
+  connectors().forEach((connector) => expect(connector).not.toHaveClass('draw-in'));
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Playoffs' }));
+  expect(connectors().length).toBeGreaterThan(0);
+  connectors().forEach((connector) => expect(connector).not.toHaveClass('draw-in'));
+});
+
+test('a re-read that turns a game final plays the Score flash on the advancing Team\'s box; a game final on the first read does not', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 5 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    '/api/league/1/matchups?week=5': { data: [] },
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  // Game 1 was final on the first read, and game 3 was not: neither flashes on first load.
+  expect(screen.getByTestId('bracket-team-1-6')).not.toHaveClass('scored');
+  expect(screen.getByTestId('bracket-team-3-1')).not.toHaveClass('scored');
+
+  // The week advances and game 3 is final on the re-read, Team 1 advancing. Game 1 is final on both reads.
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 6 }),
+    '/api/league/1/bracket': bracketResponse({
+      playoff: {
+        ...SIX_TEAM_PLAYOFF,
+        rounds: [SIX_TEAM_PLAYOFF.rounds[0], { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game(3, 1, 6, 70, 60, 1), game(4, 2, 5, 0, 0)] }, SIX_TEAM_PLAYOFF.rounds[2]],
+      },
+    }),
+    '/api/league/1/matchups?week=6': { data: [] },
+  });
+  act(() => { clearLeagueCache('1'); });
+
+  await waitFor(() => expect(screen.getByTestId('bracket-team-3-1')).toHaveClass('scored'));
+  expect(screen.getByTestId('bracket-team-3-6')).not.toHaveClass('scored');
+  expect(screen.getByTestId('bracket-team-1-6')).not.toHaveClass('scored');
+});
+
+// The CHAMPION moment: a complete season's Playoff bracket, the first time this viewer sees it for this League and season.
+const championBanner = () => screen.queryByTestId('bracket-champion');
+const completeSeason = (over = {}) => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ season_status: 'complete' }),
+    '/api/league/1/bracket': bracketResponse({ playoff: COMPLETE_SEASON, championTeamId: 1, ...over }),
+    '/api/league/1/matchups?week=4': { data: [] },
+  });
+};
+const seenKeys = () => Object.keys(window.localStorage).filter((key) => key.includes('1') && key.includes('2026'));
+
+test('a complete season plays the CHAMPION moment once, records the League and season, and holds it on a later visit', async () => {
+  completeSeason();
+  const view = renderBracket();
+
+  expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'playing');
+  expect(championBanner()).toHaveTextContent('CHAMPION');
+  expect(screen.getByTestId('bracket-team-5-1')).toHaveClass('scored');
+  expect(seenKeys()).toHaveLength(1);
+  view.unmount();
+
+  renderBracket();
+  expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'held');
+  expect(screen.getByTestId('bracket-team-5-1')).not.toHaveClass('scored');
+});
+
+test('with browser storage throwing, the bracket and the CHAMPION moment still render', async () => {
+  const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage blocked'); });
+  const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage blocked'); });
+  try {
+    completeSeason();
+    renderBracket();
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' })).toBeInTheDocument();
+    expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'playing');
+  } finally {
+    getItem.mockRestore();
+    setItem.mockRestore();
+  }
+});
+
+test('the Consolation bracket never shows the CHAMPION moment', async () => {
+  completeSeason({ consolation: CONSOLATION });
+  renderBracket();
+
+  expect(await screen.findByTestId('bracket-champion')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+  expect(screen.getByRole('heading', { level: 2, name: 'Consolation bracket' })).toBeInTheDocument();
+  expect(championBanner()).not.toBeInTheDocument();
 });

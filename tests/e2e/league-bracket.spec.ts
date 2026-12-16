@@ -11,6 +11,8 @@
  * connectors are drawn, and the viewer's row (Play blue, with its Advanced tag) does not run into its trailing
  * group.
  *
+ * The stepped animations of a complete season (spec #3417, ticket 4/4) are checked at the bottom of this file.
+ *
  * Not covered here: behaviour (LeagueBracketPage.test.jsx), colour pairs (src/theme/tokens.contrast.test.js).
  */
 import { expect, test } from '@playwright/test';
@@ -202,4 +204,50 @@ test('negative control: an overwide element trips the scrollWidth predicate', as
   });
   const p = await probe(page);
   expect(p.scrollWidth).toBeGreaterThan(p.innerWidth);
+});
+
+// The three stepped animations (spec #3417, ticket 4/4) on a complete season. A fresh browser context has no CHAMPION
+// record, so the moment plays on this first visit.
+async function openComplete(page: Page, { reduced = false }: { reduced?: boolean } = {}) {
+  await setupBracketFixture(page, { theme: 'dark', complete: true });
+  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await page.goto(BRACKET_URL);
+  await expect(page.getByRole('heading', { level: 2, name: 'Playoff bracket' })).toBeVisible();
+}
+
+test('Bracket 1440 dark complete season: the CHAMPION banner and the connectors step in stepped frames', async ({ page }) => {
+  await openComplete(page);
+
+  const banner = page.getByTestId('bracket-champion');
+  await expect(banner).toHaveAttribute('data-state', 'playing');
+  expect(await banner.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toMatch(/^steps/);
+  const connector = page.locator('[data-connector]').first();
+  expect(await connector.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toMatch(/^steps/);
+});
+
+test('Bracket 1440 dark complete season, reduced motion: the connectors are drawn at once and the banner has no animation', async ({ page }) => {
+  await openComplete(page, { reduced: true });
+
+  await expect(page.getByTestId('bracket-champion')).toBeVisible();
+  expect(await page.getByTestId('bracket-champion').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  const visibility = await page.locator('[data-connector]').evaluateAll((els) => els.map((el) => getComputedStyle(el).visibility));
+  expect(visibility.length).toBeGreaterThan(0);
+  expect(visibility.every((v) => v === 'visible')).toBe(true);
+});
+
+// Nothing in the frame eases or slides: no element transitions transform or opacity for longer than 0s.
+test('Bracket 1440 dark complete season: no element in the Bracket frame transitions transform or opacity', async ({ page }) => {
+  await openComplete(page);
+  await expect(page.getByTestId('bracket-champion')).toBeVisible();
+
+  const offenders = await page.getByTestId('bracket-frame').evaluate((frame) => Array.from(frame.querySelectorAll('*')).flatMap((el) => {
+    const style = getComputedStyle(el);
+    const properties = style.transitionProperty.split(',').map((p) => p.trim());
+    const durations = style.transitionDuration.split(',').map((d) => (d.trim().endsWith('ms') ? parseFloat(d) / 1000 : parseFloat(d)));
+    return properties.flatMap((property, i) => (
+      ['all', 'transform', 'opacity'].includes(property) && durations[i % durations.length] > 0 ? [`${el.tagName.toLowerCase()} ${property}`] : []
+    ));
+  }));
+  expect(offenders).toEqual([]);
 });

@@ -272,6 +272,9 @@ Buttons are square, 44px tall, 2px bordered, Archivo 600 at 15px with a pixel ar
 - **Press:** while a play card is pressed its frame turns white and its content drops 2px. Under reduced motion the frame still turns white but the content does not move.
 - **Score flash:** when a refresh changes a live score, the score block flashes a 16% white wash three times (0.3s, stepped), then holds. Under reduced motion it holds the wash steadily for 1s instead.
 - **Huddle break:** when nothing needs the manager, the Call your plays frame shows a pixel huddle on a Play field band that steps once through three frames (0.4s each: the huddle, halfway out, the formation set on the line), then holds the set formation, over "All plays called". Under reduced motion it shows the set formation only. No cursor and no filled action. Nothing else on Home animates.
+- **Bracket connectors:** on the Bracket screen's first render of a bracket, the connectors draw in one round at a time, round one first, the whole bracket inside one second. Switching brackets afterwards shows them at once. Under reduced motion they are drawn at once.
+- **Bracket winner flash:** when a re-read of the bracket turns a game final, the advancing Team's box plays the Score flash. Nothing flashes on first load.
+- **Champion moment:** a complete season's Playoff bracket, the first time this browser shows it for this League and season: a Pixel "CHAMPION" banner steps in under the Final column in three frames and the champion's box flashes three times, then both hold. Later visits show the banner held with no motion, and the Consolation bracket never shows it. Under reduced motion the banner shows held. No Accent green and no Danger red.
 
 ### League pages
 The canvas at https://claude.ai/artifact/PrJq3Dhr94dkYbkG4hw2Vj (version 12, working files and the full rulings log in `docs/design/league/`) is the spec for every league page; ADR 0067 sets the waves. The pieces below extend Home's.

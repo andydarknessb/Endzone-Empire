@@ -4,7 +4,7 @@ import React, {
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
-  Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, psRootSx,
+  Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, pixelSx, psRootSx,
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
 import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib';
@@ -14,6 +14,7 @@ import { useLeague } from '../../hooks/useLeague';
 import { useWeekMatchups } from '../../entities/matchup';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
 import { layoutBracket, pathOf, ROW_PX } from './bracketLayout';
+import { hasSeenChampion, recordChampionSeen } from './championMoment';
 
 /*
  * BELOW-ISLAND EDGES, each named with its reason:
@@ -49,6 +50,7 @@ export default function LeagueBracketPage() {
     [read, live.matchups, currentWeek],
   );
   const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek);
+  const moments = useBracketMoments(read, leagueId, league);
 
   if (loading || leagueLoading) {
     return (
@@ -97,6 +99,7 @@ export default function LeagueBracketPage() {
           leagueId={leagueId}
           viewerTeamId={viewerTeamId}
           flashes={flashes}
+          moments={moments}
         />
       )}
     </PageShell>
@@ -138,9 +141,10 @@ function useLeagueBracket(leagueId, currentWeek) {
 }
 
 function BracketSection({
-  bracket, league, leagueId, viewerTeamId, flashes,
+  bracket, league, leagueId, viewerTeamId, flashes, moments,
 }) {
   const [view, setView] = useState(VIEW_PLAYOFFS);
+  const shownOnce = useRef(false);
 
   if (!bracket.created) {
     return (
@@ -180,20 +184,27 @@ function BracketSection({
         leagueId={leagueId}
         viewerTeamId={viewerTeamId}
         championTeamId={inConsolation ? null : bracket.championTeamId}
+        champion={inConsolation ? null : moments.champion}
         flashes={flashes}
+        moments={moments}
+        shownOnce={shownOnce}
       />
     </>
   );
 }
 
 function BracketFrame({
-  label, bracket, league, leagueId, viewerTeamId, championTeamId, flashes,
+  label, bracket, league, leagueId, viewerTeamId, championTeamId, champion, flashes, moments, shownOnce,
 }) {
   const headingId = useId();
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const { rounds, seeds } = bracket;
   const count = rounds.length;
+  // The connectors draw in on the first bracket this screen shows. Decided once, at mount, so a re-render during the
+  // draw cannot cut it short; a switch remounts the frame and finds the screen already shown.
+  const [draw] = useState(() => !shownOnce.current);
+  useEffect(() => { shownOnce.current = true; }, [shownOnce]);
   const seedOf = new Map(seeds.map((s) => [s.teamId, s]));
   const layout = layoutBracket(rounds);
   // The path highlight (#3420) is from 900px on a pointer device: a hovered Team and a focused game's two Teams light
@@ -213,7 +224,11 @@ function BracketFrame({
     count,
     complete: league?.season_status === 'complete',
     championTeamId,
+    champion,
+    draw,
     flashes,
+    flashing: moments.flashing,
+    endFlash: moments.endFlash,
     paths: pathOf(layout.nodes, litTeams),
     highlight,
     setHovered,
@@ -334,6 +349,67 @@ function useScoreFlashes(bracket, loaded, week) {
   return flashes;
 }
 
+// Every game of both brackets, as the read sends them.
+function allGames(bracket) {
+  return [bracket.playoff, bracket.consolation]
+    .filter(Boolean)
+    .flatMap((section) => section.rounds.flatMap((round) => round.games));
+}
+
+// The Team boxes that play the Score flash, by `matchupId:teamId` (spec #3417, ticket 4/4), and the CHAMPION moment.
+// A game not final on one read and final on the next flashes its advancing Team's box; the first read flashes nothing.
+// A box leaves the set when its flash ends, so a switch that remounts it does not flash it again. The champion moment
+// is decided once per mount, on the first complete read: a viewer who has not seen it plays it and the record is written.
+function useBracketMoments(read, leagueId, league) {
+  const [flashing, setFlashing] = useState(() => new Set());
+  const [champion, setChampion] = useState(null);
+  const finals = useRef(null);
+  const decided = useRef(false);
+
+  const addFlashes = useCallback((keys) => {
+    if (keys.length > 0) setFlashing((prev) => new Set([...prev, ...keys]));
+  }, []);
+  const endFlash = useCallback((key) => {
+    setFlashing((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!read) {
+      finals.current = null;
+      return;
+    }
+    const before = finals.current;
+    const now = new Map();
+    const turned = [];
+    allGames(read).forEach((game) => {
+      now.set(game.matchupId, game.final);
+      if (before?.get(game.matchupId) === false && game.final) turned.push(`${game.matchupId}:${game.advancedTeamId}`);
+    });
+    finals.current = now;
+    addFlashes(turned);
+  }, [read, addFlashes]);
+
+  useEffect(() => {
+    if (decided.current || !read?.playoff || !league || league.season_status !== 'complete' || read.championTeamId == null) return;
+    decided.current = true;
+    if (hasSeenChampion(leagueId, read.season)) {
+      setChampion('held');
+      return;
+    }
+    recordChampionSeen(leagueId, read.season);
+    setChampion('playing');
+    const final = read.playoff.rounds.at(-1)?.games.find((game) => game.advancedTeamId === read.championTeamId);
+    addFlashes(final ? [`${final.matchupId}:${read.championTeamId}`] : []);
+  }, [read, league, leagueId, addFlashes]);
+
+  return { flashing, endFlash, champion };
+}
+
 // Keyboard focus only (#3420): a mouse press focuses a link too, and a press is no reason to light a path. A browser
 // that cannot match :focus-visible is read as keyboard focus.
 function isKeyboardFocus(element) {
@@ -384,9 +460,14 @@ function RoundColumn({
       <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {nodes.map((node) => <PlacedNode key={node.key} node={node} ctx={ctx} desktop={desktop} />)}
       </Box>
+      {ctx.champion && round.round === ctx.count && <ChampionBanner state={ctx.champion} />}
     </Box>
   );
 }
+
+// The connectors of a round draw in after the round before it, one step of the draw each, so the whole bracket is
+// drawn inside a second (spec #3417, ticket 4/4).
+const DRAW_SPAN_S = 0.8;
 
 function PlacedNode({ node, ctx, desktop }) {
   const place = desktop
@@ -400,23 +481,26 @@ function PlacedNode({ node, ctx, desktop }) {
     : {};
   if (node.kind === 'open') return <OpenSlot week={node.week} place={place} />;
   const path = ctx.paths.get(node.key);
+  const drawDelay = ctx.draw ? ((node.round - 1) * DRAW_SPAN_S) / ctx.count : null;
   if (node.kind === 'bye') {
-    return <ByeBox teamId={node.teamId} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} />}</ByeBox>;
+    return <ByeBox teamId={node.teamId} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} drawDelay={drawDelay} />}</ByeBox>;
   }
-  return <GameBox game={node.game} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} />}</GameBox>;
+  return <GameBox game={node.game} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} drawDelay={drawDelay} />}</GameBox>;
 }
 
 // The lines of a box's join. They are positioned in the box's padding edge, which sits inside its 2px border, so each
 // offset is measured from there. A line is a zero-size box with a border, not a background, so a forced-colours page
 // keeps it.
 const BORDER_PX = 2;
-function Joins({ node, path }) {
+function Joins({ node, path, drawDelay }) {
   const outerTop = node.cy - node.height / 2;
   const middle = node.height / 2 - BORDER_PX - 1;
   const lineSx = (on) => ({
     position: 'absolute', width: `${CONNECTOR_PX}px`, height: 0, borderTop: `2px solid ${on ? PATH_COLOR : CONNECTOR_COLOR}`,
   });
   const joinOn = path.join ? 'true' : undefined;
+  // Only the first bracket a screen shows draws in (drawDelay is set); reduced motion draws it at once in the stylesheet.
+  const drawn = drawDelay == null ? {} : { className: 'draw-in', style: { animationDelay: `${drawDelay}s` } };
   return (
     <>
       {node.parentLinked && (
@@ -424,6 +508,7 @@ function Joins({ node, path }) {
           aria-hidden="true"
           data-connector="out"
           data-on-path={path.out ? 'true' : undefined}
+          {...drawn}
           sx={{ ...lineSx(path.out), left: `calc(100% + ${BORDER_PX}px)`, top: `${middle}px` }}
         />
       )}
@@ -433,6 +518,7 @@ function Joins({ node, path }) {
             aria-hidden="true"
             data-connector="in"
             data-on-path={joinOn}
+            {...drawn}
             sx={{
               position: 'absolute',
               left: `-${CONNECTOR_PX + BORDER_PX + 1}px`,
@@ -446,11 +532,36 @@ function Joins({ node, path }) {
             aria-hidden="true"
             data-connector="in"
             data-on-path={joinOn}
+            {...drawn}
             sx={{ ...lineSx(path.join), left: `-${CONNECTOR_PX + BORDER_PX}px`, top: `${middle}px` }}
           />
         </>
       )}
     </>
+  );
+}
+
+// The CHAMPION banner under the Final column's games (spec #3417, ticket 4/4). It steps in over three frames while it
+// plays; held, it shows whole with no motion. The stylesheet owns both, and reduced motion shows it held.
+function ChampionBanner({ state }) {
+  return (
+    <Box
+      data-testid="bracket-champion"
+      data-state={state}
+      className="champion-banner"
+      sx={{
+        ...pixelSx(16),
+        boxSizing: 'border-box',
+        width: '100%',
+        px: '10px',
+        py: '8px',
+        border: '2px solid var(--ps-ink)',
+        color: 'var(--ps-ink)',
+        textAlign: 'center',
+      }}
+    >
+      CHAMPION
+    </Box>
   );
 }
 
@@ -558,11 +669,16 @@ function TeamRow({
   const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
   // A live score the feed moved plays the Score flash (#3420): the count keys the block, so it remounts and replays.
   const flash = ctx.flashes?.get(`${matchupId}:${sideKey}`) ?? 0;
+  // The box of an advancing Team plays the Score flash when its game turns final on a re-read, and the champion's box
+  // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
+  const boxKey = `${matchupId}:${side.teamId}`;
   return (
     <Box
       data-testid={`bracket-team-${matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
+      className={ctx.flashing.has(boxKey) ? 'scored' : undefined}
+      onAnimationEnd={(event) => { if (event.target === event.currentTarget) ctx.endFlash(boxKey); }}
       {...hoverRow(ctx, side.teamId)}
     >
       <Row

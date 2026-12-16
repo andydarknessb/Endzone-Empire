@@ -63,7 +63,23 @@ export const BRACKET = {
   },
 };
 
-export async function setupBracketFixture(page: Page, { theme }: { theme: 'light' | 'dark' }) {
+// The same bracket once the season is over: round two's games are final, the Final is played and 201 is champion. The
+// CHAMPION moment (spec #3417, ticket 4/4) plays on the first visit of a fresh browser context.
+export const COMPLETE_BRACKET = {
+  ...BRACKET,
+  championTeamId: 201,
+  playoff: {
+    seeds,
+    rounds: [
+      BRACKET.playoff.rounds[0],
+      { ...BRACKET.playoff.rounds[1], games: [game(803, 201, 206, 88.2, 61.5, 201), game(804, 202, 205, 74.9, 70.3, 202)] },
+      { round: 3, week: REGULAR_WEEKS + 3, games: [game(805, 201, 202, 90.1, 77.4, 201)], byeTeamIds: [] },
+    ],
+  },
+};
+
+export async function setupBracketFixture(page: Page, { theme, complete = false }: { theme: 'light' | 'dark'; complete?: boolean }) {
+  const bracket = complete ? COMPLETE_BRACKET : BRACKET;
   await setupLayoutGuard(page);
   await page.addInitScript((t) => {
     try { window.localStorage.setItem('endzone_theme', t); } catch { /* storage blocked: the app falls back to its default */ }
@@ -74,12 +90,12 @@ export async function setupBracketFixture(page: Page, { theme }: { theme: 'light
     if (request.method() !== 'GET') return route.fallback();
     if (pathname === `/api/league/${LEAGUE_ID}`) {
       return json(route, 200, {
-        league: { ...LEAGUE_ROW, season_status: 'playoffs', draft_status: 'complete', current_week: REGULAR_WEEKS + 2, regular_season_weeks: REGULAR_WEEKS, pickem_only: false },
+        league: { ...LEAGUE_ROW, season_status: complete ? 'complete' : 'playoffs', draft_status: 'complete', current_week: REGULAR_WEEKS + 2, regular_season_weeks: REGULAR_WEEKS, pickem_only: false },
         teams: seeds.map((s) => ({ teamId: s.teamId, id: s.teamId, name: s.teamName })),
         viewerTeamId: 201,
       });
     }
-    if (pathname === `/api/league/${LEAGUE_ID}/bracket`) return json(route, 200, BRACKET);
+    if (pathname === `/api/league/${LEAGUE_ID}/bracket`) return json(route, 200, bracket);
     return route.fallback();
   });
 }
