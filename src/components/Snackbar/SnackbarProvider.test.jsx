@@ -2,7 +2,7 @@
 import React from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Dialog, Modal } from '@mui/material';
+import { Dialog, Drawer, Modal } from '@mui/material';
 import { SnackbarProvider, useSnackbar } from './SnackbarProvider';
 
 function Trigger({ options }) {
@@ -426,6 +426,58 @@ describe('inside a modal (#3446)', () => {
     expect(status.closest('[aria-hidden="true"]')).toBeNull();
     expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
     expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+  });
+
+  test('a toast in a drawer is back on the page as the drawer starts to close, with no DOM change to mark it', async () => {
+    function DrawerFlow() {
+      const notify = useSnackbar();
+      const [open, setOpen] = React.useState(true);
+      return (
+        <Drawer open={open} anchor="right" PaperProps={{ role: 'dialog' }}>
+          <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction: jest.fn() })}>fire</button>
+          <button onClick={() => setOpen(false)}>close drawer</button>
+        </Drawer>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <DrawerFlow />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    const status = screen.getByTestId('toast-status');
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    await userEvent.click(screen.getByRole('button', { name: 'close drawer' }));
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  test('a toast in a dialog moves to a dialog opened over it, which hides the first', async () => {
+    function OverFirst() {
+      const notify = useSnackbar();
+      const [second, setSecond] = React.useState(false);
+      return (
+        <>
+          <Dialog open transitionDuration={0}>
+            <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction: jest.fn() })}>fire</button>
+            <button onClick={() => setSecond(true)}>open second</button>
+          </Dialog>
+          <Dialog open={second} transitionDuration={0}>
+            <button>inside second</button>
+          </Dialog>
+        </>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <OverFirst />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    const status = screen.getByTestId('toast-status');
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    await userEvent.click(screen.getByRole('button', { name: 'open second' }));
+    await waitFor(() => expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog')));
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
   });
 
   test('the text lands in the dialog after the region is already there', async () => {

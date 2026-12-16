@@ -31,8 +31,8 @@ const SnackbarContext = createContext(() => {});
 // long enough that a screen reader has registered the clear.
 const ANNOUNCE_DELAY_MS = 120;
 
-// What the provider watches while a toast sits in a dialog: its removal, or a modal hiding it (aria-hidden is set on a
-// closing modal's root at once, before its exit transition).
+// What the provider watches while a toast sits in a dialog: its removal, or a modal hiding it. aria-hidden is set on a
+// modal's root when another modal opens over it or a Drawer or Popover starts to close; a Dialog's comes after its exit.
 const WATCH = { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden'] };
 
 // The dialog a toast raised now should sit in: the last open modal's dialog that assistive tech still reaches. A modal
