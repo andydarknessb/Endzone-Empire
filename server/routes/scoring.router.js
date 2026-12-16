@@ -84,6 +84,7 @@ router.post('/league/:id/matchups', async (req, res) => {
   } catch (error) {
     // The phase refusal (#194) is a 409; map it like the sibling handlers do
     // rather than flattening every failure here into a 500.
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Matchup generation failed:', error);
     res.status(500).json({ error: 'matchup generation failed' });
@@ -106,6 +107,7 @@ router.post('/league/:id/score', async (req, res) => {
     const result = await settleSvc.rescoreLive({ leagueId, season: sw.season, week: sw.week });
     res.json(result);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Matchup scoring failed:', error);
     res.status(500).json({ error: 'matchup scoring failed' });
@@ -169,6 +171,7 @@ router.post('/league/:id/correct-week', async (req, res) => {
     if (error instanceof correction.CorrectionWindowError) {
       return res.status(403).json({ code: error.code, message: error.message });
     }
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     if (isTransientDatabaseError(error)) {
       const attempts = error.databaseAttempts || 1;
@@ -498,6 +501,7 @@ router.post('/league/:id/schedule', async (req, res) => {
     const result = await season.generateRegularSeason({ leagueId });
     res.status(201).json(result);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Season scheduling failed:', error);
     res.status(500).json({ error: 'season scheduling failed' });
@@ -539,6 +543,7 @@ router.post('/league/:id/advance-week', async (req, res) => {
     );
     res.json({ scored, ...advance });
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Advance week failed:', error);
     res.status(500).json({ error: 'failed to advance week' });

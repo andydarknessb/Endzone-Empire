@@ -51,8 +51,10 @@ function intParam(value) {
  * Body for a service error: the message, plus the joinability reason
  * ('draft-started' | 'season-complete') when the refusal has one, so a
  * client can choose its copy from the reason rather than the message text.
+ * A coded refusal (LEAGUE_BUSY) is { code, message } (ADR 0032).
  */
 function serviceErrorBody(error) {
+  if (error.code) return { code: error.code, message: error.message };
   return error.reason ? { error: error.message, reason: error.reason } : { error: error.message };
 }
 
@@ -469,6 +471,7 @@ router.post('/:id/co-commissioners', async (req, res) => {
   try {
     res.json(await grantCoCommissioner({ leagueId, userId: req.user.id, targetTeamId }));
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error granting co-commissioner', error);
     res.status(500).json({ error: 'failed to grant co-commissioner' });
@@ -485,6 +488,7 @@ router.delete('/:id/co-commissioners/:userId', async (req, res) => {
   try {
     res.json(await revokeCoCommissioner({ leagueId, userId: req.user.id, targetUserId }));
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error revoking co-commissioner', error);
     res.status(500).json({ error: 'failed to revoke co-commissioner' });
