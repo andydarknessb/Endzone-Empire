@@ -33,7 +33,8 @@ const ANNOUNCE_DELAY_MS = 120;
 
 // What the provider watches for its whole life: a modal opening, closing or hiding another. aria-hidden is set on a
 // modal's root when another modal opens over it or a Drawer or Popover starts to close; a Dialog's comes after its exit.
-const WATCH = { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden'] };
+// A closed modal's exit ends with MuiModal-hidden, a class change, so class is watched too (#3461).
+const WATCH = { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden', 'class'] };
 
 // The dialog a toast should sit in now: the topmost modal's dialog that assistive tech reaches. A modal hides everything
 // outside it (aria-hidden) and its focus trap pulls Tab back in, so a toast left in the app root is neither announced

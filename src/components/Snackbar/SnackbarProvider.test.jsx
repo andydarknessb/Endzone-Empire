@@ -803,4 +803,24 @@ describe('a closed keepMounted drawer (#3459)', () => {
     view.rerender(tree({ drawerOpen: false }));
     await waitFor(() => expect(status.closest('.MuiModal-root')).toBeNull());
   });
+
+  test('(F) a toast in a drawer that closes over an open dialog moves into the dialog once the drawer has exited', async () => {
+    const view = render(tree({ dialogOpen: true, drawerOpen: false }));
+    view.rerender(tree({ dialogOpen: true, drawerOpen: true }));
+    const drawerRoot = screen.getByText('inside drawer', { hidden: true }).closest('.MuiModal-root');
+    const dialogRoot = screen.getByText('inside dialog', { hidden: true }).closest('.MuiModal-root');
+    // Precondition: the open drawer hides the Dialog beneath it.
+    expect(dialogRoot).toHaveAttribute('aria-hidden', 'true');
+    // A 60 s dwell keeps the toast up across the whole waitFor window, so no auto-hide moves it.
+    act(() => handle.notify('Saved', { duration: 60000 }));
+    const status = screen.getByTestId('toast-status');
+    // Precondition: the toast is hosted in the drawer paper.
+    expect(status.closest('.MuiModal-root')).toBe(drawerRoot);
+    view.rerender(tree({ dialogOpen: true, drawerOpen: false }));
+    await waitFor(() => expect(drawerRoot).toHaveClass('MuiModal-hidden'));
+    await waitFor(() => expect(status.closest('.MuiModal-root')).toBe(dialogRoot));
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getAllByTestId('toast-status')).toHaveLength(1);
+    expect(screen.getAllByTestId('toast-alert')).toHaveLength(1);
+  });
 });
