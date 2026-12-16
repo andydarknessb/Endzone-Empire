@@ -258,6 +258,22 @@ test('tank01BoxSource: a kick return TD Tank01 already counted in defTD is credi
   assert.equal(liveBox.players.find((p) => p.externalId === '4038946').stats.returnTDs, 1);
 });
 
+test('tank01BoxSource: a kick return TD Tank01 also booked in the returner\'s defTD scores as returnTDs only (w14 LAC@LV, #3435)', () => {
+  const liveBox = tank01BoxSource.fromBox(require('./fixtures/tank01-box-2026-w14-lac-lv-final.json'));
+  const dye = liveBox.players.find((p) => p.externalId === '4038946').stats;
+  assert.equal(dye.returnTDs, 1);
+  assert.equal(dye.idpDefensiveTD, 0);
+});
+
+test('tank01BoxSource: a kick return TD nets out of the returner\'s defTD only, a second defensive TD he really has stays (w14 LAC@LV, #3435)', () => {
+  const box = structuredClone(require('./fixtures/tank01-box-2026-w14-lac-lv-final.json'));
+  box.playerStats['4038946'].Defense.defTD = '2';
+  const liveBox = tank01BoxSource.fromBox(box);
+  const dye = liveBox.players.find((p) => p.externalId === '4038946').stats;
+  assert.equal(dye.returnTDs, 1);
+  assert.equal(dye.idpDefensiveTD, 1);
+});
+
 test('tank01BoxSource: a punt return TD Tank01 left out of defTD is credited to the DEF (w12 NYG@IND, #3411)', () => {
   const liveBox = tank01BoxSource.fromBox(require('./fixtures/tank01-box-2026-w12-nyg-ind-final.json'));
   assert.equal(liveBox.teamDefense.NYG.defensiveTD, 1);
