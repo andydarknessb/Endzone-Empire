@@ -246,6 +246,7 @@ test('espnBoxSource: a blocked-punt return TD the scorer’s defensive row books
   assert.equal(box.teamDefense.PHI.defensiveTD, 1);
   assert.equal(box.teamDefense.DAL.defensiveTD, 0);
   assert.equal(player(box, '4218312').stats.returnTDs, 0, 'Kenny Moore II scores from a defensive row only');
+  assert.equal(player(box, '4218312').stats.idpDefensiveTD, 1, 'Kenny Moore II books the blocked-punt TD on his defensive row');
 });
 
 test('espnBoxSource: a punt return TD and a fumble-return TD in one game are two DEF TDs (401872959 + w5 fumble-return play)', () => {
@@ -262,4 +263,33 @@ test('espnBoxSource: a punt return TD and a fumble-return TD in one game are two
   const box = espnBoxSource.fromSummary(withFumbleReturn, { gameId: '20260927_MIN@TB' });
   assert.equal(box.teamDefense.MIN.defensiveTD, 2);
   assert.equal(box.teamDefense.TB.defensiveTD, 0);
+});
+
+// #3467: an unresolved scorer name (a `Jr.` on the play text that the box lacks)
+// matches the team's defensive TDs, so a booked TD is one DEF TD and not two.
+test('espnBoxSource: an unresolved kickoff-return scorer whose defensive row books the TD is one DEF TD (401873084, Jr. on the play text)', () => {
+  const withSuffix = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w12-atl-min-final.json')));
+  const play = withSuffix.scoringPlays.find((p) => p.text === 'Myles Price 99 Yd Kickoff Return (Will Reichard Kick)');
+  play.text = 'Myles Price Jr. 99 Yd Kickoff Return (Will Reichard Kick)';
+  const box = espnBoxSource.fromSummary(withSuffix, { gameId: '20261129_ATL@MIN' });
+  assert.equal(box.teamDefense.MIN.defensiveTD, 1);
+  assert.equal(box.teamDefense.ATL.defensiveTD, 0);
+});
+
+test('espnBoxSource: an unresolved punt-return scorer whose defensive row books nothing still credits the DEF once (401872959, Jr. on the play text)', () => {
+  const withSuffix = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w3-min-tb-final.json')));
+  const play = withSuffix.scoringPlays.find((p) => p.text === 'Myles Price 86 Yd Punt Return (Will Reichard Kick)');
+  play.text = 'Myles Price Jr. 86 Yd Punt Return (Will Reichard Kick)';
+  const box = espnBoxSource.fromSummary(withSuffix, { gameId: '20260927_MIN@TB' });
+  assert.equal(box.teamDefense.MIN.defensiveTD, 1);
+  assert.equal(box.teamDefense.TB.defensiveTD, 0);
+});
+
+test('espnBoxSource: two kickoff return TDs by one scorer whose row books one are two DEF TDs (401873084 + clone)', () => {
+  const twice = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w12-atl-min-final.json')));
+  const first = twice.scoringPlays.find((p) => p.text === 'Myles Price 99 Yd Kickoff Return (Will Reichard Kick)');
+  twice.scoringPlays.push(JSON.parse(JSON.stringify(first)));
+  const box = espnBoxSource.fromSummary(twice, { gameId: '20261129_ATL@MIN' });
+  assert.equal(box.teamDefense.MIN.defensiveTD, 2);
+  assert.equal(player(box, '4430656').stats.returnTDs, 1, 'Myles Price keeps one return TD: the box row');
 });
