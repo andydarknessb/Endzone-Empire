@@ -409,7 +409,7 @@ test('keeps the start confirmation open with the API error when starting fails',
   await userEvent.click(screen.getByRole('button', { name: 'Start now' }));
 
   const dialog = screen.getByRole('dialog', { name: 'Start draft now?' });
-  expect(await within(dialog).findByText('Every team must be ready.')).toBeInTheDocument();
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Every team must be ready.');
   expect(within(dialog).getByRole('button', { name: 'Start now' })).toBeEnabled();
   expect(apiClient.post).toHaveBeenCalledTimes(1);
 });
@@ -436,7 +436,7 @@ test('uses a successful schedule PUT as the baseline when the follow-up refetch 
   await userEvent.click(screen.getByRole('checkbox', { name: /confirm this draft date and time/i }));
   await userEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
 
-  expect(await screen.findByText('Draft schedule saved')).toBeInTheDocument();
+  expect(await findToast('Draft schedule saved')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText('Draft date')).toHaveValue(inputValue));
   await userEvent.click(screen.getByRole('tab', { name: 'Timer' }));
   expect(screen.queryByText(/You have unsaved changes/)).not.toBeInTheDocument();
@@ -506,6 +506,6 @@ test('a start refusal carrying a code beside a message shows the message, not th
   await userEvent.click(screen.getByRole('button', { name: 'Start now' }));
 
   const dialog = screen.getByRole('dialog', { name: 'Start draft now?' });
-  expect(await within(dialog).findByText('Every team must be ready.')).toBeInTheDocument();
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Every team must be ready.');
   expect(screen.queryByText('DRAFT_NOT_READY')).not.toBeInTheDocument();
 });
