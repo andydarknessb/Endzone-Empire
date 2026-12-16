@@ -1,8 +1,8 @@
 /* eslint-disable testing-library/no-node-access, testing-library/prefer-presence-queries -- the cursor, fill and live-region facts are DOM structure, which Testing Library has no query for */
 import React from 'react';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Dialog, Drawer, Modal } from '@mui/material';
+import { Dialog, Drawer, Menu, MenuItem, Modal } from '@mui/material';
 import { SnackbarProvider, useSnackbar } from './SnackbarProvider';
 
 function Trigger({ options }) {
@@ -371,7 +371,7 @@ describe('inside a modal (#3446)', () => {
   });
 
   test('with no modal, or a modal with no dialog element, the toast stays out of any dialog and throws nothing', async () => {
-    // Known gap (#3456): a modal with no dialog element hides the toast it gets. This asserts only that nothing throws.
+    // A modal with no dialog element and no dialog beneath it leaves the toast inline: nothing can host it (#3456 ruling). This asserts only that nothing throws.
     const { unmount } = render(
       <SnackbarProvider>
         <Trigger />
@@ -517,5 +517,173 @@ describe('inside a modal (#3446)', () => {
     const texted = records.findIndex((r) => r.target === status || r.target.parentNode === status);
     expect(moved).toBeGreaterThanOrEqual(0);
     expect(texted).toBeGreaterThan(moved);
+  });
+});
+
+describe('modal opened after, popover over a dialog (#3456)', () => {
+  // A Dialog with a fire button, and a Menu anchored on that button, open while menuOpen is set.
+  function MenuFlow({ menuOpen, onAction }) {
+    const notify = useSnackbar();
+    const [anchor, setAnchor] = React.useState(null);
+    return (
+      <Dialog open transitionDuration={0}>
+        <button ref={setAnchor} onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction })}>fire</button>
+        <Menu open={menuOpen && Boolean(anchor)} anchorEl={anchor} transitionDuration={0}>
+          <MenuItem>Item</MenuItem>
+        </Menu>
+      </Dialog>
+    );
+  }
+
+  function DialogFlow({ dialogOpen, onAction }) {
+    return (
+      <Dialog open={dialogOpen} transitionDuration={0}>
+        <Trigger options={{ actionLabel: 'Undo', onAction }} />
+      </Dialog>
+    );
+  }
+
+  // A fire button on the page, and a Dialog that opens and closes by prop.
+  function LaterFlow({ dialogOpen, onAction }) {
+    const notify = useSnackbar();
+    return (
+      <>
+        <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction })}>fire</button>
+        <Dialog open={dialogOpen} transitionDuration={0}>
+          <p>Nothing to do</p>
+        </Dialog>
+      </>
+    );
+  }
+
+  // One pair of regions however many times the toast moved (#3456 (C)).
+  function expectOneRegionPair() {
+    expect(screen.getAllByTestId('toast-status')).toHaveLength(1);
+    expect(screen.getAllByTestId('toast-alert')).toHaveLength(1);
+  }
+
+  // Each node sits in the dialog and outside every aria-hidden subtree, so it is announced and reachable.
+  function expectReachableIn(dialog, nodes) {
+    for (const node of nodes) {
+      expect(node.closest('[role="dialog"]')).toBe(dialog);
+      expect(node.closest('[aria-hidden="true"]')).toBeNull();
+    }
+  }
+
+  test('(A) a toast raised while a Menu is open over a dialog sits in that dialog, and is reachable once the Menu closes', async () => {
+    const onAction = jest.fn();
+    const { rerender } = render(
+      <SnackbarProvider>
+        <MenuFlow menuOpen onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await screen.findByRole('menu');
+    // The open Menu hides the Dialog, so userEvent and role queries cannot reach the fire button.
+    fireEvent.click(screen.getByText('fire'));
+    expectOneRegionPair();
+    rerender(
+      <SnackbarProvider>
+        <MenuFlow menuOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expectReachableIn(screen.getByRole('dialog'), [undo, screen.getByTestId('toast-status'), screen.getByTestId('toast-alert')]);
+    expectOneRegionPair();
+    await userEvent.click(undo);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  test('(A2) a toast raised in the dialog stays there when a Menu opens over it, and is reachable once the Menu closes', async () => {
+    const onAction = jest.fn();
+    const { rerender } = render(
+      <SnackbarProvider>
+        <MenuFlow menuOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    rerender(
+      <SnackbarProvider>
+        <MenuFlow menuOpen onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await screen.findByRole('menu');
+    expect(screen.getByTestId('toast-status').closest('[role="dialog"]')).toBe(dialog);
+    expectOneRegionPair();
+    rerender(
+      <SnackbarProvider>
+        <MenuFlow menuOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expectReachableIn(dialog, [undo, screen.getByTestId('toast-status'), screen.getByTestId('toast-alert')]);
+    expectOneRegionPair();
+    await userEvent.click(undo);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  test('(B) a toast raised before a dialog opens moves into it, re-announces, and goes back to the page when the dialog closes', async () => {
+    const onAction = jest.fn();
+    const { rerender } = render(
+      <SnackbarProvider>
+        <LaterFlow dialogOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    const status = screen.getByTestId('toast-status');
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    rerender(
+      <SnackbarProvider>
+        <LaterFlow dialogOpen onAction={onAction} />
+      </SnackbarProvider>
+    );
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expectReachableIn(screen.getByRole('dialog'), [undo, status, screen.getByTestId('toast-alert')]);
+    expectOneRegionPair();
+    expect(onAction).not.toHaveBeenCalled();
+    // The move clears the region, then sets its sentence again after a beat.
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+    rerender(
+      <SnackbarProvider>
+        <LaterFlow dialogOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const back = screen.getByRole('button', { name: 'Undo' });
+    expect(back.closest('[role="dialog"]')).toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
+    expectOneRegionPair();
+    await userEvent.click(back);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  test('(D) a toast dismissed in a dialog stays watched, so the regions come back to the page when the dialog closes', async () => {
+    const onAction = jest.fn();
+    const { rerender } = render(
+      <SnackbarProvider>
+        <DialogFlow dialogOpen onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    const status = screen.getByTestId('toast-status');
+    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss notification' }));
+    rerender(
+      <SnackbarProvider>
+        <DialogFlow dialogOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.body).toContainElement(status);
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    expectOneRegionPair();
   });
 });
