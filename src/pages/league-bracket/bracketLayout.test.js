@@ -1,4 +1,4 @@
-import { layoutBracket, ROW_PX } from './bracketLayout';
+import { layoutBracket, pathOf, ROW_PX } from './bracketLayout';
 
 const game = (matchupId, homeTeamId, awayTeamId, advancedTeamId = null) => ({
   matchupId, homeTeamId, awayTeamId, homeScore: 0, awayScore: 0, final: advancedTeamId != null, advancedTeamId,
@@ -12,6 +12,19 @@ const SIX_TEAM_ROUNDS = [
 ];
 
 const byKey = (layout) => Object.fromEntries(layout.nodes.map((node) => [node.key, node]));
+
+test('pathOf lights a Team\'s boxes, the stub each carries into the box it feeds, and the join that box takes', () => {
+  const layout = layoutBracket(SIX_TEAM_ROUNDS);
+  const paths = pathOf(layout.nodes, new Set([6]));
+
+  // Team 6 wins game 1 and plays game 3: game 1 carries its stub into game 3, which takes the join.
+  expect(paths.get('g1')).toEqual({ box: true, out: true, join: false });
+  expect(paths.get('g3')).toEqual({ box: true, out: false, join: true });
+  // Game 2 and the byes of Teams 1 and 2 are off Team 6's path: Team 1's bye feeds game 3 but holds no Team 6 box.
+  expect(paths.get('g2')).toEqual({ box: false, out: false, join: false });
+  expect(paths.get('b1-2')).toEqual({ box: false, out: false, join: false });
+  expect(paths.get('b1-1')).toEqual({ box: false, out: false, join: false });
+});
 
 test('the six-Team bracket takes four rows, and each game sits midway between the boxes that feed it', () => {
   const layout = layoutBracket(SIX_TEAM_ROUNDS);

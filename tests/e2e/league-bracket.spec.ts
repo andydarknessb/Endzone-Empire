@@ -145,6 +145,52 @@ for (const theme of THEMES) {
   }
 }
 
+// The path highlight (#3420) at 1440: a Tab into a game box lights the paths of both its Teams, and the focus ring
+// stays on the box. Game 803 is Team 201 (the viewer) against Team 206, so 801 (Team 206's round one) lights with it,
+// and 804 (Teams 202 and 205) stays dark.
+test('Bracket 1440 dark: tabbing to a game box lights the paths of both its Teams and keeps the focus ring', async ({ page }) => {
+  await open(page, 'desktop', 'dark');
+
+  const target = page.getByTestId('bracket-game-803');
+  for (let i = 0; i < 200 && !(await target.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+
+  await expect(target).toHaveAttribute('data-on-path', 'true');
+  await expect(page.getByTestId('bracket-game-801')).toHaveAttribute('data-on-path', 'true');
+  await expect(page.getByTestId('bracket-game-804')).not.toHaveAttribute('data-on-path', 'true');
+  await expect(page.getByTestId('bracket-game-801').locator('[data-connector="out"]')).toHaveAttribute('data-on-path', 'true');
+
+  const ring = await target.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { outline: style.outlineStyle, width: style.outlineWidth, halo: style.boxShadow };
+  });
+  expect(ring.outline).toBe('solid');
+  expect(ring.width).toBe('3px');
+  expect(ring.halo).not.toBe('none');
+
+  expectPlaySelect(await probe(page));
+});
+
+// A mouse press focuses a game link too, but only keyboard focus lights a path (#3420). The press holds the focus and
+// then leaves the box, so the pointer's hover is gone and only the focus could light it: 804 (Teams 202 and 205) stays
+// dark.
+test('Bracket 1440 dark: a mouse press focuses a game box and does not light its paths', async ({ page }) => {
+  await open(page, 'desktop', 'dark');
+
+  const game = page.getByTestId('bracket-game-804');
+  const box = await game.boundingBox();
+  if (!box) throw new Error('game 804 has no box');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(0, 0);
+
+  await expect(game).toBeFocused();
+  await expect(game).not.toHaveAttribute('data-on-path', 'true');
+  await expect(page.getByTestId('bracket-game-801')).not.toHaveAttribute('data-on-path', 'true');
+});
+
 // Permanent negative control: a sideways-scrolling element must trip the width predicate, so a green run above
 // cannot come from a probe that can never go red.
 test('negative control: an overwide element trips the scrollWidth predicate', async ({ page }) => {

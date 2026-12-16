@@ -1,4 +1,6 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, {
+  useCallback, useEffect, useId, useMemo, useRef, useState,
+} from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
@@ -9,8 +11,9 @@ import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../share
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { useLeague } from '../../hooks/useLeague';
+import { useWeekMatchups } from '../../entities/matchup';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
-import { layoutBracket, ROW_PX } from './bracketLayout';
+import { layoutBracket, pathOf, ROW_PX } from './bracketLayout';
 
 /*
  * BELOW-ISLAND EDGES, each named with its reason:
@@ -26,6 +29,8 @@ const VIEW_CONSOLATION = 'consolation';
 // Half the gap between two round columns: each connector stub spans it.
 const CONNECTOR_PX = 12;
 const CONNECTOR_COLOR = 'var(--ps-rule)';
+// A box or line on a lit path (#3420): Ink, which reads on both themes.
+const PATH_COLOR = 'var(--ps-ink)';
 
 /**
  * The Bracket screen, on `/league/:leagueId/bracket` (fantasy Leagues only). Read-only: it draws what
@@ -35,7 +40,15 @@ const CONNECTOR_COLOR = 'var(--ps-rule)';
 export default function LeagueBracketPage() {
   const { leagueId } = useParams();
   const { league, viewerTeamId, loading: leagueLoading } = useLeague(leagueId);
-  const { bracket, loading, error } = useLeagueBracket(leagueId);
+  const currentWeek = league?.current_week ?? null;
+  const { bracket: read, loading, error } = useLeagueBracket(leagueId, currentWeek);
+  // The current week's games take their scores from that week's Matchups, which open the League's score feed (#3420).
+  const live = useWeekMatchups(leagueId, currentWeek);
+  const bracket = useMemo(
+    () => withLiveScores(read, live.matchups, currentWeek),
+    [read, live.matchups, currentWeek],
+  );
+  const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek);
 
   if (loading || leagueLoading) {
     return (
@@ -78,31 +91,55 @@ export default function LeagueBracketPage() {
       )}
 
       {!error && bracket && (
-        <BracketSection bracket={bracket} league={league} leagueId={leagueId} viewerTeamId={viewerTeamId} />
+        <BracketSection
+          bracket={bracket}
+          league={league}
+          leagueId={leagueId}
+          viewerTeamId={viewerTeamId}
+          flashes={flashes}
+        />
       )}
     </PageShell>
   );
 }
 
-// One plain read per mount. Nothing is cached, so a week advanced a moment ago shows on the next visit.
-function useLeagueBracket(leagueId) {
+// A plain read, never cached, so a week advanced a moment ago shows on the next visit. It is read once per mount and
+// again when the League's current week changes (#3420), so the round an advance settled and the round it created
+// appear without a reload. A re-read keeps the bracket on screen until the new one lands.
+function useLeagueBracket(leagueId, currentWeek) {
   const [state, setState] = useState({ bracket: null, loading: true, error: null });
-  useEffect(() => {
-    let current = true;
-    setState({ bracket: null, loading: true, error: null });
+  const latest = useRef(0);
+  const seenWeek = useRef(null);
+  const read = useCallback(() => {
+    const request = ++latest.current;
     apiClient.get(`/api/league/${leagueId}/bracket`)
-      .then((res) => { if (current) setState({ bracket: res.data, loading: false, error: null }); })
+      .then((res) => { if (request === latest.current) setState({ bracket: res.data, loading: false, error: null }); })
       .catch((err) => {
-        if (current) {
+        if (request === latest.current) {
           setState({ bracket: null, loading: false, error: readHttpFailure(err).message || err?.message || 'Request failed' });
         }
       });
-    return () => { current = false; };
   }, [leagueId]);
+
+  useEffect(() => {
+    seenWeek.current = null;
+    setState({ bracket: null, loading: true, error: null });
+    read();
+  }, [read]);
+
+  // The first week the League row shows is the baseline the bracket was read against, not a change.
+  useEffect(() => {
+    if (currentWeek == null) return;
+    const changed = seenWeek.current != null && seenWeek.current !== currentWeek;
+    seenWeek.current = currentWeek;
+    if (changed) read();
+  }, [currentWeek, read]);
   return state;
 }
 
-function BracketSection({ bracket, league, leagueId, viewerTeamId }) {
+function BracketSection({
+  bracket, league, leagueId, viewerTeamId, flashes,
+}) {
   const [view, setView] = useState(VIEW_PLAYOFFS);
 
   if (!bracket.created) {
@@ -143,18 +180,32 @@ function BracketSection({ bracket, league, leagueId, viewerTeamId }) {
         leagueId={leagueId}
         viewerTeamId={viewerTeamId}
         championTeamId={inConsolation ? null : bracket.championTeamId}
+        flashes={flashes}
       />
     </>
   );
 }
 
-function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, championTeamId }) {
+function BracketFrame({
+  label, bracket, league, leagueId, viewerTeamId, championTeamId, flashes,
+}) {
   const headingId = useId();
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const { rounds, seeds } = bracket;
   const count = rounds.length;
   const seedOf = new Map(seeds.map((s) => [s.teamId, s]));
+  const layout = layoutBracket(rounds);
+  // The path highlight (#3420) is from 900px on a pointer device: a hovered Team and a focused game's two Teams light
+  // their paths on top of the viewer's, which is always lit. On a phone the viewer's path is the only one lit.
+  const [hovered, setHovered] = useState(null);
+  const [focused, setFocused] = useState(null);
+  const highlight = !phone;
+  const litTeams = new Set(viewerTeamId != null ? [viewerTeamId] : []);
+  if (highlight) {
+    if (hovered != null) litTeams.add(hovered);
+    focused?.forEach((teamId) => litTeams.add(teamId));
+  }
   const ctx = {
     leagueId,
     viewerTeamId,
@@ -162,8 +213,12 @@ function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, champion
     count,
     complete: league?.season_status === 'complete',
     championTeamId,
+    flashes,
+    paths: pathOf(layout.nodes, litTeams),
+    highlight,
+    setHovered,
+    setFocused,
   };
-  const layout = layoutBracket(rounds);
   const [picked, setPicked] = useState(() => pickRound(rounds, league));
   const shown = phone ? rounds.filter((r) => r.round === picked) : rounds;
 
@@ -207,6 +262,94 @@ function BracketFrame({ label, bracket, league, leagueId, viewerTeamId, champion
       </Box>
     </Frame>
   );
+}
+
+// A live score as the number the bracket read sends. The Matchups list sends a decimal column as a string ("104.20"),
+// so both screens and the flash's comparison read one figure ("104.2"). A score the list does not state keeps the
+// bracket's.
+function liveFigure(live, bracketFigure) {
+  if (live == null || live === '') return bracketFigure;
+  const figure = Number(live);
+  return Number.isFinite(figure) ? figure : bracketFigure;
+}
+
+// The League's current week's games take their scores from that week's Matchups (#3420), matched by Matchup id. Every
+// other game keeps the scores the bracket read returned, and so does a game the Matchups read holds no score for.
+function withLiveScores(bracket, matchups, week) {
+  if (!bracket || week == null || matchups.length === 0) return bracket;
+  const byId = new Map(matchups.map((m) => [String(m.id), m]));
+  const overlay = (section) => section && {
+    ...section,
+    rounds: section.rounds.map((round) => (round.week !== week ? round : {
+      ...round,
+      games: round.games.map((game) => {
+        const row = byId.get(String(game.matchupId));
+        if (!row) return game;
+        return {
+          ...game,
+          homeScore: liveFigure(row.home.score, game.homeScore),
+          awayScore: liveFigure(row.away.score, game.awayScore),
+        };
+      }),
+    })),
+  };
+  return { ...bracket, playoff: overlay(bracket.playoff), consolation: overlay(bracket.consolation) };
+}
+
+// The games of the League's current week, in both brackets.
+function currentWeekGames(bracket, week) {
+  if (!bracket || week == null) return [];
+  return [bracket.playoff, bracket.consolation]
+    .filter(Boolean)
+    .flatMap((section) => section.rounds.filter((round) => round.week === week).flatMap((round) => round.games));
+}
+
+// The Score flash (#3420): a current-week score that shows a different figure than on its last render plays the flash.
+// A score is compared only once the week's Matchups have landed, so the first load's figures are never a change, and
+// a score first shown does not flash. Each change bumps a count per score block; the count keys the block, so it
+// remounts and the animation plays again (the same remount VersusPanel uses).
+function useScoreFlashes(bracket, loaded, week) {
+  const shown = useRef(new Map());
+  const [flashes, setFlashes] = useState(() => new Map());
+  useEffect(() => {
+    if (!loaded) return;
+    const changed = [];
+    currentWeekGames(bracket, week).forEach((game) => {
+      [['home', game.homeScore], ['away', game.awayScore]].forEach(([side, score]) => {
+        const key = `${game.matchupId}:${side}`;
+        const figure = String(score);
+        const before = shown.current.get(key);
+        if (before !== undefined && before !== figure) changed.push(key);
+        shown.current.set(key, figure);
+      });
+    });
+    if (changed.length > 0) {
+      setFlashes((prev) => {
+        const next = new Map(prev);
+        changed.forEach((key) => next.set(key, (next.get(key) ?? 0) + 1));
+        return next;
+      });
+    }
+  }, [bracket, loaded, week]);
+  return flashes;
+}
+
+// Keyboard focus only (#3420): a mouse press focuses a link too, and a press is no reason to light a path. A browser
+// that cannot match :focus-visible is read as keyboard focus.
+function isKeyboardFocus(element) {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+// A Team's row lights its path on a pointer device from 900px (#3420). A touch tap is not a hover.
+function hoverRow(ctx, teamId) {
+  return {
+    onPointerEnter: (event) => { if (ctx.highlight && event.pointerType !== 'touch') ctx.setHovered(teamId); },
+    onPointerLeave: () => ctx.setHovered(null),
+  };
 }
 
 // The round the phone opens on: the one whose week is the League's current week, else the last round once
@@ -256,40 +399,55 @@ function PlacedNode({ node, ctx, desktop }) {
     }
     : {};
   if (node.kind === 'open') return <OpenSlot week={node.week} place={place} />;
+  const path = ctx.paths.get(node.key);
   if (node.kind === 'bye') {
-    return <ByeBox teamId={node.teamId} ctx={ctx} place={place}>{desktop && <Joins node={node} />}</ByeBox>;
+    return <ByeBox teamId={node.teamId} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} />}</ByeBox>;
   }
-  return <GameBox game={node.game} ctx={ctx} place={place}>{desktop && <Joins node={node} />}</GameBox>;
+  return <GameBox game={node.game} ctx={ctx} place={place} path={path}>{desktop && <Joins node={node} path={path} />}</GameBox>;
 }
 
 // The lines of a box's join. They are positioned in the box's padding edge, which sits inside its 2px border, so each
 // offset is measured from there. A line is a zero-size box with a border, not a background, so a forced-colours page
 // keeps it.
 const BORDER_PX = 2;
-function Joins({ node }) {
+function Joins({ node, path }) {
   const outerTop = node.cy - node.height / 2;
   const middle = node.height / 2 - BORDER_PX - 1;
-  const lineSx = { position: 'absolute', width: `${CONNECTOR_PX}px`, height: 0, borderTop: `2px solid ${CONNECTOR_COLOR}` };
+  const lineSx = (on) => ({
+    position: 'absolute', width: `${CONNECTOR_PX}px`, height: 0, borderTop: `2px solid ${on ? PATH_COLOR : CONNECTOR_COLOR}`,
+  });
+  const joinOn = path.join ? 'true' : undefined;
   return (
     <>
       {node.parentLinked && (
-        <Box aria-hidden="true" data-connector="out" sx={{ ...lineSx, left: `calc(100% + ${BORDER_PX}px)`, top: `${middle}px` }} />
+        <Box
+          aria-hidden="true"
+          data-connector="out"
+          data-on-path={path.out ? 'true' : undefined}
+          sx={{ ...lineSx(path.out), left: `calc(100% + ${BORDER_PX}px)`, top: `${middle}px` }}
+        />
       )}
       {node.joinFrom != null && (
         <>
           <Box
             aria-hidden="true"
             data-connector="in"
+            data-on-path={joinOn}
             sx={{
               position: 'absolute',
               left: `-${CONNECTOR_PX + BORDER_PX + 1}px`,
               top: `${node.joinFrom - outerTop - BORDER_PX}px`,
               width: 0,
               height: `${node.joinTo - node.joinFrom}px`,
-              borderLeft: `2px solid ${CONNECTOR_COLOR}`,
+              borderLeft: `2px solid ${path.join ? PATH_COLOR : CONNECTOR_COLOR}`,
             }}
           />
-          <Box aria-hidden="true" data-connector="in" sx={{ ...lineSx, left: `-${CONNECTOR_PX + BORDER_PX}px`, top: `${middle}px` }} />
+          <Box
+            aria-hidden="true"
+            data-connector="in"
+            data-on-path={joinOn}
+            sx={{ ...lineSx(path.join), left: `-${CONNECTOR_PX + BORDER_PX}px`, top: `${middle}px` }}
+          />
         </>
       )}
     </>
@@ -316,17 +474,25 @@ function OpenSlot({ week, place }) {
   );
 }
 
-function GameBox({ game, ctx, place, children }) {
+function GameBox({
+  game, ctx, place, path, children,
+}) {
   const home = sideOf(game.homeTeamId, ctx);
   const away = sideOf(game.awayTeamId, ctx);
 
   // The link's name is its printed text: the seeds, Teams, scores and the advance mark. A separate aria-label
   // would have to repeat those words, and axe's label-content-name-mismatch rule checks it against them.
+  // Focus lights the paths of both its Teams (#3420); the link still goes to the same place.
   return (
     <Box
       component={Link}
       to={`/league/${ctx.leagueId}/matchups/${game.matchupId}`}
       data-testid={`bracket-game-${game.matchupId}`}
+      data-on-path={path.box ? 'true' : undefined}
+      onFocus={(event) => {
+        if (ctx.highlight && isKeyboardFocus(event.currentTarget)) ctx.setFocused([game.homeTeamId, game.awayTeamId]);
+      }}
+      onBlur={() => ctx.setFocused(null)}
       sx={{
         ...place,
         position: place.position ?? 'relative',
@@ -334,31 +500,33 @@ function GameBox({ game, ctx, place, children }) {
         display: 'flex',
         flexDirection: 'column',
         minHeight: '44px',
-        border: '2px solid var(--ps-rule)',
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
         color: 'var(--ps-ink)',
         textDecoration: 'none',
       }}
     >
-      <TeamRow matchupId={game.matchupId} side={home} score={game.homeScore} game={game} ctx={ctx} />
-      <TeamRow matchupId={game.matchupId} side={away} score={game.awayScore} game={game} ctx={ctx} divided />
+      <TeamRow matchupId={game.matchupId} side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
+      <TeamRow matchupId={game.matchupId} side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
       {children}
     </Box>
   );
 }
 
 function ByeBox({
-  teamId, ctx, place, children,
+  teamId, ctx, place, path, children,
 }) {
   const side = sideOf(teamId, ctx);
   return (
     <Box
       data-testid={`bracket-bye-${teamId}`}
+      data-on-path={path.box ? 'true' : undefined}
+      {...hoverRow(ctx, teamId)}
       sx={{
         ...place,
         position: place.position ?? 'relative',
         boxSizing: 'border-box',
         minHeight: '44px',
-        border: '2px solid var(--ps-rule)',
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -379,7 +547,7 @@ function ByeBox({
 }
 
 function TeamRow({
-  matchupId, side, score, game, ctx, divided = false,
+  matchupId, side, sideKey, score, game, ctx, divided = false,
 }) {
   const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
@@ -388,11 +556,14 @@ function TeamRow({
   // The tag's default ink (ps-ink) reads about 2:1 on the viewer's Play-blue row in the light theme, so the tag takes
   // the row's own ink.
   const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
+  // A live score the feed moved plays the Score flash (#3420): the count keys the block, so it remounts and replays.
+  const flash = ctx.flashes?.get(`${matchupId}:${sideKey}`) ?? 0;
   return (
     <Box
       data-testid={`bracket-team-${matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
+      {...hoverRow(ctx, side.teamId)}
     >
       <Row
         side={side}
@@ -403,7 +574,13 @@ function TeamRow({
           <>
             {viewer && <YouTag />}
             {mark}
-            <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{score}</span>
+            <span
+              key={flash}
+              className={flash > 0 ? 'scored' : undefined}
+              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}
+            >
+              {score}
+            </span>
           </>
         )}
       />
