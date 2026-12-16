@@ -320,6 +320,26 @@ describe('inside a modal (#3446)', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
+  test('a toast raised as its dialog starts to close is back on the page, and announced again', async () => {
+    function ClosingFlow() {
+      const notify = useSnackbar();
+      const [open, setOpen] = React.useState(true);
+      return (
+        <Dialog open={open}>
+          <button onClick={() => { notify('Hello there', { actionLabel: 'Undo', onAction: jest.fn() }); setOpen(false); }}>fire</button>
+        </Dialog>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <ClosingFlow />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
+    expect(screen.getByTestId('toast-status').closest('[aria-hidden="true"]')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('toast-status')).toHaveTextContent('Hello there. Undo available.'));
+  });
+
   test('a toast raised from a dialog stacked over another sits in the top one', async () => {
     const onAction = jest.fn();
     function Stacked() {
