@@ -350,7 +350,7 @@ Individual defensive players (DL, LB, DB) rostered as themselves rather than
 rolled up into a DEF. An interception-return touchdown counts as both an
 interception and a defensive TD (`idp.interception` +
 `idp.interceptionReturnYards` + `idp.defensiveTD`), the same convention the
-team DEF row uses for the same play (ruling, issue #1386). A kick or punt return touchdown is the returner's `returnTDs` and not his `idp.defensiveTD`, even when Tank01 also books it in his defTD (ruling, issue #3435).
+team DEF row uses for the same play (ruling, issue #1386). A kick or punt return touchdown is the returner's `returnTDs` and not his `idp.defensiveTD`, even when the Tank01 box or the ESPN box also books it in his defTD (ruling, issue #3435).
 _Avoid_: defensive player
 
 **Slate**:
