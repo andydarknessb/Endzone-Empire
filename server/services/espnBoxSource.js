@@ -533,6 +533,10 @@ function fromSummary(summary, { gameId } = {}) {
   const players = [];
   for (const p of roster.players.values()) {
     const stats = { ...p.stats };
+    // A kick or punt return TD scores as the returner's returnTDs only (ruling, #3435). Netted
+    // after readScoreSummaryLines has read the un-netted figure for the DEF credit.
+    // shortcut: a man with an interception- or fumble-return TD plus a return TD ESPN left off his defensive row loses one defensive TD until the nflverse correction restores it, upgrade when a captured box shows ESPN's split (net only the return TDs his defensive row booked)
+    stats.idpDefensiveTD = Math.max(stats.idpDefensiveTD - stats.returnTDs, 0);
     players.push({ externalId: p.externalId, stats });
   }
 

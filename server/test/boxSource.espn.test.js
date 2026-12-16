@@ -230,6 +230,7 @@ test('espnBoxSource: a kickoff return TD the defensive row does not book credits
   assert.equal(box.teamDefense.BAL.defensiveTD, 1);
   assert.equal(box.teamDefense.CAR.defensiveTD, 0);
   assert.equal(player(box, '4696882').stats.returnTDs, 1, 'Devontez Walker keeps his return TD');
+  assert.equal(player(box, '4696882').stats.idpDefensiveTD, 0, 'no defensive row TD to net, and never negative');
 });
 
 test('espnBoxSource: a kickoff return TD the scorer’s defensive row also books is one DEF TD (401873084)', () => {
@@ -238,6 +239,23 @@ test('espnBoxSource: a kickoff return TD the scorer’s defensive row also books
   assert.equal(box.teamDefense.MIN.defensiveTD, 1);
   assert.equal(box.teamDefense.ATL.defensiveTD, 0);
   assert.equal(player(box, '4430656').stats.returnTDs, 1, 'Myles Price keeps his return TD');
+  assert.equal(player(box, '4430656').stats.idpDefensiveTD, 0, 'his return TD is returnTDs only, not his defensive TD (#3435)');
+});
+
+// #3471: a return TD the returner's defensive row also books is his returnTDs, so
+// the second booking is what he keeps as idpDefensiveTD; the DEF is still credited once.
+test('espnBoxSource: a kickoff return TD on a row that books two defensive TDs keeps one as idpDefensiveTD (401873084 clone)', () => {
+  const twoBooked = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w12-atl-min-final.json')));
+  const minSide = twoBooked.boxscore.players.find((side) => side.team.abbreviation === 'MIN');
+  const defense = minSide.statistics.find((group) => group.name === 'defensive');
+  const price = defense.athletes.find((a) => a.athlete.id === '4430656');
+  price.stats[defense.keys.indexOf('defensiveTouchdowns')] = '2';
+  const box = espnBoxSource.fromSummary(twoBooked, { gameId: '20261129_ATL@MIN' });
+  const pricePlayer = player(box, '4430656');
+  assert.equal(pricePlayer.stats.returnTDs, 1);
+  assert.equal(pricePlayer.stats.idpDefensiveTD, 1, 'two booked defensive TDs less the one return TD');
+  assert.equal(box.teamDefense.MIN.defensiveTD, 2);
+  assert.equal(box.teamDefense.ATL.defensiveTD, 0);
 });
 
 test('espnBoxSource: a blocked-punt return TD the scorer’s defensive row books is one DEF TD (401873080)', () => {
