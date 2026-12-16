@@ -1,4 +1,5 @@
 import { renderHook, act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import apiClient from '../../../api/apiClient';
@@ -88,6 +89,7 @@ describe('useAddPlayer', () => {
     expect(outcome).toEqual({ ok: false, message: 'Roster is full' });
     expect(onDone).not.toHaveBeenCalled();
     expect(apiClient.post).not.toHaveBeenCalledWith(expect.stringContaining('undo-drop'), expect.anything());
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   // Formal review round 1, f2: the drop already committed by the time the add
@@ -110,24 +112,116 @@ describe('useAddPlayer', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/api/team/roster/20/undo-drop', { leagueId: 4 });
     expect(outcome).toEqual({ ok: false, message: 'Player already claimed' });
     expect(onDone).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
-  // The recovery call's own failure must never mask the original add error.
-  test('an undo-drop that itself fails still reports the original add failure', async () => {
-    apiClient.delete.mockResolvedValue({});
-    apiClient.post.mockImplementation((url) => {
-      if (url === '/api/team/roster/9') return Promise.reject({ response: { data: { message: 'Player already claimed' } } });
-      if (url === '/api/team/roster/20/undo-drop') return Promise.reject(new Error('undo window expired'));
-      return Promise.resolve({});
-    });
-    const { result } = renderHook(() => useAddPlayer({ leagueId: 4 }), { wrapper });
+  // An undo-drop that fails after the drop committed: the manager is told the
+  // drop stood, and Undo (on screen 20 s) retries the undo-drop by hand.
+  describe('a failed add after a drop, when the undo-drop also fails', () => {
+    const claimed = { response: { data: { message: 'Player already claimed' } } };
+    const busy = { response: { status: 503, data: { error: 'This League is busy. Try again in a moment.' } } };
 
-    let outcome;
-    await act(async () => {
-      outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+    test('the add refusal gets the drop-stood sentence, Undo on the toast, and one re-read', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post.mockImplementation((url) => {
+        if (url === '/api/team/roster/9') return Promise.reject(claimed);
+        if (url === '/api/team/roster/20/undo-drop') return Promise.reject(new Error('undo window expired'));
+        return Promise.resolve({});
+      });
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      const message = 'Player already claimed. The player you dropped is off your roster. Undo can bring them back.';
+      expect(outcome).toEqual({ ok: false, message });
+      expect(screen.getByTestId('toast-alert')).toHaveTextContent(message);
+      expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(onDone).toHaveBeenCalledTimes(1);
     });
 
-    expect(outcome).toEqual({ ok: false, message: 'Player already claimed' });
+    test('a busy League refusing the add and the undo keeps the busy sentence, with no doubled full stop', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post.mockImplementation((url) => {
+        if (url === '/api/team/roster/9' || url === '/api/team/roster/20/undo-drop') return Promise.reject(busy);
+        return Promise.resolve({});
+      });
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      const message = 'This League is busy. Try again in a moment. The player you dropped is off your roster. Undo can bring them back.';
+      expect(outcome).toEqual({ ok: false, message });
+      expect(screen.getByTestId('toast-alert')).toHaveTextContent(message);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    test('a failing re-read does not replace that message', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post.mockImplementation((url) => {
+        if (url === '/api/team/roster/9' || url === '/api/team/roster/20/undo-drop') return Promise.reject(busy);
+        return Promise.resolve({});
+      });
+      const onDone = jest.fn().mockRejectedValue(new Error('read failed'));
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      expect(outcome).toEqual({
+        ok: false,
+        message: 'This League is busy. Try again in a moment. The player you dropped is off your roster. Undo can bring them back.',
+      });
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    test('tapping Undo re-posts the undo-drop for the dropped player and re-reads; success says nothing', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post
+        .mockRejectedValueOnce(claimed) // the add
+        .mockRejectedValueOnce(new Error('undo window expired')) // the undo-drop that failed
+        .mockResolvedValue({}); // the Undo tap
+      const onDone = jest.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error('read failed'));
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+      expect(apiClient.post).toHaveBeenLastCalledWith('/api/team/roster/20/undo-drop', { leagueId: 4 });
+      expect(apiClient.post).not.toHaveBeenCalledWith('/api/team/roster/9/undo-drop', expect.anything());
+      expect(screen.getByTestId('toast-alert')).not.toHaveTextContent('read failed');
+    });
+
+    test('an Undo the server refuses says so, offers no second Undo, and re-reads once in all', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post
+        .mockRejectedValueOnce(claimed)
+        .mockRejectedValueOnce(new Error('undo window expired'))
+        .mockRejectedValueOnce({ response: { status: 409, data: { error: 'too late to undo; submit a waiver claim instead' } } });
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      await act(async () => {
+        await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(screen.getByTestId('toast-alert')).toHaveTextContent('too late to undo; submit a waiver claim instead'));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument());
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
   });
 
   // #3320: a refused add or chosen drop (409) means the list is stale, so
@@ -214,6 +308,28 @@ describe('useAddPlayer', () => {
       expect(apiClient.post).not.toHaveBeenCalled();
       expect(onDone).toHaveBeenCalledTimes(1);
       expect(outcome).toEqual({ ok: false, message: 'transactions are locked by the commissioner' });
+    });
+
+    test('G: a refused add whose undo-drop also fails re-reads once and says the drop stood', async () => {
+      apiClient.delete.mockResolvedValue({});
+      apiClient.post.mockImplementation((url) => {
+        if (url === '/api/team/roster/9') return Promise.reject(conflict);
+        if (url === '/api/team/roster/20/undo-drop') return Promise.reject(new Error('undo window expired'));
+        return Promise.resolve({});
+      });
+      const onDone = jest.fn().mockResolvedValue();
+      const { result } = renderHook(() => useAddPlayer({ leagueId: 4, onDone }), { wrapper });
+
+      let outcome;
+      await act(async () => {
+        outcome = await result.current.addPlayer({ playerId: 9, dropPlayerId: 20 });
+      });
+
+      expect(outcome).toEqual({
+        ok: false,
+        message: 'player is already rostered in this league. The player you dropped is off your roster. Undo can bring them back.',
+      });
+      expect(onDone).toHaveBeenCalledTimes(1);
     });
 
     // Control: a landed add whose onDone rejects with a 409-shaped error is
