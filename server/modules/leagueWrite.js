@@ -28,7 +28,8 @@ function leagueLockTimeoutMs() {
 }
 
 // The bound covers the lock statement only: it is lifted straight after, so the
-// body's own waits (the Trophy award's, ADR 0070) stay unbounded.
+// body's own waits (the Trophy award's, ADR 0070) stay unbounded. It applies to
+// each lock acquisition, so a waiter behind another can wait up to about twice it (#3442).
 async function lockLeague(client, id) {
   const ms = leagueLockTimeoutMs();
   if (!ms) return (await client.query(LOCK_AND_ADVANCE, [id])).rows[0] || null;
@@ -107,9 +108,10 @@ async function runCheck(check, args) {
  * `label` is the withTransaction label; each call site passes its own (ADR 0033).
  *
  * LEAGUE_LOCK_TIMEOUT_MS (a positive integer, read per call) bounds the wait for the
- * League row. A wait past it rolls the write back and rejects LeagueBusyError (503,
- * code LEAGUE_BUSY), so the client is freed. Unset, the wait is unbounded. A 55P03
- * from the body is not converted.
+ * League row on each lock acquisition, not the whole wait: a waiter behind another
+ * can wait up to about twice it (ADR 0070, 2026-12-15 #3442). A wait past the bound rolls
+ * the write back and rejects LeagueBusyError (503, code LEAGUE_BUSY), so the client
+ * is freed. Unset, the wait is unbounded. A 55P03 from the body is not converted.
  */
 async function leagueWrite({ leagueId, lookup, check, create, db = pool, label, within }, body) {
   if (create && (leagueId != null || lookup || check || within)) {
