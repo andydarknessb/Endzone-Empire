@@ -159,8 +159,8 @@ Postgres applies `lock_timeout` to each lock acquisition separately, not to the 
 
 We decide:
 
-1. The bound is per lock acquisition. A waiter that takes the front of the queue can wait about twice `LEAGUE_LOCK_TIMEOUT_MS`: 4.7 s on production (League 137, a 6 s hold, web release `2e053e73`), and 5.4 s and 5.9 s on local Postgres 17 (nine waiters behind a 6 s and a 12 s hold).
+1. The bound is per lock acquisition. A waiter that takes the front of the queue can wait up to about twice `LEAGUE_LOCK_TIMEOUT_MS`: 4.7 s on production (League 137, a 6 s hold, web release `2e053e73`), and 5.4 s and 5.9 s on local Postgres 17 (nine waiters behind a 6 s and a 12 s hold).
 2. Under a long hold with writes still arriving, this can happen to several waiters in turn, one at a time. Each still waits under about twice the bound.
-3. In each local run eight of nine waiters were refused at 3.0 s, and the ninth waited 5.4 s or 5.9 s. The effect on the pool under that queue was not measured, so this amendment makes no claim about the pool.
+3. In each local run eight of nine waiters were refused at 3.0 s, and the one that took the front waited 5.4 s or 5.9 s. The effect on the pool under that queue was not measured, so this amendment makes no claim about the pool.
 
-A web League write can therefore take about twice the bound to answer, not the bound. The `render.yaml` and `.env.example` comments state the bound as the whole wait; they are carve-out files, and they stay as written until the owner corrects them in a follow-up.
+A web League write can therefore take up to about twice the bound to answer, not the bound. The `render.yaml` and `.env.example` comments state the bound as the whole wait; they are carve-out files.
