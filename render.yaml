@@ -94,9 +94,12 @@ services:
         value: "5000"
       - key: PG_STATEMENT_TIMEOUT_MS
         value: "15000"
-      # A web write that waits more than 3 s for its League row answers 503
-      # LEAGUE_BUSY and gives its pooled client back (#3273, ADR 0070). Web only:
-      # the worker sets nothing, so its League writes wait as before.
+      # A web write that waits more than 3 s on one lock acquisition for its
+      # League row answers 503 LEAGUE_BUSY and gives its pooled client back. The
+      # bound is per acquisition, not the whole wait: a waiter that takes the
+      # front of the queue can wait up to about twice it (#3273, #3442, ADR
+      # 0070). Web only: the worker sets nothing, so its League writes wait as
+      # before.
       - key: LEAGUE_LOCK_TIMEOUT_MS
         value: "3000"
       - key: RAPID_API_KEY
