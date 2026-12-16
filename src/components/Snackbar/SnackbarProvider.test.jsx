@@ -717,3 +717,90 @@ describe('modal opened after, popover over a dialog (#3456)', () => {
     expectOneRegionPair();
   });
 });
+
+// A closed keepMounted Drawer, as ChatLauncher renders below sm: its paper is role dialog and it hides nothing.
+describe('a closed keepMounted drawer (#3459)', () => {
+  // The real provider's notify, handed out so a case can raise a toast while a Dialog is open over the page.
+  const handle = {};
+  function NotifyHandle() {
+    handle.notify = useSnackbar();
+    return null;
+  }
+  function Overlays({ dialogOpen = false, drawerMounted = true, drawerOpen = false }) {
+    return (
+      <>
+        <Dialog open={dialogOpen} transitionDuration={0}>
+          <button>inside dialog</button>
+        </Dialog>
+        {drawerMounted && (
+          <Drawer variant="temporary" open={drawerOpen} ModalProps={{ keepMounted: true }} PaperProps={{ role: 'dialog' }}>
+            <button>inside drawer</button>
+          </Drawer>
+        )}
+      </>
+    );
+  }
+  const tree = (props) => (
+    <SnackbarProvider>
+      <NotifyHandle />
+      <Overlays {...props} />
+    </SnackbarProvider>
+  );
+  const modalRoots = () => Array.from(document.querySelectorAll('.MuiModal-root'));
+
+  test('(A) a toast raised with no dialog open is not hosted in the closed drawer a closed dialog left behind', async () => {
+    const view = render(tree({ dialogOpen: true, drawerMounted: false }));
+    view.rerender(tree({ dialogOpen: true, drawerMounted: true }));
+    view.rerender(tree({ dialogOpen: false, drawerMounted: true }));
+    await waitFor(() => expect(modalRoots()).toHaveLength(1));
+    // Precondition: MUI left the drawer root with no aria-hidden. A failure here is bad setup, not a passing fix.
+    expect(modalRoots()[0]).not.toHaveAttribute('aria-hidden');
+    act(() => handle.notify('Saved'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('[role="dialog"]')).toBeNull();
+    expect(status.closest('.MuiModal-root')).toBeNull();
+  });
+
+  test('(B) a toast raised over an open dialog goes back to the page when that dialog closes, not into the closed drawer', async () => {
+    const view = render(tree({ dialogOpen: true, drawerMounted: false }));
+    view.rerender(tree({ dialogOpen: true, drawerMounted: true }));
+    act(() => handle.notify('Saved'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
+    view.rerender(tree({ dialogOpen: false, drawerMounted: true }));
+    await waitFor(() => expect(modalRoots()).toHaveLength(1));
+    await waitFor(() => expect(status.closest('.MuiModal-root')).toBeNull());
+    expect(status.closest('[role="dialog"]')).toBeNull();
+  });
+
+  test('(C) a toast raised over an open dialog is hosted in that dialog, past a closed drawer that mounted under it', () => {
+    const view = render(tree({ dialogOpen: true, drawerMounted: false }));
+    view.rerender(tree({ dialogOpen: true, drawerMounted: true }));
+    // Precondition: the drawer root is still aria-hidden, as MUI leaves a closed modal that mounted under an open one.
+    expect(modalRoots()[1]).toHaveAttribute('aria-hidden', 'true');
+    act(() => handle.notify('Saved'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
+  });
+
+  test('(D) a toast raised while the drawer is open is hosted in it, and goes back to the page once the drawer has exited', async () => {
+    const view = render(tree({ drawerOpen: true }));
+    act(() => handle.notify('Saved'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
+    view.rerender(tree({ drawerOpen: false }));
+    await waitFor(() => expect(modalRoots()[0]).toHaveClass('MuiModal-hidden'));
+    expect(status.closest('.MuiModal-root')).toBeNull();
+  });
+
+  test('(E) a toast on the page moves into the chat drawer when it opens, and back when it closes', async () => {
+    const view = render(tree({ drawerOpen: false }));
+    act(() => handle.notify('Saved'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('.MuiModal-root')).toBeNull();
+    view.rerender(tree({ drawerOpen: true }));
+    await waitFor(() => expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog')));
+    view.rerender(tree({ drawerOpen: false }));
+    await waitFor(() => expect(status.closest('.MuiModal-root')).toBeNull());
+  });
+});
