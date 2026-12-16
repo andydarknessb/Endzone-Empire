@@ -320,7 +320,7 @@ describe('inside a modal (#3446)', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
-  test('a toast raised as its dialog starts to close is back on the page, and announced again', async () => {
+  test('a toast raised as its dialog starts to close is back on the page, with its text set there', async () => {
     function ClosingFlow() {
       const notify = useSnackbar();
       const [open, setOpen] = React.useState(true);
@@ -336,8 +336,11 @@ describe('inside a modal (#3446)', () => {
       </SnackbarProvider>
     );
     await userEvent.click(screen.getByRole('button', { name: 'fire' }));
-    expect(screen.getByTestId('toast-status').closest('[aria-hidden="true"]')).toBeNull();
-    await waitFor(() => expect(screen.getByTestId('toast-status')).toHaveTextContent('Hello there. Undo available.'));
+    const status = screen.getByTestId('toast-status');
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(status.closest('[role="dialog"]')).toBeNull();
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
   });
 
   test('a toast raised from a dialog stacked over another sits in the top one', async () => {
@@ -390,6 +393,7 @@ describe('inside a modal (#3446)', () => {
   });
 
   test('a toast in a dialog stacked over another moves to the lower one when the top closes, and is announced again', async () => {
+    const onAction = jest.fn();
     function Stacked() {
       const notify = useSnackbar();
       const [second, setSecond] = React.useState(false);
@@ -399,7 +403,7 @@ describe('inside a modal (#3446)', () => {
             <button onClick={() => setSecond(true)}>open second</button>
           </Dialog>
           <Dialog open={second} transitionDuration={0}>
-            <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction: jest.fn() })}>fire</button>
+            <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction })}>fire</button>
             <button onClick={() => setSecond(false)}>close second</button>
           </Dialog>
         </>
@@ -423,9 +427,13 @@ describe('inside a modal (#3446)', () => {
     await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
     records.push(...observer.takeRecords());
     observer.disconnect();
-    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    const alert = screen.getByTestId('toast-alert');
     expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
+    for (const node of [undo, status, alert]) expect(node.closest('[aria-hidden="true"]')).toBeNull();
     expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+    await userEvent.click(undo);
+    expect(onAction).toHaveBeenCalledTimes(1);
   });
 
   test('a toast in a drawer is back on the page as the drawer starts to close, with no DOM change to mark it', async () => {
@@ -480,7 +488,7 @@ describe('inside a modal (#3446)', () => {
     expect(status.closest('[aria-hidden="true"]')).toBeNull();
   });
 
-  test('the text lands in the dialog after the region is already there', async () => {
+  test('the region is empty as the toast moves into the dialog, and its text lands after the region is there', async () => {
     render(
       <SnackbarProvider>
         <InDialog options={{ actionLabel: 'Undo', onAction: jest.fn() }} />
@@ -489,8 +497,12 @@ describe('inside a modal (#3446)', () => {
     const records = [];
     const observer = new MutationObserver((list) => records.push(...list));
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    await userEvent.click(screen.getByRole('button', { name: 'fire' }));
     const status = screen.getByTestId('toast-status');
+    // Synchronous, so the 120 ms delay cannot elapse before the assertion.
+    act(() => {
+      screen.getByRole('button', { name: 'fire' }).click();
+    });
+    expect(status).toBeEmptyDOMElement();
     await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
     records.push(...observer.takeRecords());
     observer.disconnect();
