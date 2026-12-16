@@ -139,6 +139,12 @@ function fromBox(box) {
     const uncounted = stats.returnTDs - stats.idpDefensiveTD;
     const team = normalizeNflTeam(entry.teamAbv || entry.team);
     if (uncounted > 0 && team) returnTdCredit[team] = (returnTdCredit[team] || 0) + uncounted;
+    // A kick or punt return TD scores as the returner's returnTDs only (ruling, #3435). Netted here,
+    // after the DEF credit above has read the un-netted value.
+    // shortcut: a man with an interception- or fumble-return TD plus a return TD Tank01 left out of
+    // his defTD loses one defensive TD until the nflverse correction restores it, upgrade to netting
+    // only the return TDs his defTD actually counted once a captured box shows Tank01's split.
+    stats.idpDefensiveTD = Math.max(stats.idpDefensiveTD - stats.returnTDs, 0);
   }
 
   // One aggregate DST line per side. `blockedFG`/`blockedXP`/`blockedPunt` on a
