@@ -1,8 +1,11 @@
 import React from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
+import { clearLeagueCache } from '../../hooks/useLeague';
+import apiClient from '../../api/apiClient';
+import { subscribeToScoreFeed } from '../../shared/lib';
 import LeagueBracketPage from './index';
 
 // The page reads the league row (useLeague) and the bracket (GET /api/league/:id/bracket) through the
@@ -12,9 +15,17 @@ jest.mock('../../api/apiClient', () => ({
   default: { get: jest.fn() },
 }));
 
+// The current week's Matchups open the League's score feed; the tests drive it by hand.
+jest.mock('../../shared/lib', () => ({
+  ...jest.requireActual('../../shared/lib'),
+  subscribeToScoreFeed: jest.fn(() => () => {}),
+}));
+
 beforeEach(() => {
   // Both reads are shared cached resources (ADR 0004) that outlive a test, so they are cleared whole.
   invalidate(undefined, { reload: false });
+  // CRA resets mocks before each test, so the feed's stand-in is armed here, not at module load.
+  subscribeToScoreFeed.mockImplementation(() => () => {});
 });
 
 afterEach(() => {
@@ -276,4 +287,148 @@ test('a failed bracket read renders one alert with the failure message', async (
   const error = await screen.findByTestId('league-bracket-error');
   expect(error).toHaveAttribute('role', 'alert');
   expect(error).toHaveTextContent('bracket unavailable');
+});
+
+// One Matchup as the week's Matchups list carries it (the wire columns the entity reads).
+const weekRow = (id, homeScore, awayScore) => ({
+  id, season: 2026, week: 5, status: 'live', final: false, is_playoff: true, home_score: homeScore, away_score: awayScore,
+});
+
+const scoreIn = (testId, text) => within(screen.getByTestId(testId)).getByText(text);
+
+test('a game in the current week shows the scores of the week Matchups read; a game in an earlier week keeps the bracket read\'s', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 5 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    // Row 1 is a Matchup of week 4, so it carries a score the bracket read does not, and must not reach round one.
+    '/api/league/1/matchups?week=5': { data: [weekRow(3, 40, 30), weekRow(1, 104, 90)] },
+  });
+  renderBracket();
+
+  await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+  expect(scoreIn('bracket-team-3-6', '30')).toBeInTheDocument();
+  expect(scoreIn('bracket-team-1-3', '100')).toBeInTheDocument();
+  expect(scoreIn('bracket-team-1-6', '90')).toBeInTheDocument();
+  expect(screen.queryByText('104')).not.toBeInTheDocument();
+});
+
+test('a current-week score the score feed moves plays the Score flash, and its first render does not', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 5 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    '/api/league/1/matchups?week=5': { data: [weekRow(3, 40, 30)] },
+  });
+  renderBracket();
+
+  await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+  expect(scoreIn('bracket-team-3-1', '40')).not.toHaveClass('scored');
+
+  const feed = subscribeToScoreFeed.mock.calls.at(-1)[1];
+  act(() => {
+    feed.onScores({ week: 5, scored: [{ matchupId: 3, homeScore: 44, awayScore: 30, status: 'live' }] });
+  });
+
+  await waitFor(() => expect(scoreIn('bracket-team-3-1', '44')).toHaveClass('scored'));
+  expect(scoreIn('bracket-team-3-6', '30')).not.toHaveClass('scored');
+});
+
+test('when the League\'s current week changes the bracket is read again, and the round it returns renders', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 5 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    '/api/league/1/matchups?week=5': { data: [] },
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(screen.queryByTestId('bracket-game-5')).not.toBeInTheDocument();
+
+  const weekSix = {
+    ...SIX_TEAM_PLAYOFF,
+    rounds: [SIX_TEAM_PLAYOFF.rounds[0], SIX_TEAM_PLAYOFF.rounds[1], { round: 3, week: 6, games: [game(5, 1, 6, 0, 0)], byeTeamIds: [] }],
+  };
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 6 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: weekSix }),
+    '/api/league/1/matchups?week=6': { data: [] },
+  });
+  act(() => { clearLeagueCache('1'); });
+
+  expect(await screen.findByTestId('bracket-game-5')).toBeInTheDocument();
+  const bracketReads = apiClient.get.mock.calls.filter(([url]) => url === '/api/league/1/bracket');
+  expect(bracketReads).toHaveLength(2);
+});
+
+// Path highlight, from 900px on a pointer device. The viewer is Team 1; at rest its boxes are the only ones lit.
+const restingBracket = () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    '/api/league/1/matchups?week=4': { data: [] },
+  });
+  renderBracket();
+};
+
+const onPath = (testId) => screen.getByTestId(testId).hasAttribute('data-on-path');
+
+test('hovering a Team\'s row lights every box of its path, leaving clears it, and the viewer\'s path stays lit', async () => {
+  restingBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(onPath('bracket-bye-1')).toBe(true);
+  expect(onPath('bracket-game-3')).toBe(true);
+  expect(onPath('bracket-game-1')).toBe(false);
+
+  fireEvent.pointerOver(screen.getByTestId('bracket-team-1-6'));
+  expect(onPath('bracket-game-1')).toBe(true);
+  expect(onPath('bracket-game-3')).toBe(true);
+  expect(onPath('bracket-game-2')).toBe(false);
+  expect(onPath('bracket-bye-2')).toBe(false);
+
+  fireEvent.pointerOut(screen.getByTestId('bracket-team-1-6'));
+  expect(onPath('bracket-game-1')).toBe(false);
+  expect(onPath('bracket-bye-1')).toBe(true);
+  expect(onPath('bracket-game-3')).toBe(true);
+});
+
+test('focusing a game link lights the boxes of both its Teams, and blurring it clears them', async () => {
+  restingBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+
+  act(() => { screen.getByTestId('bracket-game-2').focus(); });
+  expect(onPath('bracket-game-2')).toBe(true);
+  expect(onPath('bracket-game-4')).toBe(true);
+  expect(onPath('bracket-game-1')).toBe(false);
+  // The connector out of the focused box is lit with it.
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(screen.getByTestId('bracket-game-2').querySelector('[data-connector="out"]')).toHaveAttribute('data-on-path', 'true');
+
+  act(() => { screen.getByTestId('bracket-game-2').blur(); });
+  expect(onPath('bracket-game-2')).toBe(false);
+  expect(onPath('bracket-game-4')).toBe(false);
+  expect(onPath('bracket-bye-1')).toBe(true);
+});
+
+test('below 900px hovering a Team\'s row marks nothing beyond the viewer\'s path', async () => {
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return false; },
+  });
+  try {
+    restingBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+
+    fireEvent.pointerOver(screen.getByTestId('bracket-team-1-6'));
+    expect(onPath('bracket-game-1')).toBe(false);
+    expect(onPath('bracket-bye-1')).toBe(true);
+  } finally {
+    if (original) window.matchMedia = original;
+    else delete window.matchMedia;
+  }
 });

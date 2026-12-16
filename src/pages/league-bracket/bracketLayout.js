@@ -99,3 +99,20 @@ export function layoutBracket(rounds) {
     nodes: [...all].sort((a, b) => a.round - b.round || a.y - b.y),
   };
 }
+
+/**
+ * Pure: which parts of the drawing lie on the paths of the given Teams (a Set of Team ids). `box` is a game or
+ * bye holding one of them. `out` is the stub it carries into the box it feeds, and only when that box holds the
+ * same Team: a Team's path runs through the box that advanced it, not through the box that eliminated it. `join` is
+ * the line and stub that box takes from the boxes feeding it, lit when the box is on a path. Keyed by node key.
+ */
+export function pathOf(nodes, teamIds) {
+  const paths = new Map();
+  nodes.forEach((node) => {
+    const box = node.teams.some((teamId) => teamIds.has(teamId));
+    const out = node.parentLinked
+      && node.teams.some((teamId) => teamIds.has(teamId) && node.parent.teams.includes(teamId));
+    paths.set(node.key, { box, out, join: box && node.joinFrom != null });
+  });
+  return paths;
+}
