@@ -130,7 +130,42 @@
   }
 }
 
+/* Bracket connectors: hidden until their round's step (the inline delay), then shown. */
+.ps-root .draw-in {
+  animation: bracket-draw 0.2s steps(1) both;
+}
+
+@keyframes bracket-draw {
+  0% {
+    visibility: hidden;
+  }
+}
+
+/* CHAMPION banner: hidden, then its left part, then whole, one frame each. Held, it is whole with no animation. */
+.ps-root .champion-banner[data-state="playing"] {
+  animation: champion-in 0.9s steps(1) 1;
+}
+
+@keyframes champion-in {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  33% {
+    clip-path: inset(0 45% 0 0);
+  }
+
+  67% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ps-root .draw-in,
+  .ps-root .champion-banner[data-state="playing"] {
+    animation: none;
+  }
+
   .ps-root .huddle-break path {
     animation: none;
   }
