@@ -2,11 +2,13 @@
 
 /**
  * nflverse's weekly roster file as a second opinion on ESPN's roster status
- * (#2487, ADR 0041 amendment). ESPN's roster doc keeps a practice-squad player
- * in `offense` after a gameday elevation reverts; nflverse's latest week lists
- * him `DEV` (practice squad). The one thing it may change is ESPN Active ->
- * Practice squad, and never inside an elevation window its snapshot has not
- * seen (#1768). Pure: the fetch and the kickoff lookup live in espnFactsSync.
+ * (#2487 and #3422, ADR 0041 amendments). Two changes and no others. ESPN Active
+ * -> Practice squad (#2487): ESPN's roster doc keeps a practice-squad player in
+ * `offense` after a gameday elevation reverts, and nflverse's latest week lists
+ * him `DEV`; never inside an elevation window its snapshot has not seen (#1768).
+ * ESPN Practice squad -> Active on the club nflverse lists him `ACT` on (#3422),
+ * when his newest depth chart is on that club within 48 hours. Pure: the fetch
+ * and the kickoff lookup live in espnFactsSync.
  */
 
 const { normalizeNflTeam } = require('../services/nflTeam');
@@ -29,15 +31,30 @@ function parseLastUpdated(text) {
  * player signed off another club's practice squad is not overridden while nflverse still lists the old club. */
 const practiceSquadKey = (espnId, team) => `${Number(espnId)}|${team}`;
 
-/** `practiceSquadKey`s of the athletes nflverse lists `DEV` at the file's latest week. */
-function latestWeekPracticeSquadIds(rows) {
+/** The rows at the file's latest week. */
+function latestWeekRows(rows) {
   const week = (r) => Number(r.week);
   const latest = rows.reduce((max, r) => (week(r) > max ? week(r) : max), -Infinity);
+  return rows.filter((r) => week(r) === latest);
+}
+
+/** `practiceSquadKey`s of the athletes nflverse lists `DEV` at the file's latest week. */
+function latestWeekPracticeSquadIds(rows) {
   const ids = new Set();
-  for (const r of rows) {
-    if (week(r) === latest && r.status === 'DEV' && r.espn_id) ids.add(practiceSquadKey(r.espn_id, normalizeNflTeam(r.team)));
+  for (const r of latestWeekRows(rows)) {
+    if (r.status === 'DEV' && r.espn_id) ids.add(practiceSquadKey(r.espn_id, normalizeNflTeam(r.team)));
   }
   return ids;
+}
+
+/** `espnId` (number) -> canonical club, for each athlete nflverse lists `ACT` at the file's latest week. */
+function latestWeekActiveTeams(rows) {
+  const teams = new Map();
+  for (const r of latestWeekRows(rows)) {
+    const club = normalizeNflTeam(r.team);
+    if (r.status === 'ACT' && r.espn_id && club) teams.set(Number(r.espn_id), club);
+  }
+  return teams;
 }
 
 /** The instant of `hour`:00 America/New_York on ET calendar day `ymd` (DST-correct). */
@@ -69,9 +86,38 @@ function nflverseSaysPracticeSquad(snapshot, { athleteId, teamCode, now }) {
   return !(now >= deadline && snapshot.updatedAt < deadline);
 }
 
+const DEPTH_CHART_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/** The club nflverse lists `athleteId` `ACT` on at the latest week when that is not `teamCode`, else null. */
+function nflverseActiveElsewhere(snapshot, { athleteId, teamCode }) {
+  if (!snapshot) return null;
+  const own = normalizeNflTeam(teamCode);
+  const club = snapshot.activeTeamById.get(Number(athleteId));
+  // A latest-week DEV row on his ESPN club is nflverse agreeing with ESPN: ESPN's practice-squad row stands.
+  if (!club || club === own || snapshot.practiceSquadIds.has(practiceSquadKey(athleteId, own))) return null;
+  return club;
+}
+
+/**
+ * The club ESPN's practice-squad row for `athleteId` reads as Active on (#3422), or null when ESPN's row stands.
+ * All three must hold: nflverse lists him `ACT` at the latest week on a club other than `teamCode`, his newest
+ * `depthChart` row (`{ teamCode, capturedDate }`, `YYYY-MM-DD`) is on that club, and that row is inside 48 hours.
+ * `snapshot` is `{ activeTeamById, practiceSquadIds }` (null when nflverse could not be read).
+ */
+function nflverseSaysActiveElsewhere(snapshot, { athleteId, teamCode, depthChart, now }) {
+  const club = nflverseActiveElsewhere(snapshot, { athleteId, teamCode });
+  if (!club || !depthChart || normalizeNflTeam(depthChart.teamCode) !== club) return null;
+  // shortcut: depth charts are one row per calendar day, so the row counts from the local day the 48-hour window opens, upgrade when they gain a timestamp
+  const windowOpens = new Date(now.getTime() - DEPTH_CHART_WINDOW_MS).toLocaleDateString('en-CA');
+  return depthChart.capturedDate >= windowOpens ? club : null;
+}
+
 module.exports = {
   parseLastUpdated,
   latestWeekPracticeSquadIds,
+  latestWeekActiveTeams,
   elevationDeadline,
   nflverseSaysPracticeSquad,
+  nflverseActiveElsewhere,
+  nflverseSaysActiveElsewhere,
 };

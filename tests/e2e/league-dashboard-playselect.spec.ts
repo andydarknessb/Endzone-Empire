@@ -178,6 +178,39 @@ for (const viewport of ['desktop', 'phone'] as const) {
   });
 }
 
+// A Play's "Advance week" button lands on the Advance control, in view, every time it is pressed (spec #3412).
+for (const viewport of ['desktop', 'phone'] as const) {
+  test(`advanceReady ${viewport}: the Advance week Play's button lands on the Advance control in view, and again on a second press`, async ({ page }) => {
+    await openDashboard(page, 'advanceReady', viewport);
+    const control = page.getByRole('button', { name: 'Advance to Week 7' });
+    const play = page.locator('.cursor').getByRole('link', { name: /Advance week/ });
+    await play.click();
+    await expect(control).toBeInViewport();
+    // Scroll the control away, then press the Play again on the same URL: it must scroll back.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(control).not.toBeInViewport();
+    await play.click();
+    await expect(control).toBeInViewport();
+  });
+}
+
+// CONTEXT.md, League card: a playoff week in which the viewer's Team has no Matchup and its season is over. The matchup
+// panel says so, the page carries no cursor (no lineup Play), and nothing runs sideways at either viewport.
+for (const viewport of ['desktop', 'phone'] as const) {
+  test(`seasonOver ${viewport}: the matchup panel reads Your season is over, no cursor, no sideways scroll`, async ({ page }) => {
+    await openDashboard(page, 'seasonOver', viewport);
+    await expect(page.getByTestId('matchup-preview-empty')).toHaveText('Your season is over');
+    await expect(page.locator('.cursor')).toHaveCount(0);
+    const probe = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(probe.scrollWidth, `document scrollWidth ${probe.scrollWidth} vs innerWidth ${probe.innerWidth}`).toBeLessThanOrEqual(probe.innerWidth);
+    expect(probe.bodyScrollWidth, `body scrollWidth ${probe.bodyScrollWidth} vs innerWidth ${probe.innerWidth}`).toBeLessThanOrEqual(probe.innerWidth);
+  });
+}
+
 test('desktop gamedaySet: My team reads Lineup set with the check', async ({ page }) => {
   await openDashboard(page, 'gamedaySet', 'desktop');
   await expect(page.getByTestId('my-team-lineup-status')).toContainText('Lineup set');

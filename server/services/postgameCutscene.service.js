@@ -1,5 +1,6 @@
 const { mergePrefs } = require('./prefs.service');
 const homeStatus = require('./homeStatus.service');
+const { homeAdvancesOnTie } = require('./seasonChampion');
 
 /**
  * Postgame cutscene (ADR 0052): the server half. A Manager's cutscene for a
@@ -52,10 +53,14 @@ function expiryOf({ league, matchup, kickoffs }) {
   return Number(league.current_week) >= Number(matchup.week) + 2 ? -Infinity : null;
 }
 
-/** Pure: win | loss | tie for the viewer's side, by computeStandings' comparison. */
-function outcomeOf(mine, theirs) {
+/**
+ * Pure: win | loss | tie for the viewer's side, by computeStandings' comparison.
+ * A level non-consolation playoff Matchup is decided for its home Team (#3308).
+ */
+function outcomeOf(mine, theirs, { advancesOnTie, home }) {
   if (mine > theirs) return 'win';
   if (mine < theirs) return 'loss';
+  if (advancesOnTie) return home ? 'win' : 'loss';
   return 'tie';
 }
 
@@ -258,7 +263,7 @@ async function listDue({ userId, now, db }) {
       season: Number(row.season),
       week: Number(row.week),
       playoff,
-      outcome: outcomeOf(myScore, oppScore),
+      outcome: outcomeOf(myScore, oppScore, { advancesOnTie: homeAdvancesOnTie(row), home }),
       me: side(myId, myScore),
       opponent: side(oppId, oppScore),
       record: mine ? { wins: mine.wins, losses: mine.losses, ties: mine.ties } : null,

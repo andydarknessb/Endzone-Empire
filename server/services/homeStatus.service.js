@@ -252,6 +252,40 @@ function pickemStatus({ slate, made = new Set(), picks = [], mode = 'straight', 
 }
 
 /**
+ * Pure: why a playoff week has no Matchup for the viewer's Team (CONTEXT.md, League card):
+ * a bye when the Team holds a seed in its bracket and has not yet played there, else
+ * Season over. shortcut: a League whose seeds were never stored reads each no-Matchup Team
+ * as Season over, drop when those seasons end.
+ */
+function playoffGapOf({ teamId, season, week, seeds, matchups }) {
+  const { playedEarlierPlayoff } = require('./settle.service');
+  const seed = seeds.find((s) => Number(s.season) === Number(season) && Number(s.team_id) === Number(teamId));
+  if (!seed) return 'season_over';
+  const consolation = Boolean(seed.consolation);
+  if (playedEarlierPlayoff(matchups, Number(teamId), Number(week), consolation)) return 'season_over';
+  return consolation ? 'consolation_bye' : 'playoff_bye';
+}
+
+/**
+ * The viewer's playoff gap in one League (CONTEXT.md, League card): null unless the League is
+ * in its playoffs and the viewer's Team has no Matchup in the current week. leagueDetail carries
+ * it on the League row, so the dashboard, the Lineup page and the Home card say the same thing.
+ */
+async function viewerPlayoffGap(db, { userId, league, teamId }) {
+  if (teamId == null || !fantasyWeekApplies(league) || deriveLeaguePhase(league) !== LEAGUE_PHASE.PLAYOFFS) return null;
+  const [matchups, seeds] = await Promise.all([
+    loadSeasonMatchups(db, { userId, leagueIds: [league.id] }),
+    loadPlayoffSeeds(db, { leagueIds: [league.id] }),
+  ]);
+  const rows = matchups.get(league.id) || [];
+  const mine = Number(teamId);
+  const onWeek = rows.some((m) => Number(m.week) === Number(league.current_week)
+    && (Number(m.home_team_id) === mine || Number(m.away_team_id) === mine));
+  if (onWeek) return null;
+  return playoffGapOf({ teamId: mine, season: league.current_season, week: league.current_week, seeds, matchups: rows });
+}
+
+/**
  * Pure: this week's matchup from the caller's side, for the league card.
  * `decoration` is expectedFinal.service decorateMatchups' entry for the row
  * (its `status` is the ADR 0030 server fact, null when it could not be
@@ -289,15 +323,19 @@ function matchupSummary({ matchup, decoration, myTeamId, teamNameById }) {
 /* ------------------------------------------------------------------ *
  * Batched reads for the Home endpoints. Every read covers ALL of the *
  * viewer's leagues at once (= ANY), so the query count never grows   *
- * with the number of leagues. Three calls run once per league and    *
- * are the exceptions: the lineup status's Weekly projection read     *
- * (each fantasy league with a week in play); the waiver_claims       *
- * builder's availabilityFor read (each league with a pending claim); *
- * and leagueStatuses' decorateMatchups (each fantasy league with an  *
- * open current-week matchup). Every read of league data is scoped to *
- * the viewer through teams.owner_id. The schedule reads (kickoffs,   *
- * the Pick'em slate) are public NFL facts and run once per distinct  *
- * (season, week) in play, not per league.                            *
+ * with the number of leagues. Three kinds of read run once per       *
+ * league, each only for the leagues that meet its condition: the     *
+ * lineup status's Weekly projection read (each fantasy league with a *
+ * week in play); the waiver_claims builder's availabilityFor read    *
+ * (each league with a pending claim); and the open-matchup reads,    *
+ * leagueStatuses' decorateMatchups and advance_week's readiness      *
+ * (each fantasy league with an open current-week matchup). Every     *
+ * read of league data is scoped to the viewer through                *
+ * teams.owner_id, except advance_week's readiness Matchups read: one *
+ * query, scoped by league id, season and current week to the Leagues *
+ * the viewer commissions (the Home list's ids). The schedule reads   *
+ * (kickoffs, the Pick'em slate) are public NFL facts and run once    *
+ * per distinct (season, week) in play, not per league.               *
  *                                                                    *
  * Heavier services are required lazily inside each loader: the       *
  * digest requires this module at load time, and its load graph stays *
@@ -554,6 +592,19 @@ async function loadLeagueTeams(db, { userId, leagueIds }) {
   return byLeague;
 }
 
+/** The playoff and Consolation seeds of these leagues, as rows { league_id, season, team_id, consolation }. */
+async function loadPlayoffSeeds(db, { leagueIds }) {
+  const result = await db.query(
+    `SELECT "league_id", "season", "team_id", FALSE AS "consolation" FROM "playoff_seeds"
+     WHERE "league_id" = ANY($1)
+     UNION ALL
+     SELECT "league_id", "season", "team_id", TRUE AS "consolation" FROM "consolation_seeds"
+     WHERE "league_id" = ANY($1)`,
+    [leagueIds]
+  );
+  return result.rows;
+}
+
 /** This season's matchups for these leagues (the viewer's leagues only), as Map<leagueId, rows[]>. */
 async function loadSeasonMatchups(db, { userId, leagueIds }) {
   const result = await db.query(
@@ -676,13 +727,15 @@ async function leagueStatuses(db, { userId, leagues, now }) {
     const live = leagues.filter((l) => phaseOf.get(l.id) === LEAGUE_PHASE.DRAFTING && l.draft_status === 'active');
     const running = leagues.filter((l) => phaseOf.get(l.id) !== LEAGUE_PHASE.COMPLETE);
 
-    const [pickemIds, teams, matchups, lineups, draftOrders] = await Promise.all([
+    const playoffIds = fantasy.filter((l) => phaseOf.get(l.id) === LEAGUE_PHASE.PLAYOFFS).map((l) => l.id);
+    const [pickemIds, teams, matchups, lineups, draftOrders, seeds] = await Promise.all([
       settle(loadPickemLeagueIds(db, { userId, leagues: running })),
       settle(fantasy.length ? loadLeagueTeams(db, { userId, leagueIds: fantasyIds }) : Promise.resolve(new Map())),
       settle(fantasy.length ? loadSeasonMatchups(db, { userId, leagueIds: fantasyIds }) : Promise.resolve(new Map())),
       settle(loadLineupStatuses(db, { userId, leagues: fantasy, now })),
       // Pick order for the drafts on the clock, in the draft room's own order.
       settle(live.length ? loadDraftOrders(db, live.map((l) => l.id)) : Promise.resolve(null)),
+      settle(playoffIds.length ? loadPlayoffSeeds(db, { leagueIds: playoffIds }) : Promise.resolve([])),
     ]);
     // A league's Pick'em is on for sure when it is pick'em-only; a fantasy
     // league's answer needs the settings read, so a failed read throws here
@@ -731,6 +784,12 @@ async function leagueStatuses(db, { userId, leagues, now }) {
               teamNameById: new Map(leagueTeams.map((t) => [Number(t.id), t.name])),
             })
             : null;
+          if (!thisWeek && phase === LEAGUE_PHASE.PLAYOFFS) {
+            status.playoffGap = playoffGapOf({
+              teamId: league.my_team_id, season: league.current_season, week: league.current_week,
+              seeds: need(seeds), matchups: seasonMatchups,
+            });
+          }
           status.lineup = need(lineups).get(league.id);
         } else if (isPickemOnly(league) && phase !== LEAGUE_PHASE.COMPLETE) {
           status.week = Number(league.current_week);
@@ -954,7 +1013,34 @@ function picksOpenItem(league, status) {
 }
 
 /**
- * The eight builders, each `(ctx) => items[]`. `ctx` carries the caller's
+ * The Leagues whose current week is ready to advance (spec #3412), as a Set of league ids: a fantasy
+ * League in season or playoffs whose current week has no unsettled Matchup, which is the answer
+ * settle.unsettledMatchupCount gives. One read covers every League's current-week Matchups; only a
+ * League with an open one asks unsettledMatchupCount. A pick'em-only League advances on the NFL
+ * calendar, so it is never ready. The advance_week Action item and the Advance reminder both read this.
+ */
+async function readyToAdvanceLeagueIds(db, leagues) {
+  const fantasy = leagues.filter((l) => fantasyWeekApplies(l));
+  if (fantasy.length === 0) return new Set();
+  const { unsettledMatchupCount } = require('./settle.service');
+  // Each League's own season and current week, by id: no other season's or week's Matchups are read.
+  const result = await db.query(
+    `SELECT "matchups"."league_id", "matchups"."final" FROM "matchups"
+     JOIN unnest($1::int[], $2::int[], $3::int[]) AS "current"("league_id", "season", "week")
+       ON "current"."league_id" = "matchups"."league_id" AND "current"."season" = "matchups"."season"
+       AND "current"."week" = "matchups"."week"`,
+    [fantasy.map((l) => l.id), fantasy.map((l) => Number(l.current_season)), fantasy.map((l) => Number(l.current_week))]
+  );
+  const ready = await Promise.all(fantasy.map(async (league) => {
+    const weekRows = result.rows.filter((m) => Number(m.league_id) === Number(league.id));
+    if (weekRows.every((m) => m.final)) return league.id;
+    return (await unsettledMatchupCount({ leagueId: league.id, week: league.current_week }, db)) === 0 ? league.id : null;
+  }));
+  return new Set(ready.filter((id) => id != null));
+}
+
+/**
+ * The nine builders, each `(ctx) => items[]`. `ctx` carries the caller's
  * league rows, the clock and memoized batched reads, so two builders that
  * share a read (the trade ones) run it once, and a builder that throws only
  * takes its own type down.
@@ -975,11 +1061,17 @@ const ACTION_ITEM_BUILDERS = {
       }));
   },
 
-  // The same lineupStatus the league card shows (best ball: IR problems only).
+  // The same lineupStatus the league card shows (best ball: IR problems only). A Team with no
+  // Matchup this week (a bye, a playoff bye, a finished season) has no lineup to set (CONTEXT.md, Action item).
   async lineup_problem(ctx) {
     const fantasy = ctx.leagues.filter((l) => fantasyWeekApplies(l));
     const statuses = await ctx.once('lineups', () => loadLineupStatuses(ctx.db, { userId: ctx.userId, leagues: fantasy, now: ctx.now }));
-    return fantasy.map((league) => lineupProblemItem(league, statuses.get(league.id))).filter(Boolean);
+    const matchups = await ctx.once('seasonMatchups', () => loadSeasonMatchups(ctx.db, { userId: ctx.userId, leagueIds: fantasy.map((l) => l.id) }));
+    return fantasy
+      .filter((league) => (matchups.get(league.id) || []).some((m) => Number(m.week) === Number(league.current_week)
+        && (Number(m.home_team_id) === Number(league.my_team_id) || Number(m.away_team_id) === Number(league.my_team_id))))
+      .map((league) => lineupProblemItem(league, statuses.get(league.id)))
+      .filter(Boolean);
   },
 
   // The same pickemStatus the league card shows, while the season runs.
@@ -1116,6 +1208,38 @@ const ACTION_ITEM_BUILDERS = {
       createdAt: row.newest_at,
     }));
   },
+
+  // A Commissioner's fantasy League whose current week is ready to advance (spec #3412). Due at the
+  // next week's first Kickoff; untimed once that Kickoff has passed, and in the season's last week.
+  async advance_week(ctx) {
+    const { lastPlayoffWeek } = require('./season.service');
+    const commissioned = ctx.leagues.filter((l) => l.is_commissioner);
+    const readyIds = await readyToAdvanceLeagueIds(ctx.db, commissioned);
+    const ready = commissioned.filter((l) => readyIds.has(l.id));
+    const kickoffs = await loadWeekKickoffs(ctx.db, {
+      weeks: ready.filter((l) => Number(l.current_week) < lastPlayoffWeek(l))
+        .map((l) => ({ season: Number(l.current_season), week: Number(l.current_week) + 1 })),
+    });
+    return ready.map((league) => {
+      const week = Number(league.current_week);
+      const endsSeason = week >= lastPlayoffWeek(league);
+      const kickoff = endsSeason ? undefined : kickoffs.get(weekKey(league.current_season, week + 1));
+      const first = kickoff ? Math.min(...[...kickoff.byTeam.values()].map(timeOf)) : Infinity;
+      const deadlineAt = Number.isFinite(first) && first > timeOf(ctx.now) ? first : null;
+      return actionItem({
+        type: 'advance_week',
+        key: `${league.current_season}-${week}`,
+        league,
+        title: `Week ${week} is ready to advance`,
+        detail: endsSeason
+          ? 'Every matchup is final. Advance to complete the season.'
+          : `Every matchup is final. Advance to open Week ${week + 1}.`,
+        severity: deadlineAt == null ? 'untimed' : 'timed',
+        deadlineAt,
+        cta: { label: 'Advance week', to: `/league/${league.id}?focus=advance-week` },
+      });
+    });
+  },
 };
 
 /**
@@ -1196,4 +1320,6 @@ module.exports = {
   loadWeekKickoffs,
   loadLeagueTeams,
   loadSeasonMatchups,
+  readyToAdvanceLeagueIds,
+  viewerPlayoffGap,
 };

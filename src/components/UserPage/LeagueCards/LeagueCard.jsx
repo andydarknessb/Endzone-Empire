@@ -263,16 +263,28 @@ function FinalBody({ league }) {
   );
 }
 
+// The copy for a fantasy week with no Matchup (CONTEXT.md, League card): a playoff bye or a
+// finished season in a playoff week, else the regular-season bye, unchanged.
+function noMatchupLines({ playoffGap, standing }) {
+  if (playoffGap === 'season_over') {
+    return { line: 'Season over', second: standing ? `Regular season: ${standingText(standing)}.` : null };
+  }
+  if (playoffGap === 'playoff_bye') return { line: 'Playoff bye', second: 'No matchup this week.' };
+  if (playoffGap === 'consolation_bye') return { line: 'Consolation bye', second: 'No matchup this week.' };
+  return { line: 'Bye week', second: 'No matchup this week.' };
+}
+
 function FantasyBody({ league }) {
   const { status } = league;
   const { matchup } = status;
   if (!matchup) {
+    const { line, second } = noMatchupLines(status);
     return (
       <>
         <StatusLine league={league} />
         <Box>
-          <Box sx={lineSx}>Bye week</Box>
-          <Box sx={dimLineSx}>No matchup this week.</Box>
+          <Box sx={lineSx}>{line}</Box>
+          {second && <Box sx={dimLineSx}>{second}</Box>}
         </Box>
         <PicksLine pickem={status.pickem} week={status.week} />
       </>

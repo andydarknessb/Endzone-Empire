@@ -298,6 +298,28 @@ test('equal scores are a tie, decided as computeStandings decides them', async (
   assert.deepEqual(item.record, { wins: 2, losses: 1, ties: 1 });
 });
 
+// #3308: a level non-consolation playoff Matchup is decided for its home Team, so it is a win at home and a loss away.
+test('#3308 an equal playoff score is a win for the home Team and a loss for the away Team, with no record', async () => {
+  const atHome = baseWorld();
+  atHome.matchups[3] = matchup(904, 4, 248, 488, '100.00', '100.00', { is_playoff: true, is_consolation: false });
+  const [home] = (await listDue(atHome)).cutscenes;
+  assert.equal(home.outcome, 'win');
+  assert.equal(home.record, null);
+  assert.equal(home.standing, null);
+
+  const away = baseWorld();
+  away.matchups[3] = matchup(904, 4, 488, 248, '100.00', '100.00', { is_playoff: true, is_consolation: false });
+  const [awayItem] = (await listDue(away)).cutscenes;
+  assert.equal(awayItem.outcome, 'loss');
+});
+
+test('#3308 an equal consolation playoff score stays a tie', async () => {
+  const world = baseWorld();
+  world.matchups[3] = matchup(904, 4, 248, 488, '100.00', '100.00', { is_playoff: true, is_consolation: true });
+  const [item] = (await listDue(world)).cutscenes;
+  assert.equal(item.outcome, 'tie');
+});
+
 test('the preference off returns an empty list without reading the league', async () => {
   const world = baseWorld();
   world.prefs = [{ prefs: { postgameCutscenes: false } }];

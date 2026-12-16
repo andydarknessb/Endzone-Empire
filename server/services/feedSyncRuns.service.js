@@ -30,7 +30,7 @@ const {
 const { aggregateSeasonStats } = require('./seasonSummary.service');
 const tank01BoxSource = require('./tank01BoxSource');
 const espnAthleteClient = require('../modules/espnAthleteClient');
-const { sharedRosterSweep } = require('../modules/espnFactsSync');
+const { sharedRosterSweep, loadNflverseSnapshot, practiceSquadMovesToActive } = require('../modules/espnFactsSync');
 
 // Fantasy-relevant positions — an ESPN team roster lists every position (OL, C,
 // G, ...); only these are useful in a lineup. Individual defenders (DL/LB/DB
@@ -134,7 +134,8 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
     lock: PLAYERS_BULK_WRITE_LOCK,
     fetch: async () => {
       const { units, complete } = await sweep();
-      return { units: [{ season, rows: units.flatMap((u) => u.rows), complete }], detail: { complete } };
+      const nflverse = await loadNflverseSnapshot(now);
+      return { units: [{ season, rows: units.flatMap((u) => u.rows), complete, nflverse }], detail: { complete } };
     },
     apply: (client, unit) => applySyncPlayersUnit(client, unit, now),
   });
@@ -149,25 +150,32 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
  * `syncInjuries` to and Sleeper's `upsertSeasonStats` already uses: a
  * constant number of write statements per unit, independent of row count, so
  * the hold under 23004 stays short enough that a concurrent holder's wait
- * cannot reach pool.js's statement_timeout (15s web / 30s worker, SQLSTATE
- * 57014). `ON CONFLICT DO UPDATE` raises 21000 if the same `external_id`
- * appears twice in one statement, so a duplicate key within the batch is
+ * cannot reach the endzone_app role's statement_timeout (30 s; the pooler drops
+ * pool.js's, SQLSTATE 57014). `ON CONFLICT DO UPDATE` raises 21000 if the same
+ * `external_id` appears twice in one statement, so a duplicate key within the batch is
  * deduped in JS first (last row wins, keyed by the NUMERIC external_id - the
  * actual ::int[] conflict target - so '4432' and '04432' collide) and counted
  * once in `playersUpserted`. An empty batch issues no write statement.
  */
-async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete = false }, now = new Date()) {
+async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete = false, nflverse = null }, now = new Date()) {
   const existing = await client.query(
     `SELECT "id", "external_id", "name", "position", "nfl_team" FROM "players" WHERE "external_id" IS NOT NULL`
   );
   const existingByExternalId = new Map(existing.rows.map((row) => [Number(row.external_id), row]));
+  // #3422: a practice-squad athlete nflverse and ESPN's depth chart place on another club is written onto that club.
+  const moves = await practiceSquadMovesToActive(client, rosterRows, {
+    playerIdOf: (athleteId) => existingByExternalId.get(Number(athleteId))?.id,
+    nflverse,
+    now,
+  });
+  const movedRows = rosterRows.map((raw) => (moves.has(Number(raw.athleteId)) ? { ...raw, teamCode: moves.get(Number(raw.athleteId)) } : raw));
 
   let skipped = 0;
   const byExternalId = new Map();
   // Every athlete on any roster, fantasy position or not: a stored player ESPN
   // still rosters is never a clear candidate, whatever position ESPN lists.
   const onRoster = new Set();
-  for (const raw of rosterRows) {
+  for (const raw of movedRows) {
     onRoster.add(Number(raw.athleteId));
     const parsed = normalizeRosterRow(raw);
     if (parsed) {
@@ -624,10 +632,11 @@ async function applyInjuryUnit(
   // (pg_advisory_xact_lock): the second sync waits rather than skipping. The
   // wait ends when the other sync's transaction finishes (no network I/O
   // inside either transaction, so it is short) OR when statement_timeout
-  // fires (pool.js sets it on every pooled connection, 15s web / 30s worker,
-  // and it counts lock-wait time), whichever comes first. The designation
-  // write below is a SINGLE bulk statement (#929), not the ~3,000 sequential
-  // single-row writes the per-player loop once took. The lock is
+  // fires (the endzone_app role's, 30 s, shared by the web and the worker: the
+  // transaction-mode pooler drops the one pool.js sends; it counts lock-wait
+  // time), whichever comes first. The designation write below is a SINGLE
+  // bulk statement (#929), not the ~3,000 sequential single-row writes the
+  // per-player loop once took. The lock is
   // transaction-scoped, so it is held for the whole transaction: the scan,
   // that one bulk write, and the IR flag pass (flagRecoveredIrStashes, still
   // inside this transaction below - a select over the current IR stashes plus

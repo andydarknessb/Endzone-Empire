@@ -1,0 +1,5494 @@
+{
+  "DST": {
+    "away": {
+      "teamAbv": "NYG",
+      "teamID": "24",
+      "defTD": "0",
+      "defensiveInterceptions": "1",
+      "sacks": "0",
+      "ydsAllowed": "386",
+      "fumblesRecovered": "0",
+      "ptsAllowed": "30",
+      "safeties": "0"
+    },
+    "home": {
+      "teamAbv": "IND",
+      "teamID": "14",
+      "defTD": "0",
+      "defensiveInterceptions": "1",
+      "sacks": "4",
+      "ydsAllowed": "381",
+      "fumblesRecovered": "0",
+      "ptsAllowed": "34",
+      "safeties": "0"
+    }
+  },
+  "Referees": "Barry Anderson, Ronald Torbert, Keith Washington, Ryan Dickson, Tripp Sutter, Courtney Brown, Marcus Allen",
+  "allPlayByPlay": [
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 65 yards from IND 35 to landing zone to end zone, Touchback to the NYG 20.  The touchback was assisted by replay.",
+      "playClock": "15:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "65"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 20",
+      "play": "J.McCarthy pass short right to D.Mooney to NYG 18 for -2 yards (J.Walley).",
+      "playClock": "15:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4040655": {
+          "Receiving": {
+            "recYds": "-2",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "-2"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 12 at NYG 18",
+      "play": "C.Skattebo up the middle to NYG 23 for 5 yards (A.Adebawore).",
+      "playClock": "14:17",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 7 at NYG 23",
+      "play": "J.McCarthy sacked at NYG 20 for -3 yards (sack split by J.Tuimoloau and A.Key).",
+      "playClock": "13:31",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 10 at NYG 20",
+      "play": "J.Stout punts 53 yards to IND 27, Center-B.Mann. A.Gould to NYG 33 for 40 yards (T.Nubin).",
+      "playClock": "12:58",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4260224": {
+          "Kicking": {
+            "puntYds": "53",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 33",
+      "play": "J.Taylor right tackle to NYG 30 for 3 yards (A.Carter).",
+      "playClock": "12:44",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 7 at NYG 30",
+      "play": "J.Taylor right end for 30 yards, TOUCHDOWN. S.Shrader extra point is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "11:59",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "30"
+          }
+        },
+        "4571557": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 64 yards from IND 35 to NYG 1. G.Desrosiers to NYG 33 for 32 yards (G.Gumbs; B.Boettcher).",
+      "playClock": "11:59",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "64"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 33",
+      "play": "C.Skattebo left tackle to NYG 35 for 2 yards (A.Haulcy).",
+      "playClock": "11:52",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 8 at NYG 35",
+      "play": "J.McCarthy pass deep left to M.Fields to IND 17 for 48 yards (A.Gardner).",
+      "playClock": "11:13",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "48"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "recYds": "48",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 17",
+      "play": "C.Skattebo left guard to IND 18 for -1 yards (G.Stewart, B.Boettcher).",
+      "playClock": "10:30",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 11 at IND 18",
+      "play": "J.McCarthy pass short middle to P.Ricard to IND 13 for 5 yards (B.Boettcher).",
+      "playClock": "9:52",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "2975417": {
+          "Receiving": {
+            "recYds": "5",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 6 at IND 13",
+      "play": "J.McCarthy pass incomplete short left to M.Fields.",
+      "playClock": "9:09",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 6 at IND 13",
+      "play": "D.Zvada 31 yard field goal is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "9:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "31"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 62 yards from NYG 35 to IND 3. A.Dulin to IND 32 for 29 yards (M.Harrison).",
+      "playClock": "9:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "62"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 32",
+      "play": "A.Richardson left end to IND 41 for 9 yards (A.Carter).",
+      "playClock": "8:54",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "9"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 1 at IND 41",
+      "play": "A.Richardson pass short left to J.Taylor pushed ob at NYG 46 for 13 yards (K.Thibodeaux).",
+      "playClock": "8:09",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4242335": {
+          "Receiving": {
+            "recYds": "13",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "13"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 46",
+      "play": "A.Richardson left end to NYG 44 for 2 yards (D.Reader).",
+      "playClock": "7:31",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 8 at NYG 44",
+      "play": "J.Taylor right end to NYG 43 for 1 yard (M.McFadden; A.Reese).",
+      "playClock": "6:51",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 7 at NYG 43",
+      "play": "A.Richardson pass short left to T.Warren to NYG 37 for 6 yards (J.Holland).PENALTY on IND, Illegal Shift, 5 yards, enforced at NYG 43 - No Play.",
+      "playClock": "6:05",
+      "playPeriod": "Q1",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 12 at NYG 48",
+      "play": "A.Richardson pass short middle to A.Richardson to IND 44 for -8 yards (J.Holland).",
+      "playClock": "5:39",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4429084": {
+          "Receiving": {
+            "recYds": "-8",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 20 at IND 44",
+      "play": "R.Sanchez punts 56 yards to end zone, Center-L.Rhodes, Touchback.",
+      "playClock": "4:57",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "3914922": {
+          "Kicking": {
+            "puntYds": "56",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 20",
+      "play": "J.McCarthy pass short right to M.Nabers to NYG 28 for 8 yards (H.Wohler; C.Taylor-Britt).",
+      "playClock": "4:51",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "8"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "recYds": "8",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 2 at NYG 28",
+      "play": "D.Singletary up the middle to NYG 33 for 5 yards (C.Allen; H.Wohler).",
+      "playClock": "4:13",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 33",
+      "play": "J.McCarthy pass incomplete deep right to M.Fields (J.Tuimoloau).",
+      "playClock": "3:35",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 10 at NYG 33",
+      "play": "J.McCarthy pass incomplete deep left to M.Fields.",
+      "playClock": "3:31",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 10 at NYG 33",
+      "play": "J.McCarthy pass short left to M.Nabers to IND 11 for 56 yards (C.Taylor-Britt).",
+      "playClock": "3:25",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "56"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "recYds": "56",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 11",
+      "play": "D.Singletary up the middle to IND 7 for 4 yards (C.Allen; C.Taylor-Britt).",
+      "playClock": "2:38",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 6 at IND 7",
+      "play": "J.McCarthy pass incomplete short middle to I.Likely [L.Latu].",
+      "playClock": "2:00",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4361050": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 6 at IND 7",
+      "play": "J.McCarthy scrambles right end pushed ob at IND 6 for 1 yard (C.Allen).",
+      "playClock": "1:55",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4433970": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 5 at IND 6",
+      "play": "D.Zvada 24 yard field goal is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "1:12",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "24"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 61 yards from NYG 35 to IND 4. A.Gould to IND 30 for 26 yards (M.Harrison; T.Fidone).",
+      "playClock": "1:12",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "61"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 30",
+      "play": "A.Richardson pass short left intended for A.Ogletree INTERCEPTED by J.Holland [A.Carter] at IND 39. J.Holland ran ob at IND 33 for 6 yards (T.Warren).",
+      "playClock": "1:08",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4373809": {
+          "Defense": {
+            "defensiveInterceptions": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "int": "1",
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14",
+      "teamStats": {
+        "away": {
+          "defensiveInterceptions": "1"
+        }
+      }
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 33",
+      "play": "C.Skattebo up the middle to IND 29 for 4 yards (C.Allen).",
+      "playClock": "1:01",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 6 at IND 29",
+      "play": "C.Skattebo right tackle to IND 26 for 3 yards (G.Stewart).",
+      "playClock": "0:18",
+      "playPeriod": "Q1",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 3 at IND 26",
+      "play": "C.Skattebo up the middle to IND 25 for 1 yard (B.Boettcher; A.Adebawore).",
+      "playClock": "15:00",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 2 at IND 25",
+      "play": "J.McCarthy pass short left to M.Fields for 25 yards, TOUCHDOWN. D.Zvada extra point is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "14:15",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passTD": "1",
+            "passYds": "25"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "recTD": "1",
+            "recYds": "25",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "5082424": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 60 yards from NYG 35 to IND 5. A.Dulin pushed ob at IND 33 for 28 yards (J.Kelly).",
+      "playClock": "14:15",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "60"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 33",
+      "play": "A.Richardson left guard to IND 40 for 7 yards (A.Washington; A.Reese).",
+      "playClock": "14:10",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "7"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 3 at IND 40",
+      "play": "J.Taylor right tackle to IND 47 for 7 yards (D.Lowry; J.Holland).",
+      "playClock": "13:33",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "7"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 47",
+      "play": "J.Taylor right guard to IND 48 for 1 yard (A.Carter).",
+      "playClock": "12:55",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 9 at IND 48",
+      "play": "A.Richardson pass short right to T.Warren to NYG 46 for 6 yards (A.Reese; A.Washington).PENALTY on NYG-D.Smoot, Unnecessary Roughness, 15 yards, enforced at NYG 46.",
+      "playClock": "12:16",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "6"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "6",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 31",
+      "play": "A.Richardson left end ran ob at NYG 33 for -2 yards (P.Adebo).",
+      "playClock": "11:46",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 12 at NYG 33",
+      "play": "A.Richardson left end to NYG 31 for 2 yards (A.Reese; D.Smoot).",
+      "playClock": "11:20",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 10 at NYG 31",
+      "play": "A.Richardson pass incomplete deep left to Q.Watkins.",
+      "playClock": "10:37",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4050373": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 10 at NYG 31",
+      "play": "S.Shrader 49 yard field goal is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "10:27",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "49"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 66 yards from IND 35 to NYG -1. C.Hood to NYG 33 for 34 yards (A.Dulin).",
+      "playClock": "10:27",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "66"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 33",
+      "play": "C.Skattebo right tackle to NYG 46 for 13 yards (A.Haulcy).",
+      "playClock": "10:22",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "13"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 46",
+      "play": "C.Skattebo left tackle to IND 49 for 5 yards (T.Smith; C.Allen).",
+      "playClock": "9:42",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 5 at IND 49",
+      "play": "X.Gipson left end for 49 yards, TOUCHDOWN. D.Zvada extra point is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "8:52",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4427278": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "49"
+          }
+        },
+        "5082424": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 63 yards from NYG 35 to IND 2. A.Dulin to IND 33 for 31 yards (T.Fidone; J.Hyatt).",
+      "playClock": "8:52",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "63"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 33",
+      "play": "J.Taylor left tackle to IND 38 for 5 yards (A.Washington).",
+      "playClock": "8:46",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 5 at IND 38",
+      "play": "J.Taylor right tackle to IND 38 for no gain (A.Washington; T.Ford).",
+      "playClock": "8:03",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 5 at IND 38",
+      "play": "A.Richardson pass incomplete short right to D.Burks.PENALTY on NYG-P.Adebo, Defensive Pass Interference, 7 yards, enforced at IND 38 - No Play.",
+      "playClock": "7:24",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 45",
+      "play": "A.Richardson pass short middle to T.Warren to NYG 41 for 14 yards (A.Washington).",
+      "playClock": "7:19",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "14"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "14",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 41",
+      "play": "A.Richardson pass deep left to D.Burks to NYG 24 for 17 yards (J.Holland).",
+      "playClock": "6:38",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "17"
+          }
+        },
+        "4683151": {
+          "Receiving": {
+            "recYds": "17",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 24",
+      "play": "A.Richardson pass incomplete short right to N.Westbrook-Ikhine (N.Jones).",
+      "playClock": "5:55",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "3929785": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 10 at NYG 24",
+      "play": "A.Richardson scrambles right end to NYG 20 for 4 yards (M.McFadden).",
+      "playClock": "5:51",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 6 at NYG 20",
+      "play": "A.Richardson pass incomplete short left to J.Taylor.",
+      "playClock": "5:02",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 6 at NYG 20",
+      "play": "S.Shrader 38 yard field goal is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "4:53",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "38"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 57 yards from IND 35 to NYG 8. X.Gipson to NYG 44 for 36 yards (J.Edwards).",
+      "playClock": "4:53",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "57"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 44",
+      "play": "J.McCarthy pass deep left intended for M.Fields INTERCEPTED by A.Haulcy [A.Key] at IND 37. A.Haulcy to IND 37 for no gain (M.Fields).",
+      "playClock": "4:47",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "int": "1",
+            "passAttempts": "1"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4905664": {
+          "Defense": {
+            "defensiveInterceptions": "1"
+          }
+        }
+      },
+      "teamID": "24",
+      "teamStats": {
+        "home": {
+          "defensiveInterceptions": "1"
+        }
+      }
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 37",
+      "play": "J.Taylor left end to IND 37 for no gain (B.Jamison-Travis).",
+      "playClock": "4:40",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 10 at IND 37",
+      "play": "PENALTY on NYG-A.Carter, Neutral Zone Infraction, 5 yards, enforced at IND 37 - No Play.",
+      "playClock": "4:00",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 5 at IND 42",
+      "play": "J.Taylor up the middle to NYG 36 for 22 yards (M.McFadden; P.Adebo).",
+      "playClock": "3:48",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "22"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 36",
+      "play": "J.Taylor up the middle to NYG 32 for 4 yards (M.McFadden; B.Jamison-Travis).",
+      "playClock": "3:01",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 6 at NYG 32",
+      "play": "J.Taylor right end for 32 yards, TOUCHDOWN. S.Shrader extra point is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "2:17",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "32"
+          }
+        },
+        "4571557": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 66 yards from IND 35 to NYG -1. C.Hood to NYG 30 for 31 yards (J.Owens; A.Dulin).",
+      "playClock": "2:17",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "66"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 30",
+      "play": "C.Skattebo left tackle to NYG 37 for 7 yards (A.Key).",
+      "playClock": "2:11",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "7"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 3 at NYG 37",
+      "play": "C.Skattebo up the middle to NYG 35 for -2 yards (A.Adebawore).",
+      "playClock": "2:00",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-2"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 5 at NYG 35",
+      "play": "PENALTY on NYG-F.Mauigoa, False Start, 5 yards, enforced at NYG 35 - No Play.  10-second runoff declined.",
+      "playClock": "1:21",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 10 at NYG 30",
+      "play": "J.McCarthy sacked at NYG 20 for -10 yards (A.Adebawore).",
+      "playClock": "1:21",
+      "playPeriod": "Q2",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 20 at NYG 20",
+      "play": "J.Stout punts 48 yards to IND 32, Center-B.Mann. A.Gould to IND 40 for 8 yards (M.Harrison).",
+      "playClock": "1:16",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4260224": {
+          "Kicking": {
+            "puntYds": "48",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 40",
+      "play": "J.Taylor up the middle to IND 40 for no gain (D.Reader; M.McFadden).",
+      "playClock": "1:07",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 10 at IND 40",
+      "play": "A.Richardson pass incomplete short left to T.Warren (A.Washington).",
+      "playClock": "0:44",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 10 at IND 40",
+      "play": "A.Richardson scrambles up the middle to NYG 29 for 31 yards (A.Washington).",
+      "playClock": "0:40",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "31"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 29",
+      "play": "A.Richardson pass short middle to J.Taylor to NYG 26 for 3 yards (M.McFadden) [D.Reader].",
+      "playClock": "0:32",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4242335": {
+          "Receiving": {
+            "recYds": "3",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "3"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 7 at NYG 26",
+      "play": "A.Richardson pass incomplete deep left to L.Treadwell (A.Washington).",
+      "playClock": "0:11",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "3051889": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 7 at NYG 26",
+      "play": "S.Shrader 44 yard field goal is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "0:02",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "fgAttempts": "1",
+            "fgMade": "1",
+            "fgYds": "44"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 74 yards from IND 35 to NYG -9. X.Gipson to NYG 33 for 42 yards (H.Wohler).",
+      "playClock": "0:02",
+      "playPeriod": "Q2",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "74"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 58 yards from NYG 35 to IND 7. A.Dulin to IND 25 for 18 yards (C.Hood).",
+      "playClock": "15:00",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "58"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 25",
+      "play": "J.Taylor up the middle to IND 30 for 5 yards (D.Reader; P.Adebo).",
+      "playClock": "14:55",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 5 at IND 30",
+      "play": "J.Taylor left guard to IND 35 for 5 yards (M.McFadden; D.Reader).",
+      "playClock": "14:13",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 35",
+      "play": "A.Richardson pass incomplete short left to Q.Watkins.PENALTY on NYG-D.Banks, Defensive Pass Interference, 14 yards, enforced at IND 35 - No Play.",
+      "playClock": "13:26",
+      "playPeriod": "Q3",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 49",
+      "play": "J.Taylor left guard to NYG 47 for 4 yards (A.Carter; B.Okoye).",
+      "playClock": "13:22",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 6 at NYG 47",
+      "play": "A.Richardson pass short left to J.Taylor pushed ob at NYG 17 for 30 yards (K.Thibodeaux).",
+      "playClock": "12:41",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Receiving": {
+            "recYds": "30",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "30"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 17",
+      "play": "A.Richardson up the middle to NYG 15 for 2 yards (D.Smoot).",
+      "playClock": "12:02",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 8 at NYG 15",
+      "play": "A.Richardson pass short left to T.Warren to NYG 3 for 12 yards (A.Washington).",
+      "playClock": "11:21",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "12"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "12",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & Goal at NYG 3",
+      "play": "A.Richardson left end for 3 yards, TOUCHDOWN NULLIFIED by Penalty.PENALTY on IND-T.Warren, Offensive Holding, 10 yards, enforced at NYG 3 - No Play.",
+      "playClock": "10:35",
+      "playPeriod": "Q3",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & Goal at NYG 13",
+      "play": "J.Taylor right guard to NYG 5 for 8 yards (A.Reese; D.Lowry).",
+      "playClock": "10:31",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "8"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & Goal at NYG 5",
+      "play": "J.Taylor up the middle to NYG 3 for 2 yards (A.Reese; K.Thibodeaux).",
+      "playClock": "9:43",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & Goal at NYG 3",
+      "play": "A.Richardson up the middle to NYG 3 for no gain (M.McFadden; B.Jamison-Travis).",
+      "playClock": "8:56",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & Goal at NYG 3",
+      "play": "A.Richardson right end to NYG 8 for -5 yards (J.Holland, M.McFadden).",
+      "playClock": "8:13",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-5"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 8",
+      "play": "C.Skattebo up the middle to NYG 13 for 5 yards (B.Boettcher).",
+      "playClock": "8:08",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 5 at NYG 13",
+      "play": "J.McCarthy pass short middle to M.Fields pushed ob at IND 47 for 40 yards (A.Haulcy).",
+      "playClock": "7:31",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "40"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "recYds": "40",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 47",
+      "play": "J.McCarthy sacked at NYG 43 for -10 yards (L.Latu).",
+      "playClock": "6:42",
+      "playPeriod": "Q3",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 20 at NYG 43",
+      "play": "J.McCarthy pass short left to C.Skattebo to IND 47 for 10 yards (B.Boettcher; A.Gardner).",
+      "playClock": "5:58",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "10"
+          }
+        },
+        "4696981": {
+          "Receiving": {
+            "recYds": "10",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 10 at IND 47",
+      "play": "J.McCarthy pass incomplete short left to T.Fidone (A.Ajiake).",
+      "playClock": "5:13",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4590292": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 10 at IND 47",
+      "play": "J.Stout punts 39 yards to IND 8, Center-B.Mann, downed by NYG-Z.Barnes.",
+      "playClock": "5:09",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4260224": {
+          "Kicking": {
+            "puntYds": "39",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 8",
+      "play": "J.Taylor left tackle to IND 4 for -4 yards (P.Adebo).",
+      "playClock": "4:59",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 14 at IND 4",
+      "play": "A.Richardson pass incomplete deep left to L.Treadwell.",
+      "playClock": "4:14",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "3051889": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 14 at IND 4",
+      "play": "J.Taylor left guard to IND 8 for 4 yards (D.Alexander; M.McFadden).Penalty on IND-T.Bortolini, Offensive Holding, declined.",
+      "playClock": "4:09",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 10 at IND 8",
+      "play": "R.Sanchez punts 50 yards to NYG 42, Center-L.Rhodes. X.Gipson to NYG 47 for 5 yards (A.Ogletree).",
+      "playClock": "3:52",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "3914922": {
+          "Kicking": {
+            "puntYds": "50",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 47",
+      "play": "D.Mooney left end to IND 49 for 4 yards (B.Boettcher).",
+      "playClock": "3:42",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4040655": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 6 at IND 49",
+      "play": "C.Skattebo right guard to IND 43 for 6 yards (J.Walley; C.Allen).",
+      "playClock": "3:03",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "6"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 43",
+      "play": "J.McCarthy pass incomplete deep right to M.Nabers (H.Wohler) [J.Tuimoloau].",
+      "playClock": "2:20",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 10 at IND 43",
+      "play": "J.McCarthy pass incomplete short right to M.Nabers.",
+      "playClock": "2:12",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 10 at IND 43",
+      "play": "J.McCarthy pass short left to M.Nabers to IND 42 for 1 yard (C.Taylor-Britt).Penalty on NYG-M.Fields, Offensive Pass Interference, declined.",
+      "playClock": "2:08",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "1"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "recYds": "1",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 9 at IND 42",
+      "play": "J.Stout punts 33 yards to IND 9, Center-B.Mann, fair catch by A.Gould.",
+      "playClock": "1:59",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4260224": {
+          "Kicking": {
+            "puntYds": "33",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 9",
+      "play": "D.Giddens left tackle to IND 11 for 2 yards (D.Reader).",
+      "playClock": "1:52",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4874509": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 8 at IND 11",
+      "play": "A.Richardson pass incomplete short left to T.Warren.",
+      "playClock": "1:11",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 8 at IND 11",
+      "play": "A.Richardson pass short right to T.Warren to IND 22 for 11 yards (J.Holland; P.Adebo).",
+      "playClock": "1:08",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "11"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "11",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 22",
+      "play": "A.Richardson pass short right to L.Treadwell to IND 34 for 12 yards (D.Banks).",
+      "playClock": "0:30",
+      "playPeriod": "Q3",
+      "playerStats": {
+        "3051889": {
+          "Receiving": {
+            "recYds": "12",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "12"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 34",
+      "play": "A.Richardson pass deep middle to A.Gould to NYG 5 for 61 yards (P.Adebo).",
+      "playClock": "15:00",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "61"
+          }
+        },
+        "4429684": {
+          "Receiving": {
+            "recYds": "61",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & Goal at NYG 5",
+      "play": "J.Taylor up the middle to NYG 1 for 4 yards (K.Thibodeaux; D.Reader).",
+      "playClock": "14:16",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & Goal at NYG 1",
+      "play": "(No Huddle) A.Richardson right guard for 1 yard, TOUCHDOWN.Penalty on NYG-J.Holland, Defensive Offside, declined. S.Shrader extra point is GOOD, Center-L.Rhodes, Holder-R.Sanchez.",
+      "playClock": "13:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "1"
+          }
+        },
+        "4571557": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "S.Shrader kicks 65 yards from IND 35 to end zone, Touchback to the NYG 35.",
+      "playClock": "13:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4571557": {
+          "Kicking": {
+            "kickYards": "65"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 35",
+      "play": "J.McCarthy pass short middle to I.Likely ran ob at IND 35 for 30 yards (A.Gardner).",
+      "playClock": "13:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4361050": {
+          "Receiving": {
+            "recYds": "30",
+            "receptions": "1",
+            "targets": "1"
+          }
+        },
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "30"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 35",
+      "play": "J.McCarthy pass short left to I.Likely to IND 30 for 5 yards (L.Latu).PENALTY on NYG-M.Nabers, Illegal Shift, 5 yards, enforced at IND 35 - No Play.",
+      "playClock": "13:25",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 15 at IND 40",
+      "play": "J.McCarthy pass incomplete short right to D.Singletary (J.Tuimoloau).",
+      "playClock": "12:57",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 15 at IND 40",
+      "play": "J.McCarthy pass deep middle to M.Fields to IND 13 for 27 yards (C.Bynum; B.Boettcher).",
+      "playClock": "12:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "27"
+          }
+        },
+        "4682648": {
+          "Receiving": {
+            "recYds": "27",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 13",
+      "play": "Direct snap to D.Singletary.  D.Singletary left end to IND 11 for 2 yards (L.Latu).",
+      "playClock": "12:11",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 8 at IND 11",
+      "play": "J.McCarthy pass short middle to T.Fidone to IND 3 for 8 yards (C.Allen; B.Boettcher).",
+      "playClock": "11:30",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "8"
+          }
+        },
+        "4590292": {
+          "Receiving": {
+            "recYds": "8",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & Goal at IND 3",
+      "play": "D.Singletary left tackle to IND 1 for 2 yards (A.Haulcy; L.Latu).",
+      "playClock": "10:49",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & Goal at IND 1",
+      "play": "J.Winston left guard for 1 yard, TOUCHDOWN. D.Zvada extra point is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "10:02",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "2969939": {
+          "Rushing": {
+            "carries": "1",
+            "rushTD": "1",
+            "rushYds": "1"
+          }
+        },
+        "5082424": {
+          "Kicking": {
+            "xpAttempts": "1",
+            "xpMade": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 62 yards from NYG 35 to IND 3. A.Gould pushed ob at NYG 41 for 56 yards (D.Zvada). ** Injury Update: NYG-C.Hood has returned to the game. PENALTY on IND-G.Gumbs, Illegal Block Above the Waist, 10 yards, enforced at IND 23.",
+      "playClock": "10:02",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "62"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 13",
+      "play": "A.Richardson FUMBLES (Aborted) at IND 8, touched at IND 9, recovered by IND-J.Taylor at IND 11.",
+      "playClock": "9:53",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 12 at IND 11",
+      "play": "A.Richardson pass short right to T.Warren to IND 16 for 5 yards (A.Washington; A.Reese).",
+      "playClock": "9:14",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "5"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "5",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 7 at IND 16",
+      "play": "A.Richardson pass short right to T.Warren to IND 31 for 15 yards (A.Washington).",
+      "playClock": "8:29",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "15"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "recYds": "15",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 31",
+      "play": "J.Taylor up the middle to IND 31 for no gain (K.Thibodeaux).",
+      "playClock": "7:45",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4242335": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "0"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 10 at IND 31",
+      "play": "A.Richardson pass incomplete short right to A.Dulin.",
+      "playClock": "7:09",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4061956": {
+          "Receiving": {
+            "targets": "1"
+          }
+        },
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 10 at IND 31",
+      "play": "A.Richardson pass incomplete short left to A.Gould.",
+      "playClock": "7:06",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4429684": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 10 at IND 31",
+      "play": "R.Sanchez punts 36 yards to NYG 33, Center-L.Rhodes. X.Gipson for 67 yards, TOUCHDOWN. D.Zvada extra point is GOOD, Center-B.Mann, Holder-J.Stout.",
+      "playClock": "6:48",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "3914922": {
+          "Kicking": {
+            "puntYds": "36",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "",
+      "play": "D.Zvada kicks 63 yards from NYG 35 to IND 2. A.Dulin to IND 26 for 24 yards (J.Hyatt; T.Nubin). NYG-T.Nubin was injured during the play.",
+      "playClock": "6:48",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "5082424": {
+          "Kicking": {
+            "kickYards": "63"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 26",
+      "play": "A.Richardson pass incomplete short right to T.Warren (A.Washington) [D.Reader].",
+      "playClock": "6:42",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1"
+          }
+        },
+        "4431459": {
+          "Receiving": {
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "2nd & 10 at IND 26",
+      "play": "A.Richardson pass short right to D.Booth to IND 33 for 7 yards (M.McFadden).",
+      "playClock": "6:37",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "7"
+          }
+        },
+        "5153650": {
+          "Receiving": {
+            "recYds": "7",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "3rd & 3 at IND 33",
+      "play": "A.Richardson right end to IND 35 for 2 yards (D.Banks).",
+      "playClock": "5:53",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4429084": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "2"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "4th & 1 at IND 35",
+      "play": "R.Sanchez punts 47 yards to NYG 18, Center-L.Rhodes, fair catch by X.Gipson.",
+      "playClock": "4:58",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "3914922": {
+          "Kicking": {
+            "puntYds": "47",
+            "punts": "1"
+          }
+        }
+      },
+      "teamID": "14"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 18",
+      "play": "C.Skattebo left tackle to NYG 23 for 5 yards (G.Stewart).",
+      "playClock": "4:52",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4696981": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "5"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 5 at NYG 23",
+      "play": "J.McCarthy pass short right to M.Nabers to NYG 36 for 13 yards (J.Walley). FUMBLES (J.Walley), recovered by NYG-I.Likely at NYG 35.",
+      "playClock": "4:06",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4433970": {
+          "Passing": {
+            "passAttempts": "1",
+            "passCompletions": "1",
+            "passYds": "13"
+          }
+        },
+        "4595348": {
+          "Receiving": {
+            "recYds": "13",
+            "receptions": "1",
+            "targets": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 35",
+      "play": "D.Singletary up the middle to NYG 41 for 6 yards (T.Smith; G.Stewart).",
+      "playClock": "3:19",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "6"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 4 at NYG 41",
+      "play": "D.Singletary left tackle to NYG 44 for 3 yards (L.Latu; G.Stewart).",
+      "playClock": "3:14",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 1 at NYG 44",
+      "play": "J.Winston sacked at NYG 44 for 0 yards (sack split by G.Stewart and C.Allen).  The ball spot was assisted by replay.",
+      "playClock": "2:31",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "4th & 1 at NYG 44",
+      "play": "J.Winston left tackle to NYG 45 for 1 yard (K.Givens).",
+      "playClock": "2:24",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "2969939": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at NYG 45",
+      "play": "D.Singletary left guard to NYG 48 for 3 yards (A.Adebawore; C.Bynum).",
+      "playClock": "2:06",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "3"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 7 at NYG 48",
+      "play": "D.Singletary up the middle to IND 48 for 4 yards (B.Boettcher; T.Smith).",
+      "playClock": "2:00",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4040761": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "4"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "3rd & 3 at IND 48",
+      "play": "D.Singletary left end to IND 49 for -1 yards (A.Haulcy, A.Gardner).PENALTY on IND-G.Stewart, Defensive Holding, 5 yards, enforced at IND 48 - No Play.",
+      "playClock": "1:15",
+      "playPeriod": "Q4",
+      "playerStats": {},
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "1st & 10 at IND 43",
+      "play": "J.McCarthy kneels to IND 44 for -1 yards.",
+      "playClock": "1:08",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4433970": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "24"
+    },
+    {
+      "downAndDistance": "2nd & 11 at IND 44",
+      "play": "J.McCarthy kneels to IND 45 for -1 yards.",
+      "playClock": "0:32",
+      "playPeriod": "Q4",
+      "playerStats": {
+        "4433970": {
+          "Rushing": {
+            "carries": "1",
+            "rushYds": "-1"
+          }
+        }
+      },
+      "teamID": "24"
+    }
+  ],
+  "arena": "Lucas Oil Stadium",
+  "arenaCapacity": "63,000",
+  "attendance": "65,226",
+  "away": "NYG",
+  "awayPts": "34",
+  "awayResult": "W",
+  "currentPeriod": "Final",
+  "gameClock": "",
+  "gameDate": "20261129",
+  "gameLocation": "Indianapolis, IN",
+  "gameStatus": "Completed",
+  "gameWeek": "Week 12",
+  "home": "IND",
+  "homePts": "30",
+  "homeResult": "L",
+  "lineScore": {
+    "away": {
+      "Q1": "6",
+      "Q2": "14",
+      "Q3": "0",
+      "Q4": "14",
+      "currentlyInPossession": "False",
+      "teamAbv": "NYG",
+      "teamID": "24",
+      "totalPts": "34"
+    },
+    "gameClock": "",
+    "home": {
+      "Q1": "7",
+      "Q2": "16",
+      "Q3": "0",
+      "Q4": "7",
+      "currentlyInPossession": "False",
+      "teamAbv": "IND",
+      "teamID": "14",
+      "totalPts": "30"
+    },
+    "period": "Final"
+  },
+  "network": "Fox",
+  "playerStats": {
+    "2531358": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Chris Manhertz",
+      "playerID": "2531358",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "22",
+        "offSnapPct": "0.39",
+        "stSnap": "13",
+        "stSnapPct": "0.38"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "2566045": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Luke Rhodes",
+      "playerID": "2566045",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.29"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "2969939": {
+      "Passing": {
+        "int": "0",
+        "passAttempts": "0",
+        "passAvg": "0.0",
+        "passCompletions": "0",
+        "passTD": "0",
+        "passYds": "0",
+        "qbr": "27.0",
+        "rtg": "0.0",
+        "sacked": "1-0"
+      },
+      "Rushing": {
+        "carries": "2",
+        "longRush": "1",
+        "rushAvg": "1.0",
+        "rushTD": "1",
+        "rushYds": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jameis Winston",
+      "playerID": "2969939",
+      "scoringPlays": [
+        {
+          "awayScore": "27",
+          "homeScore": "30",
+          "playerIDs": [
+            "2969939",
+            "5082424"
+          ],
+          "score": "Jameis Winston 1 Yd Rush (Dominic Zvada Kick)",
+          "scoreDetails": "7 plays, 65 yards, 3:51",
+          "scorePeriod": "Q4",
+          "scoreTime": "10:02",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "3",
+        "offSnapPct": "0.05",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "2971281": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Pharaoh Brown",
+      "playerID": "2971281",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "15",
+        "offSnapPct": "0.23",
+        "stSnap": "17",
+        "stSnapPct": "0.50"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "2974348": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Dean Lowry",
+      "playerID": "2974348",
+      "snapCounts": {
+        "defSnap": "16",
+        "defSnapPct": "0.25",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "2975417": {
+      "Receiving": {
+        "longRec": "5",
+        "recAvg": "5.0",
+        "recTD": "0",
+        "recYds": "5",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Patrick Ricard",
+      "playerID": "2975417",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "23",
+        "offSnapPct": "0.41",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "2977670": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "2",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "6"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "DJ Reader",
+      "playerID": "2977670",
+      "snapCounts": {
+        "defSnap": "47",
+        "defSnapPct": "0.73",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "1",
+        "stSnapPct": "0.03"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "3042476": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Dawuane Smoot",
+      "playerID": "3042476",
+      "snapCounts": {
+        "defSnap": "33",
+        "defSnapPct": "0.52",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "3049339": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Aaron Stinnie",
+      "playerID": "3049339",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "3",
+        "offSnapPct": "0.05",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "3051889": {
+      "Receiving": {
+        "longRec": "12",
+        "recAvg": "12.0",
+        "recTD": "0",
+        "recYds": "12",
+        "receptions": "1",
+        "targets": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Laquon Treadwell",
+      "playerID": "3051889",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "49",
+        "offSnapPct": "0.77",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3051911": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Carl Lawson",
+      "playerID": "3051911",
+      "snapCounts": {
+        "defSnap": "4",
+        "defSnapPct": "0.07",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.06"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3115303": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jermaine Eluemunor",
+      "playerID": "3115303",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "56",
+        "offSnapPct": "1.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "3843843": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "2",
+        "sacks": "0.5",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Arden Key",
+      "playerID": "3843843",
+      "snapCounts": {
+        "defSnap": "17",
+        "defSnapPct": "0.30",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "4",
+        "stSnapPct": "0.12"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3914922": {
+      "Punting": {
+        "puntAvg": "47.3",
+        "puntLong": "56",
+        "puntTouchBacks": "1",
+        "puntYds": "189",
+        "punts": "4",
+        "puntsin20": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Rigoberto Sanchez",
+      "playerID": "3914922",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.29"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3929641": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Kevin Givens",
+      "playerID": "3929641",
+      "snapCounts": {
+        "defSnap": "16",
+        "defSnapPct": "0.29",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3929785": {
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Nick Westbrook-Ikhine",
+      "playerID": "3929785",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "4",
+        "offSnapPct": "0.06",
+        "stSnap": "16",
+        "stSnapPct": "0.47"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "3929936": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jon Runyan",
+      "playerID": "3929936",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "56",
+        "offSnapPct": "1.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4035861": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Cam Bynum",
+      "playerID": "4035861",
+      "snapCounts": {
+        "defSnap": "56",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "8",
+        "stSnapPct": "0.24"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4040615": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Malik Harrison",
+      "playerID": "4040615",
+      "snapCounts": {
+        "defSnap": "5",
+        "defSnapPct": "0.08",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "28",
+        "stSnapPct": "0.83"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4040655": {
+      "Receiving": {
+        "longRec": "-2",
+        "recAvg": "-2.0",
+        "recTD": "0",
+        "recYds": "-2",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "1",
+        "longRush": "4",
+        "rushAvg": "4.0",
+        "rushTD": "0",
+        "rushYds": "4"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Darnell Mooney",
+      "playerID": "4040655",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "28",
+        "offSnapPct": "0.50",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4040761": {
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "8",
+        "longRush": "6",
+        "rushAvg": "3.6",
+        "rushTD": "0",
+        "rushYds": "29"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Devin Singletary",
+      "playerID": "4040761",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "26",
+        "offSnapPct": "0.46",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4050373": {
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Quez Watkins",
+      "playerID": "4050373",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "14",
+        "offSnapPct": "0.22",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4058825": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "3",
+        "tfl": "1",
+        "totalTackles": "6"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Grover Stewart",
+      "playerID": "4058825",
+      "snapCounts": {
+        "defSnap": "42",
+        "defSnapPct": "0.75",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "14",
+        "stSnapPct": "0.41"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4061956": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "Kicking": {
+        "kickReturnAvg": "26.0",
+        "kickReturnLong": "31",
+        "kickReturnTD": "0",
+        "kickReturnYds": "130",
+        "kickReturns": "5"
+      },
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Ashton Dulin",
+      "playerID": "4061956",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "24",
+        "offSnapPct": "0.38",
+        "stSnap": "16",
+        "stSnapPct": "0.47"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4242335": {
+      "Defense": {
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "fumbles": "0",
+        "fumblesLost": "0",
+        "fumblesRecovered": "1"
+      },
+      "Receiving": {
+        "longRec": "30",
+        "recAvg": "15.3",
+        "recTD": "0",
+        "recYds": "46",
+        "receptions": "3",
+        "targets": "4"
+      },
+      "Rushing": {
+        "carries": "21",
+        "longRush": "32",
+        "rushAvg": "6.3",
+        "rushTD": "2",
+        "rushYds": "133"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jonathan Taylor",
+      "playerID": "4242335",
+      "scoringPlays": [
+        {
+          "awayScore": "0",
+          "homeScore": "7",
+          "playerIDs": [
+            "4242335",
+            "4571557"
+          ],
+          "score": "Jonathan Taylor 30 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "2 plays, 33 yards, 0:45",
+          "scorePeriod": "Q1",
+          "scoreTime": "11:59",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "20",
+          "playerIDs": [
+            "4242335",
+            "4571557"
+          ],
+          "score": "Jonathan Taylor 32 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "4 plays, 63 yards, 2:23",
+          "scorePeriod": "Q2",
+          "scoreTime": "2:17",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "57",
+        "offSnapPct": "0.89",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4242547": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "2",
+        "totalTackles": "6"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Paulson Adebo",
+      "playerID": "4242547",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4258237": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Raheem Layne",
+      "playerID": "4258237",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "16",
+        "stSnapPct": "0.47"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4259566": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Andrew Thomas",
+      "playerID": "4259566",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "56",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4260224": {
+      "Punting": {
+        "puntAvg": "43.3",
+        "puntLong": "53",
+        "puntTouchBacks": "0",
+        "puntYds": "173",
+        "punts": "4",
+        "puntsin20": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jordan Stout",
+      "playerID": "4260224",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.29"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4331768": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jonathan Owens",
+      "playerID": "4331768",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "24",
+        "stSnapPct": "0.71"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4334405": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tavierre Thomas",
+      "playerID": "4334405",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "28",
+        "stSnapPct": "0.83"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4361050": {
+      "Defense": {
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "fumbles": "0",
+        "fumblesLost": "0",
+        "fumblesRecovered": "1"
+      },
+      "Receiving": {
+        "longRec": "30",
+        "recAvg": "30.0",
+        "recTD": "0",
+        "recYds": "30",
+        "receptions": "1",
+        "targets": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Isaiah Likely",
+      "playerID": "4361050",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "44",
+        "offSnapPct": "0.79",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4361196": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Cam Taylor-Britt",
+      "playerID": "4361196",
+      "snapCounts": {
+        "defSnap": "32",
+        "defSnapPct": "0.57",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.06"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4361979": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Luke Tenuta",
+      "playerID": "4361979",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "63",
+        "offSnapPct": "0.98",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4362234": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Zaire Barnes",
+      "playerID": "4362234",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "28",
+        "stSnapPct": "0.83"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4362492": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "3",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "5",
+        "tfl": "0",
+        "totalTackles": "9"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Ar'Darius Washington",
+      "playerID": "4362492",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4362580": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Bernhard Raimann",
+      "playerID": "4362580",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4370363": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Dalton Tucker",
+      "playerID": "4370363",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "1",
+        "offSnapPct": "0.02",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4371961": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "11"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Micah McFadden",
+      "playerID": "4371961",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.06"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4373809": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "1",
+        "defensiveInterceptionsYards": "6",
+        "forcedFumbles": "0",
+        "interceptionTDs": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "2",
+        "totalTackles": "5"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jevon Holland",
+      "playerID": "4373809",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4374171": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "0"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Austin Ajiake",
+      "playerID": "4374171",
+      "snapCounts": {
+        "defSnap": "8",
+        "defSnapPct": "0.14",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "28",
+        "stSnapPct": "0.82"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4426326": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "5"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Kayvon Thibodeaux",
+      "playerID": "4426326",
+      "snapCounts": {
+        "defSnap": "46",
+        "defSnapPct": "0.72",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4426473": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "2",
+        "sacks": "1",
+        "soloTackles": "2",
+        "tfl": "1",
+        "totalTackles": "4"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Laiatu Latu",
+      "playerID": "4426473",
+      "snapCounts": {
+        "defSnap": "49",
+        "defSnapPct": "0.88",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "4",
+        "stSnapPct": "0.12"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4426489": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Bryan Hudson",
+      "playerID": "4426489",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "56",
+        "offSnapPct": "1.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4426542": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Darius Alexander",
+      "playerID": "4426542",
+      "snapCounts": {
+        "defSnap": "22",
+        "defSnapPct": "0.34",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4427207": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Trace Ford",
+      "playerID": "4427207",
+      "snapCounts": {
+        "defSnap": "4",
+        "defSnapPct": "0.06",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "21",
+        "stSnapPct": "0.62"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4427250": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Sauce Gardner",
+      "playerID": "4427250",
+      "snapCounts": {
+        "defSnap": "55",
+        "defSnapPct": "0.98",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4427278": {
+      "Kicking": {
+        "kickReturnAvg": "39.0",
+        "kickReturnLong": "42",
+        "kickReturnTD": "0",
+        "kickReturnYds": "78",
+        "kickReturns": "2"
+      },
+      "Punting": {
+        "puntReturnAvg": "36.0",
+        "puntReturnLong": "67",
+        "puntReturnTD": "1",
+        "puntReturnYds": "72",
+        "puntReturns": "2"
+      },
+      "Rushing": {
+        "carries": "1",
+        "longRush": "49",
+        "rushAvg": "49.0",
+        "rushTD": "1",
+        "rushYds": "49"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Xavier Gipson",
+      "playerID": "4427278",
+      "scoringPlays": [
+        {
+          "awayScore": "20",
+          "homeScore": "10",
+          "playerIDs": [
+            "4427278",
+            "5082424"
+          ],
+          "score": "Xavier Gipson 49 Yd Rush (Dominic Zvada Kick)",
+          "scoreDetails": "3 plays, 67 yards, 1:35",
+          "scorePeriod": "Q2",
+          "scoreTime": "8:52",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "34",
+          "homeScore": "30",
+          "playerIDs": [
+            "4427278",
+            "5082424"
+          ],
+          "score": "Xavier Gipson 67 Yd Punt Return (Dominic Zvada Kick)",
+          "scoreDetails": "6 plays, 18 yards, 3:14",
+          "scorePeriod": "Q4",
+          "scoreTime": "6:48",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "1",
+        "offSnapPct": "0.02",
+        "stSnap": "11",
+        "stSnapPct": "0.32"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4427298": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Matt Goncalves",
+      "playerID": "4427298",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "1.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4427635": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "1",
+        "soloTackles": "3",
+        "tfl": "2",
+        "totalTackles": "5"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Adetomiwa Adebawore",
+      "playerID": "4427635",
+      "snapCounts": {
+        "defSnap": "48",
+        "defSnapPct": "0.86",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "8",
+        "stSnapPct": "0.24"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4427636": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "0"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Nic Jones",
+      "playerID": "4427636",
+      "snapCounts": {
+        "defSnap": "45",
+        "defSnapPct": "0.70",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.35"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4428328": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Deonte Banks",
+      "playerID": "4428328",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4429084": {
+      "Defense": {
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "fumbles": "1",
+        "fumblesLost": "0",
+        "fumblesRecovered": "0"
+      },
+      "Passing": {
+        "int": "1",
+        "passAttempts": "25",
+        "passAvg": "7.9",
+        "passCompletions": "14",
+        "passTD": "0",
+        "passYds": "198",
+        "qbr": "19.5",
+        "rtg": "65.1",
+        "sacked": "0-0"
+      },
+      "Receiving": {
+        "longRec": "-8",
+        "recAvg": "-8.0",
+        "recTD": "0",
+        "recYds": "-8",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "13",
+        "longRush": "31",
+        "rushAvg": "4.1",
+        "rushTD": "1",
+        "rushYds": "53"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Anthony Richardson Sr.",
+      "playerID": "4429084",
+      "scoringPlays": [
+        {
+          "awayScore": "20",
+          "homeScore": "30",
+          "playerIDs": [
+            "4429084",
+            "4571557"
+          ],
+          "score": "Anthony Richardson Sr. 1 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "7 plays, 91 yards, 2:59",
+          "scorePeriod": "Q4",
+          "scoreTime": "13:53",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4429684": {
+      "Kicking": {
+        "kickReturnAvg": "23.0",
+        "kickReturnLong": "26",
+        "kickReturnTD": "0",
+        "kickReturnYds": "46",
+        "kickReturns": "2"
+      },
+      "Punting": {
+        "puntReturnAvg": "24.0",
+        "puntReturnLong": "40",
+        "puntReturnTD": "0",
+        "puntReturnYds": "48",
+        "puntReturns": "2"
+      },
+      "Receiving": {
+        "longRec": "61",
+        "recAvg": "61.0",
+        "recTD": "0",
+        "recYds": "61",
+        "receptions": "1",
+        "targets": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Anthony Gould",
+      "playerID": "4429684",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "42",
+        "offSnapPct": "0.66",
+        "stSnap": "7",
+        "stSnapPct": "0.21"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4430261": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tyler Nubin",
+      "playerID": "4430261",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "27",
+        "stSnapPct": "0.80"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4430815": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Sedrick Van Pran-Granger",
+      "playerID": "4430815",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4430957": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tanor Bortolini",
+      "playerID": "4430957",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "1.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4431459": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Receiving": {
+        "longRec": "15",
+        "recAvg": "10.5",
+        "recTD": "0",
+        "recYds": "63",
+        "receptions": "6",
+        "targets": "9"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tyler Warren",
+      "playerID": "4431459",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "55",
+        "offSnapPct": "0.86",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4432789": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Hunter Wohler",
+      "playerID": "4432789",
+      "snapCounts": {
+        "defSnap": "13",
+        "defSnapPct": "0.23",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "20",
+        "stSnapPct": "0.59"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4433970": {
+      "Passing": {
+        "int": "1",
+        "passAttempts": "22",
+        "passAvg": "12.2",
+        "passCompletions": "13",
+        "passTD": "1",
+        "passYds": "268",
+        "qbr": "22.3",
+        "rtg": "98.3",
+        "sacked": "3-23"
+      },
+      "Rushing": {
+        "carries": "3",
+        "longRush": "1",
+        "rushAvg": "-0.3",
+        "rushTD": "0",
+        "rushYds": "-1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "J.J. McCarthy",
+      "playerID": "4433970",
+      "scoringPlays": [
+        {
+          "awayScore": "13",
+          "homeScore": "7",
+          "playerIDs": [
+            "4433970",
+            "4682648",
+            "5082424"
+          ],
+          "score": "Malachi Fields 25 Yd pass from J.J. McCarthy (Dominic Zvada Kick)",
+          "scoreDetails": "4 plays, 33 yards, 1:46",
+          "scorePeriod": "Q2",
+          "scoreTime": "14:15",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "53",
+        "offSnapPct": "0.95",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4566154": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "2",
+        "qbHits": "2",
+        "sacks": "0.5",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jaylahn Tuimoloau",
+      "playerID": "4566154",
+      "snapCounts": {
+        "defSnap": "45",
+        "defSnapPct": "0.80",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "8",
+        "stSnapPct": "0.24"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4571557": {
+      "Kicking": {
+        "fgAttempts": "3",
+        "fgLong": "49",
+        "fgMade": "3",
+        "fgPct": "100.0",
+        "kickingPts": "12",
+        "xpAttempts": "3",
+        "xpMade": "3",
+        "fgMissed": "0",
+        "xpMissed": "0"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Spencer Shrader",
+      "playerID": "4571557",
+      "scoringPlays": [
+        {
+          "awayScore": "0",
+          "homeScore": "7",
+          "playerIDs": [
+            "4242335",
+            "4571557"
+          ],
+          "score": "Jonathan Taylor 30 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "2 plays, 33 yards, 0:45",
+          "scorePeriod": "Q1",
+          "scoreTime": "11:59",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "13",
+          "homeScore": "10",
+          "playerIDs": [
+            "4571557"
+          ],
+          "score": "Spencer Shrader 49 Yd Field Goal ",
+          "scoreDetails": "8 plays, 36 yards, 3:48",
+          "scorePeriod": "Q2",
+          "scoreTime": "10:27",
+          "scoreType": "FG",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "13",
+          "playerIDs": [
+            "4571557"
+          ],
+          "score": "Spencer Shrader 38 Yd Field Goal",
+          "scoreDetails": "8 plays, 47 yards, 3:59",
+          "scorePeriod": "Q2",
+          "scoreTime": "4:53",
+          "scoreType": "FG",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "20",
+          "playerIDs": [
+            "4242335",
+            "4571557"
+          ],
+          "score": "Jonathan Taylor 32 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "4 plays, 63 yards, 2:23",
+          "scorePeriod": "Q2",
+          "scoreTime": "2:17",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "23",
+          "playerIDs": [
+            "4571557"
+          ],
+          "score": "Spencer Shrader 44 Yd Field Goal",
+          "scoreDetails": "6 plays, 34 yards, 1:05",
+          "scorePeriod": "Q2",
+          "scoreTime": "0:02",
+          "scoreType": "FG",
+          "team": "IND",
+          "teamID": "14"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "30",
+          "playerIDs": [
+            "4429084",
+            "4571557"
+          ],
+          "score": "Anthony Richardson Sr. 1 Yd Rush (Spencer Shrader Kick)",
+          "scoreDetails": "7 plays, 91 yards, 2:59",
+          "scorePeriod": "Q4",
+          "scoreTime": "13:53",
+          "scoreType": "TD",
+          "team": "IND",
+          "teamID": "14"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "13",
+        "stSnapPct": "0.38"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4587724": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "West Weeks",
+      "playerID": "4587724",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.29"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4590292": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "Receiving": {
+        "longRec": "8",
+        "recAvg": "8.0",
+        "recTD": "0",
+        "recYds": "8",
+        "receptions": "1",
+        "targets": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Thomas Fidone II",
+      "playerID": "4590292",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "14",
+        "offSnapPct": "0.25",
+        "stSnap": "21",
+        "stSnapPct": "0.62"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4595348": {
+      "Defense": {
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "fumbles": "1",
+        "fumblesLost": "0",
+        "fumblesRecovered": "0"
+      },
+      "Receiving": {
+        "longRec": "56",
+        "recAvg": "19.3",
+        "recTD": "0",
+        "recYds": "77",
+        "receptions": "4",
+        "targets": "6"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Malik Nabers",
+      "playerID": "4595348",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "43",
+        "offSnapPct": "0.77",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4682648": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Receiving": {
+        "longRec": "48",
+        "recAvg": "35.0",
+        "recTD": "1",
+        "recYds": "140",
+        "receptions": "4",
+        "targets": "8"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Malachi Fields",
+      "playerID": "4682648",
+      "scoringPlays": [
+        {
+          "awayScore": "13",
+          "homeScore": "7",
+          "playerIDs": [
+            "4433970",
+            "4682648",
+            "5082424"
+          ],
+          "score": "Malachi Fields 25 Yd pass from J.J. McCarthy (Dominic Zvada Kick)",
+          "scoreDetails": "4 plays, 33 yards, 1:46",
+          "scorePeriod": "Q2",
+          "scoreTime": "14:15",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "49",
+        "offSnapPct": "0.88",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4682909": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "1",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "2",
+        "tfl": "1",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Justin Walley",
+      "playerID": "4682909",
+      "snapCounts": {
+        "defSnap": "55",
+        "defSnapPct": "0.98",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.21"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4683151": {
+      "Receiving": {
+        "longRec": "17",
+        "recAvg": "17.0",
+        "recTD": "0",
+        "recYds": "17",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Deion Burks",
+      "playerID": "4683151",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "41",
+        "offSnapPct": "0.64",
+        "stSnap": "1",
+        "stSnapPct": "0.03"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4686362": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Marcus Mbow",
+      "playerID": "4686362",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4691889": {
+      "Kicking": {
+        "kickReturnAvg": "32.0",
+        "kickReturnLong": "32",
+        "kickReturnTD": "0",
+        "kickReturnYds": "32",
+        "kickReturns": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Greg Desrosiers Jr.",
+      "playerID": "4691889",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "3",
+        "stSnapPct": "0.09"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4692033": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tim Smith",
+      "playerID": "4692033",
+      "snapCounts": {
+        "defSnap": "25",
+        "defSnapPct": "0.45",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4692590": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jalin Hyatt",
+      "playerID": "4692590",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.21"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4692638": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Tahj Chambers",
+      "playerID": "4692638",
+      "snapCounts": {
+        "defSnap": "1",
+        "defSnapPct": "0.02",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "26",
+        "stSnapPct": "0.76"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4695991": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Johnathan Edwards",
+      "playerID": "4695991",
+      "snapCounts": {
+        "defSnap": "1",
+        "defSnapPct": "0.02",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "21",
+        "stSnapPct": "0.62"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4696981": {
+      "Receiving": {
+        "longRec": "10",
+        "recAvg": "10.0",
+        "recTD": "0",
+        "recYds": "10",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "Rushing": {
+        "carries": "13",
+        "longRush": "13",
+        "rushAvg": "4.1",
+        "rushTD": "0",
+        "rushYds": "53"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Cam Skattebo",
+      "playerID": "4696981",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "30",
+        "offSnapPct": "0.54",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4708238": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "George Gumbs Jr.",
+      "playerID": "4708238",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "16",
+        "stSnapPct": "0.47"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4722908": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Receiving": {
+        "longRec": "0",
+        "recAvg": "0.0",
+        "recTD": "0",
+        "recYds": "0",
+        "receptions": "0",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Drew Ogletree",
+      "playerID": "4722908",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "12",
+        "offSnapPct": "0.19",
+        "stSnap": "24",
+        "stSnapPct": "0.71"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4725996": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Abdul Carter",
+      "playerID": "4725996",
+      "snapCounts": {
+        "defSnap": "51",
+        "defSnapPct": "0.80",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4838270": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jalen Farmer",
+      "playerID": "4838270",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "64",
+        "offSnapPct": "1.00",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4870598": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "1",
+        "sacks": "0.5",
+        "soloTackles": "2",
+        "tfl": "0",
+        "totalTackles": "8"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "CJ Allen",
+      "playerID": "4870598",
+      "snapCounts": {
+        "defSnap": "56",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4870914": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Francis Mauigoa",
+      "playerID": "4870914",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "53",
+        "offSnapPct": "0.95",
+        "stSnap": "6",
+        "stSnapPct": "0.18"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4874509": {
+      "Rushing": {
+        "carries": "1",
+        "longRush": "2",
+        "rushAvg": "2.0",
+        "rushTD": "0",
+        "rushYds": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "DJ Giddens",
+      "playerID": "4874509",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "6",
+        "offSnapPct": "0.09",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4876380": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Jack Kelly",
+      "playerID": "4876380",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "27",
+        "stSnapPct": "0.80"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4883114": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Ben Mann",
+      "playerID": "4883114",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "10",
+        "stSnapPct": "0.29"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4905664": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "1",
+        "defensiveInterceptionsYards": "0",
+        "forcedFumbles": "0",
+        "interceptionTDs": "0",
+        "passDeflections": "1",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "4"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "A.J. Haulcy",
+      "playerID": "4905664",
+      "snapCounts": {
+        "defSnap": "42",
+        "defSnapPct": "0.75",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "2",
+        "stSnapPct": "0.06"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "4921249": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Kicking": {
+        "kickReturnAvg": "32.5",
+        "kickReturnLong": "34",
+        "kickReturnTD": "0",
+        "kickReturnYds": "65",
+        "kickReturns": "2"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Colton Hood",
+      "playerID": "4921249",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "25",
+        "stSnapPct": "0.74"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "4950400": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "7"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Arvell Reese",
+      "playerID": "4950400",
+      "snapCounts": {
+        "defSnap": "64",
+        "defSnapPct": "1.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "3",
+        "stSnapPct": "0.09"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "5082424": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "Kicking": {
+        "fgAttempts": "2",
+        "fgLong": "31",
+        "fgMade": "2",
+        "fgPct": "100.0",
+        "kickingPts": "10",
+        "xpAttempts": "4",
+        "xpMade": "4",
+        "fgMissed": "0",
+        "xpMissed": "0"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Dominic Zvada",
+      "playerID": "5082424",
+      "scoringPlays": [
+        {
+          "awayScore": "3",
+          "homeScore": "7",
+          "playerIDs": [
+            "5082424"
+          ],
+          "score": "Dominic Zvada 31 Yd Field Goal",
+          "scoreDetails": "6 plays, 54 yards, 2:59",
+          "scorePeriod": "Q1",
+          "scoreTime": "9:00",
+          "scoreType": "FG",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "6",
+          "homeScore": "7",
+          "playerIDs": [
+            "5082424"
+          ],
+          "score": "Dominic Zvada 24 Yd Field Goal",
+          "scoreDetails": "9 plays, 74 yards, 3:39",
+          "scorePeriod": "Q1",
+          "scoreTime": "1:12",
+          "scoreType": "FG",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "13",
+          "homeScore": "7",
+          "playerIDs": [
+            "4433970",
+            "4682648",
+            "5082424"
+          ],
+          "score": "Malachi Fields 25 Yd pass from J.J. McCarthy (Dominic Zvada Kick)",
+          "scoreDetails": "4 plays, 33 yards, 1:46",
+          "scorePeriod": "Q2",
+          "scoreTime": "14:15",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "20",
+          "homeScore": "10",
+          "playerIDs": [
+            "4427278",
+            "5082424"
+          ],
+          "score": "Xavier Gipson 49 Yd Rush (Dominic Zvada Kick)",
+          "scoreDetails": "3 plays, 67 yards, 1:35",
+          "scorePeriod": "Q2",
+          "scoreTime": "8:52",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "27",
+          "homeScore": "30",
+          "playerIDs": [
+            "2969939",
+            "5082424"
+          ],
+          "score": "Jameis Winston 1 Yd Rush (Dominic Zvada Kick)",
+          "scoreDetails": "7 plays, 65 yards, 3:51",
+          "scorePeriod": "Q4",
+          "scoreTime": "10:02",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        },
+        {
+          "awayScore": "34",
+          "homeScore": "30",
+          "playerIDs": [
+            "4427278",
+            "5082424"
+          ],
+          "score": "Xavier Gipson 67 Yd Punt Return (Dominic Zvada Kick)",
+          "scoreDetails": "6 plays, 18 yards, 3:14",
+          "scorePeriod": "Q4",
+          "scoreTime": "6:48",
+          "scoreType": "TD",
+          "team": "NYG",
+          "teamID": "24"
+        }
+      ],
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "13",
+        "stSnapPct": "0.38"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "5088571": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "3",
+        "tfl": "0",
+        "totalTackles": "10"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Bryce Boettcher",
+      "playerID": "5088571",
+      "snapCounts": {
+        "defSnap": "48",
+        "defSnapPct": "0.86",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.35"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "5144942": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "0",
+        "tfl": "0",
+        "totalTackles": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "CJ Okoye",
+      "playerID": "5144942",
+      "snapCounts": {
+        "defSnap": "15",
+        "defSnapPct": "0.23",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "12",
+        "stSnapPct": "0.35"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    },
+    "5153072": {
+      "gameID": "20261129_NYG@IND",
+      "longName": "Kapena Gushiken",
+      "playerID": "5153072",
+      "snapCounts": {
+        "defSnap": "3",
+        "defSnapPct": "0.05",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "8",
+        "stSnapPct": "0.24"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "5153650": {
+      "Receiving": {
+        "longRec": "7",
+        "recAvg": "7.0",
+        "recTD": "0",
+        "recYds": "7",
+        "receptions": "1",
+        "targets": "1"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Davon Booth",
+      "playerID": "5153650",
+      "snapCounts": {
+        "defSnap": "0",
+        "defSnapPct": "0.00",
+        "offSnap": "1",
+        "offSnapPct": "0.02",
+        "stSnap": "0",
+        "stSnapPct": "0.00"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14"
+    },
+    "5159928": {
+      "Defense": {
+        "defTD": "0",
+        "defensiveInterceptions": "0",
+        "forcedFumbles": "0",
+        "passDeflections": "0",
+        "qbHits": "0",
+        "sacks": "0",
+        "soloTackles": "1",
+        "tfl": "0",
+        "totalTackles": "3"
+      },
+      "gameID": "20261129_NYG@IND",
+      "longName": "Bobby Jamison-Travis",
+      "playerID": "5159928",
+      "snapCounts": {
+        "defSnap": "36",
+        "defSnapPct": "0.56",
+        "offSnap": "0",
+        "offSnapPct": "0.00",
+        "stSnap": "7",
+        "stSnapPct": "0.21"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24"
+    }
+  },
+  "scoringPlays": [
+    {
+      "awayScore": "0",
+      "homeScore": "7",
+      "playerIDs": [
+        "4242335",
+        "4571557"
+      ],
+      "score": "Jonathan Taylor 30 Yd Rush (Spencer Shrader Kick)",
+      "scoreDetails": "2 plays, 33 yards, 0:45",
+      "scorePeriod": "Q1",
+      "scoreTime": "11:59",
+      "scoreType": "TD",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "3",
+      "homeScore": "7",
+      "playerIDs": [
+        "5082424"
+      ],
+      "score": "Dominic Zvada 31 Yd Field Goal",
+      "scoreDetails": "6 plays, 54 yards, 2:59",
+      "scorePeriod": "Q1",
+      "scoreTime": "9:00",
+      "scoreType": "FG",
+      "team": "NYG",
+      "teamID": "24"
+    },
+    {
+      "awayScore": "6",
+      "homeScore": "7",
+      "playerIDs": [
+        "5082424"
+      ],
+      "score": "Dominic Zvada 24 Yd Field Goal",
+      "scoreDetails": "9 plays, 74 yards, 3:39",
+      "scorePeriod": "Q1",
+      "scoreTime": "1:12",
+      "scoreType": "FG",
+      "team": "NYG",
+      "teamID": "24"
+    },
+    {
+      "awayScore": "13",
+      "homeScore": "7",
+      "playerIDs": [
+        "4433970",
+        "4682648",
+        "5082424"
+      ],
+      "score": "Malachi Fields 25 Yd pass from J.J. McCarthy (Dominic Zvada Kick)",
+      "scoreDetails": "4 plays, 33 yards, 1:46",
+      "scorePeriod": "Q2",
+      "scoreTime": "14:15",
+      "scoreType": "TD",
+      "team": "NYG",
+      "teamID": "24"
+    },
+    {
+      "awayScore": "13",
+      "homeScore": "10",
+      "playerIDs": [
+        "4571557"
+      ],
+      "score": "Spencer Shrader 49 Yd Field Goal ",
+      "scoreDetails": "8 plays, 36 yards, 3:48",
+      "scorePeriod": "Q2",
+      "scoreTime": "10:27",
+      "scoreType": "FG",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "20",
+      "homeScore": "10",
+      "playerIDs": [
+        "4427278",
+        "5082424"
+      ],
+      "score": "Xavier Gipson 49 Yd Rush (Dominic Zvada Kick)",
+      "scoreDetails": "3 plays, 67 yards, 1:35",
+      "scorePeriod": "Q2",
+      "scoreTime": "8:52",
+      "scoreType": "TD",
+      "team": "NYG",
+      "teamID": "24"
+    },
+    {
+      "awayScore": "20",
+      "homeScore": "13",
+      "playerIDs": [
+        "4571557"
+      ],
+      "score": "Spencer Shrader 38 Yd Field Goal",
+      "scoreDetails": "8 plays, 47 yards, 3:59",
+      "scorePeriod": "Q2",
+      "scoreTime": "4:53",
+      "scoreType": "FG",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "20",
+      "homeScore": "20",
+      "playerIDs": [
+        "4242335",
+        "4571557"
+      ],
+      "score": "Jonathan Taylor 32 Yd Rush (Spencer Shrader Kick)",
+      "scoreDetails": "4 plays, 63 yards, 2:23",
+      "scorePeriod": "Q2",
+      "scoreTime": "2:17",
+      "scoreType": "TD",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "20",
+      "homeScore": "23",
+      "playerIDs": [
+        "4571557"
+      ],
+      "score": "Spencer Shrader 44 Yd Field Goal",
+      "scoreDetails": "6 plays, 34 yards, 1:05",
+      "scorePeriod": "Q2",
+      "scoreTime": "0:02",
+      "scoreType": "FG",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "20",
+      "homeScore": "30",
+      "playerIDs": [
+        "4429084",
+        "4571557"
+      ],
+      "score": "Anthony Richardson Sr. 1 Yd Rush (Spencer Shrader Kick)",
+      "scoreDetails": "7 plays, 91 yards, 2:59",
+      "scorePeriod": "Q4",
+      "scoreTime": "13:53",
+      "scoreType": "TD",
+      "team": "IND",
+      "teamID": "14"
+    },
+    {
+      "awayScore": "27",
+      "homeScore": "30",
+      "playerIDs": [
+        "2969939",
+        "5082424"
+      ],
+      "score": "Jameis Winston 1 Yd Rush (Dominic Zvada Kick)",
+      "scoreDetails": "7 plays, 65 yards, 3:51",
+      "scorePeriod": "Q4",
+      "scoreTime": "10:02",
+      "scoreType": "TD",
+      "team": "NYG",
+      "teamID": "24"
+    },
+    {
+      "awayScore": "34",
+      "homeScore": "30",
+      "playerIDs": [
+        "4427278",
+        "5082424"
+      ],
+      "score": "Xavier Gipson 67 Yd Punt Return (Dominic Zvada Kick)",
+      "scoreDetails": "6 plays, 18 yards, 3:14",
+      "scorePeriod": "Q4",
+      "scoreTime": "6:48",
+      "scoreType": "TD",
+      "team": "NYG",
+      "teamID": "24"
+    }
+  ],
+  "seasonType": "Regular Season",
+  "teamIDAway": "24",
+  "teamIDHome": "14",
+  "teamStats": {
+    "away": {
+      "blockedFG": "0",
+      "blockedPunt": "0",
+      "blockedXP": "0",
+      "defensiveInterceptions": "1",
+      "defensiveOrSpecialTeamsTds": "1",
+      "defensiveTwoPointConversionReturns": "0",
+      "firstDowns": "15",
+      "firstDownsFromPenalties": "1",
+      "fourthDownEfficiency": "2-2",
+      "fumblesLost": "0",
+      "interceptionsThrown": "1",
+      "passCompletionsAndAttempts": "13-22",
+      "passTD": "1",
+      "passingFirstDowns": "8",
+      "passingYards": "245",
+      "penalties": "6-51",
+      "possession": "27:22",
+      "redZoneScoredAndAttempted": "1-3",
+      "rushTD": "2",
+      "rushingAttempts": "28",
+      "rushingFirstDowns": "6",
+      "rushingYards": "136",
+      "sacksAndYardsLost": "4-23",
+      "safeties": "0",
+      "snapCounts": {
+        "totalDefensive": "64",
+        "totalOffensive": "56",
+        "totalSpecialTeams": "34"
+      },
+      "team": "NYG",
+      "teamAbv": "NYG",
+      "teamID": "24",
+      "thirdDownEfficiency": "1-9",
+      "totalDrives": "12",
+      "totalPlays": "54",
+      "totalYards": "381",
+      "turnovers": "1",
+      "twoPointConversions": "0",
+      "yardsPerPass": "9.4",
+      "yardsPerPlay": "7.1",
+      "yardsPerRush": "4.9"
+    },
+    "home": {
+      "blockedFG": "0",
+      "blockedPunt": "0",
+      "blockedXP": "0",
+      "defensiveInterceptions": "1",
+      "defensiveOrSpecialTeamsTds": "0",
+      "defensiveTwoPointConversionReturns": "0",
+      "firstDowns": "19",
+      "firstDownsFromPenalties": "3",
+      "fourthDownEfficiency": "0-1",
+      "fumblesLost": "0",
+      "interceptionsThrown": "1",
+      "passCompletionsAndAttempts": "14-25",
+      "passTD": "0",
+      "passingFirstDowns": "9",
+      "passingYards": "198",
+      "penalties": "4-30",
+      "possession": "32:38",
+      "redZoneScoredAndAttempted": "1-2",
+      "rushTD": "3",
+      "rushingAttempts": "35",
+      "rushingFirstDowns": "7",
+      "rushingYards": "188",
+      "sacksAndYardsLost": "0-0",
+      "safeties": "0",
+      "snapCounts": {
+        "totalDefensive": "56",
+        "totalOffensive": "64",
+        "totalSpecialTeams": "34"
+      },
+      "team": "IND",
+      "teamAbv": "IND",
+      "teamID": "14",
+      "thirdDownEfficiency": "3-10",
+      "totalDrives": "12",
+      "totalPlays": "60",
+      "totalYards": "386",
+      "turnovers": "1",
+      "twoPointConversions": "0",
+      "yardsPerPass": "7.9",
+      "yardsPerPlay": "6.4",
+      "yardsPerRush": "5.4"
+    }
+  },
+  "gameID": "20261129_NYG@IND",
+  "gameStatusCode": "2"
+}

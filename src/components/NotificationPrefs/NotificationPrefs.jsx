@@ -31,6 +31,11 @@ const PREF_FIELDS = [
   { key: 'closeMatchups', label: 'Close matchup alerts' },
   { key: 'draftReminders', label: 'Draft reminders & start alerts' },
   { key: 'pickemReminder', label: "Pick'em reminders" },
+  {
+    key: 'advanceReminder',
+    label: 'Advance reminders',
+    helper: 'When a league you run is ready for its next week',
+  },
   { key: 'touchdownCelebrations', label: 'Touchdown celebrations' },
   {
     key: 'postgameCutscenes',

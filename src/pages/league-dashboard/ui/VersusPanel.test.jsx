@@ -433,6 +433,16 @@ describe('VersusPanel states', () => {
     expect(screen.getByTestId('matchup-preview-empty')).toHaveTextContent('No matchup this week');
   });
 
+  test('a finished playoff Team with no matchup reads Your season is over; a bye keeps No matchup this week', () => {
+    renderPanel({ model: model({ status: 'empty', week: 7, viewer: null, opponent: null, playoffGap: 'season_over' }) });
+    expect(screen.getByTestId('matchup-preview-empty')).toHaveTextContent('Your season is over');
+  });
+
+  test('a playoff bye with no matchup keeps No matchup this week', () => {
+    renderPanel({ model: model({ status: 'empty', week: 7, viewer: null, opponent: null, playoffGap: 'playoff_bye' }) });
+    expect(screen.getByTestId('matchup-preview-empty')).toHaveTextContent('No matchup this week');
+  });
+
   test('before the season has a week the title is just Matchup', () => {
     renderPanel({ model: model({ status: 'empty', week: null, viewer: null, opponent: null }) });
     expect(screen.getByRole('heading', { level: 2, name: 'Matchup' })).toBeInTheDocument();

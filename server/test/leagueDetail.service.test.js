@@ -40,9 +40,14 @@ function mockLeagueDetail(t, {
   irSlots = 1,
   irStashes = [],
   leagueRow = null,
+  matchups = [],
+  seeds = [],
 } = {}) {
   const seen = {};
   const fake = createFakePool([
+    // The season's matchups and the seeds read only a playoff League (viewerPlayoffGap).
+    [/^SELECT "matchups"\."id"/, () => ({ rows: matchups })],
+    [/FROM "playoff_seeds"/, () => ({ rows: seeds })],
     [/ownerTeamId/, () => ({
       rows: [leagueRow || {
         id: 1, owner_id: 7, name: 'Sunday Ballers', invite_code: 'invite',
@@ -87,6 +92,35 @@ function mockLeagueDetail(t, {
   fake.install(t);
   return seen;
 }
+
+// The League row of a playoff week: the viewer (42) holds Team 11, and the League is in its playoffs (CONTEXT.md, League card).
+const PLAYOFF_ROW = {
+  id: 1, owner_id: 7, name: 'Sunday Ballers', invite_code: 'invite', ownerTeamId: 11, ownerTeamName: "Alice's Team",
+  draft_status: 'complete', season_status: 'playoffs', current_season: 2026, current_week: 15, pickem_only: false, best_ball: false,
+  roster_limit: 20, ir_slots: 1,
+};
+
+test('leagueDetail carries the viewer\'s playoff gap on the League row when the Team has no Matchup this week', async (t) => {
+  mockLeagueDetail(t, {
+    leagueRow: { ...PLAYOFF_ROW },
+    seeds: [{ league_id: 1, season: 2026, team_id: 11, consolation: false }],
+  });
+  const detail = await leagueDetail({ leagueId: 1, viewer: 42 }, {});
+  assert.equal(detail.league.viewerPlayoffGap, 'playoff_bye');
+});
+
+test('leagueDetail carries no playoff gap when the viewer\'s Team has a Matchup this week', async (t) => {
+  mockLeagueDetail(t, {
+    leagueRow: { ...PLAYOFF_ROW },
+    seeds: [{ league_id: 1, season: 2026, team_id: 11, consolation: false }],
+    matchups: [{
+      id: 931, league_id: 1, season: 2026, week: 15, home_team_id: 11, away_team_id: 12,
+      home_score: null, away_score: null, final: false, is_playoff: true, is_consolation: false,
+    }],
+  });
+  const detail = await leagueDetail({ leagueId: 1, viewer: 42 }, {});
+  assert.equal(detail.league.viewerPlayoffGap, undefined);
+});
 
 test('leagueDetail selects and serializes team readiness', async (t) => {
   const leagueRow = { id: 1, owner_id: 7, name: 'Sunday Ballers', invite_code: 'invite', ownerTeamId: 11, ownerTeamName: "Alice's Team" };

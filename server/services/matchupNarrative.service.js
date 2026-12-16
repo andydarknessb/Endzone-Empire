@@ -32,7 +32,7 @@ const SYSTEM =
   'appear as [[team:N]] tokens; copy each token exactly where the team is named. Plain text, no ' +
   'headings, no em dashes.';
 const PREVIEW_SYSTEM = `${SYSTEM} This is a preview before kickoff: state the projected edge in words only; the text must contain no digits at all.`;
-const POSTGAME_SYSTEM = `${SYSTEM} This is a postgame note: you may state the final score and a top scorer's points exactly as given, and no other number.`;
+const POSTGAME_SYSTEM = `${SYSTEM} This is a postgame note: you may state the final score and a top scorer's points exactly as given, and no other number. When the facts carry advancedOnTie, the home Team advanced on the level score as the home Team; never call that Matchup a tie.`;
 
 const token = (teamId) => `[[team:${teamId}]]`;
 const record = (s) => `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}`;
@@ -128,6 +128,9 @@ function postgameOk(text, names, facts) {
   }
   return (withoutNames(text, names).match(/\d+(?:\.\d+)?/g) || []).every((run) => allowed.has(run));
 }
+
+/** A level playoff Matchup advanced on the tie (#3308): its postgame never calls it a tie. */
+const tieWordOk = (text, names, facts) => !facts.advancedOnTie || !/\btie[ds]?\b/i.test(withoutNames(text, names));
 
 /** Template first (names back in), stored; the job carries the rewrite for later. */
 async function storeTemplate({ db, key }, job) {
@@ -324,7 +327,9 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
       // The prompt carries scores and top scorers, not the W-L records.
       const { record: homeRecord, ...promptHome } = home;
       const { record: awayRecord, ...promptAway } = away;
-      const facts = { ...full, home: promptHome, away: promptAway };
+      // #3308: the prompt copy says a level playoff Matchup advanced on the tie; the template's own facts do not change.
+      const advancedOnTie = home.score === away.score && homeAdvancesOnTie(m);
+      const facts = { ...full, home: promptHome, away: promptAway, ...(advancedOnTie ? { advancedOnTie: true } : {}) };
       const namesOf = namesFor(names, m.home_team_id, m.away_team_id);
       jobs.push(await storeTemplate(ctx, {
         matchupId: m.id,
@@ -335,7 +340,7 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
         templateFacts: full,
         template: templatePostgame,
         names: namesOf,
-        accept: (text) => postgameOk(text, namesOf, facts) && voiceOk(league?.narrative_voice, text, namesOf, facts, { leagueId, feature: 'matchup_postgame' }),
+        accept: (text) => postgameOk(text, namesOf, facts) && tieWordOk(text, namesOf, facts) && voiceOk(league?.narrative_voice, text, namesOf, facts, { leagueId, feature: 'matchup_postgame' }),
       }));
     } catch (err) {
       logger.error({ err, leagueId, matchupId: m.id }, 'matchup postgame failed');

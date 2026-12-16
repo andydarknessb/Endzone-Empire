@@ -269,14 +269,18 @@ _Avoid_: auto-lineup
 **Action item**:
 One thing a Manager must do in one of their leagues, computed on the server
 from that league's current state (`GET /api/user/action-items`), typed, and
-carrying the deadline it is due by where it has one. There are eight types:
+carrying the deadline it is due by where it has one. There are nine types:
 `draft_live` (the league's draft is live), `lineup_problem` (a lineup problem
 before the lock), `picks_open` (pick'em picks still to make), `trade_review`
 (an accepted trade in its veto window the Manager has not voted on),
 `seats_open` (a Commissioner's league short of teams before its draft),
 `trade_offer` (a pending trade offered to the Manager's Team),
-`join_requests` (join requests awaiting a Commissioner) and `waiver_claims`
-(pending claims before their Clear time). An Action item resolves when the
+`join_requests` (join requests awaiting a Commissioner), `waiver_claims`
+(pending claims before their Clear time) and `advance_week` (a Commissioner's
+league whose current week is ready to advance, due at the next week's first
+Kickoff). A Team with no Matchup in the League's current week gets no
+`lineup_problem` item, whether that is a regular-season bye, a playoff bye or a
+finished season. An Action item resolves when the
 underlying state resolves (the lineup is fixed, the pick made, the vote cast),
 never when a notification is read, so it is not read or dismissed, only
 refetched. On Home the Manager's open Action items, ranked blocking, then timed
@@ -298,7 +302,12 @@ _Avoid_: to-do, to-do list, task, move (as a name for the card)
 **League card**:
 One card per League on Home, stating the league's phase and, in season, this
 week's Matchup or pick'em status; on game day a live Matchup or slate leads as
-a tile.
+a tile. In a playoff week with no Matchup for the viewer's Team the card reads
+**Playoff bye** (the Team holds a Playoff seed and has not yet played a game in
+the bracket), **Consolation bye** (the same for a Consolation seed, in the
+consolation bracket), or **Season over** (every other Team), with the second line
+"Regular season: {rank} of {n}." for Season over. A regular-season week with no
+Matchup still reads Bye week.
 _Avoid_: league status card
 
 ### The NFL layer
@@ -310,6 +319,14 @@ _Avoid_: athlete, asset
 
 **DEF**:
 A team's defense and special teams, rostered and started as a single player.
+A kick, punt or blocked-kick return touchdown scores as the DEF's defensive TD
+(ruling, 2026-12-15), beside the returner's own return TD. The nflverse
+correction counts every one (`special_teams_tds`). The Tank01 box (Live box
+fallback and Final box) credits a returner's kick and punt return TDs beyond
+his own `defTD`, so one that Tank01's `defTD` figure already includes is not
+counted twice, and a blocked-kick return TD only when that figure includes it;
+the ESPN box credits only the ones its own defensive-TD figure includes. A
+DEF's score can still rise at the correction.
 _Avoid_: D/ST, defense (ambiguous against both the scoring category and IDP)
 
 **Points allowed**:
@@ -1591,7 +1608,10 @@ season has no next one, so it tells the judging the season is complete and it
 settles every shot at once. The action is refused while any Matchup of the
 week is not yet played (its Matchup status is scheduled, live or unknown)
 unless the League's Commissioner forces it, and a forced Advance is written to
-the League's activity log.
+the League's activity log. A week is ready to advance once every Matchup of it
+is played. Only a Commissioner advances a fantasy League's week: the app never
+does it on its own, it tells every Commissioner the week is ready (the
+`advance_week` Action item and the Advance reminder).
 
 **Settle follow-up**:
 The work that follows a Settle pass, in one fixed order: power rankings
@@ -1696,8 +1716,10 @@ Matchups): **Perfect Lineup**, when nothing was left on the bench; and
 week as played, one bench player into a starting slot he is eligible for,
 replacing that starter or filling an empty seat, would have put its total
 strictly above the opponent's score of record (the largest such gain is the one
-named). Both use Hindsight's population and pricer, so an IR occupant is never
-a candidate. A stat correction never awards, revokes or changes either.
+named). A level non-consolation playoff Matchup is decided for its home Team, so
+its home Team never holds it and its away Team lost on the home Team tiebreak.
+Both use Hindsight's population and pricer, so an IR occupant is never a
+candidate. A stat correction never awards, revokes or changes either.
 _Avoid_: achievement, award (fine in copy, not as the term), XP, badge (the
 UI chip that shows a tag, not a trophy)
 
@@ -1745,7 +1767,9 @@ after that week's last Kickoff). It is seen once across every device the
 Manager uses, counted from the moment it starts, skipped or not; a later stat
 correction never replays or reverses it. It carries the Team identity of both
 sides, the scores and, for a regular-season Matchup, the Record; a playoff
-Matchup carries no Record. A Manager with several Teams is owed one per Team.
+Matchup carries no Record. A level non-consolation playoff Matchup is a win for
+its home Team (the home Team tiebreak) and a loss for its away Team. A Manager
+with several Teams is owed one per Team.
 After the result it closes with one card naming the Team's Trophies for
 the week and its Called shot result, read from the records written at
 Advance week (ADR 0052, amended). Distinct from the touchdown cutscene (one
@@ -1797,8 +1821,9 @@ A notification delivered to a Manager's phone, tablet or desktop through the
 browser's push service, whether the app is open or not. A home-screen install
 receives the same alert as a browser tab; on iOS only a home-screen install
 can receive one. Every Push alert has a kind: Injury alert, Score update, Big
-play, close matchup, IR action, Lineup reminder, Pick'em reminder, waiver
-results, trade offer, draft reminder, the draft starting, or the Test alert.
+play, close matchup, IR action, Lineup reminder, Advance reminder, Pick'em
+reminder, waiver results, trade offer, draft reminder, the draft starting, or
+the Test alert.
 Each kind has its own per-Manager preference (the Test alert none), its own
 recipients rule, and its own once-only or rate rule, and every kind is sent
 through one path, so a new kind is a new entry in that path's table, never a
@@ -1816,9 +1841,9 @@ device. A line never restates the facts above it and, filled in, runs no
 longer than 110 characters, so facts and line fit a phone's lock screen
 together. A Manager who turns Banter off receives the plain alert. Score
 updates, Big plays, Lineup reminders, close-matchup alerts, the draft
-starting alert and the Test alert carry it; Injury alerts and every
-transactional alert (waiver results, trade offers, IR action, draft reminders,
-Pick'em reminders) never do.
+starting alert and the Test alert carry it; Injury alerts, Advance reminders
+and every transactional alert (waiver results, trade offers, IR action, draft
+reminders, Pick'em reminders) never do.
 _Avoid_: joke, quip, trash talk (the weekly recap's register, not a term),
 commentary
 
@@ -1862,8 +1887,17 @@ _Avoid_: notification detail, alert page, push preview
 **Lineup reminder**:
 A Push alert sent when a starter's Kickoff is near and the Manager's Lineup
 has a problem: an empty Slot, a starter on bye, or a starter with an Injury
-designation. Never sent when there is nothing to fix.
+designation. Never sent when there is nothing to fix, and never to a Team with
+no Matchup this week (a bye, a playoff bye or a finished season).
 _Avoid_: lineup nudge, set-your-lineup
+
+**Advance reminder**:
+A Push alert sent to every Commissioner of a League when its current week
+becomes ready to advance, and once more a day before the next week's first
+Kickoff if the week is still not advanced. At most two per League and week,
+never to a Manager who is not a Commissioner, and never for a pick'em-only
+League, whose week advances on the NFL calendar. It carries no Banter.
+_Avoid_: advance alert, advance nudge, commissioner alert
 
 **Test alert**:
 A Push alert a Manager sends to their own devices from Notification Settings,

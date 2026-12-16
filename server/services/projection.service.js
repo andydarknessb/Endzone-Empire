@@ -703,7 +703,7 @@ async function withLongStatementAllowance(client, work) {
   return withTransaction(pool, async (tx) => {
     await tx.query(`SET LOCAL statement_timeout = ${LONG_STATEMENT_TIMEOUT_MS}`);
     return work(tx);
-  });
+  }, { label: 'withLongStatementAllowance' });
 }
 
 /** Generate (not cache) projections for a player set. Exported for the backtest script. */

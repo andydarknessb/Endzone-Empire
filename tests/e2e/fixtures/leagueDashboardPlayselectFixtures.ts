@@ -12,7 +12,7 @@ import { LEAGUE_ID, LEAGUE_ROW, TEAMS, setupLayoutGuard } from './layoutGuardFix
 import { buildWeek17Trophies, routeWeek17Trophies } from './trophyCaseFixtures';
 
 export const DASH_URL = `/#/league/${LEAGUE_ID}`;
-export type DashState = 'inseason' | 'gamedayUrgent' | 'gamedaySet' | 'predraft' | 'complete' | 'pickemonly';
+export type DashState = 'inseason' | 'gamedayUrgent' | 'gamedaySet' | 'predraft' | 'complete' | 'pickemonly' | 'advanceReady' | 'seasonOver';
 export type DashTheme = 'light' | 'dark';
 
 /** The cursors and filled actions each state carries (the page's one lead play, or none). */
@@ -23,6 +23,8 @@ export const EXPECTED_CURSORS: Record<DashState, number> = {
   predraft: 1,
   complete: 0,
   pickemonly: 1,
+  advanceReady: 1,
+  seasonOver: 0,
 };
 
 const VIEWER_TEAM_ID = 101;
@@ -120,6 +122,8 @@ function leagueRow(state: DashState, inviteCode: string, draftDate: string) {
     is_commissioner: true,
   };
   const row = state === 'predraft' ? { ...base, draft_status: 'pending', current_week: 1, draft_date: draftDate }
+    // A playoff week in which the viewer's Team is out: the server sets the gap on the League row (CONTEXT.md, League card).
+    : state === 'seasonOver' ? { ...base, season_status: 'playoffs', viewerPlayoffGap: 'season_over' }
     : state === 'complete' ? { ...base, season_status: 'complete', current_week: 18, is_commissioner: false }
       : state === 'pickemonly' ? { ...base, pickem_only: true, draft_status: 'pending', is_commissioner: false }
         : state === 'gamedaySet' ? { ...base, is_commissioner: false } : base;
@@ -169,9 +173,10 @@ const MATCHUP_PREVIEW = [
 ].join(' ');
 
 function matchupsBody(state: DashState, teams = DASH_TEAMS) {
-  const status = state === 'gamedayUrgent' || state === 'gamedaySet' ? 'live' : state === 'complete' ? 'final' : 'scheduled';
+  const status = state === 'gamedayUrgent' || state === 'gamedaySet' ? 'live'
+    : state === 'complete' || state === 'advanceReady' ? 'final' : 'scheduled';
   const week = state === 'complete' ? 18 : WEEK;
-  return [
+  const rows = [
     {
       ...matchupRow(918, VIEWER_TEAM_ID, 102, status, week, teams),
       ...(state === 'inseason' ? { narrative: MATCHUP_PREVIEW } : {}),
@@ -182,6 +187,8 @@ function matchupsBody(state: DashState, teams = DASH_TEAMS) {
     matchupRow(922, 109, 110, status, week, teams),
     matchupRow(923, 111, 112, status, week, teams),
   ];
+  // Out of the playoffs with no Matchup this week: the viewer's Team has none, the rest of the week plays on.
+  return state === 'seasonOver' ? rows.slice(1) : rows;
 }
 
 const item = (o: Record<string, unknown>) => ({ detail: null, deadlineAt: null, progress: null, ...o });
@@ -201,6 +208,16 @@ function itemsFor(state: DashState, now: number) {
         title: '14 picks still open', detail: `0 of 14 made for week ${WEEK}`, severity: 'timed',
         deadlineAt: at(now, 26 * HOUR), cta: { label: 'Make picks', to: `/league/${L}/pickem` },
         progress: { done: 0, total: 14, open: 14 },
+      }),
+    ];
+  }
+  if (state === 'advanceReady') {
+    // Every Matchup of the week is final, so the week is ready (spec #3412); the Play lands on the Advance control.
+    return [
+      item({
+        id: `advance_week:${L}:2026-${WEEK}`, type: 'advance_week', leagueId: L, leagueName: name,
+        title: `Week ${WEEK} is ready to advance`, detail: `Every matchup is final. Advance to open Week ${WEEK + 1}.`, severity: 'timed',
+        deadlineAt: at(now, 26 * HOUR), cta: { label: 'Advance week', to: `/league/${L}?focus=advance-week` },
       }),
     ];
   }

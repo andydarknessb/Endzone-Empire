@@ -18,6 +18,15 @@ const row = (athleteId, teamCode, extra = {}) => ({
 const sweepOf = (rows, complete = true) => async () => ({ units: [{ teamCode: 'ANY', rows }], complete });
 const CLEAR_STMT = /"nfl_team" = NULL/;
 
+// No test in this file may reach the real nflverse host: syncPlayers reads the nflverse snapshot (#3422).
+const nflverseSync = require('../services/nflverseSync.service');
+test.beforeEach(() => {
+  test.mock.method(nflverseSync, 'fetchWeeklyRostersLastUpdated', async () => { throw new Error('offline'); });
+  test.mock.method(nflverseSync, 'fetchWeeklyRostersForSeason', async () => { throw new Error('offline'); });
+  test.mock.method(console, 'warn', () => {});
+});
+test.afterEach(() => test.mock.restoreAll());
+
 // ---- moves and the kept label ------------------------------------------
 
 test('team refresh: a player a roster has moved gets his nfl_team written by the upsert, and is counted', async (t) => {
