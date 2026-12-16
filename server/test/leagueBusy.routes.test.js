@@ -106,7 +106,7 @@ test('POST /api/draft/league/:id/clock: a refused League write answers 503 with 
     .set('Authorization', authed(9))
     .send({ pickTimeSeconds: 90 });
   assert.equal(res.status, 503, JSON.stringify(res.body));
-  assert.deepEqual(res.body, { error: SENTENCE });
+  assert.deepEqual(res.body, { code: 'LEAGUE_BUSY', message: SENTENCE });
   fake.assertClean();
 });
 
