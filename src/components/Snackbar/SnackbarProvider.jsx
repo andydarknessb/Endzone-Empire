@@ -44,6 +44,8 @@ function openModalDialog() {
   let overlaid = false;
   const modals = document.querySelectorAll('.MuiModal-root');
   for (let i = modals.length - 1; i >= 0; i--) {
+    // A closed, exited modal (a keepMounted Drawer) hides nothing and is no host; MUI marks it MuiModal-hidden (#3459).
+    if (modals[i].classList.contains('MuiModal-hidden')) continue;
     const dialog = modals[i].querySelector('[role="dialog"]');
     if (!dialog) overlaid = true;
     else if (overlaid || !dialog.closest('[aria-hidden="true"]')) return dialog;
