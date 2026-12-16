@@ -389,6 +389,45 @@ describe('inside a modal (#3446)', () => {
     expect(screen.getByTestId('toast-status').closest('[role="dialog"]')).toBeNull();
   });
 
+  test('a toast in a dialog stacked over another moves to the lower one when the top closes, and is announced again', async () => {
+    function Stacked() {
+      const notify = useSnackbar();
+      const [second, setSecond] = React.useState(false);
+      return (
+        <>
+          <Dialog open transitionDuration={0}>
+            <button onClick={() => setSecond(true)}>open second</button>
+          </Dialog>
+          <Dialog open={second} transitionDuration={0}>
+            <button onClick={() => notify('Hello there', { actionLabel: 'Undo', onAction: jest.fn() })}>fire</button>
+            <button onClick={() => setSecond(false)}>close second</button>
+          </Dialog>
+        </>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <Stacked />
+      </SnackbarProvider>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'open second' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'fire' }));
+    const status = screen.getByTestId('toast-status');
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await userEvent.click(screen.getByRole('button', { name: 'close second' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'close second' })).not.toBeInTheDocument());
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
+    expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+  });
+
   test('the text lands in the dialog after the region is already there', async () => {
     render(
       <SnackbarProvider>
