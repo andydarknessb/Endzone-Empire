@@ -325,8 +325,9 @@ correction counts every one (`special_teams_tds`). The Tank01 box (Live box
 fallback and Final box) credits a returner's kick and punt return TDs beyond
 his own `defTD`, so one that Tank01's `defTD` figure already includes is not
 counted twice, and a blocked-kick return TD only when that figure includes it;
-the ESPN box credits only the ones its own defensive-TD figure includes. A
-DEF's score can still rise at the correction.
+the ESPN box credits every kickoff, punt and blocked-punt return TD once (types
+32, 34, 37), and a blocked or missed field goal returned for a TD only when its
+defensive-TD figure includes it. A DEF's score can still rise at the correction.
 _Avoid_: D/ST, defense (ambiguous against both the scoring category and IDP)
 
 **Points allowed**:

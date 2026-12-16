@@ -212,3 +212,54 @@ test('espnBoxSource: a fumble forced and recovered in the end zone by the same p
   assert.equal(box.teamDefense.SF.fumbleRecovery, 2);
   assert.equal(box.teamDefense.SEA.fumbleRecovery, 2);
 });
+
+// #3409 (CONTEXT.md **DEF**): the ESPN box credits a DEF with each kickoff, punt
+// and blocked-punt return TD once. A return TD its scorer's defensive row already
+// carries is that same play, not a second one.
+test('espnBoxSource: a punt return TD the defensive row does not book credits the scoring DEF once (401872959)', () => {
+  const box = espnBoxSource.fromSummary(require('./fixtures/espn-summary-2026-w3-min-tb-final.json'), { gameId: '20260927_MIN@TB' });
+  assert.equal(box.espnEventId, '401872959');
+  assert.equal(box.teamDefense.MIN.defensiveTD, 1);
+  assert.equal(box.teamDefense.TB.defensiveTD, 0);
+  assert.equal(player(box, '4430656').stats.returnTDs, 1, 'Myles Price keeps his return TD');
+});
+
+test('espnBoxSource: a kickoff return TD the defensive row does not book credits the scoring DEF once (401873068)', () => {
+  const box = espnBoxSource.fromSummary(require('./fixtures/espn-summary-2026-w11-bal-car-final.json'), { gameId: '20261122_BAL@CAR' });
+  assert.equal(box.espnEventId, '401873068');
+  assert.equal(box.teamDefense.BAL.defensiveTD, 1);
+  assert.equal(box.teamDefense.CAR.defensiveTD, 0);
+  assert.equal(player(box, '4696882').stats.returnTDs, 1, 'Devontez Walker keeps his return TD');
+});
+
+test('espnBoxSource: a kickoff return TD the scorer’s defensive row also books is one DEF TD (401873084)', () => {
+  const box = espnBoxSource.fromSummary(require('./fixtures/espn-summary-2026-w12-atl-min-final.json'), { gameId: '20261129_ATL@MIN' });
+  assert.equal(box.espnEventId, '401873084');
+  assert.equal(box.teamDefense.MIN.defensiveTD, 1);
+  assert.equal(box.teamDefense.ATL.defensiveTD, 0);
+  assert.equal(player(box, '4430656').stats.returnTDs, 1, 'Myles Price keeps his return TD');
+});
+
+test('espnBoxSource: a blocked-punt return TD the scorer’s defensive row books is one DEF TD (401873080)', () => {
+  const box = espnBoxSource.fromSummary(require('./fixtures/espn-summary-2026-w12-phi-dal-final.json'), { gameId: '20261126_PHI@DAL' });
+  assert.equal(box.espnEventId, '401873080');
+  assert.equal(box.teamDefense.PHI.defensiveTD, 1);
+  assert.equal(box.teamDefense.DAL.defensiveTD, 0);
+  assert.equal(player(box, '4218312').stats.returnTDs, 0, 'Kenny Moore II scores from a defensive row only');
+});
+
+test('espnBoxSource: a punt return TD and a fumble-return TD in one game are two DEF TDs (401872959 + w5 fumble-return play)', () => {
+  const withFumbleReturn = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w3-min-tb-final.json')));
+  const minTeam = withFumbleReturn.scoringPlays.find((p) => p.team && p.team.abbreviation === 'MIN').team;
+  const fumbleReturn = JSON.parse(JSON.stringify(require('./fixtures/espn-summary-2026-w5-sf-sea-final.json').scoringPlays[0]));
+  fumbleReturn.team = minTeam;
+  withFumbleReturn.scoringPlays.push(fumbleReturn);
+  // A different MIN defender books a defensive TD on his own row.
+  const minSide = withFumbleReturn.boxscore.players.find((side) => side.team.abbreviation === 'MIN');
+  const defense = minSide.statistics.find((group) => group.name === 'defensive');
+  const other = defense.athletes.find((a) => a.athlete.id !== '4430656');
+  other.stats[defense.keys.indexOf('defensiveTouchdowns')] = '1';
+  const box = espnBoxSource.fromSummary(withFumbleReturn, { gameId: '20260927_MIN@TB' });
+  assert.equal(box.teamDefense.MIN.defensiveTD, 2);
+  assert.equal(box.teamDefense.TB.defensiveTD, 0);
+});

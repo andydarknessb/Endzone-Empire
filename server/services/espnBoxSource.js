@@ -257,6 +257,9 @@ const TD_PASS_RE = /^(.+?) (\d+) Yd pass from (.+?)(?: \(|$)/;
 const TD_RUSH_RE = /^(.+?) (\d+) Yd (?:Rush|Run)\b/;
 const FG_RE = /^(.+?) (\d+) Yd Field Goal/;
 const DEFENSIVE_PAT_RE = /^(.+?) Defensive PAT Conversion\b/;
+// Kickoff, punt and blocked-punt return TDs (ESPN scoringPlays type ids, #3409).
+const RETURN_TD_TYPE_IDS = new Set(['32', '34', '37']);
+const RETURN_TD_NAME_RE = /^(.+?) \d+ Yd /;
 // The try rides in the touchdown line's parentheses with full display names:
 // `(Josh Allen Pass to Dalton Kincaid for Two-Point Conversion)`,
 // `(Derrick Henry Run for Two-Point Conversion)`. A miss reads
@@ -272,6 +275,7 @@ const TWO_POINT_RUN_RE = /\((.+?) Run for Two-Point Conversion\)/;
 function readScoreSummaryLines(summary, roster, teamDefense) {
   const raw = summary && Array.isArray(summary.scoringPlays) ? summary.scoringPlays : [];
   const lines = [];
+  const bookedLeft = new Map(); // externalId -> defensive TDs not yet matched to a return TD
   const push = (p, key, value) => {
     if (!p) return;
     if (!Array.isArray(p.stats[key])) p.stats[key] = [];
@@ -301,6 +305,15 @@ function readScoreSummaryLines(summary, roster, teamDefense) {
       yards = Number(m[2]);
       scorer = roster.findByDisplayName(m[1]);
       push(scorer, 'fieldGoalDistances', yards);
+    } else if (RETURN_TD_TYPE_IDS.has(String(sp.type && sp.type.id))) {
+      // One DEF TD per return TD. ESPN books it on the scorer's defensive row only
+      // some of the time, and a defensive TD on that row is the same play.
+      // shortcut: a same-game defensive TD by the returner on a different play reads as this booking, one short; match each play to its defensive row to fix
+      const name = (RETURN_TD_NAME_RE.exec(text) || [])[1];
+      const who = name ? roster.findOnTeam(teamCode, name) : null;
+      const left = who ? (bookedLeft.get(who.externalId) ?? who.stats.idpDefensiveTD) : 0;
+      if (left > 0) bookedLeft.set(who.externalId, left - 1);
+      else if (teamDefense[teamCode]) teamDefense[teamCode].defensiveTD += 1;
     } else if (/\bSafety\b/i.test(kind || '') || (sp.scoringType && sp.scoringType.name === 'safety')) {
       if (teamCode && teamDefense[teamCode]) teamDefense[teamCode].safety += 1;
     } else if ((m = DEFENSIVE_PAT_RE.exec(text))) {
