@@ -119,6 +119,7 @@ router.post('/claim', async (req, res) => {
     });
     res.status(201).json(claim);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error submitting waiver claim', error);
     res.status(500).json({ error: 'failed to submit claim' });
@@ -202,6 +203,7 @@ router.post('/process', async (req, res) => {
     const result = await waivers.processWaivers({ leagueId });
     res.json(result);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error processing waivers', error);
     res.status(500).json({ error: 'failed to process waivers' });
