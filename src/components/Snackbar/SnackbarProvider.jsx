@@ -51,6 +51,11 @@ function openModalDialog() {
   return null;
 }
 
+// Whether a dialog or popover has hidden this node from assistive tech.
+function isHidden(node) {
+  return Boolean(node.closest('[aria-hidden="true"]'));
+}
+
 
 export function useSnackbar() {
   return useContext(SnackbarContext);
@@ -70,6 +75,8 @@ export function SnackbarProvider({ children }) {
   const [home] = useState(() => document.createElement('div'));
   const slot = useRef(null);
   const watcher = useRef(null);
+  // The open toast's text was set while its host was hidden, so a screen reader missed it: said again once shown.
+  const unseen = useRef(false);
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
   // Moves the toast into a dialog, or back inline with no dialog, and says whether it moved.
@@ -92,12 +99,20 @@ export function SnackbarProvider({ children }) {
     slot.current.appendChild(home);
     watcher.current = new MutationObserver(() => {
       const host = home.parentNode;
+      // Shown again after a popover or dialog hid it: the text set meanwhile was not heard, so set it again.
+      if (unseen.current && !isHidden(host)) {
+        unseen.current = false;
+        if (liveText.current) reannounce();
+      }
       // Inline with no toast up: nothing to move.
       if (host === slot.current && !liveText.current) return;
       const dialog = openModalDialog();
       if (host === (dialog || slot.current)) return;
       // A dialog opened, closed or was hidden: the toast goes to the topmost dialog still open, else the page.
-      if (placeToast(dialog)) reannounce();
+      if (placeToast(dialog)) {
+        reannounce();
+        unseen.current = isHidden(home);
+      }
     });
     watcher.current.observe(document.body, WATCH);
     return () => {
@@ -131,8 +146,9 @@ export function SnackbarProvider({ children }) {
     } else {
       setLive(next);
     }
+    unseen.current = isHidden(home);
     liveText.current = text;
-  }, [placeToast]);
+  }, [placeToast, home]);
 
   const handleClose = (event, reason) => {
     if (reason === 'clickaway') return;

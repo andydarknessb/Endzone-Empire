@@ -686,4 +686,34 @@ describe('modal opened after, popover over a dialog (#3456)', () => {
     expect(status.closest('[aria-hidden="true"]')).toBeNull();
     expectOneRegionPair();
   });
+
+  test('(E) a toast raised while a Menu is open over a dialog is said again once the Menu closes and the dialog is shown', async () => {
+    const onAction = jest.fn();
+    const { rerender } = render(
+      <SnackbarProvider>
+        <MenuFlow menuOpen onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await screen.findByRole('menu');
+    fireEvent.click(screen.getByText('fire'));
+    const status = screen.getByTestId('toast-status');
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    // The text landed while the Dialog was hidden under the open Menu, so a screen reader missed it.
+    expect(status.closest('[aria-hidden="true"]')).not.toBeNull();
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    rerender(
+      <SnackbarProvider>
+        <MenuFlow menuOpen={false} onAction={onAction} />
+      </SnackbarProvider>
+    );
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+    await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    expectOneRegionPair();
+  });
 });
