@@ -31,20 +31,29 @@ const SnackbarContext = createContext(() => {});
 // long enough that a screen reader has registered the clear.
 const ANNOUNCE_DELAY_MS = 120;
 
-// What the provider watches while a toast sits in a dialog: its removal, or a modal hiding it. aria-hidden is set on a
+// What the provider watches for its whole life: a modal opening, closing or hiding another. aria-hidden is set on a
 // modal's root when another modal opens over it or a Drawer or Popover starts to close; a Dialog's comes after its exit.
 const WATCH = { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden'] };
 
-// The dialog a toast raised now should sit in: the last open modal's dialog that assistive tech still reaches. A modal
-// hides everything outside it (aria-hidden) and its focus trap pulls Tab back in, so a toast left in the app root is
-// neither announced nor reachable while a dialog is open (#3446). A modal stacked over another hides the lower one,
-// so the top of the stack is the one left.
+// The dialog a toast should sit in now: the topmost modal's dialog that assistive tech reaches. A modal hides everything
+// outside it (aria-hidden) and its focus trap pulls Tab back in, so a toast left in the app root is neither announced
+// nor reachable while a dialog is open (#3446). A modal stacked over another hides the lower one, so the top of the
+// stack is the one left. A modal with no dialog element (a Select or Menu popover) hides the dialog beneath it, and
+// that dialog still takes the toast (#3456).
 function openModalDialog() {
-  let top = null;
-  for (const dialog of document.querySelectorAll('.MuiModal-root [role="dialog"]')) {
-    if (!dialog.closest('[aria-hidden="true"]')) top = dialog;
+  let overlaid = false;
+  const modals = document.querySelectorAll('.MuiModal-root');
+  for (let i = modals.length - 1; i >= 0; i--) {
+    const dialog = modals[i].querySelector('[role="dialog"]');
+    if (!dialog) overlaid = true;
+    else if (overlaid || !dialog.closest('[aria-hidden="true"]')) return dialog;
   }
-  return top;
+  return null;
+}
+
+// Whether a dialog or popover has hidden this node from assistive tech.
+function isHidden(node) {
+  return Boolean(node.closest('[aria-hidden="true"]'));
 }
 
 
@@ -62,24 +71,19 @@ export function SnackbarProvider({ children }) {
   const liveNext = useRef({ status: '', alert: '' });
   const statusId = useId();
   // The toast and both regions are one node, moved into the open modal's dialog and back (#3446). Home is the inline
-  // slot below, or the dialog the toast was raised in. The node stays mounted, so nothing remounts or resets on a move.
+  // slot below, or the dialog it sits in now. The node stays mounted, so nothing remounts or resets on a move.
   const [home] = useState(() => document.createElement('div'));
   const slot = useRef(null);
   const watcher = useRef(null);
+  // The open toast's text was set while its host was hidden, so a screen reader missed it: said again once shown.
+  const unseen = useRef(false);
   useEffect(() => () => clearTimeout(announceTimer.current), []);
 
-  // Moves the toast into a dialog, or back inline with null, and says whether it moved. Watches the body only while
-  // the toast is in a dialog.
+  // Moves the toast into a dialog, or back inline with no dialog, and says whether it moved.
   const placeToast = useCallback((dialog) => {
-    if (dialog) {
-      const moved = home.parentNode !== dialog;
-      if (moved) dialog.appendChild(home);
-      watcher.current.observe(document.body, WATCH);
-      return moved;
-    }
-    watcher.current.disconnect();
-    const moved = home.parentNode !== slot.current;
-    if (moved) slot.current.appendChild(home);
+    const host = dialog || slot.current;
+    const moved = home.parentNode !== host;
+    if (moved) host.appendChild(home);
     return moved;
   }, [home]);
 
@@ -94,11 +98,23 @@ export function SnackbarProvider({ children }) {
   useLayoutEffect(() => {
     slot.current.appendChild(home);
     watcher.current = new MutationObserver(() => {
-      const dialog = home.parentNode;
-      if (dialog === slot.current || (dialog.isConnected && !dialog.closest('[aria-hidden="true"]'))) return;
-      // The dialog closed or was hidden under another: the toast goes to the topmost dialog still open, else the page.
-      if (placeToast(openModalDialog())) reannounce();
+      const host = home.parentNode;
+      // Shown again after a popover or dialog hid it: the text set meanwhile was not heard, so set it again.
+      if (unseen.current && !isHidden(host)) {
+        unseen.current = false;
+        if (liveText.current) reannounce();
+      }
+      // Inline with no toast up: nothing to move.
+      if (host === slot.current && !liveText.current) return;
+      const dialog = openModalDialog();
+      if (host === (dialog || slot.current)) return;
+      // A dialog opened, closed or was hidden: the toast goes to the topmost dialog still open, else the page.
+      if (placeToast(dialog)) {
+        reannounce();
+        unseen.current = isHidden(home);
+      }
     });
+    watcher.current.observe(document.body, WATCH);
     return () => {
       watcher.current.disconnect();
       home.remove();
@@ -130,8 +146,9 @@ export function SnackbarProvider({ children }) {
     } else {
       setLive(next);
     }
+    unseen.current = isHidden(home);
     liveText.current = text;
-  }, [placeToast]);
+  }, [placeToast, home]);
 
   const handleClose = (event, reason) => {
     if (reason === 'clickaway') return;
