@@ -341,6 +341,7 @@ describe('inside a modal (#3446)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(status.closest('[role="dialog"]')).toBeNull();
     await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    expect(document.body).toContainElement(status);
   });
 
   test('a toast raised from a dialog stacked over another sits in the top one', async () => {
@@ -370,6 +371,7 @@ describe('inside a modal (#3446)', () => {
   });
 
   test('with no modal, or a modal with no dialog element, the toast stays out of any dialog and throws nothing', async () => {
+    // Known gap (#3456): a modal with no dialog element hides the toast it gets. This asserts only that nothing throws.
     const { unmount } = render(
       <SnackbarProvider>
         <Trigger />
@@ -431,7 +433,10 @@ describe('inside a modal (#3446)', () => {
     const alert = screen.getByTestId('toast-alert');
     expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
     for (const node of [undo, status, alert]) expect(node.closest('[aria-hidden="true"]')).toBeNull();
-    expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+    const moved = records.findIndex((r) => Array.from(r.addedNodes).some((n) => n.contains(status)));
+    const texted = records.findIndex((r, i) => i > moved && (r.target === status || r.target.parentNode === status));
+    expect(moved).toBeGreaterThanOrEqual(0);
+    expect(texted).toBeGreaterThan(moved);
     await userEvent.click(undo);
     expect(onAction).toHaveBeenCalledTimes(1);
   });
@@ -455,6 +460,7 @@ describe('inside a modal (#3446)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'fire' }));
     const status = screen.getByTestId('toast-status');
     await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
     await userEvent.click(screen.getByRole('button', { name: 'close drawer' }));
     expect(status.closest('[aria-hidden="true"]')).toBeNull();
   });
@@ -503,10 +509,13 @@ describe('inside a modal (#3446)', () => {
       screen.getByRole('button', { name: 'fire' }).click();
     });
     expect(status).toBeEmptyDOMElement();
+    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
     await waitFor(() => expect(status).toHaveTextContent('Hello there. Undo available.'));
     records.push(...observer.takeRecords());
     observer.disconnect();
-    expect(status.closest('[role="dialog"]')).toBe(screen.getByRole('dialog'));
-    expect(records.some((r) => r.target === status || r.target.parentNode === status)).toBe(true);
+    const moved = records.findIndex((r) => Array.from(r.addedNodes).some((n) => n.contains(status)));
+    const texted = records.findIndex((r) => r.target === status || r.target.parentNode === status);
+    expect(moved).toBeGreaterThanOrEqual(0);
+    expect(texted).toBeGreaterThan(moved);
   });
 });
