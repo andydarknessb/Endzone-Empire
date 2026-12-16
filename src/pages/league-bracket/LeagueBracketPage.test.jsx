@@ -332,6 +332,27 @@ test('a current-week score the score feed moves plays the Score flash, and its f
   expect(scoreIn('bracket-team-3-6', '30')).not.toHaveClass('scored');
 });
 
+test('a week score the list sends as a decimal string reads as the figure the bracket shows, and an unchanged figure does not flash', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 5 }),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    // node-pg returns the decimal(8,2) column as a string.
+    '/api/league/1/matchups?week=5': { data: [weekRow(3, '40.00', '30.00')] },
+  });
+  renderBracket();
+
+  await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+  expect(scoreIn('bracket-team-3-6', '30')).toBeInTheDocument();
+
+  // The feed sends the same figures as numbers: nothing changed, so nothing flashes.
+  const feed = subscribeToScoreFeed.mock.calls.at(-1)[1];
+  await act(async () => {
+    feed.onScores({ week: 5, scored: [{ matchupId: 3, homeScore: 40, awayScore: 30, status: 'live' }] });
+  });
+  expect(scoreIn('bracket-team-3-1', '40')).not.toHaveClass('scored');
+  expect(scoreIn('bracket-team-3-6', '30')).not.toHaveClass('scored');
+});
+
 test('when the League\'s current week changes the bracket is read again, and the round it returns renders', async () => {
   mockGetByUrl({
     '/api/league/1': leagueResponse({ current_week: 5 }),

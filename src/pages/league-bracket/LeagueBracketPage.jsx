@@ -264,6 +264,15 @@ function BracketFrame({
   );
 }
 
+// A live score as the number the bracket read sends. The Matchups list sends a decimal column as a string ("104.20"),
+// so both screens and the flash's comparison read one figure ("104.2"). A score the list does not state keeps the
+// bracket's.
+function liveFigure(live, bracketFigure) {
+  if (live == null || live === '') return bracketFigure;
+  const figure = Number(live);
+  return Number.isFinite(figure) ? figure : bracketFigure;
+}
+
 // The League's current week's games take their scores from that week's Matchups (#3420), matched by Matchup id. Every
 // other game keeps the scores the bracket read returned, and so does a game the Matchups read holds no score for.
 function withLiveScores(bracket, matchups, week) {
@@ -278,8 +287,8 @@ function withLiveScores(bracket, matchups, week) {
         if (!row) return game;
         return {
           ...game,
-          homeScore: row.home.score ?? game.homeScore,
-          awayScore: row.away.score ?? game.awayScore,
+          homeScore: liveFigure(row.home.score, game.homeScore),
+          awayScore: liveFigure(row.away.score, game.awayScore),
         };
       }),
     })),
@@ -323,6 +332,16 @@ function useScoreFlashes(bracket, loaded, week) {
     }
   }, [bracket, loaded, week]);
   return flashes;
+}
+
+// Keyboard focus only (#3420): a mouse press focuses a link too, and a press is no reason to light a path. A browser
+// that cannot match :focus-visible is read as keyboard focus.
+function isKeyboardFocus(element) {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
 }
 
 // A Team's row lights its path on a pointer device from 900px (#3420). A touch tap is not a hover.
@@ -470,7 +489,9 @@ function GameBox({
       to={`/league/${ctx.leagueId}/matchups/${game.matchupId}`}
       data-testid={`bracket-game-${game.matchupId}`}
       data-on-path={path.box ? 'true' : undefined}
-      onFocus={() => { if (ctx.highlight) ctx.setFocused([game.homeTeamId, game.awayTeamId]); }}
+      onFocus={(event) => {
+        if (ctx.highlight && isKeyboardFocus(event.currentTarget)) ctx.setFocused([game.homeTeamId, game.awayTeamId]);
+      }}
       onBlur={() => ctx.setFocused(null)}
       sx={{
         ...place,
