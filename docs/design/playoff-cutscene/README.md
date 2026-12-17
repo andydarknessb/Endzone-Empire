@@ -14,8 +14,30 @@ The spec that builds it into the app links here.
   three 10-second scene renderers (`SCENES[name].render(ctx, t, { kit, seed,
   score, layout })`). It runs in a browser or in Node (`require`).
 - `page.html` is the review page template; `build.js` inlines `art.js` into it
-  and writes `playoff-sprites.html` and `frames.json` beside it. Both outputs
-  stay out of the tree: run `node build.js` and open `playoff-sprites.html`.
+  and writes `playoff-sprites.html` and `frames.json` (every frame set) beside
+  it. The folder's `.gitignore` keeps both out of the tree: run `node build.js`
+  and open `playoff-sprites.html`. Its team names, scores and League name are
+  sample text; the real ones come from the cutscene item.
+
+## The contract a port relies on
+
+- `SCENES` keys are lowercase: `advanced`, `champion`, `eliminated`. The
+  runner-up renders `eliminated`; only its caption differs. Each entry has
+  `render`, `captionAt` (milliseconds: 6000, 4600, 2000) and `beats`
+  (`[ms, text]` pairs). `DONE_MS` is 10000.
+- `render(ctx, t, { kit, seed, score, layout })`: `ctx` needs only `fillStyle`
+  and `fillRect`; `t` is milliseconds from 0 to `DONE_MS`; `kit` is
+  `{ helmet, jersey, pants, accent }`; `seed` is the jersey number; `score` is
+  a string, the two scores space-separated for the scoreboard (`'112.4 98.6'`,
+  winner first); `layout` is a `LAYOUTS` entry and defaults to `LAYOUTS.wide`.
+  A number or missing `score` throws.
+- `LAYOUTS.wide` and `LAYOUTS.portrait` give their size as `sw` and `sh`
+  (320 by 180, 180 by 320). One unit is one canvas pixel: scale the canvas,
+  not the drawing.
+- Frames: `HERO` 48x80, `BUST` 96x128, `MATE` 40x64, each `{ rows, number }`.
+  Rows use only `.HhJjkPpASsFBWYOGg`.
+- The captions in `page.html` follow spec #3512: scores joined with "TO",
+  never a dash.
 
 ## Role letters
 
