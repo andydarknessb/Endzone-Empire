@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-utils/renderWithProviders';
 import {
-  CountBadge, ErrorPanel, OddsBar, PlayCard, PsButton, pixelSx,
+  CountBadge, ErrorPanel, OddsBar, PageShell, PlayCard, PsButton, pixelSx,
 } from './index';
 
 // The cursor frame, filled foot, slot and odds blocks are CSS classes and data attributes with no role.
@@ -236,6 +236,15 @@ describe('PsButton disclosure', () => {
       expect(rules).toContain('; color: var(--ps-dim)');
       expect(rules).not.toMatch(/opacity/);
     }
+  });
+});
+
+describe('PageShell', () => {
+  test('wraps its children in the ps-root frame, and the column carries the given testid', () => {
+    renderWithProviders(<PageShell testId="shell-probe"><p>inside</p></PageShell>);
+    const column = screen.getByTestId('shell-probe');
+    expect(column).toContainElement(screen.getByText('inside'));
+    expect(column.parentElement).toHaveClass('ps-root');
   });
 });
 
