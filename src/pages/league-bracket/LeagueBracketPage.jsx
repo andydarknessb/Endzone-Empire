@@ -629,7 +629,7 @@ function GameBox({
         textDecoration: 'none',
       }}
     >
-      <Box component="span" sx={visuallyHidden}>{gameName(game, home, away, ctx)}</Box>
+      <Box component="span" data-testid={`bracket-name-${game.matchupId}`} sx={visuallyHidden}>{gameName(game, home, away, ctx)}</Box>
       <TeamRow side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
       <TeamRow side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
       {children}

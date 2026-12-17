@@ -848,6 +848,19 @@ describe('a game link is named by one sentence (#3501)', () => {
     expect(screen.getByTestId('bracket-game-5')).toHaveAccessibleName('Seed 1 Alpha, You, Champion, 100 points, versus Seed 5 Echo, 100 points, Final');
   });
 
+  test('a live score the current week\'s Matchups read is the figure the name says, as a number', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      // The Matchups list sends a decimal column as a string; the name reads "104.2", as the row prints it.
+      '/api/league/1/matchups?week=5': { data: [weekRow(3, '104.20', '70.30')] },
+    });
+    renderBracket();
+
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '104.2')).toBeInTheDocument());
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 104.2 points, versus Seed 6 Foxtrot, 70.3 points');
+  });
+
   test('a side with no seed is named without the word Seed, by the label its row prints', async () => {
     mockGetByUrl({
       '/api/league/1': leagueResponse(),
