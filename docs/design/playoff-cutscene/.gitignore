@@ -1,0 +1,3 @@
+# build.js output; regenerate with `node build.js`
+playoff-sprites.html
+frames.json
