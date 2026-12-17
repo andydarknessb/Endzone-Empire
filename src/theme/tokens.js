@@ -74,6 +74,8 @@ export const colorTokens = {
     'ps-menu-skel': '#dde1f0',
     'ps-frame': '#1830b8',
     'ps-rule': '#b4bce0',
+    // Lines that carry structure on a Play-select panel (bracket connectors and box edges): 3:1 on ps-panel (#3504).
+    'ps-line': '#7880b0',
     // The 2px edge of a tertiary frame (Recap, Around the league, Recent activity, Pick'em,
     // Commissioner): the Rule colour on the dark Field, the Frame colour on the lavender one.
     'ps-frame-2': '#1830b8',
@@ -185,6 +187,7 @@ export const colorTokens = {
     'ps-menu-skel': '#2e3c7a',
     'ps-frame': '#c8d0ff',
     'ps-rule': '#3a4170',
+    'ps-line': '#626aa0',
     'ps-frame-2': '#3a4170',
     'ps-ink': '#f4f4f8',
     'ps-dim': '#a8adc8',
