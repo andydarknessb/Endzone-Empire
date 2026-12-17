@@ -132,6 +132,23 @@ test('draws each round under its heading with its week, Bye boxes for the byes, 
   });
 });
 
+test('round one reads in seed order while round two is still to be created', async () => {
+  const roundOneOnly = {
+    ...SIX_TEAM_PLAYOFF,
+    rounds: [SIX_TEAM_PLAYOFF.rounds[0], { round: 2, week: 5, games: [], byeTeamIds: [] }, SIX_TEAM_PLAYOFF.rounds[2]],
+  };
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: roundOneOnly }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  const boxes = within(screen.getByTestId('bracket-round-1')).getAllByTestId(/^bracket-(bye|game)-\d+$/);
+  expect(boxes.map((box) => box.getAttribute('data-testid')))
+    .toEqual(['bracket-bye-1', 'bracket-game-2', 'bracket-bye-2', 'bracket-game-1']);
+});
+
 test('marks the Team that advanced, even when it scored less, and never derives the winner from the scores', async () => {
   mockGetByUrl({
     '/api/league/1': leagueResponse(),

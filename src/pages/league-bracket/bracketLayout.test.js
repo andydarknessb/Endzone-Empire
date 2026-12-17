@@ -97,3 +97,81 @@ test('an empty round after a played round is open slots, one per pair of boxes b
   // Open slots are not boxes of a played game, so they draw no connectors.
   expect(open.every((node) => node.parentLinked === false)).toBe(true);
 });
+
+// Seeds 1..n for Teams 1..n, as the endpoint sends them.
+const seedsOf = (n) => Array.from({ length: n }, (_, i) => ({ teamId: i + 1, seed: i + 1 }));
+const expectYs = (nodes, ys) => Object.entries(ys).forEach(([key, y]) => expect([key, nodes[key].y]).toEqual([key, y]));
+
+const SIX_TEAM_ROUND_ONE = [
+  { round: 1, week: 4, games: [game(1, 3, 6), game(2, 4, 5)], byeTeamIds: [1, 2] },
+  { round: 2, week: 5, games: [], byeTeamIds: [] },
+  { round: 3, week: 6, games: [], byeTeamIds: [] },
+];
+
+test('six Teams, round one only: open slots sit over the pairs that meet when every favourite wins', () => {
+  const nodes = byKey(layoutBracket(SIX_TEAM_ROUND_ONE, seedsOf(6)));
+
+  expectYs(nodes, {
+    'b1-1': 0, g2: 1, 'b1-2': 2, g1: 3, 'o2-0': 0.5, 'o2-1': 2.5, 'o3-0': 1.5,
+  });
+});
+
+test('twelve Teams, round one only: each open round pairs the boxes in seed order', () => {
+  const rounds = [
+    { round: 1, week: 4, games: [game(1, 5, 12), game(2, 6, 11), game(3, 7, 10), game(4, 8, 9)], byeTeamIds: [1, 2, 3, 4] },
+    { round: 2, week: 5, games: [], byeTeamIds: [] },
+    { round: 3, week: 6, games: [], byeTeamIds: [] },
+    { round: 4, week: 7, games: [], byeTeamIds: [] },
+  ];
+  const nodes = byKey(layoutBracket(rounds, seedsOf(12)));
+
+  expectYs(nodes, {
+    'b1-1': 0, g4: 1, 'b1-4': 2, g1: 3, 'b1-2': 4, g3: 5, 'b1-3': 6, g2: 7,
+    'o2-0': 0.5, 'o2-1': 2.5, 'o2-2': 4.5, 'o2-3': 6.5, 'o3-0': 1.5, 'o3-1': 5.5, 'o4-0': 3.5,
+  });
+});
+
+test('twelve Teams, round one final and round two created: round two\'s open slots pair the boxes in seed order', () => {
+  const rounds = [
+    { round: 1, week: 4, games: [game(1, 5, 12, 5), game(2, 6, 11, 6), game(3, 7, 10, 7), game(4, 8, 9, 8)], byeTeamIds: [1, 2, 3, 4] },
+    { round: 2, week: 5, games: [game(5, 1, 8), game(6, 2, 7), game(7, 3, 6), game(8, 4, 5)], byeTeamIds: [] },
+    { round: 3, week: 6, games: [], byeTeamIds: [] },
+    { round: 4, week: 7, games: [], byeTeamIds: [] },
+  ];
+  const nodes = byKey(layoutBracket(rounds, seedsOf(12)));
+
+  expectYs(nodes, {
+    'b1-1': 0, g4: 1, 'b1-4': 2, g1: 3, 'b1-2': 4, g3: 5, 'b1-3': 6, g2: 7,
+    g5: 0.5, g8: 2.5, g6: 4.5, g7: 6.5, 'o3-0': 1.5, 'o3-1': 5.5, 'o4-0': 3.5,
+  });
+});
+
+test('six Teams, round one final and round two created: round one keeps the rows it had with round two open', () => {
+  const rounds = [
+    { round: 1, week: 4, games: [game(1, 3, 6, 3), game(2, 4, 5, 4)], byeTeamIds: [1, 2] },
+    { round: 2, week: 5, games: [game(3, 1, 4), game(4, 2, 3)], byeTeamIds: [] },
+    { round: 3, week: 6, games: [], byeTeamIds: [] },
+  ];
+  const before = byKey(layoutBracket(SIX_TEAM_ROUND_ONE, seedsOf(6)));
+  const nodes = byKey(layoutBracket(rounds, seedsOf(6)));
+
+  expectYs(nodes, {
+    'b1-1': before['b1-1'].y, g2: before.g2.y, 'b1-2': before['b1-2'].y, g1: before.g1.y, g3: 0.5, g4: 2.5, 'o3-0': 1.5,
+  });
+});
+
+test('without a seed for every Team in the frontier, open slots keep the games-then-byes order', () => {
+  const rows = { g1: 0, g2: 1, 'b1-1': 2, 'b1-2': 3 };
+
+  expectYs(byKey(layoutBracket(SIX_TEAM_ROUND_ONE)), rows);
+  expectYs(byKey(layoutBracket(SIX_TEAM_ROUND_ONE, seedsOf(6).filter((s) => s.teamId !== 6))), rows);
+});
+
+test('a frontier that is not a power of two keeps the games-then-byes order, even with every Team seeded', () => {
+  const rounds = [
+    { round: 1, week: 4, games: [game(1, 3, 6), game(2, 4, 5)], byeTeamIds: [1] },
+    { round: 2, week: 5, games: [], byeTeamIds: [] },
+  ];
+
+  expectYs(byKey(layoutBracket(rounds, seedsOf(6))), { g1: 0, g2: 1, 'b1-1': 2 });
+});

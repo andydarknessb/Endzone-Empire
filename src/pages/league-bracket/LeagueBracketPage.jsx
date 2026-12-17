@@ -213,7 +213,7 @@ function BracketFrame({
   const [draw] = useState(() => !shownOnce.current);
   useEffect(() => { shownOnce.current = true; }, [shownOnce]);
   const seedOf = new Map(seeds.map((s) => [s.teamId, s]));
-  const layout = layoutBracket(rounds);
+  const layout = layoutBracket(rounds, seeds);
   // The path highlight (#3420) is from 900px on a pointer device: a hovered Team and a focused game's two Teams light
   // their paths on top of the viewer's, which is always lit. On a phone the viewer's path is the only one lit.
   const [hovered, setHovered] = useState(null);
