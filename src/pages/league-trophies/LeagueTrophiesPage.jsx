@@ -1,7 +1,7 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { Box } from '@mui/material';
-import { Frame, PixelHeading, Skel, psRootSx } from '../../shared/ui/playselect';
+import { Frame, PageShell, PixelHeading, Skel } from '../../shared/ui/playselect';
 import { useTrophies, TrophyIcon } from '../../components/TrophyCase/TrophyCase';
 import { useLeague } from '../../hooks/useLeague';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
@@ -31,7 +31,7 @@ export default function LeagueTrophiesPage() {
 
   if (trophy.loading) {
     return (
-      <PageShell>
+      <PageShell testId="league-trophies">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
           <Skel width="220px" height={40} />
           {Array.from({ length: 3 }).map((_, i) => (
@@ -43,7 +43,7 @@ export default function LeagueTrophiesPage() {
   }
 
   return (
-    <PageShell>
+    <PageShell testId="league-trophies">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <LeagueBreadcrumb />
         <PixelHeading level={1}>Trophy case</PixelHeading>
@@ -81,26 +81,5 @@ export default function LeagueTrophiesPage() {
 
       {!trophy.error && trophy.trophies.length > 0 && <TrophyRoom trophy={trophy} teams={teams} />}
     </PageShell>
-  );
-}
-
-function PageShell({ children }) {
-  return (
-    <Box className="ps-root" sx={{ ...psRootSx, minHeight: '100%' }}>
-      <Box
-        data-testid="league-trophies"
-        sx={{
-          maxWidth: '1100px',
-          marginX: 'auto',
-          boxSizing: 'border-box',
-          padding: { xs: '14px 16px 48px', sm: '24px 32px 64px' },
-          display: 'flex',
-          flexDirection: 'column',
-          gap: { xs: '16px', sm: '24px' },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
   );
 }
