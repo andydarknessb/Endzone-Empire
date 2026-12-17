@@ -1829,7 +1829,7 @@ A notification delivered to a Manager's phone, tablet or desktop through the
 browser's push service, whether the app is open or not. A home-screen install
 receives the same alert as a browser tab; on iOS only a home-screen install
 can receive one. Every Push alert has a kind: Injury alert, Score update, Big
-play, close matchup, IR action, Lineup reminder, Advance reminder, Pick'em
+play, close matchup, IR action, Lineup reminder, Advance reminder, Playoff result, Pick'em
 reminder, waiver results, trade offer, draft reminder, the draft starting, or
 the Test alert.
 Each kind has its own per-Manager preference (the Test alert none), its own
@@ -1906,6 +1906,9 @@ Kickoff if the week is still not advanced. At most two per League and week,
 never to a Manager who is not a Commissioner, and never for a pick'em-only
 League, whose week advances on the NFL calendar. It carries no Banter.
 _Avoid_: advance alert, advance nudge, commissioner alert
+
+**Playoff result**:
+A Playoff result is sent at Advance week to the Manager of each Team in a just-settled playoff Matchup outside the Consolation bracket; tapping it plays that Matchup's Postgame cutscene.
 
 **Test alert**:
 A Push alert a Manager sends to their own devices from Notification Settings,

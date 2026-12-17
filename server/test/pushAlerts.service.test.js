@@ -384,6 +384,64 @@ test('close-matchup: the next week of the same matchup id is a new alert', async
   assert.equal(state.sent.length, 4);
 });
 
+// ----------------------------------------------------------- playoff-result
+
+// Matchup 987 in a playoff week: team 3 (owner 11, home) against team 4 (owner 22, away).
+const PLAYOFF_MATCHUP = {
+  matchupId: 987, homeTeamId: 3, awayTeamId: 4, homeScore: 100.2, awayScore: 90,
+  advancesOnTie: true, isPlayoff: true, isConsolation: false,
+};
+const SEMIFINAL = { name: 'Semifinals', next: 'Final' };
+const FINAL = { name: 'Final', next: null };
+const playoffResult = (over = {}, { round = SEMIFINAL, week = 15 } = {}) => sendAlert({
+  kind: 'playoff-result', leagueId: 42, leagueName: 'Polk High', week, lastPlayoffWeek: 16, round,
+  matchups: [{ ...PLAYOFF_MATCHUP, ...over }],
+});
+
+test('playoff-result: a semifinal winner is told On to the Final and the loser that the season is over, each with the cutscene URL', async (t) => {
+  const state = world(t, { handlers: SCORE_HANDLERS });
+
+  await playoffResult();
+
+  assert.deepEqual(state.sent.map((s) => [s.userIds[0], s.payload.title]), [[11, 'On to the Final'], [22, 'Your season is over']]);
+  assert.equal(state.sent[0].payload.body, 'Home FC beat Away FC, 100.2 to 90.0.');
+  assert.equal(state.sent[1].payload.body, 'Home FC beat Away FC, 100.2 to 90.0.');
+  assert.equal(state.sent[0].payload.url, '/#/user?cutscene=987&league=42');
+  assert.deepEqual(state.inserts(), [[11, 'playoff-result', '987', '3'], [22, 'playoff-result', '987', '4']]);
+});
+
+test("playoff-result: the final's winner is told the league's champions and the loser the runner-up", async (t) => {
+  const state = world(t, { handlers: SCORE_HANDLERS });
+
+  await playoffResult({}, { round: FINAL, week: 16 });
+
+  assert.deepEqual(state.sent.map((s) => [s.userIds[0], s.payload.title, s.payload.body]), [
+    [11, 'Polk High champions', 'Home FC beat Away FC in the final, 100.2 to 90.0.'],
+    [22, 'Runner-up in Polk High', 'Home FC won the final, 100.2 to 90.0.'],
+  ]);
+});
+
+test('playoff-result: a second send for the same Matchup and Team sends nothing', async (t) => {
+  const state = world(t, { handlers: SCORE_HANDLERS });
+  await playoffResult();
+
+  const second = await playoffResult();
+
+  assert.equal(state.sent.length, 2);
+  assert.deepEqual([second.sent, second.fresh], [0, []]);
+});
+
+test('playoff-result: playoffResult off writes no ledger row; a regular-season or consolation Matchup sends nothing', async (t) => {
+  const off1 = world(t, { handlers: SCORE_HANDLERS, prefs: { 11: off('playoffResult'), 22: off('playoffResult') } });
+  await playoffResult();
+  assert.deepEqual([off1.sent, off1.ledger], [[], []]);
+
+  const none = world(t, { handlers: SCORE_HANDLERS });
+  await playoffResult({ isConsolation: true });
+  await playoffResult({ isPlayoff: false, advancesOnTie: false });
+  assert.deepEqual([none.sent, none.ledger], [[], []]);
+});
+
 // ------------------------------------------------------------------ injury
 
 const INJURY_ROWS = [

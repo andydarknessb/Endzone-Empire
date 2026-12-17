@@ -42,6 +42,11 @@ const PREF_FIELDS = [
     label: 'Postgame cutscenes',
     helper: 'A full-screen result the first time you open Home after a week is final.',
   },
+  {
+    key: 'playoffResult',
+    label: 'Playoff results',
+    helper: 'When your playoff game is settled',
+  },
 ];
 
 function NotificationPrefs() {

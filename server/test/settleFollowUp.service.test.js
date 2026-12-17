@@ -6,6 +6,7 @@ const recap = require('../services/recap.service');
 const trophies = require('../services/trophy.service');
 const digest = require('../services/digest.service');
 const matchupNarrative = require('../services/matchupNarrative.service');
+const playoffResult = require('../services/playoffResult.service');
 const { settleFollowUp } = require('../services/settleFollowUp.service');
 const pool = require('../modules/pool');
 const { createFakePool } = require('./helpers/fakePool');
@@ -27,6 +28,7 @@ function stubAll(t, { failing, league = { id: 7, current_season: 2026, current_w
   step('generateWeeklyRecap', recap, 'generateWeeklyRecap');
   step('computeAndStoreWeeklyRecap', recap, 'computeAndStoreWeeklyRecap');
   step('awardWeeklyTrophies', trophies, 'awardWeeklyTrophies');
+  step('sendPlayoffResults', playoffResult, 'sendPlayoffResults');
   step('reconcileWeeklyHighScoreTrophy', trophies, 'reconcileWeeklyHighScoreTrophy');
   step('sendWeeklyRecapDigest', digest, 'sendWeeklyRecapDigest');
   step('writePostgames', matchupNarrative, 'writePostgames');
@@ -43,12 +45,12 @@ function stubAll(t, { failing, league = { id: 7, current_season: 2026, current_w
 
 // #1854: the Recap narrates the week's trophies, so it reads the trophy rows
 // the trophy step just wrote: trophies come before the Recap in both modes.
-test('advance: odds, then every trophy, then the Matchup postgames, then the announced recap, then the digest', async (t) => {
+test('advance: odds, then every trophy, then the Playoff result alerts, then the Matchup postgames, then the announced recap, then the digest', async (t) => {
   const order = stubAll(t);
   await settleFollowUp({ ...ARGS, mode: 'advance' });
   assert.deepEqual(
     order.map((o) => o.label),
-    ['odds', 'awardWeeklyTrophies', 'writePostgames', 'generateWeeklyRecap', 'sendWeeklyRecapDigest', 'writePreviews']
+    ['odds', 'awardWeeklyTrophies', 'sendPlayoffResults', 'writePostgames', 'generateWeeklyRecap', 'sendWeeklyRecapDigest', 'writePreviews']
   );
   assert.deepEqual(order[0].arg, { leagueId: 7 });
   for (const call of order.slice(1, -1)) assert.deepEqual(call.arg, ARGS);
@@ -65,7 +67,7 @@ test('correction: odds, then the weekly high score reconcile, then the Matchup p
 });
 
 for (const [mode, labels] of [
-  ['advance', ['odds', 'awardWeeklyTrophies', 'writePostgames', 'generateWeeklyRecap', 'sendWeeklyRecapDigest', 'writePreviews']],
+  ['advance', ['odds', 'awardWeeklyTrophies', 'sendPlayoffResults', 'writePostgames', 'generateWeeklyRecap', 'sendWeeklyRecapDigest', 'writePreviews']],
   ['correction', ['odds', 'reconcileWeeklyHighScoreTrophy', 'writePostgames', 'computeAndStoreWeeklyRecap']],
 ]) {
   for (const failing of labels) {
@@ -191,6 +193,7 @@ function shotWorld(t, shots) {
   t.mock.method(montecarlo, 'computeLeagueOdds', async () => ({}));
   t.mock.method(matchupNarrative, 'writePreviews', async () => {});
   t.mock.method(digest, 'sendWeeklyRecapDigest', async () => ({}));
+  t.mock.method(playoffResult, 'sendPlayoffResults', async () => {});
   return { fake, stored, left };
 }
 
