@@ -1,0 +1,296 @@
+<title>Playoff Cutscene Sprites</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  /* Layout: one arcade column; each scene is a stage, a scrubber, its beats and its frames. Single dark look on purpose. */
+  :root {
+    --bg: #0b0d1a;
+    --panel: #151a30;
+    --line: #2a3150;
+    --fg: #e8eaf2;
+    --muted: #9aa1bd;
+    --gold: #ffd23f;
+    --pixel: 'Press Start 2P', 'Courier New', monospace;
+    --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.55; }
+  .wrap { max-width: 880px; margin: 0 auto; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 36px; }
+  h1, h2 { font-family: var(--pixel); font-weight: 400; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(16px, 3.4vw, 24px); color: var(--gold); line-height: 1.5; }
+  h2 { font-size: 13px; letter-spacing: 0.04em; }
+  p { margin: 0; max-width: 65ch; }
+  .lede { color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: end; }
+  .control { display: grid; gap: 6px; min-width: 0; }
+  .controls > .control { flex: 1 1 200px; }
+  .sel { position: relative; display: block; }
+  .sel::after { content: ''; position: absolute; right: 14px; top: 50%; margin-top: -2px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--gold); pointer-events: none; }
+  .sel select { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; min-height: 44px; font-family: var(--pixel); font-size: 11px; line-height: 1; padding: 0 36px 0 12px; border: 2px solid var(--line); border-radius: 0; background: var(--panel); color: var(--fg); }
+  .control > span { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  select, button { font: inherit; font-size: 15px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; min-height: 44px; }
+  button { cursor: pointer; font-family: var(--pixel); font-size: 11px; }
+  select:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .swatches { display: flex; gap: 12px; min-height: 44px; align-items: center; }
+  .sw { display: grid; justify-items: center; gap: 4px; }
+  .sw i { width: 20px; height: 20px; box-sizing: border-box; display: block; border: 1px solid #000; }
+  .sw small { font-family: var(--body); font-size: 12px; line-height: 1; color: var(--muted); }
+  .scene { display: grid; gap: 12px; }
+  .scene-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .scene-head small { color: var(--muted); font-size: 14px; }
+  .stage { background: #000; border: 4px solid #000; box-shadow: 0 0 0 1px var(--line); }
+  .stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; aspect-ratio: 320 / 180; }
+  .status { margin: 0; background: #000; color: #fcfcfc; font-family: var(--pixel); font-size: 11px; line-height: 1.8; text-align: center; padding: 12px 8px 4px; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; }
+  .seg button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+  .runner { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--fg); cursor: pointer; }
+  .runner input { width: 24px; height: 24px; accent-color: var(--gold); }
+  #scenes[data-layout="portrait"] .stage, #scenes[data-layout="portrait"] .status { box-sizing: border-box; max-width: 360px; margin-inline: auto; width: 100%; }
+  #scenes[data-layout="portrait"] .stage canvas { aspect-ratio: 180 / 320; }
+  /* One fixed-height band: the round line and the slam share a grid cell, so nothing moves when they swap. */
+  .caption { background: #000; color: #fcfcfc; font-family: var(--pixel); font-size: clamp(10px, 2.4vw, 16px); text-align: center; padding: 14px 8px 16px; line-height: 1.8; height: 150px; box-sizing: border-box; display: grid; align-content: center; }
+  .caption > * { grid-area: 1 / 1; }
+  .caption .round { color: var(--muted); }
+  .caption .slam b { font-weight: 400; color: var(--gold); display: block; }
+  .caption .sub { display: block; }
+  .caption[data-step="0"] .slam, .caption:not([data-step="0"]) .round { visibility: hidden; }
+  .caption[data-step="1"] b { font-size: 2.2em; line-height: 1.1; }
+  .caption[data-step="2"] b { font-size: 1.5em; line-height: 1.3; }
+  .scrub { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+  .scrub input { width: 100%; accent-color: var(--gold); min-height: 44px; }
+  .scrub output { font-family: var(--pixel); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 6ch; text-align: right; }
+  .beats { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .beats li { display: grid; grid-template-columns: 4.5ch 1fr; gap: 12px; color: var(--muted); font-size: 15px; }
+  .beats li[data-on="true"] { color: var(--fg); }
+  .beats li span { font-variant-numeric: tabular-nums; font-family: var(--pixel); font-size: 11px; padding-top: 4px; color: var(--gold); }
+  details { border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+  .strip { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 10px; }
+  .strip figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+  .strip canvas { image-rendering: pixelated; background: var(--panel); border: 1px solid var(--line); }
+  .strip figcaption { font-size: 13px; color: var(--muted); }
+  .notes { display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 24px; }
+  .notes ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 70ch; }
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:12px">
+    <h1>Playoff Cutscene Sprites</h1>
+    <p class="lede">The three playoff scenes of the Postgame cutscene, each a 10-second storyboard. Drag a scene's timeline to stop on any beat.</p>
+  </header>
+
+  <div class="controls">
+    <label class="control" for="kit"><span>Team kit</span><span class="sel"><select id="kit"></select></span></label>
+    <div class="control"><span>Kit colors</span><div class="swatches" id="swatches"></div></div>
+    <label class="control" for="seed"><span>Jersey number (Playoff seed)</span><span class="sel"><select id="seed"></select></span></label>
+    <button type="button" id="play" aria-pressed="true">PAUSE ALL</button>
+  </div>
+
+  <div class="seg" role="group" aria-label="Stage layout">
+    <button type="button" id="lay-portrait" aria-pressed="true">Portrait (phone)</button>
+    <button type="button" id="lay-wide" aria-pressed="false">Wide (desktop)</button>
+  </div>
+
+  <div id="scenes"></div>
+
+  <section class="notes" aria-labelledby="h-notes">
+    <h2 id="h-notes">What changed and what to check</h2>
+    <ul>
+      <li><strong>Close-up camera.</strong> Each scene cuts between the wide stadium and a 96×128 bust of the hero in the foreground, cut at the waist, for its peaks.</li>
+      <li><strong>Portrait stage.</strong> The preview opens on the 180×320 phone stage. The toggle switches to the 320×180 wide stage. A status line above each stage gives the result.</li>
+      <li><strong>ELIMINATED is warm.</strong> The hero kneels in the rain, a teammate walks over, they meet hands, he pats the shoulder, and the fans who stayed applaud. Tick Runner-up to change the caption.</li>
+      <li><strong>CHAMPION paces the bath, then the Trophy.</strong> The Trophy is overhead by 4.4 s. A mob comes in from both sides, the team jumps around the hero at 7.2 s, and a final close-up closes it. Fireworks never go above three.</li>
+      <li><strong>Effects are restrained.</strong> CHAMPION has one white flash at 3.6 s. Confetti uses the kit colours and white. Pennants show only in ADVANCED's wave and at the caption peak. Teammates jump 3 px every 110 ms.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+/*ART*/
+</script>
+<script>
+(() => {
+  const A = window.PlayoffArt;
+  const P = A.LAYOUTS.portrait;
+  const KITS = [
+    ['Red', '#d82800', '#fcfcfc', '#fcfcfc'], ['Blue', '#0058f8', '#fcfcfc', '#f8b800'],
+    ['White', '#fcfcfc', '#0058f8', '#d82800'], ['Gold', '#f8b800', '#503000', '#503000'],
+    ['Purple', '#6844fc', '#fcfcfc', '#f8b800'], ['Green', '#00a800', '#fcfcfc', '#fcfcfc'],
+    ['Salmon', '#fc7460', '#503000', '#fcfcfc'], ['Pink', '#f878f8', '#fcfcfc', '#6844fc'],
+    ['Teal', '#00e8d8', '#0058f8', '#fcfcfc'], ['Brown', '#503000', '#f8b800', '#f8b800'],
+    ['Grey', '#7c7c7c', '#fcfcfc', '#d82800'], ['Black', '#1c1c1c', '#fcfcfc', '#f8b800'],
+  ].map(([name, jersey, pants, accent]) => ({ name, helmet: jersey, jersey, pants, accent }));
+
+  const META = {
+    advanced: { title: 'ADVANCED', status: 'FINAL · GRIDIRON GOATS 112.4 · RANCH 98.6', result: 'Gridiron Goats beat Ranch 112.4 to 98.6 and move on to the final.', blurb: 'Won a round before the final.', round: 'SEMIFINAL · FINAL', caption: ['ON TO THE FINAL', 'GRIDIRON GOATS 112.4 · RANCH 98.6'], score: '112.4 98.6',
+      frames: [['backIdle', 'Idle'], ['backPost', 'Arms out'], ['backUpA', 'Up A'], ['backUpB', 'Up B'], ['backCrouch', 'Crouch'], ['backAir', 'Air'], ['backUpA', 'Close-up A', true], ['backUpB', 'Close-up B', true]], mate: 'upA' },
+    champion: { title: 'CHAMPION', status: 'FINAL · GRIDIRON GOATS 131.8 · RANCH 104.2', result: 'Gridiron Goats beat Ranch 131.8 to 104.2 and are the Darkness League champions.', blurb: 'Won the final.', round: 'THE FINAL · FINAL', caption: ['DARKNESS LEAGUE CHAMPIONS', '2026 · 131.8 · 104.2'], score: '131.8 104.2',
+      frames: [['frontIdle', 'Idle'], ['frontUpA', 'Pump'], ['frontShock', 'The bath'], ['trophyChest', 'Trophy'], ['trophyUpA', 'Overhead A'], ['frontUpA', 'Close-up A', true], ['trophyUpA', 'Close-up trophy A', true], ['trophyUpB', 'Close-up trophy B', true], ['frontUpA', 'Teammate up A', 'mate'], ['frontUpB', 'Teammate up B', 'mate']], mate: 'bucket' },
+    eliminated: { title: 'ELIMINATED', status: 'FINAL · GRIDIRON GOATS 112.4 · RANCH 98.6', result: 'Ranch lost to Gridiron Goats 98.6 to 112.4. Season over.', blurb: 'Lost any round. Tick Runner-up if it was the final.', round: 'SEMIFINAL · FINAL', caption: ['SEASON OVER', 'LOST TO GRIDIRON GOATS 112.4–98.6'], score: '112.4 98.6',
+      runner: { caption: ['RUNNER-UP', 'LOST THE FINAL TO GRIDIRON GOATS 112.4–98.6'], result: 'Ranch lost the final to Gridiron Goats 98.6 to 112.4. Runner-up.' },
+      frames: [['bowedStand', 'Head down'], ['bowedCrouch', 'Going down'], ['kneelA', 'Kneel A'], ['kneelB', 'Kneel B'], ['kneelA', 'Close-up A', true], ['reachUp', 'Reach up'], ['walkA', 'Teammate walk', 'mate'], ['reach', 'Teammate reach', 'mate'], ['patA', 'Teammate pat', 'mate']] },
+  };
+
+  const kitSel = document.getElementById('kit');
+  KITS.forEach((k, i) => kitSel.add(new Option(k.name, String(i))));
+  kitSel.value = '0';
+  const seedSel = document.getElementById('seed');
+  for (let s = 1; s <= 12; s += 1) seedSel.add(new Option(String(s), String(s)));
+  seedSel.value = '3';
+  const kit = () => KITS[Number(kitSel.value)];
+  const seed = () => Number(seedSel.value);
+
+  let layout = 'portrait';
+  const host = document.getElementById('scenes');
+  host.style.display = 'grid';
+  host.style.gap = '44px';
+  const state = {};
+  Object.entries(META).forEach(([name, m]) => {
+    const sec = document.createElement('section');
+    sec.className = 'scene';
+    sec.setAttribute('aria-labelledby', `h-${name}`);
+    sec.innerHTML = `
+      <div class="scene-head"><h2 id="h-${name}">${m.title}</h2><small>${m.blurb}</small>${m.runner ? '<label class="runner"><input type="checkbox" id="runner"> Runner-up (lost the final)</label>' : ''}</div>
+      <p class="status" role="status">${m.status}</p>
+      <div class="stage"><canvas id="c-${name}" width="${P.sw}" height="${P.sh}" role="img" aria-label="${m.result}"></canvas>
+        <div class="caption" id="cap-${name}" data-step="0"><div class="round">${m.round}</div><div class="slam"><b>${m.caption[0]}</b><span class="sub">${m.caption[1]}</span></div></div></div>
+      <div class="scrub"><button type="button" id="p-${name}" aria-pressed="true">PAUSE</button>
+        <input type="range" id="r-${name}" min="0" max="${A.DONE_MS}" step="10" value="0" aria-label="${m.title} timeline">
+        <output id="o-${name}" for="r-${name}">0.0 s</output></div>
+      <ol class="beats" id="b-${name}">${A.SCENES[name].beats.map(([ms, text]) => `<li data-ms="${ms}"><span>${(ms / 1000).toFixed(1)}</span>${text}</li>`).join('')}</ol>
+      <details><summary>Frames</summary><div class="strip" id="s-${name}"></div></details>`;
+    host.append(sec);
+    state[name] = { t: 0, playing: true, last: null };
+  });
+
+  const swatches = document.getElementById('swatches');
+  function paintSwatches() {
+    swatches.innerHTML = '';
+    ['jersey', 'pants', 'accent'].forEach((k) => {
+      const w = document.createElement('span');
+      w.className = 'sw';
+      const i = document.createElement('i');
+      i.style.background = kit()[k];
+      i.title = k;
+      const label = document.createElement('small');
+      label.textContent = k[0].toUpperCase() + k.slice(1);
+      w.append(i, label);
+      swatches.append(w);
+    });
+  }
+
+  function drawStrips() {
+    Object.entries(META).forEach(([name, m]) => {
+      const strip = document.getElementById(`s-${name}`);
+      strip.innerHTML = '';
+      const add = (w, h, cw, ch, label, paint) => {
+        const fig = document.createElement('figure');
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.style.width = `${cw}px`; c.style.height = `${ch}px`;
+        paint(c.getContext('2d'));
+        const cap = document.createElement('figcaption');
+        cap.textContent = label;
+        fig.append(c, cap);
+        strip.append(fig);
+      };
+      m.frames.forEach(([key, label, close]) => {
+        const [w, h, cw, ch] = close === true ? [96, 128, 144, 192] : [48, 80, 96, 160];
+        const sheet = close === 'mate' ? A.MATE : close === true ? A.BUST : A.HERO;
+        add(w, h, cw, ch, label, (ctx) => (close === 'mate'
+          ? A.drawSprite(ctx, sheet[key], kit(), 4, 16, 27)
+          : A.drawSprite(ctx, sheet[key], kit(), 0, 0, seed())));
+      });
+      if (m.mate) add(48, 80, 96, 160, 'Teammate', (ctx) => {
+        A.drawSprite(ctx, A.MATE[m.mate], kit(), 4, 16, 27);
+        if (m.mate === 'bucket') A.drawSprite(ctx, { rows: A.BUCKET, number: null }, kit(), 17, 24, null);
+      });
+    });
+  }
+
+  function render(name) {
+    const s = state[name];
+    const ctx = document.getElementById(`c-${name}`).getContext('2d');
+    A.SCENES[name].render(ctx, s.t, { kit: kit(), seed: seed(), score: META[name].score, layout: A.LAYOUTS[layout] });
+    const capAt = A.SCENES[name].captionAt;
+    const cap = document.getElementById(`cap-${name}`);
+    cap.dataset.step = s.t < capAt ? '0' : s.t < capAt + 110 ? '1' : s.t < capAt + 220 ? '2' : '3';
+    document.getElementById(`r-${name}`).value = String(Math.round(s.t));
+    document.getElementById(`o-${name}`).value = `${(s.t / 1000).toFixed(1)} s`;
+    document.querySelectorAll(`#b-${name} li`).forEach((li, i, all) => {
+      const next = all[i + 1] ? Number(all[i + 1].dataset.ms) : Infinity;
+      li.dataset.on = String(s.t >= Number(li.dataset.ms) && s.t < next);
+    });
+  }
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  Object.keys(META).forEach((name) => {
+    const s = state[name];
+    const btn = document.getElementById(`p-${name}`);
+    const sync = () => { btn.textContent = s.playing ? 'PAUSE' : 'PLAY'; btn.setAttribute('aria-pressed', String(s.playing)); };
+    btn.addEventListener('click', () => { s.playing = !s.playing; s.last = null; sync(); });
+    document.getElementById(`r-${name}`).addEventListener('input', (e) => { s.playing = false; s.t = Number(e.target.value); sync(); render(name); });
+    s.sync = sync;
+    if (reduced) { s.playing = false; s.t = A.DONE_MS - 10; }
+    sync();
+  });
+
+  // Stage layout: portrait (a phone held upright) or wide (desktop). Canvases resize and re-render.
+  const layoutButtons = { portrait: document.getElementById('lay-portrait'), wide: document.getElementById('lay-wide') };
+  function setLayout(name) {
+    const L = A.LAYOUTS[name];
+    layout = name;
+    host.dataset.layout = name;
+    Object.entries(layoutButtons).forEach(([key, btn]) => btn.setAttribute('aria-pressed', String(key === name)));
+    Object.keys(state).forEach((n) => {
+      const c = document.getElementById(`c-${n}`);
+      c.width = L.sw; c.height = L.sh;
+      render(n);
+    });
+  }
+  layoutButtons.portrait.addEventListener('click', () => setLayout('portrait'));
+  layoutButtons.wide.addEventListener('click', () => setLayout('wide'));
+  window.__setLayout = setLayout;
+  setLayout(layout); // apply the default (portrait) so the phone CSS and canvas sizes are live on first paint
+
+  // ELIMINATED's runner-up box swaps the caption and the canvas label.
+  const runner = document.getElementById('runner');
+  if (runner) runner.addEventListener('change', () => {
+    const m = META.eliminated;
+    const cur = runner.checked ? m.runner : { caption: m.caption, result: m.result };
+    const cap = document.getElementById('cap-eliminated');
+    cap.querySelector('b').textContent = cur.caption[0];
+    cap.querySelector('.sub').textContent = cur.caption[1];
+    document.getElementById('c-eliminated').setAttribute('aria-label', cur.result);
+  });
+
+  const all = document.getElementById('play');
+  all.addEventListener('click', () => {
+    const anyPlaying = Object.values(state).some((s) => s.playing);
+    Object.values(state).forEach((s) => { s.playing = !anyPlaying; s.last = null; s.sync(); });
+    all.textContent = anyPlaying ? 'PLAY ALL' : 'PAUSE ALL';
+    all.setAttribute('aria-pressed', String(!anyPlaying));
+  });
+
+  function tick(now) {
+    Object.keys(state).forEach((name) => {
+      const s = state[name];
+      if (!s.playing) return;
+      if (s.last != null) s.t = (s.t + (now - s.last)) % (A.DONE_MS + 1200);
+      s.last = now;
+      if (s.t > A.DONE_MS) return; // a beat of the last frame before the loop restarts
+      render(name);
+    });
+    requestAnimationFrame(tick);
+  }
+
+  const redraw = () => { paintSwatches(); drawStrips(); Object.keys(state).forEach(render); };
+  kitSel.addEventListener('change', redraw);
+  seedSel.addEventListener('change', redraw);
+  redraw();
+  requestAnimationFrame(tick);
+  window.__setT = (name, t) => { state[name].playing = false; state[name].t = t; render(name); };
+})();
+</script>
