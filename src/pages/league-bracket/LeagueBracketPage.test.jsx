@@ -792,3 +792,32 @@ test('an eliminated viewer\'s row drops the Play-blue fill and prints Dim, and k
   expect(within(team).getByText('You')).toBeInTheDocument();
   expect(team.querySelector('svg')).toBeInTheDocument(); // eslint-disable-line testing-library/no-node-access
 });
+
+test('a winner flash washes the viewer\'s lit row only, and another Team\'s advancing row gets no wash', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(rowOf('bracket-team-3-1')).not.toHaveClass('bracket-flash');
+
+  rereadWeekSix({
+    ...SIX_TEAM_PLAYOFF,
+    rounds: [SIX_TEAM_PLAYOFF.rounds[0], { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game(3, 1, 6, 70, 60, 1), game(4, 2, 5, 60, 50, 2)] }, SIX_TEAM_PLAYOFF.rounds[2]],
+  }, LINKED_CONSOLATION);
+  await waitFor(() => expect(screen.getByTestId('bracket-team-3-1')).toHaveClass('scored'));
+  expect(rowOf('bracket-team-3-1')).toHaveClass('bracket-flash');
+  expect(screen.getByTestId('bracket-team-4-2')).toHaveClass('scored');
+  expect(rowOf('bracket-team-4-2')).not.toHaveClass('bracket-flash');
+});
+
+test('a re-read that drops the Consolation bracket returns the viewer to Playoffs', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+  expect(screen.getByRole('heading', { level: 2, name: 'Consolation bracket' })).toBeInTheDocument();
+
+  rereadWeekSix(SIX_TEAM_PLAYOFF, null);
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(screen.queryByRole('radio', { name: 'Consolation' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { level: 2, name: 'Consolation bracket' })).not.toBeInTheDocument();
+});
