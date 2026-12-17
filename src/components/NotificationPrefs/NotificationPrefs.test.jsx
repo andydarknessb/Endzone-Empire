@@ -338,6 +338,18 @@ describe('advance reminders preference', () => {
   });
 });
 
+describe('playoff results preference', () => {
+  test('shows the switch with its helper text, bound to playoffResult, for every Manager', async () => {
+    apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, playoffResult: true } });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    const toggle = await screen.findByLabelText('Playoff results');
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('When your playoff game is settled');
+  });
+});
+
 describe('postgame cutscenes preference', () => {
   test('shows the toggle with its helper text, bound to postgameCutscenes', async () => {
     apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, postgameCutscenes: true } });

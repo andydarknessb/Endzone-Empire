@@ -359,4 +359,4 @@ async function markSeen({ userId, matchupId, db }) {
   return true;
 }
 
-module.exports = { listDue, markSeen, playoffSceneOf };
+module.exports = { listDue, markSeen, outcomeOf, playoffSceneOf, roundName };

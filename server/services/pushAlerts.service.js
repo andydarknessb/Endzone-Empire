@@ -3,6 +3,7 @@ const clock = require('../modules/clock');
 const prefs = require('./prefs.service');
 const { banterFor, SITUATIONS } = require('./pushBanter');
 const { round2 } = require('./scoringRules');
+const { outcomeOf, playoffSceneOf } = require('./postgameCutscene.service');
 
 /**
  * Push alerts (CONTEXT.md, ADR 0064): every Push alert is sent through
@@ -265,6 +266,14 @@ function advanceReminderText({ leagueId, leagueName, week, send, endsSeason, kic
   };
 }
 
+// The Playoff result's copy (CONTEXT.md, Push alerts): a score reads winner first.
+const PLAYOFF_RESULT = {
+  advanced: ({ me, opp, mine, theirs }, { round }) => ({ title: `On to the ${round.next}`, body: `${me} beat ${opp}, ${mine} to ${theirs}.` }),
+  champion: ({ me, opp, mine, theirs }, { leagueName }) => ({ title: `${leagueName} champions`, body: `${me} beat ${opp} in the final, ${mine} to ${theirs}.` }),
+  eliminated: ({ me, opp, mine, theirs }) => ({ title: 'Your season is over', body: `${opp} beat ${me}, ${theirs} to ${mine}.` }),
+  runnerUp: ({ me, opp, mine, theirs }, { leagueName }) => ({ title: `Runner-up in ${leagueName}`, body: `${opp} won the final, ${theirs} to ${mine}.` }),
+};
+
 const KINDS = {
   // Spec #3412 (CONTEXT.md, Advance reminder): every Commissioner of a League whose week is ready.
   // The sender (advanceReminder.service) decides when; the once rule keeps each send to one row per Commissioner.
@@ -275,6 +284,29 @@ const KINDS = {
     ).map((userId) => ({ userId })),
     once: ({ leagueId, season, week, send }) => ({ subject: `${leagueId}:${season}:${week}`, fingerprint: send }),
     text: advanceReminderText,
+  },
+
+  // Playoff result (CONTEXT.md, Push alerts): the Manager of each Team in a just-settled
+  // non-consolation playoff Matchup, once per Matchup and Team. The sender (playoffResult.service)
+  // reads the Matchups; the scene is playoffSceneOf's, and a Matchup with no scene sends nothing.
+  'playoff-result': {
+    prefKey: 'playoffResult',
+    recipients: ({ matchups, week, lastPlayoffWeek }, db) => eachSafe('playoff-result', matchups, async (m) => {
+      const sides = await matchupSides(db, m);
+      return sides.flatMap((s) => {
+        const outcome = outcomeOf(s.mineScore, s.theirScore, { advancesOnTie: m.advancesOnTie, home: s.side === 'home' });
+        const scene = playoffSceneOf({ outcome, isPlayoff: m.isPlayoff, isConsolation: m.isConsolation, week, lastPlayoffWeek });
+        return scene ? [{ userId: s.mine.owner_id, matchupId: m.matchupId, teamId: s.mine.id, s, scene }] : [];
+      });
+    }),
+    once: (facts, r) => ({ subject: String(r.matchupId), fingerprint: String(r.teamId) }),
+    text: (facts, r) => {
+      const [mine, theirs] = figures(r.s);
+      return {
+        ...PLAYOFF_RESULT[r.scene]({ me: r.s.mine.name, opp: r.s.theirs.name, mine, theirs }, facts),
+        url: `/#/user?cutscene=${r.matchupId}&league=${facts.leagueId}`,
+      };
+    },
   },
 
   'big-play': {
