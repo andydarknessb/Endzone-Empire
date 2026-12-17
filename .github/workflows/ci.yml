@@ -119,10 +119,21 @@ jobs:
           # to a hard failure so a future accidental omission of the
           # publication tree cannot pass CI silently.
           BACKTEST_PUBLICATION_REQUIRED: "1"
+      # #3494: build with the variables Netlify's production context sets, so
+      # check:bundle below measures the bundle production ships. Without a DSN
+      # initializeSentry compiles to an early return and the main bundle comes
+      # out about 1.2 KiB smaller than production's; release #3492 passed here
+      # and failed Netlify by 0.11 KiB. The DSN is a placeholder of a real
+      # DSN's shape: nothing runs this build. src/netlifyConfig.test.js pins
+      # these keys to netlify.toml.
       - run: npm run build
         env:
           CI: "true"
           GENERATE_SOURCEMAP: "false"
+          REACT_APP_API_ORIGIN: "https://api.endzoneempire.gg"
+          REACT_APP_SOCKET_ORIGIN: "https://api.endzoneempire.gg"
+          REACT_APP_ENVIRONMENT: "production"
+          REACT_APP_SENTRY_DSN: "https://0123456789abcdef0123456789abcdef@o4500000000000000.ingest.us.sentry.io/4500000000000000"
       - run: npm run check:bundle
       - run: npm sbom --sbom-format cyclonedx > sbom.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
