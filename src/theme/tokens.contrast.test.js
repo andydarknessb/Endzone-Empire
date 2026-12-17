@@ -302,8 +302,10 @@ const PAIRINGS = [
   // League pages: the 2px edge of a tertiary frame, on the page and against its own panel fill.
   pairing('ps-frame-2', 'ps-field', DECORATIVE_EDGE, 'tertiary frame edge on the page'),
   pairing('ps-frame-2', 'ps-panel', DECORATIVE_EDGE, 'tertiary frame edge against its own panel fill'),
-  // The bracket's connector lines and the divider between a game's two rows, drawn as borders on a Play-select frame.
-  pairing('ps-rule', 'ps-panel', DECORATIVE_EDGE, 'bracket connector lines and row dividers on a frame'),
+  // Only the divider between a game's two rows stays ps-rule on the Bracket; its connectors and box edges use ps-line (#3504).
+  pairing('ps-rule', 'ps-panel', DECORATIVE_EDGE, 'row dividers on a frame'),
+  // #3504, WCAG 1.4.11: 3:1 for graphics that carry the bracket's structure.
+  pairing('ps-line', 'ps-panel', AA_LARGE, 'bracket connector lines and game, Bye and open-slot box edges on a frame'),
   // Menu panel (#2652 Home, #2660 league dashboard): NES navy in dark, white in light.
   pairing('ps-ink', 'ps-menu-panel', AA_TEXT, 'body text in a frame on the menu panel'),
   pairing('ps-dim', 'ps-menu-panel', AA_TEXT, 'muted text in a frame on the menu panel'),

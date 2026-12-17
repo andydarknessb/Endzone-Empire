@@ -34,7 +34,7 @@ const VIEW_CONSOLATION = 'consolation';
 
 // Half the gap between two round columns: each connector stub spans it.
 const CONNECTOR_PX = 12;
-const CONNECTOR_COLOR = 'var(--ps-rule)';
+const CONNECTOR_COLOR = 'var(--ps-line)';
 // A box or line on a lit path (#3420): Ink, which reads on both themes.
 const PATH_COLOR = 'var(--ps-ink)';
 
@@ -587,7 +587,7 @@ function OpenSlot({ week, place }) {
         display: 'flex',
         alignItems: 'center',
         px: '10px',
-        border: '2px dashed var(--ps-rule)',
+        border: '2px dashed var(--ps-line)',
         color: 'var(--ps-dim)',
         fontSize: '15px',
       }}
@@ -624,7 +624,7 @@ function GameBox({
         display: 'flex',
         flexDirection: 'column',
         minHeight: '44px',
-        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-line)'}`,
         color: 'var(--ps-ink)',
         textDecoration: 'none',
       }}
@@ -651,7 +651,7 @@ function ByeBox({
         position: place.position ?? 'relative',
         boxSizing: 'border-box',
         minHeight: '44px',
-        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-line)'}`,
         display: 'flex',
         flexDirection: 'column',
       }}
