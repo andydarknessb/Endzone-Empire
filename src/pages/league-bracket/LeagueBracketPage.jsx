@@ -61,8 +61,13 @@ export default function LeagueBracketPage() {
   const [view, setView] = useState(VIEW_PLAYOFFS);
   const inConsolation = view === VIEW_CONSOLATION && read?.consolation != null;
   const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff');
+  // The current week's Matchups settle once on this mount (#3505): until then the skeleton holds, so a first paint never
+  // prints 0 and 0 with no state. Settled is loaded or failed; with no current week there is nothing to wait for.
+  const matchupsSettled = useRef(false);
+  if (currentWeek != null && (live.readAt != null || live.error != null)) matchupsSettled.current = true;
+  const waitingOnMatchups = currentWeek != null && !matchupsSettled.current;
 
-  if (loading || leagueLoading) {
+  if (loading || leagueLoading || waitingOnMatchups) {
     return (
       <PageShell testId="league-bracket">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
@@ -299,13 +304,15 @@ function liveFigure(live, bracketFigure) {
 }
 
 // The Matchup statuses a game's state can be (#3505). Any other status reads as no state.
-const MATCHUP_STATES = ['scheduled', 'live', 'played', 'final'];
+const MATCHUP_STATES = ['scheduled', 'live', 'played'];
 
 // A game's state (#3505): final from the bracket read in any week; otherwise, in the League's current week, its Matchup's
 // status. Null when neither says, and the game shows no state.
 function stateOf(game, row, isCurrentWeek) {
   if (game.final) return 'final';
   if (!isCurrentWeek || !row) return null;
+  // A Matchup marked final before the bracket reads it is played until then, so no Advanced tag runs ahead of the bracket (#3505).
+  if (row.status === 'final') return 'played';
   return MATCHUP_STATES.includes(row.status) ? row.status : null;
 }
 
@@ -479,8 +486,9 @@ function RoundColumn({
   round, nodes, rows, ctx, desktop,
 }) {
   const name = roundName(round.round, ctx.count);
-  // A phone column's gap is 30px, not 12px: each box's state caption (#3505) sits 18px above it, clear of the box above.
-  // The 20px top padding keeps the first box's caption inside the column, clear of the round heading.
+  // A phone column's gap is 34px, not 12px: each box's state caption (#3505) takes 22px above it (a 16px line, then 6px to
+  // the box), and 12px stays clear of the box above. The 22px top padding puts the first box's caption at the column's top
+  // edge, clear of the round heading.
   return (
     <Box component="section" data-testid={`bracket-round-${round.round}`} sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <Box sx={{ minHeight: '52px' }}>
@@ -489,7 +497,7 @@ function RoundColumn({
         </Box>
         <Box component="p" sx={{ m: 0, fontSize: '14px', color: 'var(--ps-dim)' }}>{`Week ${round.week}`}</Box>
       </Box>
-      <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '30px', paddingTop: '20px' }}>
+      <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '34px', paddingTop: '22px' }}>
         {nodes.map((node) => <PlacedNode key={node.key} node={node} ctx={ctx} desktop={desktop} />)}
       </Box>
       {ctx.champion && round.round === ctx.count && <ChampionBanner state={ctx.champion} />}
@@ -629,7 +637,8 @@ function GameBox({
   // jsdom and in every browser.
   // Focus lights the paths of both its Teams (#3420); the link still goes to the same place.
   // The state caption (#3505) sits above the box, inside the link so it is part of the click target; the name says it too.
-  // Its top and left are measured from the link's padding edge, 2px inside the border, hence -20px and -2px.
+  // Its top and left are measured from the link's padding edge, 2px inside the border: top -24px ends the 16px line 6px
+  // above the outer top border, and left -2px lines it up with the outer left edge.
   return (
     <Box
       component={Link}
@@ -659,7 +668,7 @@ function GameBox({
           data-testid={`bracket-state-${game.matchupId}`}
           sx={{
             position: 'absolute',
-            top: '-20px',
+            top: '-24px',
             left: '-2px',
             height: '16px',
             lineHeight: '16px',
@@ -730,7 +739,7 @@ function TeamRow({
   // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
   const boxKey = `${game.matchupId}:${side.teamId}`;
   const flashing = ctx.flashing.has(boxKey);
-  // A game not yet kicked off prints no score (#3505): a 0 there reads as a played tie.
+  // A game not yet kicked off hides its score rather than leaving it out, so the row keeps its layout (#3505).
   const scheduled = game.state === 'scheduled';
   return (
     <Box
@@ -752,15 +761,13 @@ function TeamRow({
           <>
             {viewer && <YouTag />}
             {mark}
-            {!scheduled && (
-              <span
-                key={flash}
-                className={flash > 0 ? 'scored' : undefined}
-                style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}
-              >
-                {score}
-              </span>
-            )}
+            <span
+              key={flash}
+              className={flash > 0 ? 'scored' : undefined}
+              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, visibility: scheduled ? 'hidden' : undefined }}
+            >
+              {score}
+            </span>
           </>
         )}
       />

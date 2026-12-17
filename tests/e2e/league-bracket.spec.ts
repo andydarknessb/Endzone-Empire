@@ -198,6 +198,8 @@ test('Bracket 1440 dark: a mouse press focuses a game box and does not light its
   await open(page, 'desktop', 'dark');
 
   const game = page.getByTestId('bracket-game-804');
+  // The taller rows (#3505) put game 804's centre just below the 900px fold; the press needs it on screen.
+  await game.scrollIntoViewIfNeeded();
   const box = await game.boundingBox();
   if (!box) throw new Error('game 804 has no box');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

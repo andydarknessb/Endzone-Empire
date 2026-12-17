@@ -895,8 +895,8 @@ describe('a game box says its state (#3505)', () => {
 
     await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe(kickoff));
     expect(declared(screen.getByTestId('bracket-state-3'), 'color')).toBe('var(--ps-dim)');
-    expect(within(screen.getByTestId('bracket-team-3-1')).queryByText('0')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('bracket-team-3-6')).queryByText('0')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
+    expect(scoreIn('bracket-team-3-6', '0')).not.toBeVisible();
     expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName(`Seed 1 Alpha, You, versus Seed 6 Foxtrot, Kickoff ${kickoff}`);
   });
 
@@ -904,7 +904,7 @@ describe('a game box says its state (#3505)', () => {
     atWeekFive([weekRow(3, 0, 0, { status: 'scheduled', first_kickoff_at: null })]);
 
     await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Scheduled'));
-    expect(within(screen.getByTestId('bracket-team-3-1')).queryByText('0')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
     expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, versus Seed 6 Foxtrot, Scheduled');
   });
 
@@ -947,5 +947,58 @@ describe('a game box says its state (#3505)', () => {
 
     await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
     expect(screen.queryByTestId('bracket-state-4')).not.toBeInTheDocument();
+  });
+
+  test('a Matchup marked final before the bracket reads it final is Awaiting final, and its name says so', async () => {
+    atWeekFive([weekRow(3, 70, 60, { status: 'final' })]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Awaiting final'));
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 70 points, versus Seed 6 Foxtrot, 60 points, Awaiting final');
+  });
+
+  test('the skeleton holds until the week\'s Matchups settle, so a first paint never prints 0 and 0 with no state', async () => {
+    const MATCHUPS = '/api/league/1/matchups?week=5';
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      [MATCHUPS]: { data: [] },
+    });
+    // The week's Matchups answer only when the test says so; every other GET keeps the answer mocked above.
+    const answered = apiClient.get.getMockImplementation();
+    let answerMatchups;
+    apiClient.get.mockImplementation((url) => (url === MATCHUPS
+      ? new Promise((resolve) => { answerMatchups = resolve; })
+      : answered(url)));
+    renderBracket();
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(MATCHUPS));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    expect(screen.getByTestId('page-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('bracket-game-3')).not.toBeInTheDocument();
+
+    await act(async () => answerMatchups({ data: [weekRow(3, 0, 0, { status: 'scheduled', first_kickoff_at: KICKOFF })] }));
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe(formatKickoff(KICKOFF)));
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
+  });
+
+  test('a week\'s Matchups that fail render the bracket with its scores and no captions', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({
+        playoff: {
+          ...SIX_TEAM_PLAYOFF,
+          rounds: [SIX_TEAM_PLAYOFF.rounds[0], { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game(3, 1, 6, 40, 30), game(4, 2, 5, 0, 0)] }, SIX_TEAM_PLAYOFF.rounds[2]],
+        },
+      }),
+      '/api/league/1/matchups?week=5': { reject: new Error('matchups unavailable') },
+    });
+    renderBracket();
+
+    expect(await screen.findByTestId('bracket-game-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '40')).toBeVisible();
+    expect(scoreIn('bracket-team-3-6', '30')).toBeVisible();
+    expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
   });
 });
