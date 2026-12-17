@@ -7,9 +7,9 @@
  * `offense` after a gameday elevation reverts, and nflverse's latest week lists
  * him `DEV`; never inside an elevation window its snapshot has not seen (#1768).
  * ESPN Practice squad -> Active on the club nflverse lists him `ACT` on (#3422),
- * when his newest depth chart is on that club within 48 hours and dated the day of that club's latest capture
- * (#3426). Pure: the fetch
- * and the kickoff lookup live in espnFactsSync.
+ * when his newest depth chart is on that club within 48 hours and dated the day
+ * of that club's latest capture (#3426).
+ * Pure: the fetch and the kickoff lookup live in espnFactsSync.
  */
 
 const { normalizeNflTeam } = require('../services/nflTeam');
