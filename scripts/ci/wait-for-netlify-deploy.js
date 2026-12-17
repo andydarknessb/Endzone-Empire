@@ -127,7 +127,7 @@ function parseArgs(argv) {
 }
 
 // A missing flag takes the fallback, or throws when there is none. A flag with no value, an empty or
-// non-numeric value, or a non-positive one throws rather than becoming a hot poll loop (738-f3).
+// non-numeric value, or a non-positive one throws rather than becoming a hot poll loop.
 function numFlag(args, name, fallback) {
   const raw = args[name];
   if (raw === undefined) {

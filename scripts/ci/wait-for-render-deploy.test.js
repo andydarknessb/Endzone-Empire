@@ -404,7 +404,8 @@ test('main: a non-positive --interval-ms is rejected', async () => {
 test('#2763: the client build hook posts only after the web deploy wait at this commit', () => {
   const yml = fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
   const start = yml.indexOf('- name: Trigger production client build');
-  const end = yml.indexOf('- name: Verify production readiness', start);
+  // End at the Wait step, so the slice is the trigger step alone and its own worker_only skip is what passes.
+  const end = yml.indexOf('- name: Wait for production client deploy', start);
   assert.notEqual(start, -1, 'deploy.yml has the client build step');
   const lines = yml.slice(start, end).split('\n');
   // Anchored to live lines: a commented-out wait or gate must not satisfy the guard.

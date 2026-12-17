@@ -79,6 +79,7 @@ test('an error production deploy fails the run within one poll, naming id, state
   assert.match(text, /d-err/);
   assert.match(text, /error/);
   assert.ok(text.includes(ADMIN_URL));
+  assert.ok(text.includes(`of ${WANT}`), 'names the commit the deploy was built from');
 });
 
 test('an error deploy prints its error_message when the entry carries one', async () => {
@@ -133,6 +134,8 @@ test('selectDeploy: production deploys of the sha from 60 s before the hook on; 
     {},
   ];
   assert.equal(selectDeploy(page, WANT, HOOK_AT).id, 'skew');
+  const outside = [deploy({ id: 'outside', created_at: new Date(HOOK_AT - 61 * 1000).toISOString() })];
+  assert.equal(selectDeploy(outside, WANT, HOOK_AT), null, 'a deploy 61 s before the hook is outside the skew window');
   const two = [
     deploy({ id: 'first', state: 'ready', created_at: AFTER }),
     deploy({ id: 'newer', state: 'error', created_at: '2026-12-17T12:31:00Z' }),
