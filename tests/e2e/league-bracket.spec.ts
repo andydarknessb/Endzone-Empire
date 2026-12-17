@@ -58,14 +58,17 @@ function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
 }
 
 // Every game and bye box, at this width: each row sits inside its box's border, and in each row the name and the
-// marks-and-score sit inside the row's left and right edges (1px tolerance). Returns the boxes that fail.
+// marks-and-score sit inside the row's left and right edges (1px tolerance). The connectors, a game's hidden name
+// span (#3501) and its state caption (#3505, above the box) are not rows and are skipped. Returns the boxes that fail.
 function boxesThatDoNotFit(page: Page) {
   return page.evaluate(() => {
     const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="bracket-game-"], [data-testid^="bracket-bye-"]'));
     return boxes.flatMap((box) => {
       const edge = box.getBoundingClientRect();
       const rows = Array.from(box.children)
-        .filter((child) => !child.hasAttribute('data-connector'))
+        .filter((child) => !child.hasAttribute('data-connector')
+          && !child.dataset.testid?.startsWith('bracket-name-')
+          && !child.dataset.testid?.startsWith('bracket-state-'))
         .map((child) => (child.dataset.testid?.startsWith('bracket-team-') ? child.firstElementChild : child) as HTMLElement);
       const failures: string[] = [];
       for (const row of rows) {
@@ -195,6 +198,8 @@ test('Bracket 1440 dark: a mouse press focuses a game box and does not light its
   await open(page, 'desktop', 'dark');
 
   const game = page.getByTestId('bracket-game-804');
+  // The taller rows (#3505) put game 804's centre just below the 900px fold; the press needs it on screen.
+  await game.scrollIntoViewIfNeeded();
   const box = await game.boundingBox();
   if (!box) throw new Error('game 804 has no box');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

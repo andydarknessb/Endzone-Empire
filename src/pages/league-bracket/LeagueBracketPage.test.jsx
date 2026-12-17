@@ -5,7 +5,7 @@ import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import apiClient from '../../api/apiClient';
-import { subscribeToScoreFeed } from '../../shared/lib';
+import { formatKickoff, subscribeToScoreFeed } from '../../shared/lib';
 import LeagueBracketPage from './index';
 
 // The page reads the league row (useLeague) and the bracket (GET /api/league/:id/bracket) through the
@@ -311,9 +311,10 @@ test('a failed bracket read renders one alert with the failure message', async (
   expect(error).toHaveTextContent('bracket unavailable');
 });
 
-// One Matchup as the week's Matchups list carries it (the wire columns the entity reads).
-const weekRow = (id, homeScore, awayScore) => ({
-  id, season: 2026, week: 5, status: 'live', final: false, is_playoff: true, home_score: homeScore, away_score: awayScore,
+// One Matchup as the week's Matchups list carries it (the wire columns the entity reads). `over` sets the columns a test
+// needs beyond a live game (#3505: status, first_kickoff_at).
+const weekRow = (id, homeScore, awayScore, over = {}) => ({
+  id, season: 2026, week: 5, status: 'live', final: false, is_playoff: true, home_score: homeScore, away_score: awayScore, ...over,
 });
 
 const scoreIn = (testId, text) => within(screen.getByTestId(testId)).getByText(text);
@@ -820,4 +821,184 @@ test('a re-read that drops the Consolation bracket returns the viewer to Playoff
   await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
   expect(screen.queryByRole('radio', { name: 'Consolation' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { level: 2, name: 'Consolation bracket' })).not.toBeInTheDocument();
+});
+
+// A game link's name is one sentence (#3501); its printed rows are aria-hidden, so the sentence is the whole name.
+describe('a game link is named by one sentence (#3501)', () => {
+  test('a final game names both Teams with seed, score and the advance mark, and ends with Final', async () => {
+    restingBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-1')).toHaveAccessibleName('Seed 3 Charlie, 100 points, versus Seed 6 Foxtrot, Advanced, 90 points, Final');
+    expect(screen.getByTestId('bracket-team-1-3')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('an unplayed game with the viewer names the viewer as You, and has no Final', async () => {
+    restingBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 0 points, versus Seed 6 Foxtrot, 0 points');
+  });
+
+  test('the champion\'s side in a complete season\'s final names it Champion', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ season_status: 'complete' }),
+      '/api/league/1/bracket': bracketResponse({ playoff: COMPLETE_SEASON, championTeamId: 1 }),
+      '/api/league/1/matchups?week=4': { data: [] },
+    });
+    renderBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-5')).toHaveAccessibleName('Seed 1 Alpha, You, Champion, 100 points, versus Seed 5 Echo, 100 points, Final');
+  });
+
+  test('a live score the current week\'s Matchups read is the figure the name says, as a number', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      // The Matchups list sends a decimal column as a string; the name reads "104.2", as the row prints it.
+      '/api/league/1/matchups?week=5': { data: [weekRow(3, '104.20', '70.30')] },
+    });
+    renderBracket();
+
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '104.2')).toBeInTheDocument());
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 104.2 points, versus Seed 6 Foxtrot, 70.3 points, Live');
+  });
+
+  test('a side with no seed is named without the word Seed, by the label its row prints', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      '/api/league/1/bracket': bracketResponse({
+        playoff: { seeds: [], rounds: [{ round: 1, week: 4, games: [game(1, 7, 8, 60, 50)], byeTeamIds: [] }] },
+      }),
+      '/api/league/1/matchups?week=4': { data: [] },
+    });
+    renderBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-1')).toHaveAccessibleName('Former manager, 60 points, versus Former manager, 50 points');
+  });
+});
+
+// A game box's state (#3505): a caption above its box, the scores held back before kickoff, and the state said at the end
+// of the link's name. The League's current week is 5: games 3 and 4 are in it, games 1 and 2 are final in week 4.
+describe('a game box says its state (#3505)', () => {
+  const KICKOFF = '2026-12-20T18:00:00Z';
+  const atWeekFive = (rows) => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      '/api/league/1/matchups?week=5': { data: rows },
+    });
+    renderBracket();
+  };
+
+  test('a scheduled game captions its Kickoff, prints no score, and names the Kickoff with no points', async () => {
+    atWeekFive([weekRow(3, 0, 0, { status: 'scheduled', first_kickoff_at: KICKOFF })]);
+    const kickoff = formatKickoff(KICKOFF);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe(kickoff));
+    expect(declared(screen.getByTestId('bracket-state-3'), 'color')).toBe('var(--ps-dim)');
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
+    expect(scoreIn('bracket-team-3-6', '0')).not.toBeVisible();
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName(`Seed 1 Alpha, You, versus Seed 6 Foxtrot, Kickoff ${kickoff}`);
+  });
+
+  test('a scheduled game with no Kickoff captions Scheduled and names it so', async () => {
+    atWeekFive([weekRow(3, 0, 0, { status: 'scheduled', first_kickoff_at: null })]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Scheduled'));
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, versus Seed 6 Foxtrot, Scheduled');
+  });
+
+  test('a live game captions Live in Accent, prints its scores, and names Live', async () => {
+    atWeekFive([weekRow(3, '12.40', '3.00')]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+    expect(declared(screen.getByTestId('bracket-state-3'), 'color')).toBe('var(--ps-accent)');
+    expect(scoreIn('bracket-team-3-1', '12.4')).toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-6', '3')).toBeInTheDocument();
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 12.4 points, versus Seed 6 Foxtrot, 3 points, Live');
+  });
+
+  test('a played game captions Awaiting final, prints its scores, and names Awaiting final', async () => {
+    atWeekFive([weekRow(3, 70, 60, { status: 'played' })]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Awaiting final'));
+    expect(scoreIn('bracket-team-3-1', '70')).toBeInTheDocument();
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 70 points, versus Seed 6 Foxtrot, 60 points, Awaiting final');
+  });
+
+  test('a final game captions Final in any week, and its name keeps the #3501 sentence', async () => {
+    atWeekFive([weekRow(3, 40, 30)]);
+
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+    expect(screen.getByTestId('bracket-state-1').textContent).toBe('Final');
+    expect(screen.getByTestId('bracket-game-1')).toHaveAccessibleName('Seed 3 Charlie, 100 points, versus Seed 6 Foxtrot, Advanced, 90 points, Final');
+  });
+
+  test('a current-week game with status null has no caption, and keeps its scores and its name', async () => {
+    atWeekFive([weekRow(3, 40, 30, { status: null })]);
+
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+    expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 40 points, versus Seed 6 Foxtrot, 30 points');
+  });
+
+  test('a current-week game the Matchups list leaves out has no caption', async () => {
+    atWeekFive([weekRow(3, 40, 30)]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+    expect(screen.queryByTestId('bracket-state-4')).not.toBeInTheDocument();
+  });
+
+  test('a Matchup marked final before the bracket reads it final is Awaiting final, and its name says so', async () => {
+    atWeekFive([weekRow(3, 70, 60, { status: 'final' })]);
+
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Awaiting final'));
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 70 points, versus Seed 6 Foxtrot, 60 points, Awaiting final');
+  });
+
+  test('the skeleton holds until the week\'s Matchups settle, so a first paint never prints 0 and 0 with no state', async () => {
+    const MATCHUPS = '/api/league/1/matchups?week=5';
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      [MATCHUPS]: { data: [] },
+    });
+    // The week's Matchups answer only when the test says so; every other GET keeps the answer mocked above.
+    const answered = apiClient.get.getMockImplementation();
+    let answerMatchups;
+    apiClient.get.mockImplementation((url) => (url === MATCHUPS
+      ? new Promise((resolve) => { answerMatchups = resolve; })
+      : answered(url)));
+    renderBracket();
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(MATCHUPS));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    expect(screen.getByTestId('page-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('bracket-game-3')).not.toBeInTheDocument();
+
+    await act(async () => answerMatchups({ data: [weekRow(3, 0, 0, { status: 'scheduled', first_kickoff_at: KICKOFF })] }));
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe(formatKickoff(KICKOFF)));
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '0')).not.toBeVisible();
+  });
+
+  test('a week\'s Matchups that fail render the bracket with its scores and no captions', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({
+        playoff: {
+          ...SIX_TEAM_PLAYOFF,
+          rounds: [SIX_TEAM_PLAYOFF.rounds[0], { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game(3, 1, 6, 40, 30), game(4, 2, 5, 0, 0)] }, SIX_TEAM_PLAYOFF.rounds[2]],
+        },
+      }),
+      '/api/league/1/matchups?week=5': { reject: new Error('matchups unavailable') },
+    });
+    renderBracket();
+
+    expect(await screen.findByTestId('bracket-game-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '40')).toBeVisible();
+    expect(scoreIn('bracket-team-3-6', '30')).toBeVisible();
+    expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
+  });
 });

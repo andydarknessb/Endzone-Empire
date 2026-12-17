@@ -44,3 +44,22 @@ test('netlify.toml answers a missing /static/* asset 404 before the SPA fallback
   expect(rules[staticRule].force).toBe(false);
   expect(staticRule).toBeLessThan(spaRule);
 });
+
+// #3494: CI built without the production REACT_APP_* variables, so check:bundle measured a bundle smaller than Netlify's.
+test("ci.yml's build step sets the production REACT_APP_* variables and a Sentry DSN, so check:bundle measures what ships", () => {
+  const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  const productionBlock = toml.split('[context.production.environment]')[1].split(/\n(?=\[)/)[0];
+  const pairs = [...productionBlock.matchAll(/^\s*(REACT_APP_\w+)\s*=\s*"([^"]*)"/gm)].map((m) => [m[1], m[2]]);
+  expect(pairs.length).toBeGreaterThan(0);
+
+  const lines = ci.split(/\r?\n/);
+  const start = lines.indexOf('      - run: npm run build');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('      - '));
+  const step = lines.slice(start, next < 0 ? undefined : next).map((line) => line.trim());
+  for (const [key, value] of pairs) expect(step).toContain(`${key}: "${value}"`);
+
+  const dsn = /^REACT_APP_SENTRY_DSN: "([^"]+)"$/m.exec(step.join('\n'));
+  expect(dsn).not.toBeNull();
+  expect(dsn[1]).toMatch(/^https:\/\/[0-9a-f]+@o\d+\.ingest\.(us\.)?sentry\.io\/\d+$/);
+});

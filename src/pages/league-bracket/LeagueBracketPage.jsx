@@ -3,11 +3,14 @@ import React, {
 } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import {
   Frame, FrameHead, PageShell, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, pixelSx,
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
-import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib';
+import {
+  teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META, formatKickoff,
+} from '../../shared/lib';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { prefersReducedMotion } from '../../lib/reducedMotionMedia';
@@ -33,7 +36,7 @@ const VIEW_CONSOLATION = 'consolation';
 
 // Half the gap between two round columns: each connector stub spans it.
 const CONNECTOR_PX = 12;
-const CONNECTOR_COLOR = 'var(--ps-rule)';
+const CONNECTOR_COLOR = 'var(--ps-line)';
 // A box or line on a lit path (#3420): Ink, which reads on both themes.
 const PATH_COLOR = 'var(--ps-ink)';
 
@@ -58,8 +61,13 @@ export default function LeagueBracketPage() {
   const [view, setView] = useState(VIEW_PLAYOFFS);
   const inConsolation = view === VIEW_CONSOLATION && read?.consolation != null;
   const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff');
+  // The current week's Matchups settle once on this mount (#3505): until then the skeleton holds, so a first paint never
+  // prints 0 and 0 with no state. Settled is loaded or failed; with no current week there is nothing to wait for.
+  const matchupsSettled = useRef(false);
+  if (currentWeek != null && (live.readAt != null || live.error != null)) matchupsSettled.current = true;
+  const waitingOnMatchups = currentWeek != null && !matchupsSettled.current;
 
-  if (loading || leagueLoading) {
+  if (loading || leagueLoading || waitingOnMatchups) {
     return (
       <PageShell testId="league-bracket">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
@@ -295,25 +303,43 @@ function liveFigure(live, bracketFigure) {
   return Number.isFinite(figure) ? figure : bracketFigure;
 }
 
-// The League's current week's games take their scores from that week's Matchups (#3420), matched by Matchup id. Every
-// other game keeps the scores the bracket read returned, and so does a game the Matchups read holds no score for.
+// The Matchup statuses a game's state can be (#3505). Any other status reads as no state.
+const MATCHUP_STATES = ['scheduled', 'live', 'played'];
+
+// A game's state (#3505): final from the bracket read in any week; otherwise, in the League's current week, its Matchup's
+// status. Null when neither says, and the game shows no state.
+function stateOf(game, row, isCurrentWeek) {
+  if (game.final) return 'final';
+  if (!isCurrentWeek || !row) return null;
+  // A Matchup marked final before the bracket reads it is played until then, so no Advanced tag runs ahead of the bracket (#3505).
+  if (row.status === 'final') return 'played';
+  return MATCHUP_STATES.includes(row.status) ? row.status : null;
+}
+
+// The League's current week's games take their scores and state from that week's Matchups (#3420, #3505), matched by
+// Matchup id. Every other game keeps the scores the bracket read returned, and so does a game the Matchups read holds no
+// score for. Every game gets a state, with or without a Matchup: a final game is final in any week.
 function withLiveScores(bracket, matchups, week) {
-  if (!bracket || week == null || matchups.length === 0) return bracket;
+  if (!bracket) return bracket;
   const byId = new Map(matchups.map((m) => [String(m.id), m]));
   const overlay = (section) => section && {
     ...section,
-    rounds: section.rounds.map((round) => (round.week !== week ? round : {
-      ...round,
-      games: round.games.map((game) => {
-        const row = byId.get(String(game.matchupId));
-        if (!row) return game;
-        return {
-          ...game,
-          homeScore: liveFigure(row.home.score, game.homeScore),
-          awayScore: liveFigure(row.away.score, game.awayScore),
-        };
-      }),
-    })),
+    rounds: section.rounds.map((round) => {
+      const current = round.week === week;
+      return {
+        ...round,
+        games: round.games.map((game) => {
+          const row = current ? byId.get(String(game.matchupId)) : undefined;
+          return {
+            ...game,
+            state: stateOf(game, row, current),
+            kickoffAt: row?.firstKickoffAt ?? null,
+            homeScore: liveFigure(row?.home.score, game.homeScore),
+            awayScore: liveFigure(row?.away.score, game.awayScore),
+          };
+        }),
+      };
+    }),
   };
   return { ...bracket, playoff: overlay(bracket.playoff), consolation: overlay(bracket.consolation) };
 }
@@ -460,6 +486,9 @@ function RoundColumn({
   round, nodes, rows, ctx, desktop,
 }) {
   const name = roundName(round.round, ctx.count);
+  // A phone column's gap is 34px, not 12px: each box's state caption (#3505) takes 22px above it (a 16px line, then 6px to
+  // the box), and 12px stays clear of the box above. The 22px top padding puts the first box's caption at the column's top
+  // edge, clear of the round heading.
   return (
     <Box component="section" data-testid={`bracket-round-${round.round}`} sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <Box sx={{ minHeight: '52px' }}>
@@ -468,7 +497,7 @@ function RoundColumn({
         </Box>
         <Box component="p" sx={{ m: 0, fontSize: '14px', color: 'var(--ps-dim)' }}>{`Week ${round.week}`}</Box>
       </Box>
-      <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '34px', paddingTop: '22px' }}>
         {nodes.map((node) => <PlacedNode key={node.key} node={node} ctx={ctx} desktop={desktop} />)}
       </Box>
       {ctx.champion && round.round === ctx.count && <ChampionBanner state={ctx.champion} />}
@@ -586,7 +615,7 @@ function OpenSlot({ week, place }) {
         display: 'flex',
         alignItems: 'center',
         px: '10px',
-        border: '2px dashed var(--ps-rule)',
+        border: '2px dashed var(--ps-line)',
         color: 'var(--ps-dim)',
         fontSize: '15px',
       }}
@@ -601,10 +630,15 @@ function GameBox({
 }) {
   const home = sideOf(game.homeTeamId, ctx);
   const away = sideOf(game.awayTeamId, ctx);
+  const caption = captionText(game);
 
-  // The link's name is its printed text: the seeds, Teams, scores and the advance mark. A separate aria-label
-  // would have to repeat those words, and axe's label-content-name-mismatch rule checks it against them.
+  // The link's name is a visually-hidden sentence (#3501), and the printed rows are aria-hidden so it is the whole name.
+  // No aria-label: axe's label-content-name-mismatch rule has nothing to compare, and the name is one exact string in
+  // jsdom and in every browser.
   // Focus lights the paths of both its Teams (#3420); the link still goes to the same place.
+  // The state caption (#3505) sits above the box, inside the link so it is part of the click target; the name says it too.
+  // Its top and left are measured from the link's padding edge, 2px inside the border: top -24px ends the 16px line 6px
+  // above the outer top border, and left -2px lines it up with the outer left edge.
   return (
     <Box
       component={Link}
@@ -622,11 +656,32 @@ function GameBox({
         display: 'flex',
         flexDirection: 'column',
         minHeight: '44px',
-        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-line)'}`,
         color: 'var(--ps-ink)',
         textDecoration: 'none',
       }}
     >
+      <Box component="span" data-testid={`bracket-name-${game.matchupId}`} sx={visuallyHidden}>{gameName(game, home, away, ctx)}</Box>
+      {caption && (
+        <Box
+          aria-hidden="true"
+          data-testid={`bracket-state-${game.matchupId}`}
+          sx={{
+            position: 'absolute',
+            top: '-24px',
+            left: '-2px',
+            height: '16px',
+            lineHeight: '16px',
+            fontSize: '13px',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            whiteSpace: 'nowrap',
+            color: game.state === 'live' ? 'var(--ps-accent)' : 'var(--ps-dim)',
+          }}
+        >
+          {caption}
+        </Box>
+      )}
       <TeamRow side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
       <TeamRow side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
       {children}
@@ -648,7 +703,7 @@ function ByeBox({
         position: place.position ?? 'relative',
         boxSizing: 'border-box',
         minHeight: '44px',
-        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-rule)'}`,
+        border: `2px solid ${path.box ? PATH_COLOR : 'var(--ps-line)'}`,
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -674,18 +729,21 @@ function TeamRow({
   const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
   const eliminated = game.final && !advanced;
-  const champion = advanced && ctx.complete && ctx.championTeamId === side.teamId;
   // The tag's default ink (ps-ink) reads about 2:1 on the viewer's Play-blue row in the light theme, so the tag takes
   // the row's own ink.
-  const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
+  const tag = tagOf(game, side, ctx);
+  const mark = tag ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{tag}</Tag> : null;
   // A live score the feed moved plays the Score flash (#3420): the count keys the block, so it remounts and replays.
   const flash = ctx.flashes?.get(`${game.matchupId}:${sideKey}`) ?? 0;
   // The box of an advancing Team plays the Score flash when its game turns final on a re-read, and the champion's box
   // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
   const boxKey = `${game.matchupId}:${side.teamId}`;
   const flashing = ctx.flashing.has(boxKey);
+  // A game not yet kicked off hides its score rather than leaving it out, so the row keeps its layout (#3505).
+  const scheduled = game.state === 'scheduled';
   return (
     <Box
+      aria-hidden="true"
       data-testid={`bracket-team-${game.matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
@@ -706,7 +764,7 @@ function TeamRow({
             <span
               key={flash}
               className={flash > 0 ? 'scored' : undefined}
-              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}
+              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, visibility: scheduled ? 'hidden' : undefined }}
             >
               {score}
             </span>
@@ -767,4 +825,39 @@ function Row({
 function sideOf(teamId, ctx) {
   const seeded = ctx.seedOf.get(teamId);
   return { teamId, seed: seeded?.seed ?? null, name: seeded?.teamName ?? null };
+}
+
+// The tag a side's row prints, and the game link's name says: Advanced for the Team that advanced, Champion for it when
+// the season is complete and it is the champion, and nothing for the other side.
+function tagOf(game, side, ctx) {
+  if (game.advancedTeamId !== side.teamId) return null;
+  return ctx.complete && ctx.championTeamId === side.teamId ? 'Champion' : 'Advanced';
+}
+
+// The words of a game's state (#3505): its caption prints them and its link's name ends with them. A scheduled game's
+// words are its Kickoff, or Scheduled when its Matchup has none.
+const STATE_WORDS = { final: 'Final', live: 'Live', played: 'Awaiting final' };
+function captionText(game) {
+  if (game.state === 'scheduled') return formatKickoff(game.kickoffAt) ?? 'Scheduled';
+  return STATE_WORDS[game.state] ?? null;
+}
+
+// The game link's name (#3501): one sentence, in the order the box prints its words. Each side reads as its seed, Team,
+// the viewer's You, its tag and its score; a game with a state ends with its words (#3505). A scheduled game has no
+// points to say, and ends with its Kickoff.
+function gameName(game, home, away, ctx) {
+  const scheduled = game.state === 'scheduled';
+  const side = (s, score) => {
+    const name = teamNameLabel(s.name);
+    const words = [s.seed == null ? name : `Seed ${s.seed} ${name}`];
+    if (s.teamId === ctx.viewerTeamId) words.push('You');
+    const tag = tagOf(game, s, ctx);
+    if (tag) words.push(tag);
+    if (!scheduled) words.push(`${score} points`);
+    return words.join(', ');
+  };
+  const names = `${side(home, game.homeScore)}, versus ${side(away, game.awayScore)}`;
+  const kickoff = scheduled ? formatKickoff(game.kickoffAt) : null;
+  const ending = kickoff ? `Kickoff ${kickoff}` : captionText(game);
+  return ending ? `${names}, ${ending}` : names;
 }
