@@ -104,6 +104,8 @@ router.post('/roster/:playerId', async (req, res) => {
     });
     res.status(201).json(outcome);
   } catch (error) {
+    // A coded refusal is { code, message } (ADR 0032); a codeless one keeps { error }.
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error adding player to roster', error);
     res.status(500).json({ error: 'failed to add player' });
@@ -127,6 +129,7 @@ router.delete('/roster/:playerId', async (req, res) => {
     });
     res.json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error dropping player', error);
     res.status(500).json({ error: 'failed to drop player' });
@@ -152,6 +155,7 @@ router.post('/roster/:playerId/undo-drop', async (req, res) => {
     });
     res.status(201).json(outcome);
   } catch (error) {
+    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
     if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error('Error undoing drop', error);
     res.status(500).json({ error: 'failed to undo drop' });

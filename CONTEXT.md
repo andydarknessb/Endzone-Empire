@@ -325,8 +325,9 @@ correction counts every one (`special_teams_tds`). The Tank01 box (Live box
 fallback and Final box) credits a returner's kick and punt return TDs beyond
 his own `defTD`, so one that Tank01's `defTD` figure already includes is not
 counted twice, and a blocked-kick return TD only when that figure includes it;
-the ESPN box credits only the ones its own defensive-TD figure includes. A
-DEF's score can still rise at the correction.
+the ESPN box credits every kickoff, punt and blocked-punt return TD once (types
+32, 34, 37), and a blocked or missed field goal returned for a TD only when its
+defensive-TD figure includes it. A DEF's score can still rise at the correction.
 _Avoid_: D/ST, defense (ambiguous against both the scoring category and IDP)
 
 **Points allowed**:
@@ -349,7 +350,7 @@ Individual defensive players (DL, LB, DB) rostered as themselves rather than
 rolled up into a DEF. An interception-return touchdown counts as both an
 interception and a defensive TD (`idp.interception` +
 `idp.interceptionReturnYards` + `idp.defensiveTD`), the same convention the
-team DEF row uses for the same play (ruling, issue #1386).
+team DEF row uses for the same play (ruling, issue #1386). A kick or punt return touchdown is the returner's `returnTDs` and not his `idp.defensiveTD`, even when the Tank01 box or the ESPN box also books it in his defTD (ruling, issue #3435). A blocked-punt return touchdown is a return touchdown too, the returner's `returnTDs`, as nflverse books it in `special_teams_tds` and the Tuesday correction writes it (ruling, issue #3475).
 _Avoid_: defensive player
 
 **Slate**:
@@ -1522,6 +1523,10 @@ season, bye Teams included, and later rounds, the bye check and the standings
 show read the stored seed, so the standings show the Playoff seed once the
 bracket exists.
 _Avoid_: rank (a standings position, which can still move), playoff rank
+
+**Playoff bracket**:
+The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score.
+_Avoid_: championship bracket, winners bracket, playoff tree (re-seeding means there is no fixed tree)
 
 **Consolation bracket**:
 An optional single-elimination bracket for the top Teams that miss the playoffs,

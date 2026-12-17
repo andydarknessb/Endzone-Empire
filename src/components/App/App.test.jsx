@@ -401,6 +401,15 @@ test('"/league/:leagueId/trophies" is protected and renders the Trophy case when
   expect(await screen.findByRole('heading', { name: 'Trophy case' })).toBeInTheDocument();
 });
 
+test('"/league/:leagueId/bracket" is protected and renders the Bracket screen when logged in', async () => {
+  const { unmount } = renderApp('#/league/1/bracket', { user: loggedOut });
+  expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
+  unmount();
+
+  renderApp('#/league/1/bracket', { user: loggedIn });
+  expect(await screen.findByTestId('league-bracket')).toBeInTheDocument();
+});
+
 test('"/settings/notifications" is protected and renders NotificationPrefs when logged in', async () => {
   const { unmount } = renderApp('#/settings/notifications', { user: loggedOut });
   expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();

@@ -273,7 +273,7 @@ const PAIRINGS = [
   ...['ps-cell', 'ps-cell-above', 'ps-cell-below'].map((cell) => pairing('ps-ink', cell, AA_TEXT, `game log cell text on ${cell}`)),
   pairing('ps-dim', 'ps-field', AA_TEXT, 'Home muted text on the page'),
   pairing('ps-dim', 'ps-panel', AA_TEXT, 'Home muted text in a frame'),
-  pairing('ps-play-ink', 'ps-play', AA_TEXT, 'play card name and foot label on the Play blue'),
+  pairing('ps-play-ink', 'ps-play', AA_TEXT, 'play card name and foot label on the Play blue, and the bracket viewer row (text and tags) on it'),
   pairing('ps-play-ink', 'ps-play-field', AA_TEXT, 'play card pictogram on its field band'),
   pairing('ps-play-dim', 'ps-play', AA_TEXT, 'play card league line and lock note on the Play blue'),
   pairing('ps-play-dim', 'ps-play-field', AA_TEXT, 'play card hash marks on its field band'),
@@ -302,6 +302,8 @@ const PAIRINGS = [
   // League pages: the 2px edge of a tertiary frame, on the page and against its own panel fill.
   pairing('ps-frame-2', 'ps-field', DECORATIVE_EDGE, 'tertiary frame edge on the page'),
   pairing('ps-frame-2', 'ps-panel', DECORATIVE_EDGE, 'tertiary frame edge against its own panel fill'),
+  // The bracket's connector lines and the divider between a game's two rows, drawn as borders on a Play-select frame.
+  pairing('ps-rule', 'ps-panel', DECORATIVE_EDGE, 'bracket connector lines and row dividers on a frame'),
   // Menu panel (#2652 Home, #2660 league dashboard): NES navy in dark, white in light.
   pairing('ps-ink', 'ps-menu-panel', AA_TEXT, 'body text in a frame on the menu panel'),
   pairing('ps-dim', 'ps-menu-panel', AA_TEXT, 'muted text in a frame on the menu panel'),

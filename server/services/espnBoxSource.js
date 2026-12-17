@@ -16,7 +16,9 @@
  *     kicking as made/att). `athlete.id` IS players.external_id.
  *  2. `scoringPlays[]`, the game's **Score summary lines**: touchdown lengths
  *     per scorer and kind, field-goal distances, safeties, and the offensive
- *     two-point conversion in a touchdown line's parentheses. A line is data the
+ *     two-point conversion in a touchdown line's parentheses. A kickoff, punt or
+ *     blocked-punt return TD line credits the team DEF's defensiveTD once, unless a
+ *     defensive row already books that play (#3409, #3467). A line is data the
  *     feed states; the Scoring play the sync emits afterwards comes from a
  *     player's stat change, never from the line (CONTEXT.md).
  *  3. `drives.previous[].plays[].text`, a NARROW play-text pass for exactly the
@@ -257,6 +259,9 @@ const TD_PASS_RE = /^(.+?) (\d+) Yd pass from (.+?)(?: \(|$)/;
 const TD_RUSH_RE = /^(.+?) (\d+) Yd (?:Rush|Run)\b/;
 const FG_RE = /^(.+?) (\d+) Yd Field Goal/;
 const DEFENSIVE_PAT_RE = /^(.+?) Defensive PAT Conversion\b/;
+// Kickoff, punt and blocked-punt return TDs (ESPN scoringPlays type ids, #3409).
+const RETURN_TD_TYPE_IDS = new Set(['32', '34', '37']);
+const RETURN_TD_NAME_RE = /^(.+?) \d+ Yd /;
 // The try rides in the touchdown line's parentheses with full display names:
 // `(Josh Allen Pass to Dalton Kincaid for Two-Point Conversion)`,
 // `(Derrick Henry Run for Two-Point Conversion)`. A miss reads
@@ -267,11 +272,15 @@ const TWO_POINT_RUN_RE = /\((.+?) Run for Two-Point Conversion\)/;
 /**
  * Pass 2: `scoringPlays[]` -> Score summary lines, and the per-value bonus
  * arrays they alone can supply (TD lengths, FG distances) plus safeties and
- * offensive two-point conversions.
+ * offensive two-point conversions. It also credits the team DEF's defensiveTD
+ * once per kickoff, punt and blocked-punt return TD that no defensive row books
+ * (the scorer's own row for a resolved name, the team's pool for an unresolved
+ * one; #3409, #3467).
  */
 function readScoreSummaryLines(summary, roster, teamDefense) {
   const raw = summary && Array.isArray(summary.scoringPlays) ? summary.scoringPlays : [];
   const lines = [];
+  const bookedLeft = new Map(); // externalId -> defensive TDs not yet matched to a return TD
   const push = (p, key, value) => {
     if (!p) return;
     if (!Array.isArray(p.stats[key])) p.stats[key] = [];
@@ -280,6 +289,8 @@ function readScoreSummaryLines(summary, roster, teamDefense) {
   const count = (p, key) => {
     if (p) p.stats[key] = (p.stats[key] || 0) + 1;
   };
+  // Booked defensive TDs on a player's row that no earlier return-TD play has claimed.
+  const unclaimed = (p) => bookedLeft.get(p.externalId) ?? p.stats.idpDefensiveTD;
   for (const sp of raw) {
     if (!sp || typeof sp !== 'object') continue;
     const text = String(sp.text || '').trim();
@@ -301,6 +312,18 @@ function readScoreSummaryLines(summary, roster, teamDefense) {
       yards = Number(m[2]);
       scorer = roster.findByDisplayName(m[1]);
       push(scorer, 'fieldGoalDistances', yards);
+    } else if (RETURN_TD_TYPE_IDS.has(String(sp.type && sp.type.id))) {
+      // One DEF TD per return TD. ESPN books it on the scorer's defensive row only
+      // some of the time, and a defensive TD on that row is the same play. An
+      // unresolved name claims from the team's pool of booked defensive TDs instead.
+      // shortcut: a same-game defensive TD booked on another play or by another defender is read as this play's booking, leaving the DEF one short; upgrade when a captured game shows it or the phase-two play parser lands, by matching each play to its row
+      const name = (RETURN_TD_NAME_RE.exec(text) || [])[1];
+      const who = name ? roster.findOnTeam(teamCode, name) : null;
+      const claimer = who
+        ? (unclaimed(who) > 0 ? who : null)
+        : [...roster.players.values()].find((p) => p.teamCode === teamCode && unclaimed(p) > 0) || null;
+      if (claimer) bookedLeft.set(claimer.externalId, unclaimed(claimer) - 1);
+      else if (teamDefense[teamCode]) teamDefense[teamCode].defensiveTD += 1;
     } else if (/\bSafety\b/i.test(kind || '') || (sp.scoringType && sp.scoringType.name === 'safety')) {
       if (teamCode && teamDefense[teamCode]) teamDefense[teamCode].safety += 1;
     } else if ((m = DEFENSIVE_PAT_RE.exec(text))) {
@@ -510,6 +533,10 @@ function fromSummary(summary, { gameId } = {}) {
   const players = [];
   for (const p of roster.players.values()) {
     const stats = { ...p.stats };
+    // A kick or punt return TD scores as the returner's returnTDs only (ruling, #3435). Netted
+    // after readScoreSummaryLines has read the un-netted figure for the DEF credit.
+    // shortcut: a man with an interception- or fumble-return TD plus a return TD ESPN left off his defensive row loses one defensive TD until the nflverse correction restores it, upgrade when a captured box shows ESPN's split (net only the return TDs his defensive row booked)
+    stats.idpDefensiveTD = Math.max(stats.idpDefensiveTD - stats.returnTDs, 0);
     players.push({ externalId: p.externalId, stats });
   }
 

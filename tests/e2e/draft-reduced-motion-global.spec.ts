@@ -23,8 +23,10 @@
 //
 // WHY 0s IS SAFE FOR OPEN/CLOSE LIFECYCLES (issue #533 AC7). A naive concern is
 // that a zero CSS transition duration could stop a component's transitionend
-// from firing and hang its lifecycle. Verified against this codebase: no source
-// file listens for a CSS transitionend/animationend event, and MUI's transition
+// from firing and hang its lifecycle. Verified against this codebase: the one
+// listener for a CSS animationend event (the bracket's Team box,
+// src/pages/league-bracket/LeagueBracketPage.jsx) never starts its flash under
+// reduced motion, and MUI's transition
 // components (Fade/Grow/Slide, used by Dialog and Snackbar) advance their
 // enter/exit state machine with react-transition-group's numeric `timeout` via
 // setTimeout (react-transition-group 4.4.5 Transition.onTransitionEnd:
