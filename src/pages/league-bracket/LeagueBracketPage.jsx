@@ -52,7 +52,10 @@ export default function LeagueBracketPage() {
     [read, live.matchups, currentWeek],
   );
   const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek);
-  const moments = useBracketMoments(read, leagueId, league);
+  // The bracket choice lives above the skeleton swap, so a League reload keeps the bracket on screen (#3470).
+  const [view, setView] = useState(VIEW_PLAYOFFS);
+  const inConsolation = view === VIEW_CONSOLATION && read?.consolation != null;
+  const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff');
 
   if (loading || leagueLoading) {
     return (
@@ -102,6 +105,8 @@ export default function LeagueBracketPage() {
           viewerTeamId={viewerTeamId}
           flashes={flashes}
           moments={moments}
+          inConsolation={inConsolation}
+          onView={setView}
         />
       )}
     </PageShell>
@@ -143,9 +148,8 @@ function useLeagueBracket(leagueId, currentWeek) {
 }
 
 function BracketSection({
-  bracket, league, leagueId, viewerTeamId, flashes, moments,
+  bracket, league, leagueId, viewerTeamId, flashes, moments, inConsolation, onView,
 }) {
-  const [view, setView] = useState(VIEW_PLAYOFFS);
   const shownOnce = useRef(false);
 
   if (!bracket.created) {
@@ -158,7 +162,6 @@ function BracketSection({
     );
   }
 
-  const inConsolation = view === VIEW_CONSOLATION && bracket.consolation != null;
   const shown = inConsolation ? bracket.consolation : bracket.playoff;
   const label = inConsolation ? 'Consolation bracket' : 'Playoff bracket';
 
@@ -172,7 +175,7 @@ function BracketSection({
               { value: VIEW_CONSOLATION, label: 'Consolation' },
             ]}
             value={inConsolation ? VIEW_CONSOLATION : VIEW_PLAYOFFS}
-            onChange={setView}
+            onChange={onView}
             aria-label="Bracket"
           />
         </Box>
@@ -351,18 +354,19 @@ function useScoreFlashes(bracket, loaded, week) {
   return flashes;
 }
 
-// Every game of both brackets, as the read sends them.
+// Every game of a read, tagged with the bracket it is in ('playoff' or 'consolation').
 function allGames(bracket) {
-  return [bracket.playoff, bracket.consolation]
-    .filter(Boolean)
-    .flatMap((section) => section.rounds.flatMap((round) => round.games));
+  return [['playoff', bracket.playoff], ['consolation', bracket.consolation]]
+    .filter(([, section]) => section)
+    .flatMap(([name, section]) => section.rounds.flatMap((round) => round.games.map((game) => ({ game, name }))));
 }
 
 // The Team boxes that play the Score flash, by `matchupId:teamId` (spec #3417, ticket 4/4), and the CHAMPION moment.
 // A game not final on one read and final on the next flashes its advancing Team's box; the first read flashes nothing.
 // A box leaves the set when its flash ends, so a switch that remounts it does not flash it again. The champion moment
 // is decided once per mount, on the first complete read: a viewer who has not seen it plays it and the record is written.
-function useBracketMoments(read, leagueId, league) {
+// `shown` names the bracket on screen: a turn on the other bracket is dropped, not deferred (#3470).
+function useBracketMoments(read, leagueId, league, shown) {
   const [flashing, setFlashing] = useState(() => new Set());
   const [champion, setChampion] = useState(null);
   const finals = useRef(null);
@@ -388,13 +392,15 @@ function useBracketMoments(read, leagueId, league) {
     const before = finals.current;
     const now = new Map();
     const turned = [];
-    allGames(read).forEach((game) => {
+    allGames(read).forEach(({ game, name }) => {
       now.set(game.matchupId, game.final);
-      if (before?.get(game.matchupId) === false && game.final) turned.push(`${game.matchupId}:${game.advancedTeamId}`);
+      if (name === shown && before?.get(game.matchupId) === false && game.final) {
+        turned.push(`${game.matchupId}:${game.advancedTeamId}`);
+      }
     });
     finals.current = now;
     addFlashes(turned);
-  }, [read, addFlashes]);
+  }, [read, shown, addFlashes]);
 
   useEffect(() => {
     if (decided.current || !read?.playoff || !league || league.season_status !== 'complete' || read.championTeamId == null) return;
@@ -674,12 +680,13 @@ function TeamRow({
   // The box of an advancing Team plays the Score flash when its game turns final on a re-read, and the champion's box
   // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
   const boxKey = `${game.matchupId}:${side.teamId}`;
+  const flashing = ctx.flashing.has(boxKey);
   return (
     <Box
       data-testid={`bracket-team-${game.matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
-      className={ctx.flashing.has(boxKey) ? 'scored' : undefined}
+      className={flashing ? 'scored' : undefined}
       onAnimationEnd={(event) => { if (event.target === event.currentTarget) ctx.endFlash(boxKey); }}
       {...hoverRow(ctx, side.teamId)}
     >
@@ -688,6 +695,7 @@ function TeamRow({
         viewer={viewer}
         dim={eliminated}
         divided={divided}
+        flashing={flashing}
         trailing={(
           <>
             {viewer && <YouTag />}
@@ -711,12 +719,14 @@ function TeamRow({
 // ellipsed to one line so a long name cannot grow the box, and the marks and score on the second, right-aligned. Both
 // lines are one line high (line-height 1.2), so the two rows of a game fill its box at any width.
 function Row({
-  side, viewer, dim = false, trailing, divided = false,
+  side, viewer, dim = false, trailing, divided = false, flashing = false,
 }) {
   // An eliminated viewer's row prints Dim like any eliminated Team's; its arrow and You tag still mark it (#3464).
   const lit = viewer && !dim;
+  // A lit row's fill is opaque, so the Score flash's wash on it is painted under its text by the row (#3470).
   return (
     <Box
+      className={lit && flashing ? 'bracket-flash' : undefined}
       sx={{
         display: 'grid',
         gridTemplateColumns: 'auto minmax(0, 1fr)',

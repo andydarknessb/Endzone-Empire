@@ -522,6 +522,80 @@ test('a re-read that turns a game final plays the Score flash on the advancing T
   expect(screen.getByTestId('bracket-team-1-6')).not.toHaveClass('scored');
 });
 
+// The shown bracket survives a League reload, and a Score flash for a bracket not on screen is dropped, not deferred
+// (#3470). The week advance reloads the League row, which swaps the page to its skeleton and back.
+const weekFive = () => mockGetByUrl({
+  '/api/league/1': leagueResponse({ current_week: 5 }),
+  '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF, consolation: LINKED_CONSOLATION }),
+  '/api/league/1/matchups?week=5': { data: [] },
+});
+const rereadWeekSix = (playoff, consolation) => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse({ current_week: 6 }),
+    '/api/league/1/bracket': bracketResponse({ playoff, consolation }),
+    '/api/league/1/matchups?week=6': { data: [] },
+  });
+  act(() => { clearLeagueCache('1'); });
+};
+const playoffWith = (game3) => ({
+  ...SIX_TEAM_PLAYOFF,
+  rounds: [SIX_TEAM_PLAYOFF.rounds[0], { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game3, game(4, 2, 5, 0, 0)] }, SIX_TEAM_PLAYOFF.rounds[2]],
+});
+const consolationWith = (game12) => ({
+  ...LINKED_CONSOLATION,
+  rounds: [LINKED_CONSOLATION.rounds[0], { ...LINKED_CONSOLATION.rounds[1], games: [game12] }],
+});
+
+test('a viewer on Consolation is still on Consolation when a re-read of the League lands', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+
+  rereadWeekSix(SIX_TEAM_PLAYOFF, consolationWith(game(12, 7, 8, 9, 4)));
+  await waitFor(() => expect(scoreIn('bracket-team-12-7', '9')).toBeInTheDocument());
+  expect(screen.getByRole('radio', { name: 'Consolation' })).toBeChecked();
+  expect(screen.getByRole('heading', { level: 2, name: 'Consolation bracket' })).toBeInTheDocument();
+});
+
+test('a Consolation game that turns final while Playoffs is shown does not flash when Consolation is opened', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+
+  rereadWeekSix(playoffWith(game(3, 1, 6, 12, 9)), consolationWith(game(12, 7, 8, 70, 60, 7)));
+  await waitFor(() => expect(scoreIn('bracket-team-3-1', '12')).toBeInTheDocument());
+  expect(screen.getByRole('radio', { name: 'Playoffs' })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+  expect(screen.getByTestId('bracket-team-12-7')).not.toHaveClass('scored');
+});
+
+test('a Playoff game that turns final while Consolation is shown does not flash when Playoffs is opened', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+
+  rereadWeekSix(playoffWith(game(3, 1, 6, 70, 60, 1)), consolationWith(game(12, 7, 8, 9, 4)));
+  await waitFor(() => expect(scoreIn('bracket-team-12-7', '9')).toBeInTheDocument());
+  expect(screen.getByRole('radio', { name: 'Consolation' })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Playoffs' }));
+  expect(screen.getByTestId('bracket-team-3-1')).not.toHaveClass('scored');
+});
+
+test('a Consolation game that turns final while Consolation is shown plays the Score flash on its advancing Team', async () => {
+  weekFive();
+  renderBracket();
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
+
+  rereadWeekSix(SIX_TEAM_PLAYOFF, consolationWith(game(12, 7, 8, 70, 60, 7)));
+  await waitFor(() => expect(screen.getByTestId('bracket-team-12-7')).toHaveClass('scored'));
+  expect(screen.getByRole('radio', { name: 'Consolation' })).toBeChecked();
+});
+
 // The CHAMPION moment: a complete season's Playoff bracket, the first time this viewer sees it for this League and season.
 const championBanner = () => screen.queryByTestId('bracket-champion');
 const completeSeason = (over = {}) => {
