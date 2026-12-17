@@ -596,6 +596,37 @@ test('a Consolation game that turns final while Consolation is shown plays the S
   expect(screen.getByRole('radio', { name: 'Consolation' })).toBeChecked();
 });
 
+// Only the reduced-motion query matches (the phone stub above matches max-width). Returns the restore.
+const stubReducedMotion = () => {
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({
+    matches: query.includes('prefers-reduced-motion: reduce'),
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return false; },
+  });
+  return () => { if (original) window.matchMedia = original; else delete window.matchMedia; };
+};
+
+test('under reduced motion a re-read that turns a game final does not play the Score flash on the advancing Team\'s box', async () => {
+  const restore = stubReducedMotion();
+  try {
+    weekFive();
+    renderBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+
+    rereadWeekSix(playoffWith(game(3, 1, 6, 70, 60, 1)), LINKED_CONSOLATION);
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '70')).toBeInTheDocument());
+    expect(screen.getByTestId('bracket-team-3-1')).not.toHaveClass('scored');
+  } finally {
+    restore();
+  }
+});
+
 // The CHAMPION moment: a complete season's Playoff bracket, the first time this viewer sees it for this League and season.
 const championBanner = () => screen.queryByTestId('bracket-champion');
 const completeSeason = (over = {}) => {
@@ -620,6 +651,20 @@ test('a complete season plays the CHAMPION moment once, records the League and s
   renderBracket();
   expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'held');
   expect(screen.getByTestId('bracket-team-5-1')).not.toHaveClass('scored');
+});
+
+test('under reduced motion the CHAMPION moment still plays and is recorded, but the champion\'s box does not flash', async () => {
+  const restore = stubReducedMotion();
+  try {
+    completeSeason();
+    renderBracket();
+
+    expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'playing');
+    expect(seenKeys()).toHaveLength(1);
+    expect(screen.getByTestId('bracket-team-5-1')).not.toHaveClass('scored');
+  } finally {
+    restore();
+  }
 });
 
 test('with browser storage throwing, the bracket and the CHAMPION moment still render', async () => {
