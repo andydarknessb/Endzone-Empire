@@ -22,6 +22,8 @@ import { hasSeenChampion, recordChampionSeen } from './championMoment';
  *   - hooks/useLeague: the league row (name, phase, the current week) and the viewer's own Team.
  *   - api/apiClient: the one bracket read. It is a plain request, not a cached resource: ADR 0059 keeps this
  *     endpoint off the cached-read list, and only this page reads it.
+ *   - lib/httpFailure: the message the error Frame prints. useLeagueBracket stays off useEndpoint because that hook
+ *     keeps only the HTTP status, so it would drop this message.
  */
 
 const VIEW_PLAYOFFS = 'playoffs';
@@ -616,8 +618,8 @@ function GameBox({
         textDecoration: 'none',
       }}
     >
-      <TeamRow matchupId={game.matchupId} side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
-      <TeamRow matchupId={game.matchupId} side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
+      <TeamRow side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
+      <TeamRow side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
       {children}
     </Box>
   );
@@ -658,7 +660,7 @@ function ByeBox({
 }
 
 function TeamRow({
-  matchupId, side, sideKey, score, game, ctx, divided = false,
+  side, sideKey, score, game, ctx, divided = false,
 }) {
   const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
@@ -668,13 +670,13 @@ function TeamRow({
   // the row's own ink.
   const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
   // A live score the feed moved plays the Score flash (#3420): the count keys the block, so it remounts and replays.
-  const flash = ctx.flashes?.get(`${matchupId}:${sideKey}`) ?? 0;
+  const flash = ctx.flashes?.get(`${game.matchupId}:${sideKey}`) ?? 0;
   // The box of an advancing Team plays the Score flash when its game turns final on a re-read, and the champion's box
   // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
-  const boxKey = `${matchupId}:${side.teamId}`;
+  const boxKey = `${game.matchupId}:${side.teamId}`;
   return (
     <Box
-      data-testid={`bracket-team-${matchupId}-${side.teamId}`}
+      data-testid={`bracket-team-${game.matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
       className={ctx.flashing.has(boxKey) ? 'scored' : undefined}
@@ -711,6 +713,8 @@ function TeamRow({
 function Row({
   side, viewer, dim = false, trailing, divided = false,
 }) {
+  // An eliminated viewer's row prints Dim like any eliminated Team's; its arrow and You tag still mark it (#3464).
+  const lit = viewer && !dim;
   return (
     <Box
       sx={{
@@ -725,16 +729,16 @@ function Row({
         minHeight: '48px',
         px: '10px',
         borderTop: divided ? '1px solid var(--ps-rule)' : undefined,
-        backgroundColor: viewer ? 'var(--ps-play)' : 'transparent',
-        color: viewer ? 'var(--ps-play-ink)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
+        backgroundColor: lit ? 'var(--ps-play)' : 'transparent',
+        color: lit ? 'var(--ps-play-ink)' : dim ? 'var(--ps-dim)' : 'var(--ps-ink)',
       }}
     >
-      <span style={{ gridColumn: 1, gridRow: 1, fontSize: '14px', color: viewer ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ gridColumn: 1, gridRow: 1, fontSize: '14px', color: lit ? 'var(--ps-play-ink)' : 'var(--ps-dim)', fontVariantNumeric: 'tabular-nums' }}>
         {side.seed ?? ''}
       </span>
       <span style={{ gridColumn: 2, gridRow: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
         {viewer && <PixelArrow size={10} />}
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span title={teamNameLabel(side.name)} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {teamNameLabel(side.name)}
         </span>
       </span>

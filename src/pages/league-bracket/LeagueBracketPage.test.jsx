@@ -22,7 +22,8 @@ jest.mock('../../shared/lib', () => ({
 }));
 
 beforeEach(() => {
-  // Both reads are shared cached resources (ADR 0004) that outlive a test, so they are cleared whole.
+  // The league row and the week's Matchups are shared cached resources (ADR 0004) that outlive a test, so they are
+  // cleared whole. The bracket read is a plain GET.
   invalidate(undefined, { reload: false });
   // The CHAMPION moment's viewing record lives in browser storage: each test starts with none.
   window.localStorage.clear();
@@ -140,7 +141,7 @@ test('marks the Team that advanced, even when it scored less, and never derives 
 
   await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
   // The game link is named by its printed text: both Teams, the advance mark and the scores.
-  expect(screen.getByRole('link', { name: /Charlie.*Foxtrot.*Advanced/ })).toHaveAttribute('href', '/league/1/matchups/1');
+  expect(screen.getByRole('link', { name: /Charlie.*100.*Foxtrot.*Advanced.*90/ })).toHaveAttribute('href', '/league/1/matchups/1');
   expect(within(screen.getByTestId('bracket-team-1-6')).getByText('Advanced')).toBeInTheDocument();
   expect(within(screen.getByTestId('bracket-team-1-3')).queryByText('Advanced')).not.toBeInTheDocument();
   expect(screen.getByTestId('bracket-team-1-3')).toHaveAttribute('data-eliminated', 'true');
@@ -570,4 +571,88 @@ test('the Consolation bracket never shows the CHAMPION moment', async () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Consolation' }));
   expect(screen.getByRole('heading', { level: 2, name: 'Consolation bracket' })).toBeInTheDocument();
   expect(championBanner()).not.toBeInTheDocument();
+});
+
+// Forty characters each: a name the box's ellipsis cuts short.
+const LONG_BYE = 'Reginald Bartholomew Thornwick the Third';
+const LONG_GAME = 'Quentin Fitzgerald Montague-Hale Jr. Esq';
+
+test('a Team name the box cuts short keeps its full printed name as a title, on a game box and on a bye box', async () => {
+  const named = {
+    ...SIX_TEAM_PLAYOFF,
+    seeds: SIX_TEAM_PLAYOFF.seeds.map((s) => {
+      if (s.teamId === 1) return { ...s, teamName: LONG_BYE };
+      if (s.teamId === 3) return { ...s, teamName: LONG_GAME };
+      return s;
+    }),
+  };
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: named }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(within(screen.getByTestId('bracket-bye-1')).getByText(LONG_BYE)).toHaveAttribute('title', LONG_BYE);
+  expect(within(screen.getByTestId('bracket-game-1')).getByText(LONG_GAME)).toHaveAttribute('title', LONG_GAME);
+});
+
+test('a Team with no name carries the app\'s own label as its title', async () => {
+  const unnamed = {
+    ...SIX_TEAM_PLAYOFF,
+    seeds: SIX_TEAM_PLAYOFF.seeds.map((s) => (s.teamId === 2 ? { ...s, teamName: null } : s)),
+  };
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: unnamed }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(within(screen.getByTestId('bracket-bye-2')).getByText('Former manager')).toHaveAttribute('title', 'Former manager');
+});
+
+// The viewer's Team is Team 1 by default. Team 3 loses game 1 in the six-Team fixture, so it is the eliminated viewer.
+const asViewer = (teamId) => ({ data: { ...leagueResponse().data, viewerTeamId: teamId } });
+// The row a Team box draws: its first child (the box itself carries the test id and the attributes).
+const rowOf = (testId) => screen.getByTestId(testId).firstElementChild; // eslint-disable-line testing-library/no-node-access
+// The value the element's own style rule declares. jsdom cannot resolve a var() colour, so getComputedStyle cannot tell
+// the tokens apart; the declared text can.
+const declared = (el, property) => {
+  const classes = Array.from(el.classList).map((c) => `.${c}`); // eslint-disable-line testing-library/no-node-access
+  return Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule) => classes.includes(rule.selectorText))
+    .map((rule) => rule.style.getPropertyValue(property))
+    .filter(Boolean)
+    .pop();
+};
+
+test('the viewer\'s row is Play blue while the viewer\'s Team is alive', async () => {
+  mockGetByUrl({
+    '/api/league/1': leagueResponse(),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  expect(declared(rowOf('bracket-bye-1'), 'background-color')).toBe('var(--ps-play)');
+  expect(declared(rowOf('bracket-bye-1'), 'color')).toBe('var(--ps-play-ink)');
+});
+
+test('an eliminated viewer\'s row drops the Play-blue fill and prints Dim, and keeps its arrow and You tag', async () => {
+  mockGetByUrl({
+    '/api/league/1': asViewer(3),
+    '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+  });
+  renderBracket();
+
+  await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+  const team = screen.getByTestId('bracket-team-1-3');
+  expect(team).toHaveAttribute('data-viewer', 'true');
+  expect(team).toHaveAttribute('data-eliminated', 'true');
+  expect(declared(rowOf('bracket-team-1-3'), 'background-color')).toBe('transparent');
+  expect(declared(rowOf('bracket-team-1-3'), 'color')).toBe('var(--ps-dim)');
+  expect(within(team).getByText('You')).toBeInTheDocument();
+  expect(team.querySelector('svg')).toBeInTheDocument(); // eslint-disable-line testing-library/no-node-access
 });

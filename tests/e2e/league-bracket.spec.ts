@@ -58,7 +58,7 @@ function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
 }
 
 // Every game and bye box, at this width: each row sits inside its box's border, and in each row the name and the
-// marks-and-score do not sit on top of each other. Returns the boxes that fail.
+// marks-and-score sit inside the row's left and right edges (1px tolerance). Returns the boxes that fail.
 function boxesThatDoNotFit(page: Page) {
   return page.evaluate(() => {
     const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="bracket-game-"], [data-testid^="bracket-bye-"]'));
@@ -72,10 +72,9 @@ function boxesThatDoNotFit(page: Page) {
         const r = row.getBoundingClientRect();
         if (r.top < edge.top + 1.5 || r.bottom > edge.bottom - 1.5) failures.push(`${box.dataset.testid}: row ${Math.round(r.top)}-${Math.round(r.bottom)} outside ${Math.round(edge.top)}-${Math.round(edge.bottom)}`);
         const [, name, trailing] = Array.from(row.children) as HTMLElement[];
-        const a = name.getBoundingClientRect();
-        const b = trailing.getBoundingClientRect();
-        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
-          failures.push(`${box.dataset.testid}: name and marks overlap`);
+        for (const [part, el] of [['name', name], ['marks', trailing]] as const) {
+          const p = el.getBoundingClientRect();
+          if (p.left < r.left - 1 || p.right > r.right + 1) failures.push(`${box.dataset.testid}: ${part} runs past its row's edge`);
         }
       }
       return failures;
@@ -146,6 +145,20 @@ for (const theme of THEMES) {
     });
   }
 }
+
+// Permanent negative control: a marks span wider than its row must trip the containment check, and the failure must name
+// its box, so a green run above cannot come from a check that never fires.
+test('Bracket 1440 dark negative control: a marks span wider than its row is a misfit, named by its box', async ({ page }) => {
+  await open(page, 'desktop', 'dark');
+  await page.getByTestId('bracket-game-801').evaluate((box) => {
+    const marks = box.querySelector<HTMLElement>('[data-testid^="bracket-team-"] > div > span:nth-child(3)');
+    if (!marks) throw new Error('no marks span in game 801');
+    marks.style.width = '600px';
+  });
+
+  const misfits = await boxesThatDoNotFit(page);
+  expect(misfits.filter((m) => m.startsWith('bracket-game-801:'))).not.toEqual([]);
+});
 
 // The path highlight (#3420) at 1440: a Tab into a game box lights the paths of both its Teams, and the focus ring
 // stays on the box. Game 803 is Team 201 (the viewer) against Team 206, so 801 (Team 206's round one) lights with it,
