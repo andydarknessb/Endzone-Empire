@@ -541,7 +541,7 @@ test('a re-read that turns a game final plays the Score flash on the advancing T
 });
 
 // The shown bracket survives a League reload, and a Score flash for a bracket not on screen is dropped, not deferred
-// (#3470). The week advance reloads the League row, which swaps the page to its skeleton and back.
+// (#3470). The week advance reloads the League row, and the frame stays on screen through it (#3509).
 const weekFive = () => mockGetByUrl({
   '/api/league/1': leagueResponse({ current_week: 5 }),
   '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF, consolation: LINKED_CONSOLATION }),
@@ -1000,5 +1000,177 @@ describe('a game box says its state (#3505)', () => {
     expect(scoreIn('bracket-team-3-1', '40')).toBeVisible();
     expect(scoreIn('bracket-team-3-6', '30')).toBeVisible();
     expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
+  });
+});
+
+// A League reload the test controls (#3509): the next GET of `url` waits until `release` answers it. Every other GET is
+// answered as the mock before it was.
+const holdNext = (url) => {
+  const answered = apiClient.get.getMockImplementation();
+  const hold = { release: () => {} };
+  apiClient.get.mockImplementation((requested) => (requested === url
+    ? new Promise((resolve) => { hold.release = resolve; })
+    : answered(requested)));
+  return hold;
+};
+
+describe('a League reload keeps the bracket on screen (#3509)', () => {
+  // Week six: round three has game 5, and the week's Matchups answer `matchups`.
+  const advanceToWeekSix = (matchups) => {
+    const playoff = {
+      ...SIX_TEAM_PLAYOFF,
+      rounds: [SIX_TEAM_PLAYOFF.rounds[0], SIX_TEAM_PLAYOFF.rounds[1], { round: 3, week: 6, games: [game(5, 1, 6, 0, 0)], byeTeamIds: [] }],
+    };
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 6 }),
+      '/api/league/1/bracket': bracketResponse({ playoff }),
+      '/api/league/1/matchups?week=6': matchups,
+    });
+  };
+
+  test('a reload after the first load keeps the frame, so the CHAMPION banner stays held and nothing remounts', async () => {
+    completeSeason();
+    renderBracket();
+
+    expect(await screen.findByTestId('bracket-champion')).toHaveAttribute('data-state', 'playing');
+    fireEvent.animationEnd(championBanner());
+    expect(championBanner()).toHaveAttribute('data-state', 'held');
+    const frame = screen.getByTestId('bracket-frame');
+    const banner = championBanner();
+    const box = screen.getByTestId('bracket-team-5-1');
+    const connector = connectors()[0];
+
+    const hold = holdNext('/api/league/1');
+    act(() => { clearLeagueCache('1'); });
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bracket-frame')).toBe(frame);
+
+    await act(async () => { hold.release(leagueResponse({ season_status: 'complete', name: 'MinneApple II' })); });
+    expect(await screen.findByRole('heading', { level: 1, name: 'MinneApple II' })).toBeInTheDocument();
+    expect(screen.getByTestId('bracket-frame')).toBe(frame);
+    expect(championBanner()).toBe(banner);
+    expect(championBanner()).toHaveAttribute('data-state', 'held');
+    expect(screen.getByTestId('bracket-team-5-1')).toBe(box);
+    expect(connectors()[0]).toBe(connector);
+    expect(seenKeys()).toHaveLength(1);
+  });
+
+  test('a first load still holds the skeleton until the League row lands, so the frame never mounts without its League', async () => {
+    mockGetByUrl({
+      '/api/league/1': { pending: true },
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+    });
+    renderBracket();
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/league/1/bracket'));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    expect(screen.getByTestId('page-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('bracket-frame')).not.toBeInTheDocument();
+  });
+
+  test('a Score flash the reload keeps does not replay: the score figure is the same node', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      '/api/league/1/matchups?week=5': { data: [weekRow(3, 40, 30)] },
+    });
+    renderBracket();
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '40')).toBeInTheDocument());
+
+    const feed = subscribeToScoreFeed.mock.calls.at(-1)[1];
+    act(() => {
+      feed.onScores({ week: 5, scored: [{ matchupId: 3, homeScore: 44, awayScore: 30, status: 'live' }] });
+    });
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '44')).toHaveClass('scored'));
+    const figure = scoreIn('bracket-team-3-1', '44');
+
+    const hold = holdNext('/api/league/1');
+    act(() => { clearLeagueCache('1'); });
+    await act(async () => { hold.release(leagueResponse({ current_week: 5, name: 'Renamed' })); });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Renamed' })).toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '44')).toBe(figure);
+    expect(figure).toHaveClass('scored');
+  });
+
+  test('a week advance hides a current-week score until that week\'s Matchups settle, and keeps a final game\'s figures', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      '/api/league/1/matchups?week=5': { data: [weekRow(3, '12.40', '3.00')] },
+    });
+    renderBracket();
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+    const frame = screen.getByTestId('bracket-frame');
+
+    advanceToWeekSix({ data: [] });
+    const hold = holdNext('/api/league/1/matchups?week=6');
+    act(() => { clearLeagueCache('1'); });
+
+    expect(await screen.findByTestId('bracket-game-5')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bracket-frame')).toBe(frame);
+    expect(scoreIn('bracket-team-5-1', '0')).not.toBeVisible();
+    expect(screen.queryByTestId('bracket-state-5')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bracket-game-5')).toHaveAccessibleName('Seed 1 Alpha, You, versus Seed 6 Foxtrot');
+    expect(scoreIn('bracket-team-1-3', '100')).toBeVisible();
+
+    await act(async () => { hold.release({ data: [weekRow(5, '7.00', '3.00', { week: 6 })] }); });
+    await waitFor(() => expect(screen.getByTestId('bracket-state-5').textContent).toBe('Live'));
+    expect(scoreIn('bracket-team-5-1', '7')).toBeVisible();
+    expect(scoreIn('bracket-team-5-1', '7')).not.toHaveClass('scored');
+  });
+
+  test('a week\'s Matchups that fail release the hold: the scores print with no caption', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      '/api/league/1/matchups?week=5': { data: [weekRow(3, '12.40', '3.00')] },
+    });
+    renderBracket();
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+
+    advanceToWeekSix({ reject: new Error('matchups unavailable') });
+    act(() => { clearLeagueCache('1'); });
+
+    expect(await screen.findByTestId('bracket-game-5')).toBeInTheDocument();
+    await waitFor(() => expect(scoreIn('bracket-team-5-1', '0')).toBeVisible());
+    expect(screen.queryByTestId('bracket-state-5')).not.toBeInTheDocument();
+  });
+
+  test('a phone round picker keeps the viewer\'s round through a reload that changes nothing, and follows the round being played', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() { return false; },
+    });
+    try {
+      weekFive();
+      renderBracket();
+      await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+      expect(screen.getByRole('radio', { name: 'Semifinals' })).toBeChecked();
+      fireEvent.click(screen.getByRole('radio', { name: 'Round 1' }));
+      expect(screen.getByRole('radio', { name: 'Round 1' })).toBeChecked();
+      const frame = screen.getByTestId('bracket-frame');
+
+      const hold = holdNext('/api/league/1');
+      act(() => { clearLeagueCache('1'); });
+      await act(async () => { hold.release(leagueResponse({ current_week: 5, name: 'Renamed' })); });
+      expect(await screen.findByRole('heading', { level: 1, name: 'Renamed' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Round 1' })).toBeChecked();
+      expect(screen.getByTestId('bracket-frame')).toBe(frame);
+
+      advanceToWeekSix({ data: [] });
+      act(() => { clearLeagueCache('1'); });
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Final' })).toBeChecked());
+    } finally {
+      if (original) window.matchMedia = original;
+      else delete window.matchMedia;
+    }
   });
 });

@@ -52,9 +52,11 @@ export default function LeagueBracketPage() {
   const { bracket: read, loading, error } = useLeagueBracket(leagueId, currentWeek);
   // The current week's games take their scores from that week's Matchups, which open the League's score feed (#3420).
   const live = useWeekMatchups(leagueId, currentWeek);
+  // Until the week's Matchups settle on this week (#3509), a current-week game the bracket read does not have final holds its scores.
+  const weekSettled = live.readAt != null || live.error != null;
   const bracket = useMemo(
-    () => withLiveScores(read, live.matchups, currentWeek),
-    [read, live.matchups, currentWeek],
+    () => withLiveScores(read, live.matchups, currentWeek, weekSettled),
+    [read, live.matchups, currentWeek, weekSettled],
   );
   const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek);
   // The bracket choice lives above the skeleton swap, so a League reload keeps the bracket on screen (#3470).
@@ -67,7 +69,8 @@ export default function LeagueBracketPage() {
   if (currentWeek != null && (live.readAt != null || live.error != null)) matchupsSettled.current = true;
   const waitingOnMatchups = currentWeek != null && !matchupsSettled.current;
 
-  if (loading || leagueLoading || waitingOnMatchups) {
+  // The skeleton is the first paint only: a League reload that keeps the row keeps the frame on screen (#3509).
+  if (loading || (leagueLoading && league == null) || waitingOnMatchups) {
     return (
       <PageShell testId="league-bracket">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
@@ -244,12 +247,21 @@ function BracketFrame({
     flashes,
     flashing: moments.flashing,
     endFlash: moments.endFlash,
+    endChampion: moments.endChampion,
     paths: pathOf(layout.nodes, litTeams),
     highlight,
     setHovered,
     setFocused,
   };
-  const [picked, setPicked] = useState(() => pickRound(rounds, league));
+  // The round being played moves on an advance: a change re-picks the phone's round, and a reload that keeps the round keeps
+  // the viewer's own pick (#3509).
+  const preferred = pickRound(rounds, league);
+  const [picked, setPicked] = useState(preferred);
+  const [preferredSeen, setPreferredSeen] = useState(preferred);
+  if (preferredSeen !== preferred) {
+    setPreferredSeen(preferred);
+    setPicked(preferred);
+  }
   const shown = phone ? rounds.filter((r) => r.round === picked) : rounds;
 
   return (
@@ -318,8 +330,10 @@ function stateOf(game, row, isCurrentWeek) {
 
 // The League's current week's games take their scores and state from that week's Matchups (#3420, #3505), matched by
 // Matchup id. Every other game keeps the scores the bracket read returned, and so does a game the Matchups read holds no
-// score for. Every game gets a state, with or without a Matchup: a final game is final in any week.
-function withLiveScores(bracket, matchups, week) {
+// score for. Every game gets a state, with or without a Matchup: a final game is final in any week. Until the week's
+// Matchups settle, a current-week game the bracket read does not have final is held (#3509): no score prints for it,
+// and its link's name leaves out the points.
+function withLiveScores(bracket, matchups, week, settled) {
   if (!bracket) return bracket;
   const byId = new Map(matchups.map((m) => [String(m.id), m]));
   const overlay = (section) => section && {
@@ -336,6 +350,7 @@ function withLiveScores(bracket, matchups, week) {
             kickoffAt: row?.firstKickoffAt ?? null,
             homeScore: liveFigure(row?.home.score, game.homeScore),
             awayScore: liveFigure(row?.away.score, game.awayScore),
+            held: current && !settled && !game.final,
           };
         }),
       };
@@ -444,7 +459,12 @@ function useBracketMoments(read, leagueId, league, shown) {
     addFlashes(final ? [`${final.matchupId}:${read.championTeamId}`] : []);
   }, [read, league, leagueId, addFlashes]);
 
-  return { flashing, endFlash, champion };
+  // The step-in has played (#3509): the banner holds, so a later remount of the frame shows it whole.
+  const endChampion = useCallback(() => {
+    setChampion((prev) => (prev === 'playing' ? 'held' : prev));
+  }, []);
+
+  return { flashing, endFlash, endChampion, champion };
 }
 
 // Keyboard focus only (#3420): a mouse press focuses a link too, and a press is no reason to light a path. A browser
@@ -500,7 +520,7 @@ function RoundColumn({
       <Box sx={desktop ? { position: 'relative', height: `${rows * ROW_PX}px` } : { display: 'flex', flexDirection: 'column', gap: '34px', paddingTop: '22px' }}>
         {nodes.map((node) => <PlacedNode key={node.key} node={node} ctx={ctx} desktop={desktop} />)}
       </Box>
-      {ctx.champion && round.round === ctx.count && <ChampionBanner state={ctx.champion} />}
+      {ctx.champion && round.round === ctx.count && <ChampionBanner state={ctx.champion} onEnd={ctx.endChampion} />}
     </Box>
   );
 }
@@ -582,13 +602,15 @@ function Joins({ node, path, drawDelay }) {
 }
 
 // The CHAMPION banner under the Final column's games (spec #3417, ticket 4/4). It steps in over three frames while it
-// plays; held, it shows whole with no motion. The stylesheet owns both, and reduced motion shows it held.
-function ChampionBanner({ state }) {
+// plays; held, it shows whole with no motion. The stylesheet owns both, and reduced motion shows it held. Its step-in's end
+// calls onEnd, so the banner is held from then on (#3509).
+function ChampionBanner({ state, onEnd }) {
   return (
     <Box
       data-testid="bracket-champion"
       data-state={state}
       className="champion-banner"
+      onAnimationEnd={(event) => { if (event.target === event.currentTarget) onEnd(); }}
       sx={{
         ...pixelSx(16),
         boxSizing: 'border-box',
@@ -739,8 +761,9 @@ function TeamRow({
   // flashes on the CHAMPION moment (spec #3417, ticket 4/4). The flash ends on its own animationend.
   const boxKey = `${game.matchupId}:${side.teamId}`;
   const flashing = ctx.flashing.has(boxKey);
-  // A game not yet kicked off hides its score rather than leaving it out, so the row keeps its layout (#3505).
-  const scheduled = game.state === 'scheduled';
+  // A game not yet kicked off hides its score rather than leaving it out, so the row keeps its layout (#3505). A held
+  // score (#3509) is hidden the same way.
+  const hidden = game.state === 'scheduled' || game.held;
   return (
     <Box
       aria-hidden="true"
@@ -764,7 +787,7 @@ function TeamRow({
             <span
               key={flash}
               className={flash > 0 ? 'scored' : undefined}
-              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, visibility: scheduled ? 'hidden' : undefined }}
+              style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, visibility: hidden ? 'hidden' : undefined }}
             >
               {score}
             </span>
@@ -853,7 +876,7 @@ function gameName(game, home, away, ctx) {
     if (s.teamId === ctx.viewerTeamId) words.push('You');
     const tag = tagOf(game, s, ctx);
     if (tag) words.push(tag);
-    if (!scheduled) words.push(`${score} points`);
+    if (!scheduled && !game.held) words.push(`${score} points`);
     return words.join(', ');
   };
   const names = `${side(home, game.homeScore)}, versus ${side(away, game.awayScore)}`;
