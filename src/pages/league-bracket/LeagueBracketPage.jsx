@@ -4,7 +4,7 @@ import React, {
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import {
-  Frame, FrameHead, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, pixelSx, psRootSx,
+  Frame, FrameHead, PageShell, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, pixelSx,
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
 import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib';
@@ -61,7 +61,7 @@ export default function LeagueBracketPage() {
 
   if (loading || leagueLoading) {
     return (
-      <PageShell>
+      <PageShell testId="league-bracket">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
           <Skel width="220px" height={40} />
           {Array.from({ length: 2 }).map((_, i) => (
@@ -75,7 +75,7 @@ export default function LeagueBracketPage() {
   const phase = league ? deriveLeaguePhase(league) : null;
 
   return (
-    <PageShell>
+    <PageShell testId="league-bracket">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <LeagueBreadcrumb />
         <PixelHeading level={1}>{league?.name ?? 'Bracket'}</PixelHeading>
@@ -767,25 +767,4 @@ function Row({
 function sideOf(teamId, ctx) {
   const seeded = ctx.seedOf.get(teamId);
   return { teamId, seed: seeded?.seed ?? null, name: seeded?.teamName ?? null };
-}
-
-function PageShell({ children }) {
-  return (
-    <Box className="ps-root" sx={{ ...psRootSx, minHeight: '100%' }}>
-      <Box
-        data-testid="league-bracket"
-        sx={{
-          maxWidth: '1100px',
-          marginX: 'auto',
-          boxSizing: 'border-box',
-          padding: { xs: '14px 16px 48px', sm: '24px 32px 64px' },
-          display: 'flex',
-          flexDirection: 'column',
-          gap: { xs: '16px', sm: '24px' },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
-  );
 }

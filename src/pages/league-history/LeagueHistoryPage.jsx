@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
 import { AbbreviationTooltip, SegmentedControl } from '../../shared/ui';
 import {
-  Frame, FrameHead, PixelHeading, Skel, Tag, TeamMark, psRootSx,
+  Frame, FrameHead, PageShell, PixelHeading, Skel, Tag, TeamMark,
 } from '../../shared/ui/playselect';
 import { teamStandingFromRow } from '../../entities/standings';
 import { seasonView, useLeagueHistory } from '../../entities/season-archive';
@@ -63,7 +63,7 @@ export default function LeagueHistoryPage() {
 
   if (status === 'loading') {
     return (
-      <PageShell>
+      <PageShell testId="league-history">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
           <Skel width="220px" height={40} />
           {Array.from({ length: 3 }).map((_, i) => (
@@ -75,7 +75,7 @@ export default function LeagueHistoryPage() {
   }
 
   return (
-    <PageShell>
+    <PageShell testId="league-history">
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <LeagueBreadcrumb />
         <PixelHeading level={1}>League History</PixelHeading>
@@ -489,26 +489,5 @@ function Placeholder() {
       <Box component="span" aria-hidden="true">-</Box>
       <Box component="span" sx={visuallyHidden}>Not available</Box>
     </>
-  );
-}
-
-function PageShell({ children }) {
-  return (
-    <Box className="ps-root" sx={{ ...psRootSx, minHeight: '100%' }}>
-      <Box
-        data-testid="league-history"
-        sx={{
-          maxWidth: '1100px',
-          marginX: 'auto',
-          boxSizing: 'border-box',
-          padding: { xs: '14px 16px 48px', sm: '24px 32px 64px' },
-          display: 'flex',
-          flexDirection: 'column',
-          gap: { xs: '16px', sm: '24px' },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
   );
 }

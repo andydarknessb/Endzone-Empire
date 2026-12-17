@@ -244,6 +244,8 @@ describe('PageShell', () => {
     renderWithProviders(<PageShell testId="shell-probe"><p>inside</p></PageShell>);
     const column = screen.getByTestId('shell-probe');
     expect(column).toContainElement(screen.getByText('inside'));
+    // The ps-root frame carries no role or label, so it is reached from its column.
+    // eslint-disable-next-line testing-library/no-node-access
     expect(column.parentElement).toHaveClass('ps-root');
   });
 });
