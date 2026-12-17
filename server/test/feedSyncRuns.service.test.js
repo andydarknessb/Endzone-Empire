@@ -36,34 +36,46 @@ test.beforeEach(() => {
 test.afterEach(() => test.mock.restoreAll());
 
 // #3422: a practice-squad athlete nflverse lists ACT on another club, with his newest depth chart there too, is
-// written onto that club. Returns the sync result and the nfl_team written for him (null when no row was written).
+// written onto that club. Each `movers` entry is one ESPN athlete on `rosterClub`, whom nflverse lists ACT on
+// `depthTeam` with his newest depth chart dated `depthDate` there; `clubDate` is that club's latest capture (default
+// `depthDate`). Our players.id is 11 for the first entry, 12 for the second. Returns the sync result and the nfl_team
+// written per ESPN athlete id (absent when no row was written).
 const MOVER_ID = 1001;
-async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = true, depthTeam = 'NYG', depthDate = '2026-12-15', clubDate = depthDate } = {}) {
+async function syncMovers(t, movers, { nflverseOnline = true } = {}) {
   if (nflverseOnline) {
     nflverseSync.fetchWeeklyRostersLastUpdated.mock.mockImplementation(async () => '2026-12-15 08:00:00 EST');
-    nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => [
-      { week: '7', status: 'ACT', espn_id: String(MOVER_ID), team: 'NYG' },
-    ]);
+    nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => movers.map((m) => (
+      { week: '7', status: 'ACT', espn_id: String(m.athleteId), team: m.depthTeam }
+    )));
   }
-  let teams = null;
+  const byPlayerId = new Map(movers.map((m, i) => [11 + i, m]));
+  const clubDates = new Map(movers.map((m) => [m.depthTeam, m.clubDate ?? m.depthDate]));
+  const written = new Map();
   createFakePool([
     [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
-    // #3426: the club's latest capture (its parameter is the club's team codes), listed before the newest-row rule.
-    [/FROM "player_depth_chart" WHERE "team_code" = ANY\(/, (text, params) => ({ rows: params[0].map((team) => ({ team_code: team, captured_date: clubDate })) }), 'client'],
-    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] }), 'client'],
+    // #3426: the club's latest capture (its parameter is the newest rows' clubs), listed before the newest-row rule.
+    [/FROM "player_depth_chart" WHERE "team_code" = ANY\(/, (text, params) => ({ rows: params[0].map((team) => ({ team_code: team, captured_date: clubDates.get(team) })) }), 'client'],
+    // #3426: each player's newest row (its parameter is the player ids).
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: params[0].map((id) => ({ player_id: id, team_code: byPlayerId.get(id).depthTeam, captured_date: byPlayerId.get(id).depthDate })) }), 'client'],
     [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
-    [select('players'), () => ({ rows: [{ id: 11, external_id: String(MOVER_ID), name: 'Mover', position: 'WR', nfl_team: 'KC' }] }), 'client'],
+    [select('players'), () => ({ rows: movers.map((m, i) => ({ id: 11 + i, external_id: String(m.athleteId), name: 'Mover', position: 'WR', nfl_team: m.rosterClub })) }), 'client'],
     [select('leagues'), () => ({ rows: [] }), 'client'],
-    [insert('players'), (text, params) => { teams = params[3]; return { rows: [] }; }, 'client'],
+    [insert('players'), (text, params) => { params[0].forEach((id, i) => written.set(Number(id), params[3][i])); return { rows: [] }; }, 'client'],
     [insert('data_sync_runs'), () => ({ rows: [] })],
   ]).install(t);
   const result = await syncPlayers({
     season: 2026,
     now: new Date('2026-12-15T14:00:00Z'),
-    sweep: sweepOf([rosterRow(MOVER_ID, 'KC', { rosterStatus })]),
+    sweep: sweepOf(movers.map((m) => rosterRow(m.athleteId, m.rosterClub, { rosterStatus: m.rosterStatus ?? 'practice_squad' }))),
   });
-  return { result, team: teams ? teams[0] : null };
+  return { result, written };
+}
+
+// The one-mover form the cases below read: ESPN's practice-squad row on KC, nflverse ACT on NYG by default.
+async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = true, depthTeam = 'NYG', depthDate = '2026-12-15', clubDate = depthDate } = {}) {
+  const { result, written } = await syncMovers(t, [{ athleteId: MOVER_ID, rosterClub: 'KC', rosterStatus, depthTeam, depthDate, clubDate }], { nflverseOnline });
+  return { result, team: written.get(MOVER_ID) ?? null };
 }
 
 test('syncPlayers (#3422): a KC practice-squad athlete nflverse lists ACT on NYG, depth chart on NYG, is written NYG', async (t) => {
@@ -87,6 +99,28 @@ test('syncPlayers (#3426): his row a day older than NYG\'s latest capture (cut a
   const { result, team } = await syncMover(t, { depthDate: '2026-12-14', clubDate: '2026-12-15' });
   assert.equal(team, 'KC');
   assert.equal(result.teamChanges, 0);
+});
+
+// Red-tell: one club's latest capture read for every athlete (`clubRows.rows[0].captured_date` for the
+// `clubLatest.get(r.team_code)` lookup in loadLatestDepthCharts) sends the second athlete back to DAL and fails this case.
+test('syncPlayers (#3426): two practice-squad athletes on different clubs are each judged against their own club\'s latest capture', async (t) => {
+  const { result, written } = await syncMovers(t, [
+    { athleteId: MOVER_ID, rosterClub: 'KC', depthTeam: 'NYG', depthDate: '2026-12-15' },
+    { athleteId: 1002, rosterClub: 'DAL', depthTeam: 'PHI', depthDate: '2026-12-14' },
+  ]);
+  assert.equal(written.get(MOVER_ID), 'NYG');
+  assert.equal(written.get(1002), 'PHI');
+  assert.equal(result.teamChanges, 2);
+});
+
+test('syncPlayers (#3426): a newest row a day behind its own club\'s latest capture keeps that athlete on DAL, while the other still moves', async (t) => {
+  const { result, written } = await syncMovers(t, [
+    { athleteId: MOVER_ID, rosterClub: 'KC', depthTeam: 'NYG', depthDate: '2026-12-15' },
+    { athleteId: 1002, rosterClub: 'DAL', depthTeam: 'PHI', depthDate: '2026-12-13', clubDate: '2026-12-14' },
+  ]);
+  assert.equal(written.get(MOVER_ID), 'NYG');
+  assert.equal(written.get(1002), 'DAL');
+  assert.equal(result.teamChanges, 1);
 });
 
 // The following moved from scoring.service.test.js (#1506, spec #1492): all
