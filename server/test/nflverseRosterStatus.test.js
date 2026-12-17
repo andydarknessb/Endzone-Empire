@@ -86,6 +86,27 @@ test('nflverseSaysActiveElsewhere (#3422) (f): a latest-week DEV row on his ESPN
   assert.equal(nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: depthChart('NYG'), now: NOW_3422 }), null);
 });
 
+// #3426 (condition 4): his newest row must be dated the same day as club B's latest capture (`clubCapturedDate`).
+const chartWithClub = (teamCode, capturedDate, clubCapturedDate) => ({ teamCode, capturedDate, clubCapturedDate });
+
+test('nflverseSaysActiveElsewhere (#3426) (a): his row a day older than NYG\'s latest capture (a cut after the last capture) -> ESPN standing', () => {
+  const snapshot = activeSnapshot([{ week: '7', status: 'ACT', espn_id: '9', team: 'NYG' }]);
+  const chart = chartWithClub('NYG', '2026-12-14', '2026-12-15');
+  assert.equal(nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: chart, now: NOW_3422 }), null);
+});
+
+test('nflverseSaysActiveElsewhere (#3426) (b): his row dated the same day as NYG\'s latest capture -> Active on NYG', () => {
+  const snapshot = activeSnapshot([{ week: '7', status: 'ACT', espn_id: '9', team: 'NYG' }]);
+  const chart = chartWithClub('NYG', '2026-12-15', '2026-12-15');
+  assert.equal(nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: chart, now: NOW_3422 }), 'NYG');
+});
+
+test('nflverseSaysActiveElsewhere (#3426) (c): NYG\'s latest capture is also yesterday (today\'s has not run) -> Active on NYG', () => {
+  const snapshot = activeSnapshot([{ week: '7', status: 'ACT', espn_id: '9', team: 'NYG' }]);
+  const chart = chartWithClub('NYG', '2026-12-14', '2026-12-14');
+  assert.equal(nflverseSaysActiveElsewhere(snapshot, { athleteId: 9, teamCode: 'KC', depthChart: chart, now: NOW_3422 }), 'NYG');
+});
+
 test('elevationDeadline: 4pm ET the day before the kickoff ET date, DST-correct', () => {
   assert.equal(elevationDeadline(new Date('2026-11-01T18:00:00Z')).toISOString(), '2026-10-31T20:00:00.000Z');
   assert.equal(elevationDeadline(new Date('2026-10-25T17:00:00Z')).toISOString(), '2026-10-24T20:00:00.000Z');
