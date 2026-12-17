@@ -1174,3 +1174,94 @@ describe('a League reload keeps the bracket on screen (#3509)', () => {
     }
   });
 });
+
+// The week a game left (#3521). While the bracket re-read after an advance is in flight, the stale bracket still has that
+// week's games, and they keep the state and figures the page showed for them, not the new week's empty Matchups.
+describe('a game of the week just left keeps its state until the bracket re-read lands (#3521)', () => {
+  const BRACKET = '/api/league/1/bracket';
+  const WEEK_SIX_MATCHUPS = '/api/league/1/matchups?week=6';
+
+  // Week six's bracket: round two as it was, with game 3 as given, and round three with game 5, which week five's lacks.
+  const weekSixBracket = (game3) => bracketResponse({
+    playoff: {
+      ...SIX_TEAM_PLAYOFF,
+      rounds: [
+        SIX_TEAM_PLAYOFF.rounds[0],
+        { ...SIX_TEAM_PLAYOFF.rounds[1], games: [game3, game(4, 2, 5, 0, 0)] },
+        { round: 3, week: 6, games: [game(5, 1, 6, 0, 0)], byeTeamIds: [] },
+      ],
+    },
+  });
+
+  // The League on week five, its week's Matchups list as given.
+  const atWeekFive = (rows) => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 5 }),
+      [BRACKET]: bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      '/api/league/1/matchups?week=5': { data: rows },
+    });
+    renderBracket();
+  };
+
+  // The League advances to week six; the bracket re-read is held until the test releases it.
+  const advanceHeld = (sixMatchups) => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ current_week: 6, name: 'MinneApple II' }),
+      [BRACKET]: bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      [WEEK_SIX_MATCHUPS]: sixMatchups,
+    });
+    const hold = holdNext(BRACKET);
+    act(() => { clearLeagueCache('1'); });
+    return hold;
+  };
+
+  // The advance's League row and week-six Matchups have landed; the bracket re-read is still held.
+  const settleAdvance = async () => {
+    expect(await screen.findByRole('heading', { level: 1, name: 'MinneApple II' })).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(WEEK_SIX_MATCHUPS));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+  };
+
+  test('(a) the hold: while the re-read is in flight the game keeps its Live caption and figures, and its landed answer shows final', async () => {
+    atWeekFive([weekRow(3, 40, 30)]);
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+
+    // Week six's list has one row, so the score flash's comparison runs when the re-read lands.
+    const hold = advanceHeld({ data: [weekRow(5, 0, 0, { week: 6, status: 'scheduled' })] });
+    await settleAdvance();
+
+    expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live');
+    expect(scoreIn('bracket-team-3-1', '40')).toBeVisible();
+    expect(scoreIn('bracket-team-3-6', '30')).toBeVisible();
+    expect(scoreIn('bracket-team-1-3', '100')).toBeVisible();
+
+    await act(async () => { hold.release(weekSixBracket(game(3, 1, 6, 70, 60, 1))); });
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Final'));
+    expect(scoreIn('bracket-team-3-1', '70')).toBeVisible();
+    expect(scoreIn('bracket-team-3-1', '70')).not.toHaveClass('scored');
+  });
+
+  test('(b) the hold releases: when the re-read lands its own figures show, and the held ones are gone', async () => {
+    atWeekFive([weekRow(3, 40, 30)]);
+    await waitFor(() => expect(screen.getByTestId('bracket-state-3').textContent).toBe('Live'));
+
+    const hold = advanceHeld({ data: [] });
+    await settleAdvance();
+    await act(async () => { hold.release(weekSixBracket(game(3, 1, 6, 12, 9))); });
+
+    await waitFor(() => expect(scoreIn('bracket-team-3-1', '12')).toBeVisible());
+    expect(within(screen.getByTestId('bracket-team-3-1')).queryByText('40')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
+  });
+
+  test('(c) no caption is invented: a game the week\'s Matchups leave out keeps the bracket\'s figures and no caption while the re-read is held', async () => {
+    atWeekFive([]);
+    await screen.findByTestId('bracket-game-3');
+
+    advanceHeld({ data: [] });
+    await settleAdvance();
+
+    expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
+    expect(scoreIn('bracket-team-3-1', '0')).toBeVisible();
+  });
+});
