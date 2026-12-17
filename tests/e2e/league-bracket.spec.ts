@@ -58,15 +58,17 @@ function expectPlaySelect(p: Awaited<ReturnType<typeof probe>>) {
 }
 
 // Every game and bye box, at this width: each row sits inside its box's border, and in each row the name and the
-// marks-and-score sit inside the row's left and right edges (1px tolerance). The connectors and a game's hidden name
-// span (#3501) are not rows and are skipped. Returns the boxes that fail.
+// marks-and-score sit inside the row's left and right edges (1px tolerance). The connectors, a game's hidden name
+// span (#3501) and its state caption (#3505, above the box) are not rows and are skipped. Returns the boxes that fail.
 function boxesThatDoNotFit(page: Page) {
   return page.evaluate(() => {
     const boxes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="bracket-game-"], [data-testid^="bracket-bye-"]'));
     return boxes.flatMap((box) => {
       const edge = box.getBoundingClientRect();
       const rows = Array.from(box.children)
-        .filter((child) => !child.hasAttribute('data-connector') && !child.dataset.testid?.startsWith('bracket-name-'))
+        .filter((child) => !child.hasAttribute('data-connector')
+          && !child.dataset.testid?.startsWith('bracket-name-')
+          && !child.dataset.testid?.startsWith('bracket-state-'))
         .map((child) => (child.dataset.testid?.startsWith('bracket-team-') ? child.firstElementChild : child) as HTMLElement);
       const failures: string[] = [];
       for (const row of rows) {

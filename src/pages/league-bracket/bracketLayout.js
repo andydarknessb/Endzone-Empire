@@ -4,9 +4,9 @@
 // connector from a box meets the box it feeds at that box's centre. An unplayed round is open slots, each fed by
 // the pair of nodes before it, so the drawing reads as one bracket.
 
-// A row of a game is 48px (two of them and the 2px frame make a game box, 100px); the row spacing leaves a gap
-// between the boxes of adjacent leaves.
-export const ROW_PX = 112;
+// A row of a game is 48px (two of them and the 2px frame make a game box, 100px); the row spacing leaves a 36px gap
+// between the boxes of adjacent leaves, and the state caption (#3505) takes 18px of it above each box.
+export const ROW_PX = 136;
 export const BOX_PX = { game: 100, bye: 52, open: 52 };
 
 const isReal = (node) => node.kind !== 'open';
