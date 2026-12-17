@@ -247,6 +247,84 @@ test('Bracket 1440 dark complete season, reduced motion: the connectors are draw
   const visibility = await page.locator('[data-connector]').evaluateAll((els) => els.map((el) => getComputedStyle(el).visibility));
   expect(visibility.length).toBeGreaterThan(0);
   expect(visibility.every((v) => v === 'visible')).toBe(true);
+  const names = await page.locator('[data-connector]').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName));
+  expect(names.every((name) => name === 'none')).toBe(true);
+});
+
+// The draw-in stays inside the one-second budget DESIGN.md states, one step per round, each round after the one before (#3470).
+test('Bracket 1440 dark complete season: every connector draws its bracket-draw step inside one second, round by round', async ({ page }) => {
+  await openComplete(page);
+
+  const connectors = await page.locator('[data-connector]').evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el);
+    return {
+      name: style.animationName,
+      delay: parseFloat(style.animationDelay),
+      duration: parseFloat(style.animationDuration),
+      round: el.closest('[data-testid^="bracket-round-"]')?.getAttribute('data-testid') ?? 'none',
+    };
+  }));
+  expect(connectors.length).toBeGreaterThan(0);
+  expect(connectors.every((c) => c.name === 'bracket-draw')).toBe(true);
+  expect(Math.max(...connectors.map((c) => c.delay + c.duration))).toBeLessThanOrEqual(1);
+
+  const rounds = [...new Set(connectors.map((c) => c.round))]
+    .sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, '')));
+  expect(rounds).not.toContain('none');
+  const delays = rounds.map((round) => {
+    const own = new Set(connectors.filter((c) => c.round === round).map((c) => c.delay));
+    expect(own.size).toBe(1);
+    return [...own][0];
+  });
+  expect(new Set(delays).size).toBe(delays.length);
+  expect(delays).toEqual([...delays].sort((a, b) => a - b));
+  expect(Math.max(...delays)).toBeGreaterThan(0);
+});
+
+// The viewer's row flashes like any other Team's (#3470). The champion's box is the viewer's lit row (viewer 201). The
+// init script pauses the flash the moment it starts, so the wash is read at set times, and the flash is ended after.
+const FLASH_BOX = 'bracket-team-805-201';
+test('Bracket 1440 dark complete season: the viewer\'s row shows the Score flash wash, and finishing it clears the box', async ({ page }) => {
+  await page.addInitScript((box: string) => {
+    const pause = () => {
+      const animations = document.querySelector(`[data-testid="${box}"]`)?.getAnimations({ subtree: true }) ?? [];
+      if (animations.length > 0) {
+        animations.forEach((animation) => animation.pause());
+        Object.assign(window, { flashPaused: true });
+      } else {
+        requestAnimationFrame(pause);
+      }
+    };
+    requestAnimationFrame(pause);
+  }, FLASH_BOX);
+  await openComplete(page);
+  await page.waitForFunction(() => Boolean((window as unknown as { flashPaused?: boolean }).flashPaused), undefined, { timeout: 10000 });
+
+  const box = page.getByTestId(FLASH_BOX);
+  await box.scrollIntoViewIfNeeded();
+  const bounds = await box.boundingBox();
+  if (!bounds) throw new Error(`${FLASH_BOX} has no bounds`);
+  // Inset 2px so the 6px outline, which sits outside the box, stays out of the frame.
+  const clip = { x: bounds.x + 2, y: bounds.y + 2, width: bounds.width - 4, height: bounds.height - 4 };
+
+  const frames: Buffer[] = [];
+  for (const time of [0, 100, 200]) {
+    const count = await page.evaluate(({ box: id, time: t }: { box: string; time: number }) => {
+      const animations = document.querySelector(`[data-testid="${id}"]`)?.getAnimations({ subtree: true }) ?? [];
+      animations.forEach((animation) => { animation.currentTime = t; });
+      return animations.length;
+    }, { box: FLASH_BOX, time });
+    expect(count).toBeGreaterThan(0);
+    frames.push(await page.screenshot({ clip }));
+  }
+  // 0ms and 100ms are both before the 50% step (150ms), so the row is unwashed; 200ms is on.
+  expect(frames[1].equals(frames[0])).toBe(true);
+  expect(frames[2].equals(frames[0])).toBe(false);
+
+  await page.evaluate((id: string) => {
+    document.querySelector(`[data-testid="${id}"]`)?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+  }, FLASH_BOX);
+  await expect(box).not.toHaveClass(/\bscored\b/);
 });
 
 // Nothing in the frame eases or slides: no element transitions transform or opacity for longer than 0s.
