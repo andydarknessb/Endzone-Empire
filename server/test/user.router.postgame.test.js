@@ -33,10 +33,10 @@ const MATCHUPS = {
   905: { id: 905, league_id: 71, season: 2026, week: 4, home_team_id: 488, away_team_id: 500, home_score: '101.00', away_score: '99.00', final: true, is_playoff: false },
 };
 
-function mockPool(t) {
+function mockPool(t, { league = LEAGUE, matchups = [MATCHUPS[904], MATCHUPS[905]], seeds = [] } = {}) {
   return createFakePool([
     [/FROM "notification_prefs"/, () => ({ rows: [] })],
-    [/AS "my_team_id"/, () => ({ rows: [LEAGUE] })],
+    [/AS "my_team_id"/, () => ({ rows: [league] })],
     [/"avatar_static_url" FROM "teams"/, () => ({ rows: [] })],
     [/^SELECT "teams"."id", "teams"."league_id", "teams"."name" FROM "teams"/, () => ({
       rows: [
@@ -45,10 +45,11 @@ function mockPool(t) {
         { id: 500, league_id: 71, name: 'Third Wheels' },
       ],
     })],
-    [/FROM "matchups" JOIN "leagues"/, () => ({ rows: [MATCHUPS[904], MATCHUPS[905]] })],
-    [/FROM "matchups" WHERE "id"/, (text, params) => ({ rows: MATCHUPS[params[0]] ? [MATCHUPS[params[0]]] : [] })],
+    [/FROM "matchups" JOIN "leagues"/, () => ({ rows: matchups })],
+    [/FROM "matchups" WHERE "id"/, (text, params) => ({ rows: matchups.filter((m) => m.id === Number(params[0])) })],
     [/FROM "postgame_cutscene_views"/, () => ({ rows: [] })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
+    [/FROM "playoff_seeds"/, () => ({ rows: seeds })],
     [/FROM "trophies"/, () => ({ rows: [] })],
     [/FROM "lineup_overrides"/, () => ({ rows: [] })],
     [/^INSERT INTO "postgame_cutscene_views"/, () => ({ rows: [], rowCount: 1 })],
@@ -64,10 +65,31 @@ test('GET /api/user/postgame-cutscenes answers { cutscenes } with the viewer\'s 
   const [item] = res.body.cutscenes;
   assert.deepEqual(Object.keys(item), [
     'matchupId', 'leagueId', 'leagueName', 'season', 'week', 'playoff', 'outcome', 'me', 'opponent', 'record', 'standing', 'awards', 'narrative',
+    'playoffScene', 'consolation', 'round', 'seed',
   ]);
   assert.equal(item.matchupId, 904);
   assert.equal(item.outcome, 'win');
   assert.equal(item.me.teamId, 248);
+});
+
+test('a playoff Matchup over HTTP carries its scene, consolation flag, round and seed', async (t) => {
+  mockPool(t, {
+    league: { ...LEAGUE, current_week: 6, regular_season_weeks: 4, playoff_teams: 4 },
+    matchups: [{
+      id: 906, league_id: 71, season: 2026, week: 6, home_team_id: 248, away_team_id: 488,
+      home_score: '110.00', away_score: '100.00', final: true, is_playoff: true, is_consolation: false,
+    }],
+    seeds: [{ league_id: 71, season: 2026, team_id: 248, seed: 2 }],
+  });
+  const res = await request(app).get('/api/user/postgame-cutscenes').set('Authorization', authed());
+  assert.equal(res.status, 200);
+  assert.equal(res.body.cutscenes.length, 1);
+  const [item] = res.body.cutscenes;
+  assert.equal(item.matchupId, 906);
+  assert.equal(item.playoffScene, 'champion');
+  assert.equal(item.consolation, false);
+  assert.deepEqual(item.round, { name: 'Final', next: null });
+  assert.equal(item.seed, 2);
 });
 
 test('the routes require authentication', async (t) => {
