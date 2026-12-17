@@ -19,13 +19,35 @@ function latestBefore(nodes, round, teamId) {
   return found;
 }
 
+// Standard bracket order of n boxes, a power of two, as 1-based ranks: 1, 4, 2, 3 for four; 1, 8, 4, 5, 2, 7, 3, 6 for eight.
+function standardOrder(n) {
+  let order = [1];
+  while (order.length < n) {
+    const size = order.length * 2;
+    order = order.flatMap((rank) => [rank, size + 1 - rank]);
+  }
+  return order;
+}
+
+// The first unplayed round's boxes, ranked by the best seed each holds and laid out in standard bracket order. Needs a
+// power-of-two count and a seed for every Team in them; otherwise the frontier's own order stands.
+function inSeedOrder(boxes, seeds) {
+  const seedOf = new Map(seeds.map((s) => [s.teamId, s.seed]));
+  const n = boxes.length;
+  if (n < 2 || !Number.isInteger(Math.log2(n))) return boxes;
+  if (!boxes.every((box) => box.teams.every((teamId) => seedOf.has(teamId)))) return boxes;
+  const best = (box) => Math.min(...box.teams.map((teamId) => seedOf.get(teamId)));
+  const ranked = [...boxes].sort((a, b) => best(a) - best(b));
+  return standardOrder(n).map((rank) => ranked[rank - 1]);
+}
+
 /**
  * Pure: the placed boxes of a bracket's rounds. Each node has a `cy` (its centre, px from the top of its round's
  * column) and a `height`. A node with `parentLinked` draws a connector into the next round; a node that is fed
  * by linked children has `joinFrom` and `joinTo`, the span its join line covers. `rows` is the column height in
- * rows (ROW_PX each).
+ * rows (ROW_PX each). `seeds` ({teamId, seed}, as the endpoint sends them) orders the first unplayed round's boxes.
  */
-export function layoutBracket(rounds) {
+export function layoutBracket(rounds, seeds = []) {
   const nodes = [];
   rounds.forEach((round) => {
     round.games.forEach((game) => nodes.push({
@@ -47,15 +69,18 @@ export function layoutBracket(rounds) {
     });
   });
 
-  // Each unplayed round after the last played one: its slots pair up the boxes before them.
+  // Each unplayed round after the last played one: its slots pair the boxes that meet when every favourite wins.
   const open = [];
   let frontier = nodes.filter((node) => node.parent === null);
+  let firstOpen = true;
   rounds.forEach((round) => {
     if (round.games.length > 0 || round.byeTeamIds.length > 0) return;
-    const slots = Array.from({ length: Math.max(1, Math.ceil(frontier.length / 2)) }, (_, i) => {
+    const boxes = firstOpen ? inSeedOrder(frontier, seeds) : frontier;
+    firstOpen = false;
+    const slots = Array.from({ length: Math.max(1, Math.ceil(boxes.length / 2)) }, (_, i) => {
       const slot = {
         key: `o${round.round}-${i}`, round: round.round, kind: 'open', week: round.week, teams: [],
-        children: frontier.slice(2 * i, 2 * i + 2), parent: null,
+        children: boxes.slice(2 * i, 2 * i + 2), parent: null,
       };
       slot.children.forEach((child) => { child.parent = slot; });
       return slot;
