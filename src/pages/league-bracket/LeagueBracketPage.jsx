@@ -3,6 +3,7 @@ import React, {
 } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import {
   Frame, FrameHead, PageShell, PixelArrow, PixelHeading, Skel, StatusChip, Tag, YouTag, pixelSx,
 } from '../../shared/ui/playselect';
@@ -602,8 +603,9 @@ function GameBox({
   const home = sideOf(game.homeTeamId, ctx);
   const away = sideOf(game.awayTeamId, ctx);
 
-  // The link's name is its printed text: the seeds, Teams, scores and the advance mark. A separate aria-label
-  // would have to repeat those words, and axe's label-content-name-mismatch rule checks it against them.
+  // The link's name is a visually-hidden sentence (#3501), and the printed rows are aria-hidden so it is the whole name.
+  // No aria-label: axe's label-content-name-mismatch rule has nothing to compare, and the name is one exact string in
+  // jsdom and in every browser.
   // Focus lights the paths of both its Teams (#3420); the link still goes to the same place.
   return (
     <Box
@@ -627,6 +629,7 @@ function GameBox({
         textDecoration: 'none',
       }}
     >
+      <Box component="span" sx={visuallyHidden}>{gameName(game, home, away, ctx)}</Box>
       <TeamRow side={home} sideKey="home" score={game.homeScore} game={game} ctx={ctx} />
       <TeamRow side={away} sideKey="away" score={game.awayScore} game={game} ctx={ctx} divided />
       {children}
@@ -674,10 +677,10 @@ function TeamRow({
   const viewer = side.teamId === ctx.viewerTeamId;
   const advanced = game.advancedTeamId === side.teamId;
   const eliminated = game.final && !advanced;
-  const champion = advanced && ctx.complete && ctx.championTeamId === side.teamId;
   // The tag's default ink (ps-ink) reads about 2:1 on the viewer's Play-blue row in the light theme, so the tag takes
   // the row's own ink.
-  const mark = advanced ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{champion ? 'Champion' : 'Advanced'}</Tag> : null;
+  const tag = tagOf(game, side, ctx);
+  const mark = tag ? <Tag color={viewer ? 'var(--ps-play-ink)' : undefined}>{tag}</Tag> : null;
   // A live score the feed moved plays the Score flash (#3420): the count keys the block, so it remounts and replays.
   const flash = ctx.flashes?.get(`${game.matchupId}:${sideKey}`) ?? 0;
   // The box of an advancing Team plays the Score flash when its game turns final on a re-read, and the champion's box
@@ -686,6 +689,7 @@ function TeamRow({
   const flashing = ctx.flashing.has(boxKey);
   return (
     <Box
+      aria-hidden="true"
       data-testid={`bracket-team-${game.matchupId}-${side.teamId}`}
       data-viewer={viewer ? 'true' : undefined}
       data-eliminated={eliminated ? 'true' : undefined}
@@ -767,4 +771,27 @@ function Row({
 function sideOf(teamId, ctx) {
   const seeded = ctx.seedOf.get(teamId);
   return { teamId, seed: seeded?.seed ?? null, name: seeded?.teamName ?? null };
+}
+
+// The tag a side's row prints, and the game link's name says: Advanced for the Team that advanced, Champion for it when
+// the season is complete and it is the champion, and nothing for the other side.
+function tagOf(game, side, ctx) {
+  if (game.advancedTeamId !== side.teamId) return null;
+  return ctx.complete && ctx.championTeamId === side.teamId ? 'Champion' : 'Advanced';
+}
+
+// The game link's name (#3501): one sentence, in the order the box prints its words. Each side reads as its seed, Team,
+// the viewer's You, its tag and its score; a final game ends with Final.
+function gameName(game, home, away, ctx) {
+  const side = (s, score) => {
+    const name = teamNameLabel(s.name);
+    const words = [s.seed == null ? name : `Seed ${s.seed} ${name}`];
+    if (s.teamId === ctx.viewerTeamId) words.push('You');
+    const tag = tagOf(game, s, ctx);
+    if (tag) words.push(tag);
+    words.push(`${score} points`);
+    return words.join(', ');
+  };
+  const names = `${side(home, game.homeScore)}, versus ${side(away, game.awayScore)}`;
+  return game.final ? `${names}, Final` : names;
 }

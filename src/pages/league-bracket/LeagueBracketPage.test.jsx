@@ -821,3 +821,43 @@ test('a re-read that drops the Consolation bracket returns the viewer to Playoff
   expect(screen.queryByRole('radio', { name: 'Consolation' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { level: 2, name: 'Consolation bracket' })).not.toBeInTheDocument();
 });
+
+// A game link's name is one sentence (#3501); its printed rows are aria-hidden, so the sentence is the whole name.
+describe('a game link is named by one sentence (#3501)', () => {
+  test('a final game names both Teams with seed, score and the advance mark, and ends with Final', async () => {
+    restingBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-1')).toHaveAccessibleName('Seed 3 Charlie, 100 points, versus Seed 6 Foxtrot, Advanced, 90 points, Final');
+    expect(screen.getByTestId('bracket-team-1-3')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('an unplayed game with the viewer names the viewer as You, and has no Final', async () => {
+    restingBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-3')).toHaveAccessibleName('Seed 1 Alpha, You, 0 points, versus Seed 6 Foxtrot, 0 points');
+  });
+
+  test('the champion\'s side in a complete season\'s final names it Champion', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse({ season_status: 'complete' }),
+      '/api/league/1/bracket': bracketResponse({ playoff: COMPLETE_SEASON, championTeamId: 1 }),
+      '/api/league/1/matchups?week=4': { data: [] },
+    });
+    renderBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-5')).toHaveAccessibleName('Seed 1 Alpha, You, Champion, 100 points, versus Seed 5 Echo, 100 points, Final');
+  });
+
+  test('a side with no seed is named without the word Seed, by the label its row prints', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      '/api/league/1/bracket': bracketResponse({
+        playoff: { seeds: [], rounds: [{ round: 1, week: 4, games: [game(1, 7, 8, 60, 50)], byeTeamIds: [] }] },
+      }),
+      '/api/league/1/matchups?week=4': { data: [] },
+    });
+    renderBracket();
+    await screen.findByRole('heading', { level: 2, name: 'Playoff bracket' });
+    expect(screen.getByTestId('bracket-game-1')).toHaveAccessibleName('Former manager, 60 points, versus Former manager, 50 points');
+  });
+});
