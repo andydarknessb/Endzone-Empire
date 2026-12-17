@@ -112,12 +112,14 @@ a:hover {
  * WHY 0s IS SAFE FOR OPEN/CLOSE LIFECYCLES. A zero CSS duration can, in some
  * browsers, stop a transitionend/animationend event from firing, which would
  * hang any component that finishes an interaction on that event. Verified safe
- * here: no source file in this app listens for a CSS transitionend/animationend
- * event, and MUI's transition components advance their enter/exit state machine
+ * here: MUI's transition components advance their enter/exit state machine
  * with react-transition-group's numeric timeout via setTimeout, not via the CSS
- * event, so a dialog or snackbar still completes its open and close at 0s. If a
- * future component ever finishes an interaction on a CSS transition/animation
- * end event, give it a JS timeout fallback rather than relaxing this rule.
+ * event, so a dialog or snackbar still completes its open and close at 0s. The
+ * one listener in this app is the bracket's Team box (LeagueBracketPage.jsx),
+ * and useBracketMoments never starts that flash under reduced motion, so no box
+ * waits on the event. If a future component ever finishes an interaction on a
+ * CSS transition/animation end event, give it a JS timeout fallback rather than
+ * relaxing this rule.
  *
  * The still-frame handling for animated media (src/lib/reducedMotionMedia.js,
  * used by TeamAvatar and GifMessage) is a JavaScript matchMedia decision about

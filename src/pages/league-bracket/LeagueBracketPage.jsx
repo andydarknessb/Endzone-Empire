@@ -10,6 +10,7 @@ import { SegmentedControl } from '../../shared/ui';
 import { teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META } from '../../shared/lib';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
+import { prefersReducedMotion } from '../../lib/reducedMotionMedia';
 import { useLeague } from '../../hooks/useLeague';
 import { useWeekMatchups } from '../../entities/matchup';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
@@ -24,6 +25,7 @@ import { hasSeenChampion, recordChampionSeen } from './championMoment';
  *     endpoint off the cached-read list, and only this page reads it.
  *   - lib/httpFailure: the message the error Frame prints. useLeagueBracket stays off useEndpoint because that hook
  *     keeps only the HTTP status, so it would drop this message.
+ *   - lib/reducedMotionMedia: the motion preference that keeps a Team box from starting its Score flash under reduced motion.
  */
 
 const VIEW_PLAYOFFS = 'playoffs';
@@ -372,8 +374,9 @@ function useBracketMoments(read, leagueId, league, shown) {
   const finals = useRef(null);
   const decided = useRef(false);
 
+  // Under reduced motion no box starts a flash: base.css makes it 0s, and a 0s animation may never fire the animationend that ends it.
   const addFlashes = useCallback((keys) => {
-    if (keys.length > 0) setFlashing((prev) => new Set([...prev, ...keys]));
+    if (keys.length > 0 && !prefersReducedMotion()) setFlashing((prev) => new Set([...prev, ...keys]));
   }, []);
   const endFlash = useCallback((key) => {
     setFlashing((prev) => {
