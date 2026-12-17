@@ -96,6 +96,17 @@ const PAGES: SweepPage[] = [
   { name: 'Power rankings', setup: (p) => setupPowerRankingsFixture(p, 'light'), url: POWER_RANKINGS_URL, ready: (p) => p.getByTestId('movement').first() },
   { name: 'History', setup: (p) => setupHistoryFixture(p, { theme: 'light' }), url: HISTORY_URL, ready: (p) => p.getByTestId('season-panel-2026') },
   { name: 'Bracket', setup: (p) => setupBracketFixture(p, { theme: 'light' }), url: BRACKET_URL, ready: (p) => p.getByRole('heading', { level: 2, name: 'Playoff bracket' }) },
+  {
+    name: 'Bracket, consolation',
+    setup: (p) => setupBracketFixture(p, { theme: 'light', consolation: true }),
+    url: BRACKET_URL,
+    ready: (p) => p.getByRole('heading', { level: 2, name: 'Playoff bracket' }),
+    // The switch is in-page state, so the scan waits on the Consolation heading, never on the Playoff view.
+    settled: async (p) => {
+      await p.getByRole('radio', { name: 'Consolation', exact: true }).click();
+      await expect(p.getByRole('heading', { level: 2, name: 'Consolation bracket' })).toBeVisible();
+    },
+  },
   { name: 'Rankings', setup: mockAnonymousApi, url: '/rankings', ready: (p) => p.getByText('Josh Allen', { exact: true }) },
 ];
 

@@ -21,6 +21,10 @@ const TEAM_NAMES: Record<number, string> = {
   // About 60 characters: the name is ellipsed on one line, so a long name cannot grow its box.
   205: 'Turnover Chain Gang of the Ancient Brotherhood of Lake Lindy Park',
   206: 'Pass Interference Pete',
+  207: 'Waiver Wire Warriors',
+  208: 'Bye Week Bandits',
+  209: 'The Fourth Quarter Fumblers',
+  210: 'Garbage Time Gladiators of the Consolation Court',
 };
 
 const seeds = [201, 202, 203, 204, 205, 206].map((teamId, i) => ({ teamId, seed: i + 1, teamName: TEAM_NAMES[teamId] }));
@@ -78,8 +82,19 @@ export const COMPLETE_BRACKET = {
   },
 };
 
-export async function setupBracketFixture(page: Page, { theme, complete = false }: { theme: 'light' | 'dark'; complete?: boolean }) {
-  const bracket = complete ? COMPLETE_BRACKET : BRACKET;
+// The Consolation bracket, behind the Playoffs/Consolation switch: four Teams, round one final, the Final not created.
+const consolationSeeds = [207, 208, 209, 210].map((teamId, i) => ({ teamId, seed: i + 1, teamName: TEAM_NAMES[teamId] }));
+export const CONSOLATION_BRACKET = {
+  seeds: consolationSeeds,
+  rounds: [
+    { round: 1, week: REGULAR_WEEKS + 1, games: [game(811, 207, 210, 80.1, 95.2, 210), game(812, 208, 209, 101.3, 99.8, 208)], byeTeamIds: [] },
+    { round: 2, week: REGULAR_WEEKS + 2, games: [], byeTeamIds: [] },
+  ],
+};
+
+export async function setupBracketFixture(page: Page, { theme, complete = false, consolation = false }: { theme: 'light' | 'dark'; complete?: boolean; consolation?: boolean }) {
+  const playoff = complete ? COMPLETE_BRACKET : BRACKET;
+  const bracket = consolation ? { ...playoff, consolation: CONSOLATION_BRACKET } : playoff;
   await setupLayoutGuard(page);
   await page.addInitScript((t) => {
     try { window.localStorage.setItem('endzone_theme', t); } catch { /* storage blocked: the app falls back to its default */ }
