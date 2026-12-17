@@ -1773,8 +1773,11 @@ Manager uses, counted from the moment it starts, skipped or not; a later stat
 correction never replays or reverses it. It carries the Team identity of both
 sides, the scores and, for a regular-season Matchup, the Record; a playoff
 Matchup carries no Record. A level non-consolation playoff Matchup is a win for
-its home Team (the home Team tiebreak) and a loss for its away Team. A Manager
-with several Teams is owed one per Team.
+its home Team (the home Team tiebreak) and a loss for its away Team.
+A non-consolation playoff Matchup plays a playoff scene instead of WIN or LOSS:
+Advanced for a win before the final, Champion for a win in the final, Eliminated
+for a loss before the final, Runner-up for a loss in the final. A Consolation
+Matchup keeps WIN and LOSS. A Manager with several Teams is owed one per Team.
 After the result it closes with one card naming the Team's Trophies for
 the week and its Called shot result, read from the records written at
 Advance week (ADR 0052, amended). Distinct from the touchdown cutscene (one
