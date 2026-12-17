@@ -7,7 +7,8 @@
  * `offense` after a gameday elevation reverts, and nflverse's latest week lists
  * him `DEV`; never inside an elevation window its snapshot has not seen (#1768).
  * ESPN Practice squad -> Active on the club nflverse lists him `ACT` on (#3422),
- * when his newest depth chart is on that club within 48 hours. Pure: the fetch
+ * when his newest depth chart is on that club within 48 hours and dated the day of that club's latest capture
+ * (#3426). Pure: the fetch
  * and the kickoff lookup live in espnFactsSync.
  */
 
@@ -100,8 +101,9 @@ function nflverseActiveElsewhere(snapshot, { athleteId, teamCode }) {
 
 /**
  * The club ESPN's practice-squad row for `athleteId` reads as Active on (#3422), or null when ESPN's row stands.
- * All three must hold: nflverse lists him `ACT` at the latest week on a club other than `teamCode`, his newest
- * `depthChart` row (`{ teamCode, capturedDate }`, `YYYY-MM-DD`) is on that club, and that row is inside 48 hours.
+ * All four must hold: nflverse lists him `ACT` at the latest week on a club other than `teamCode`, his newest
+ * `depthChart` row (`{ teamCode, capturedDate, clubCapturedDate }`, `YYYY-MM-DD`) is on that club, that row is inside
+ * 48 hours, and it is dated `clubCapturedDate`, that club's latest capture (not checked when that is omitted).
  * `snapshot` is `{ activeTeamById, practiceSquadIds }` (null when nflverse could not be read).
  */
 function nflverseSaysActiveElsewhere(snapshot, { athleteId, teamCode, depthChart, now }) {
@@ -109,7 +111,10 @@ function nflverseSaysActiveElsewhere(snapshot, { athleteId, teamCode, depthChart
   if (!club || !depthChart || normalizeNflTeam(depthChart.teamCode) !== club) return null;
   // shortcut: depth charts are one row per calendar day, so the row counts from the local day the 48-hour window opens, upgrade when they gain a timestamp
   const windowOpens = new Date(now.getTime() - DEPTH_CHART_WINDOW_MS).toLocaleDateString('en-CA');
-  return depthChart.capturedDate >= windowOpens ? club : null;
+  if (depthChart.capturedDate < windowOpens) return null;
+  // #3426: a cut player's last row stays newest, so it must be dated the day the club's latest capture was (absent: #3422's rule).
+  if (depthChart.clubCapturedDate !== undefined && depthChart.clubCapturedDate !== depthChart.capturedDate) return null;
+  return club;
 }
 
 module.exports = {

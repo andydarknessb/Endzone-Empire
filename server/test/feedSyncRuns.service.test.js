@@ -38,7 +38,7 @@ test.afterEach(() => test.mock.restoreAll());
 // #3422: a practice-squad athlete nflverse lists ACT on another club, with his newest depth chart there too, is
 // written onto that club. Returns the sync result and the nfl_team written for him (null when no row was written).
 const MOVER_ID = 1001;
-async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = true, depthTeam = 'NYG' } = {}) {
+async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = true, depthTeam = 'NYG', depthDate = '2026-12-15', clubDate = depthDate } = {}) {
   if (nflverseOnline) {
     nflverseSync.fetchWeeklyRostersLastUpdated.mock.mockImplementation(async () => '2026-12-15 08:00:00 EST');
     nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => [
@@ -49,7 +49,9 @@ async function syncMover(t, { rosterStatus = 'practice_squad', nflverseOnline = 
   createFakePool([
     [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
-    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: '2026-12-15' }] }), 'client'],
+    // #3426: the club's latest capture (its parameter is the club's team codes), listed before the newest-row rule.
+    [/FROM "player_depth_chart" WHERE "team_code" = ANY\(/, (text, params) => ({ rows: params[0].map((team) => ({ team_code: team, captured_date: clubDate })) }), 'client'],
+    [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] }), 'client'],
     [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
     [select('players'), () => ({ rows: [{ id: 11, external_id: String(MOVER_ID), name: 'Mover', position: 'WR', nfl_team: 'KC' }] }), 'client'],
     [select('leagues'), () => ({ rows: [] }), 'client'],
@@ -79,6 +81,12 @@ test('syncPlayers (#3422): without the nflverse snapshot the same roster row is 
 test('syncPlayers (#3422): an ESPN reserve row with the same nflverse and depth-chart facts keeps KC', async (t) => {
   const { team } = await syncMover(t, { rosterStatus: 'reserve' });
   assert.equal(team, 'KC');
+});
+
+test('syncPlayers (#3426): his row a day older than NYG\'s latest capture (cut after it) keeps him on KC', async (t) => {
+  const { result, team } = await syncMover(t, { depthDate: '2026-12-14', clubDate: '2026-12-15' });
+  assert.equal(team, 'KC');
+  assert.equal(result.teamChanges, 0);
 });
 
 // The following moved from scoring.service.test.js (#1506, spec #1492): all

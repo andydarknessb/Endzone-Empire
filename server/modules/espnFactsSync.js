@@ -48,18 +48,30 @@ async function loadPlayerIdsByExternalId(client, athleteIds) {
 }
 
 /**
- * #3422: the newest `player_depth_chart` row of each player (`{ teamCode, capturedDate }`), one query for the
- * unit's transaction. `captured_date` is read as its `YYYY-MM-DD` text so no driver date parsing is involved.
+ * #3422: the newest `player_depth_chart` row of each player (`{ teamCode, capturedDate, clubCapturedDate }`), and
+ * #3426: beside it the latest capture of that row's club (`clubCapturedDate`), read in its own query with the clubs as
+ * its parameter. `captured_date` is read as its `YYYY-MM-DD` text so no driver date parsing is involved.
  */
 async function loadLatestDepthCharts(client, playerIds) {
   if (playerIds.length === 0) return new Map();
-  const result = await client.query(
+  const newest = await client.query(
     `SELECT DISTINCT ON ("player_id") "player_id", "team_code", to_char("captured_date", 'YYYY-MM-DD') AS "captured_date"
      FROM "player_depth_chart" WHERE "player_id" = ANY($1::int[])
      ORDER BY "player_id", "captured_date" DESC`,
     [playerIds]
   );
-  return new Map(result.rows.map((r) => [r.player_id, { teamCode: r.team_code, capturedDate: r.captured_date }]));
+  if (newest.rows.length === 0) return new Map();
+  const latest = await client.query(
+    `SELECT "team_code", to_char(MAX("captured_date"), 'YYYY-MM-DD') AS "captured_date"
+     FROM "player_depth_chart" WHERE "team_code" = ANY($1::text[]) GROUP BY "team_code"`,
+    [[...new Set(newest.rows.map((r) => r.team_code))]]
+  );
+  const clubLatest = new Map(latest.rows.map((r) => [r.team_code, r.captured_date]));
+  return new Map(newest.rows.map((r) => [r.player_id, {
+    teamCode: r.team_code,
+    capturedDate: r.captured_date,
+    clubCapturedDate: clubLatest.get(r.team_code),
+  }]));
 }
 
 /**
