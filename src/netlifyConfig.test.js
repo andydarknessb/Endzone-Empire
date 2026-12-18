@@ -63,3 +63,16 @@ test("ci.yml's build step sets the production REACT_APP_* variables and a Sentry
   expect(dsn).not.toBeNull();
   expect(dsn[1]).toMatch(/^https:\/\/[0-9a-f]+@o\d+\.ingest\.(us\.)?sentry\.io\/\d+$/);
 });
+
+// #3525: a push build of main publishes ahead of the API, so `ignore` cancels it. Only the production context holds the key:
+// Netlify never applies `ignore` to a build hook's build, and that build is the one that must publish.
+test('netlify.toml cancels push builds of main with ignore in [context.production] alone, never in [build]', () => {
+  const header = /^\[context\.production\]\s*$/m.exec(toml);
+  expect(header).not.toBeNull();
+  const productionTable = toml.slice(header.index + header[0].length).split(/\n(?=\[)/)[0];
+  const keys = productionTable.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  expect(keys).toEqual(['ignore = "exit 0"']);
+
+  const buildTable = toml.split(/^\[build\]\s*$/m)[1].split(/\n(?=\[)/)[0];
+  expect(buildTable).not.toMatch(/^\s*ignore\s*=/m);
+});

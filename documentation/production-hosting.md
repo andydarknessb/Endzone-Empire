@@ -100,8 +100,9 @@ fail on the next schema-creating migration.
 3. Record the assigned hostname: `<render-service>.onrender.com`. Confirm
    `https://<render-service>.onrender.com/api/health` returns HTTP 200 and `"ok":true`.
 4. In Netlify, import the same repository. The checked-in settings use `npm run build`
-   and publish `build/`. Set the four client variables above and disable automatic
-   deploys. Use Deploys > Trigger deploy > Deploy site for each manual release.
+   and publish `build/`. Set the four client variables above. Leave automatic deploys on:
+   the `ignore` key in `netlify.toml` cancels push builds of `main`. Each manual release
+   uses the production build hook (see Repeat manual deploy and rollback).
 5. Record the assigned hostname: `<site-name>.netlify.app`. Add it temporarily to
    Render's `CLIENT_ORIGINS`, redeploy Render, and smoke-test login plus a live page at
    the Netlify URL.
@@ -220,9 +221,10 @@ confirmed until these checks pass against public DNS; configuration alone is not
 ## Repeat manual deploy and rollback
 
 For a release, merge/push the reviewed commit, manually deploy Render first, confirm
-`/api/health`, then manually trigger the Netlify build and run the smoke checks above.
-The merge itself can put the client live ahead of the API: Netlify builds `main` on every
-push, and a build that succeeds publishes, before Render is touched (see Deploy automation).
+`/api/health`, then build the client by POSTing the production build hook (the
+`NETLIFY_PRODUCTION_BUILD_HOOK` URL, see Deploy automation) and run the smoke checks above
+once that deploy is live. The merge alone does not publish the client: Netlify starts a
+build of `main` on every push, and the `ignore` command in `netlify.toml` cancels it.
 
 If the client fails, publish the prior successful production deploy from Netlify's
 Deploys page. If the server fails, use Render's Rollback action for the prior deploy.
@@ -235,8 +237,8 @@ down path and current data.
 `.github/workflows/deploy.yml` runs the release described above. It is
 `workflow_dispatch` only — Actions > Promote deployment > Run workflow, with
 `promote_production` checked — so the workflow does not deploy on a push to `main`.
-Netlify builds `main` on every push, and a build that succeeds publishes, so the client
-can go live ahead of the API. A step before any
+Netlify starts a build of `main` on every push, and the `ignore` command in `netlify.toml`
+cancels it, so the client goes live only through the hook build. A step before any
 hook (`scripts/ci/check-ci-passed.js`, #2552) fails unless the `CI` workflow concluded
 `success` for the dispatched commit (its push-event run); a failed, still-running or
 missing CI run stops the deploy before any hook fires, with no human approval needed.
@@ -260,8 +262,10 @@ the run; `worker_only` is refused because `main` moved.
 The workflow then triggers Render and waits for the web deploy at this commit to be live
 with `/api/health/readyz` reporting its SHA, then triggers the Netlify build. Render's
 auto-deploy is off (`render.yaml`, the API and the worker), so this workflow is the only
-automated path for Render and the API. Netlify's auto-deploy is not off, so `main`'s push
-build and the hook build this step starts can both build the same commit.
+automated path for Render and the API. Netlify's auto-deploy is not off, so a push to `main`
+starts a build of the same commit. The `ignore = "exit 0"` key in `netlify.toml`'s production
+context cancels that build, and `ignore` never cancels a build hook's build, so the hook build
+this step starts is the only client build that publishes.
 
 After the client build hook, the `Wait for production client deploy` step runs
 `scripts/ci/wait-for-netlify-deploy.js`, because the hook's 200 means Netlify accepted the
