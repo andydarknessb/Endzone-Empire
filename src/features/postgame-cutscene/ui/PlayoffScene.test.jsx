@@ -57,7 +57,7 @@ describe('PlayoffScene', () => {
   });
 
   afterEach(() => {
-    getContext.mockRestore();
+    jest.restoreAllMocks(); // the canvas stub and any render spy, even when an assertion failed
     jest.useRealTimers();
   });
 
@@ -163,7 +163,6 @@ describe('PlayoffScene', () => {
     advance(16);
     expect(caption()).toHaveTextContent('SEASON OVER');
     expect(caption()).toHaveTextContent('LOST TO THEIRS 1 112.4 TO 98.6');
-    renderSpy.mockRestore();
   });
 
   test.each(['advanced', 'champion', 'eliminated', 'runnerUp'])(
