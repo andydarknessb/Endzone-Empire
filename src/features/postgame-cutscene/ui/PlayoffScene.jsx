@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { LAYOUTS, SCENES, DONE_MS } from '../playoff/art';
-import { resultSentence } from '../model/plan';
+import { resultSentence, resultWord } from '../model/plan';
 import { kitForTeam } from '../model/teamKit';
 import './PlayoffScene.css';
 
@@ -28,14 +28,12 @@ function captionOf(item) {
   const me = TEAM(item.me);
   const opp = TEAM(item.opponent);
   const score = `${item.me.score} TO ${item.opponent.score}`;
-  if (item.playoffScene === 'advanced') {
-    return { title: `ON TO THE ${item.round.next.toUpperCase()}`, detail: `${me} BEAT ${opp} ${score}` };
-  }
   if (item.playoffScene === 'champion') {
     return { title: `${item.leagueName.toUpperCase()} CHAMPIONS`, detail: `${item.season} · ${score}` };
   }
-  if (item.playoffScene === 'eliminated') return { title: 'SEASON OVER', detail: `LOST TO ${opp} ${score}` };
-  return { title: 'RUNNER-UP', detail: `LOST THE FINAL TO ${opp} ${score}` };
+  if (item.playoffScene === 'advanced') return { title: resultWord(item), detail: `${me} BEAT ${opp} ${score}` };
+  if (item.playoffScene === 'eliminated') return { title: resultWord(item), detail: `LOST TO ${opp} ${score}` };
+  return { title: resultWord(item), detail: `LOST THE FINAL TO ${opp} ${score}` };
 }
 
 function statusOf(item) {
@@ -106,12 +104,15 @@ function PlayoffScene({ cutscene, sfx, onDone }) {
         role="img"
         aria-label={resultSentence(cutscene)}
       />
-      {captioned && (
-        <div className="playoff-caption" data-testid="playoff-caption">
-          <div className="playoff-caption-title">{caption.title}</div>
-          <div className="playoff-caption-detail">{caption.detail}</div>
-        </div>
-      )}
+      {/* The slot is always there, so the caption landing does not move the canvas. */}
+      <div className="playoff-caption-slot">
+        {captioned && (
+          <div className="playoff-caption" data-testid="playoff-caption">
+            <div className="playoff-caption-title">{caption.title}</div>
+            <div className="playoff-caption-detail">{caption.detail}</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

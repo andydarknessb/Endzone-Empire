@@ -10,7 +10,6 @@
   box-sizing: border-box;
   padding: 16px;
   overflow: hidden;
-  color: #fcfcfc;
   text-align: center;
 }
 
@@ -21,11 +20,13 @@
   line-height: 1.3;
 }
 
-.playoff-caption-title {
-  color: #ffd23f;
+.playoff-caption-slot {
+  width: 100%;
+  min-height: 4.5em;
 }
 
-/* The canvas keeps its 16:9 or 9:16 stage; the height left for it is the viewport less the text. */
+/* The canvas keeps its 16:9 or 9:16 stage. The height left for it is the viewport
+   less the status and caption (about 180px at phone width); dvh where the browser has it. */
 .playoff-canvas {
   display: block;
   max-width: 100%;
@@ -34,9 +35,11 @@
 }
 
 .playoff-canvas--wide {
-  width: min(100%, calc((100vh - 120px) * 16 / 9));
+  width: min(100%, calc((100vh - 180px) * 16 / 9));
+  width: min(100%, calc((100dvh - 180px) * 16 / 9));
 }
 
 .playoff-canvas--portrait {
-  width: min(100%, calc((100vh - 120px) * 9 / 16));
+  width: min(100%, calc((100vh - 180px) * 9 / 16));
+  width: min(100%, calc((100dvh - 180px) * 9 / 16));
 }
