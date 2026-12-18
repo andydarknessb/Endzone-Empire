@@ -102,8 +102,9 @@ fail on the next schema-creating migration.
 4. In Netlify, import the same repository. The checked-in settings use `npm run build`
    and publish `build/`. Set the four client variables above. Leave automatic deploys on:
    the `ignore` key in `netlify.toml` cancels push builds of `main`. Create the production
-   build hook (Build & deploy > Build hooks) before the first release: it is the only build
-   that publishes. Each manual release POSTs it (see Repeat manual deploy and rollback).
+   build hook (Build & deploy > Build hooks) and POST it once to publish the first client
+   build, before the smoke test in step 5: it is the only build that publishes. Each manual
+   release POSTs it (see Repeat manual deploy and rollback).
 5. Record the assigned hostname: `<site-name>.netlify.app`. Add it temporarily to
    Render's `CLIENT_ORIGINS`, redeploy Render, and smoke-test login plus a live page at
    the Netlify URL.
