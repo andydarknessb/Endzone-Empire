@@ -1770,7 +1770,9 @@ is final, shown on the Manager's next visit to Home whatever the day, and
 expires at the league's next first Kickoff (for a season's last week, one week
 after that week's last Kickoff). It is seen once across every device the
 Manager uses, counted from the moment it starts, skipped or not; a later stat
-correction never replays or reverses it. It carries the Team identity of both
+correction never replays or reverses it. A Playoff result push tap is the one
+exception: it plays that Matchup's cutscene again even when seen, until it
+expires (ADR 0052, amended). It carries the Team identity of both
 sides, the scores and, for a regular-season Matchup, the Record; a playoff
 Matchup carries no Record. A level non-consolation playoff Matchup is a win for
 its home Team (the home Team tiebreak) and a loss for its away Team.

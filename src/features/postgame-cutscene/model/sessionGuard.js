@@ -25,8 +25,11 @@ export function recordStartedIds(ids) {
   }
 }
 
-/** The list without the Matchups already started this session. */
-export function withoutStarted(cutscenes) {
+/**
+ * The list without the Matchups already started this session, except `keepId`
+ * (the Matchup a Playoff result tap named: it plays again until it expires).
+ */
+export function withoutStarted(cutscenes, keepId) {
   const started = new Set(readStartedIds());
-  return cutscenes.filter((c) => !started.has(Number(c.matchupId)));
+  return cutscenes.filter((c) => !started.has(Number(c.matchupId)) || Number(c.matchupId) === Number(keepId));
 }

@@ -12,8 +12,8 @@ jest.mock('../../../api/apiClient', () => ({
 }));
 
 let latest;
-function Probe() {
-  latest = usePostgameCutscenes();
+function Probe({ matchupId }) {
+  latest = usePostgameCutscenes(matchupId);
   return <span data-testid="count">{latest.cutscenes.length}</span>;
 }
 
@@ -50,6 +50,15 @@ test('Matchups already started this session are filtered out of the list', async
   apiClient.get.mockResolvedValue({ data: { cutscenes: [{ matchupId: 1 }, { matchupId: 2 }, { matchupId: 3 }] } });
   render(<Probe />);
   await waitFor(() => expect(latest.cutscenes.map((c) => c.matchupId)).toEqual([1, 3]));
+});
+
+test('a Playoff result tap asks for its Matchup and keeps that item though the session guard lists it', async () => {
+  recordStartedIds([7, 9]);
+  apiClient.get.mockResolvedValue({ data: { cutscenes: [{ matchupId: 7 }, { matchupId: 8 }, { matchupId: 9 }] } });
+  render(<Probe matchupId="7" />);
+  await waitFor(() => expect(latest.cutscenes.map((c) => c.matchupId)).toEqual([7, 8]));
+  expect(apiClient.get).toHaveBeenCalledWith('/api/user/postgame-cutscenes?matchupId=7');
+  expect(latest.settled).toBe(true);
 });
 
 test('a response arriving after unmount is dropped', async () => {

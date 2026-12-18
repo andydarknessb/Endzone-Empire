@@ -2,6 +2,7 @@ import React, {
   useState, useEffect, useMemo, useRef, useCallback, Suspense,
 } from 'react';
 import { useSelector } from 'react-redux';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, useMediaQuery } from '@mui/material';
 import { ThemeProvider, useTheme } from '@mui/material/styles';
 import apiClient from '../../api/apiClient';
@@ -183,9 +184,32 @@ function UserPage() {
   // one pair is ever in the accessibility tree.
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
 
+  // A Playoff result push tap opens /user?cutscene=<matchup>&league=<league> (ADR 0052
+  // amendment, #3512). Read here, then removed from the URL so a reload never replays it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [push, setPush] = useState(() => ({
+    matchupId: searchParams.get('cutscene'),
+    leagueId: searchParams.get('league'),
+  }));
+  useEffect(() => {
+    if (!searchParams.has('cutscene') && !searchParams.has('league')) return;
+    setPush({ matchupId: searchParams.get('cutscene'), leagueId: searchParams.get('league') });
+    const next = new URLSearchParams(searchParams);
+    next.delete('cutscene');
+    next.delete('league');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   // The Postgame cutscenes due for this manager (ADR 0052): one read per Home
-  // mount, in parallel with the reads below; a failure renders nothing.
-  const { cutscenes: postgameCutscenes } = usePostgameCutscenes();
+  // mount, in parallel with the reads below; a failure renders nothing. A tap's
+  // Matchup is named in the read; when the list lacks it, its League's Bracket opens.
+  const { cutscenes: postgameCutscenes, settled: postgameSettled } = usePostgameCutscenes(push.matchupId);
+  useEffect(() => {
+    if (!push.matchupId || !push.leagueId || !postgameSettled) return;
+    if (postgameCutscenes.some((c) => Number(c.matchupId) === Number(push.matchupId))) return;
+    navigate(`/league/${push.leagueId}/bracket`, { replace: true });
+  }, [push, postgameSettled, postgameCutscenes, navigate]);
 
   const [myLeagues, setMyLeagues] = useState([]);
   const [loadingLeagues, setLoadingLeagues] = useState(true);
