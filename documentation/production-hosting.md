@@ -16,8 +16,7 @@ run concurrently.
 
 Configuration is checked in as `netlify.toml`, `render.yaml`, and `.node-version`.
 Both providers use Node 24. Render auto-deploys are disabled until CI/CD is added.
-Netlify sets `CI=false` for the CRA build because the current repository has existing
-hook-lint warnings; remove that override after the warning backlog is cleared.
+Netlify sets `CI = "true"` for the CRA build (`netlify.toml:6`).
 
 ## Environment variables
 
@@ -222,7 +221,8 @@ confirmed until these checks pass against public DNS; configuration alone is not
 
 For a release, merge/push the reviewed commit, manually deploy Render first, confirm
 `/api/health`, then manually trigger the Netlify build and run the smoke checks above.
-The API-first order keeps an older client talking to a backward-compatible newer API.
+The merge itself can put the client live ahead of the API: Netlify builds `main` on every
+push, and a build that succeeds publishes, before Render is touched (see Deploy automation).
 
 If the client fails, publish the prior successful production deploy from Netlify's
 Deploys page. If the server fails, use Render's Rollback action for the prior deploy.
@@ -234,7 +234,9 @@ down path and current data.
 
 `.github/workflows/deploy.yml` runs the release described above. It is
 `workflow_dispatch` only — Actions > Promote deployment > Run workflow, with
-`promote_production` checked — so nothing deploys on a push to `main`. A step before any
+`promote_production` checked — so the workflow does not deploy on a push to `main`.
+Netlify builds `main` on every push, and a build that succeeds publishes, so the client
+can go live ahead of the API. A step before any
 hook (`scripts/ci/check-ci-passed.js`, #2552) fails unless the `CI` workflow concluded
 `success` for the dispatched commit (its push-event run); a failed, still-running or
 missing CI run stops the deploy before any hook fires, with no human approval needed.
@@ -256,9 +258,22 @@ client are on the dispatched commit. In both states, dispatch Promote again from
 the run; `worker_only` is refused because `main` moved.
 
 The workflow then triggers Render and waits for the web deploy at this commit to be live
-with `/api/health/readyz` reporting its SHA, then triggers the Netlify build, preserving
-the API-first order. Render and Netlify auto-deploy stay off;
-this workflow is the only automated path.
+with `/api/health/readyz` reporting its SHA, then triggers the Netlify build. Render's
+auto-deploy is off (`render.yaml`, the API and the worker), so this workflow is the only
+automated path for Render and the API. Netlify's auto-deploy is not off, so `main`'s push
+build and the hook build this step starts can both build the same commit.
+
+After the client build hook, the `Wait for production client deploy` step runs
+`scripts/ci/wait-for-netlify-deploy.js`, because the hook's 200 means Netlify accepted the
+build, not that it went live. `worker_only` runs skip this step. The script polls Netlify's
+public deploy list every 15 seconds without a token and counts only production deploys of
+the promoted commit created at or after the hook POST less 60 seconds of clock skew; the
+newest of those decides. It passes when that deploy is `ready` with a `published_at`; a
+ready deploy without one keeps the step waiting. It fails on an `error` deploy within one
+poll, or when the 10-minute ceiling passes first. A failed step skips
+`Verify production readiness` and the two worker steps after it, so a red run stops
+before the readiness check and the worker deploy. Recovery is a `worker_only` re-dispatch,
+subject to the `main` checks above.
 
 Before the first run, configure in GitHub:
 
