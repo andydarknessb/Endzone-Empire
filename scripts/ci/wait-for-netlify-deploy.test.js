@@ -73,7 +73,7 @@ test('a production deploy of the sha built after the hook: building, then ready,
   assert.equal(h.polls(), 2);
 });
 
-test('an error production deploy fails the run within one poll, naming id, state and admin_url', async () => {
+test('an error production deploy fails the run within one poll, naming id, state and the deploy build-log link', async () => {
   const h = harness({ pages: [[deploy({ id: 'd-err', state: 'error' })]] });
   assert.equal(await run(h), 1);
   assert.equal(h.polls(), 1, 'failed fast: no sleep');

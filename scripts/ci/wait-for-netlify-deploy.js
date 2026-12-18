@@ -90,7 +90,7 @@ async function waitForNetlifyDeploy(opts, io = defaultIo()) {
     if (deploy) {
       last = deploy.state;
       if (deploy.state === 'ready' && deploy.published_at) {
-        log(`attempt ${attempt}: production deploy ${deploy.id} of ${sha} is ready`);
+        log(`attempt ${attempt}: production deploy ${deploy.id} of ${sha} is ready and published`);
         return 0;
       }
       if (deploy.state === 'error') {
