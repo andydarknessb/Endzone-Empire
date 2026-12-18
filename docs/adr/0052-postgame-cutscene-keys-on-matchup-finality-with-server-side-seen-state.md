@@ -66,3 +66,17 @@ inside that window carries no card and, once seen, never will; that gap is
 accepted rather than making the cutscene wait on the follow-up. Seen state,
 expiry, the `postgameCutscenes` opt-out and the Home-only mount are
 unchanged.
+
+## Amendment (2026-12-17, #3512)
+
+A Playoff result push tap is the one deep link into a Postgame cutscene; the
+Home-only mount above holds for every other entry. The tap opens
+`/user?cutscene={matchupId}&league={leagueId}`, and Home reads both parameters
+and removes them from the URL. Its list request names the Matchup
+(`?matchupId=`), and that Matchup's cutscene plays even when it was already
+seen, first in the list, until it expires. An unknown, foreign or expired
+Matchup adds nothing, and the opt-out still empties the list. When the list
+then holds no cutscene for that Matchup, Home opens the League's Bracket screen
+(`/league/{leagueId}/bracket`) instead, and that covers an expired cutscene and
+a Manager who has turned cutscenes off. Seen state, expiry and the opt-out are
+otherwise unchanged.

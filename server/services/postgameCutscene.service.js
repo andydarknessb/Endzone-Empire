@@ -7,7 +7,8 @@ const { homeAdvancesOnTie } = require('./seasonChampion');
  * Matchup is DUE when the Matchup is `final`, they hold a Team in it, no
  * `postgame_cutscene_views` row of theirs exists for it, and it has not
  * expired. Seen is a fact of the account, not of a browser, so it plays once
- * across every device.
+ * across every device, except the one Matchup a Playoff result push names
+ * (`focusMatchupId`, ADR 0052 amendment), which is due again until it expires.
  *
  * Expiry needs no column (see expiryOf): the last Kickoff of the week after
  * the Matchup's, else its last Kickoff plus 7 days. Scores are read live: a later stat correction
@@ -211,9 +212,11 @@ async function cutscenesWanted({ userId, db }) {
 /**
  * The viewer's Postgame cutscenes that are due at `now`, sorted by league
  * name, then league id (then week and Matchup id). One batched read per
- * table across every league the viewer is in.
+ * table across every league the viewer is in. `focusMatchupId` (a Playoff
+ * result push tap, ADR 0052 amendment) is the one Matchup that plays even when
+ * seen, and comes first; it still expires and still has to be the viewer's.
  */
-async function listDue({ userId, now, db }) {
+async function listDue({ userId, now, db, focusMatchupId }) {
   if (!(await cutscenesWanted({ userId, db }))) return [];
 
   const leagues = await homeStatus.listMyLeagues(db, userId);
@@ -260,7 +263,7 @@ async function listDue({ userId, now, db }) {
   const nowMs = new Date(now).getTime();
 
   const due = candidates.filter(({ row, league }) => {
-    if (seenIds.has(Number(row.id))) return false;
+    if (seenIds.has(Number(row.id)) && Number(row.id) !== focusMatchupId) return false;
     const expiry = expiryOf({ league, matchup: row, kickoffs });
     return expiry === null || nowMs < expiry;
   });
@@ -328,7 +331,8 @@ async function listDue({ userId, now, db }) {
   });
 
   return items.sort((a, b) =>
-    String(a.leagueName).localeCompare(String(b.leagueName))
+    Number(b.matchupId === focusMatchupId) - Number(a.matchupId === focusMatchupId)
+    || String(a.leagueName).localeCompare(String(b.leagueName))
     || a.leagueId - b.leagueId
     || a.week - b.week
     || a.matchupId - b.matchupId);
