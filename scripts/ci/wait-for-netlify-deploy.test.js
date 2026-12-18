@@ -11,7 +11,8 @@ const OTHER = 'sha-old-7654321';
 const HOOK_AT = Date.parse('2026-12-17T12:30:00Z');
 const AFTER = '2026-12-17T12:30:20Z';
 const BEFORE = '2026-12-17T12:12:00Z';
-const ADMIN_URL = 'https://app.netlify.com/sites/endzone/deploys/fixture';
+const PUBLISHED = '2026-12-17T12:31:00Z';
+const ADMIN_URL = 'https://app.netlify.com/projects/endzone';
 
 const deploy = (overrides) => ({
   id: 'd-1',
@@ -19,6 +20,7 @@ const deploy = (overrides) => ({
   context: 'production',
   commit_ref: WANT,
   created_at: AFTER,
+  published_at: null,
   admin_url: ADMIN_URL,
   deploy_url: 'https://fixture--endzone.netlify.app',
   ...overrides,
@@ -66,19 +68,19 @@ function run(h, extra = {}) {
 }
 
 test('a production deploy of the sha built after the hook: building, then ready, exits 0', async () => {
-  const h = harness({ pages: [[deploy({ state: 'building' })], [deploy({ state: 'ready' })]] });
+  const h = harness({ pages: [[deploy({ state: 'building' })], [deploy({ state: 'ready', published_at: PUBLISHED })]] });
   assert.equal(await run(h), 0);
   assert.equal(h.polls(), 2);
 });
 
-test('an error production deploy fails the run within one poll, naming id, state and admin_url', async () => {
+test('an error production deploy fails the run within one poll, naming id, state and the deploy build-log link', async () => {
   const h = harness({ pages: [[deploy({ id: 'd-err', state: 'error' })]] });
   assert.equal(await run(h), 1);
   assert.equal(h.polls(), 1, 'failed fast: no sleep');
   const text = h.logs.join('\n');
   assert.match(text, /d-err/);
   assert.match(text, /error/);
-  assert.ok(text.includes(ADMIN_URL));
+  assert.ok(text.includes(`${ADMIN_URL}/deploys/d-err`), 'links the deploy, not the site');
   assert.ok(text.includes(`of ${WANT}`), 'names the commit the deploy was built from');
 });
 
@@ -94,31 +96,47 @@ test('a deploy that stays building to the ceiling exits 1, naming the last state
   assert.ok(h.logs.some((l) => /ceiling/i.test(l) && /building/.test(l)));
 });
 
+test('a ready deploy without published_at keeps waiting and fails at the ceiling', async () => {
+  const h = harness({ pages: [[deploy({ id: 'd-locked', state: 'ready', published_at: null })]], ceilingMs: 30000 });
+  assert.equal(await run(h), 1);
+  assert.ok(h.polls() > 1, 'kept polling');
+  assert.ok(h.logs.some((l) => /d-locked/.test(l) && /ready but not published/.test(l)));
+  assert.ok(h.logs.some((l) => /ceiling/i.test(l) && l.includes('ready (not published)')));
+});
+
+test('a ready deploy that gains published_at on a later poll exits 0', async () => {
+  const h = harness({
+    pages: [[deploy({ state: 'ready', published_at: null })], [deploy({ state: 'ready', published_at: PUBLISHED })]],
+  });
+  assert.equal(await run(h), 0);
+  assert.equal(h.polls(), 2);
+});
+
 test('an error of the sha from before the hook does not fail a later ready rebuild', async () => {
   const early = deploy({ id: 'd-early', state: 'error', created_at: BEFORE });
-  const h = harness({ pages: [[early], [deploy({ id: 'd-late', state: 'ready' }), early]] });
+  const h = harness({ pages: [[early], [deploy({ id: 'd-late', state: 'ready', published_at: PUBLISHED }), early]] });
   assert.equal(await run(h), 0);
   assert.equal(h.polls(), 2);
 });
 
 test('a ready production deploy of another sha does not end the wait', async () => {
-  const h = harness({ pages: [[deploy({ commit_ref: OTHER, state: 'ready' })]], ceilingMs: 30000 });
+  const h = harness({ pages: [[deploy({ commit_ref: OTHER, state: 'ready', published_at: PUBLISHED })]], ceilingMs: 30000 });
   assert.equal(await run(h), 1);
 });
 
 test('a ready deploy-preview of the sha does not end the wait', async () => {
-  const h = harness({ pages: [[deploy({ context: 'deploy-preview', state: 'ready' })]], ceilingMs: 30000 });
+  const h = harness({ pages: [[deploy({ context: 'deploy-preview', state: 'ready', published_at: PUBLISHED })]], ceilingMs: 30000 });
   assert.equal(await run(h), 1);
 });
 
 test('a transient HTTP error or malformed body is one spent poll, not the verdict', async () => {
-  const h = harness({ pages: ['HTTP500', 'MALFORMED', [deploy({ state: 'ready' })]] });
+  const h = harness({ pages: ['HTTP500', 'MALFORMED', [deploy({ state: 'ready', published_at: PUBLISHED })]] });
   assert.equal(await run(h), 0);
   assert.equal(h.polls(), 3);
 });
 
 test('polls the site deploys list with per_page and sends no Authorization header', async () => {
-  const h = harness({ pages: [[deploy({ state: 'ready' })]] });
+  const h = harness({ pages: [[deploy({ state: 'ready', published_at: PUBLISHED })]] });
   await run(h);
   assert.equal(h.calls[0].url, `https://api.netlify.com/api/v1/sites/${SITE_ID}/deploys?per_page=20`);
   assert.doesNotMatch(JSON.stringify(h.calls[0].opts ?? {}), /authorization/i);
@@ -155,7 +173,7 @@ test('main: --sha is required', async () => {
 });
 
 test('main: parses --since, --site and the ceiling, and returns the poll exit code', async () => {
-  const h = harness({ pages: [[deploy({ state: 'ready' })]] });
+  const h = harness({ pages: [[deploy({ state: 'ready', published_at: PUBLISHED })]] });
   const code = await main({
     argv: ['--sha', WANT, '--since', String(HOOK_AT), '--site', 'site-x', '--ceiling-ms', '600000', '--interval-ms', '15000'],
     env: {},
