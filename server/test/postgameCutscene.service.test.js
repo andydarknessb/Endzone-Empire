@@ -66,6 +66,7 @@ function fakeFor(world) {
     [/FROM "matchups" WHERE "id"/, (text, params) => ({ rows: world.matchups.filter((m) => m.id === params[0]) })],
     [/FROM "postgame_cutscene_views"/, () => ({ rows: world.seen })],
     [/FROM "nfl_games"/, () => ({ rows: world.nflGames })],
+    [/FROM "playoff_seeds"/, () => ({ rows: world.playoffSeeds || [] })],
     [/FROM "trophies"/, () => ({ rows: world.trophies || [] })],
     [/FROM "league_analytics"/, () => ({ rows: world.narratives || [] })],
     [/FROM "lineup_overrides"/, () => ({ rows: world.calledShots || [] })],
@@ -94,6 +95,10 @@ test('a final, unseen Matchup is due, shaped exactly as the wire contract', asyn
     standing: { rank: 1, of: 3 },
     awards: [],
     narrative: null,
+    playoffScene: null,
+    consolation: false,
+    round: null,
+    seed: null,
   }]);
 });
 
@@ -318,6 +323,78 @@ test('#3308 an equal consolation playoff score stays a tie', async () => {
   world.matchups[3] = matchup(904, 4, 248, 488, '100.00', '100.00', { is_playoff: true, is_consolation: true });
   const [item] = (await listDue(world)).cutscenes;
   assert.equal(item.outcome, 'tie');
+});
+
+// #3513: a four-Team bracket after four regular-season weeks (playoff_teams 4, so the final is week 6).
+// Seeds: 488 is 1, the viewer's Team 248 is 2, 500 is 3, 600 is 4. The viewer's other matchups are seen.
+const bracketWorld = (playoffMatchups) => {
+  const world = baseWorld();
+  world.leagues = [{ ...world.leagues[0], current_week: 6, regular_season_weeks: 4, playoff_teams: 4 }];
+  world.teams.push(team(600, 'Fourth Estate'));
+  world.seen = [901, 902, 903, 904].map((matchup_id) => ({ matchup_id }));
+  world.matchups = [...world.matchups, ...playoffMatchups];
+  world.playoffSeeds = [[488, 1], [248, 2], [500, 3], [600, 4]]
+    .map(([team_id, seed]) => ({ league_id: 71, season: 2026, team_id, seed }));
+  return world;
+};
+const sceneOf = async (world) => (await listDue(world)).cutscenes[0];
+
+test('a semifinal win plays Advanced, names the round Semifinals with the Final next, and carries the seed', async () => {
+  const item = await sceneOf(bracketWorld([matchup(907, 5, 248, 500, '120.00', '100.00', { is_playoff: true })]));
+  assert.equal(item.playoffScene, 'advanced');
+  assert.deepEqual(item.round, { name: 'Semifinals', next: 'Final' });
+  assert.equal(item.seed, 2);
+  assert.equal(item.outcome, 'win');
+});
+
+test('a semifinal loss plays Eliminated', async () => {
+  const item = await sceneOf(bracketWorld([matchup(907, 5, 248, 500, '100.00', '120.00', { is_playoff: true })]));
+  assert.equal(item.playoffScene, 'eliminated');
+  assert.equal(item.outcome, 'loss');
+});
+
+test('a final win plays Champion, and the Final has no round after it', async () => {
+  const item = await sceneOf(bracketWorld([matchup(907, 6, 248, 488, '110.00', '100.00', { is_playoff: true })]));
+  assert.equal(item.playoffScene, 'champion');
+  assert.deepEqual(item.round, { name: 'Final', next: null });
+  assert.equal(item.seed, 2);
+});
+
+test('a final loss plays Runner-up', async () => {
+  const item = await sceneOf(bracketWorld([matchup(907, 6, 248, 488, '100.00', '110.00', { is_playoff: true })]));
+  assert.equal(item.playoffScene, 'runnerUp');
+});
+
+test('a level final is Champion for the home Team and Runner-up for the away Team', async () => {
+  const home = await sceneOf(bracketWorld([matchup(907, 6, 248, 488, '100.00', '100.00', { is_playoff: true })]));
+  assert.equal(home.playoffScene, 'champion');
+  const away = await sceneOf(bracketWorld([matchup(907, 6, 488, 248, '100.00', '100.00', { is_playoff: true })]));
+  assert.equal(away.playoffScene, 'runnerUp');
+});
+
+test('an early round of an eight-Team bracket is Round n, with the Semifinals next', async () => {
+  const world = bracketWorld([matchup(907, 5, 248, 500, '120.00', '100.00', { is_playoff: true })]);
+  world.leagues = [{ ...world.leagues[0], playoff_teams: 8 }];
+  const item = await sceneOf(world);
+  assert.equal(item.playoffScene, 'advanced');
+  assert.deepEqual(item.round, { name: 'Round 1', next: 'Semifinals' });
+});
+
+test('a consolation Matchup keeps WIN or LOSS, with no scene, round or seed', async () => {
+  const item = await sceneOf(bracketWorld([matchup(907, 5, 248, 500, '120.00', '100.00', { is_playoff: true, is_consolation: true })]));
+  assert.equal(item.playoffScene, null);
+  assert.equal(item.consolation, true);
+  assert.equal(item.outcome, 'win');
+  assert.equal(item.round, null);
+  assert.equal(item.seed, null);
+});
+
+test('a regular-season Matchup has no scene, round or seed, and is not consolation', async () => {
+  const [item] = (await listDue(baseWorld())).cutscenes;
+  assert.equal(item.playoffScene, null);
+  assert.equal(item.consolation, false);
+  assert.equal(item.round, null);
+  assert.equal(item.seed, null);
 });
 
 test('the preference off returns an empty list without reading the league', async () => {

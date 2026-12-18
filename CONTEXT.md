@@ -1770,11 +1770,16 @@ is final, shown on the Manager's next visit to Home whatever the day, and
 expires at the league's next first Kickoff (for a season's last week, one week
 after that week's last Kickoff). It is seen once across every device the
 Manager uses, counted from the moment it starts, skipped or not; a later stat
-correction never replays or reverses it. It carries the Team identity of both
+correction never replays or reverses it. A Playoff result push tap is the one
+exception: it plays that Matchup's cutscene again even when seen, until it
+expires (ADR 0052, amended). It carries the Team identity of both
 sides, the scores and, for a regular-season Matchup, the Record; a playoff
 Matchup carries no Record. A level non-consolation playoff Matchup is a win for
-its home Team (the home Team tiebreak) and a loss for its away Team. A Manager
-with several Teams is owed one per Team.
+its home Team (the home Team tiebreak) and a loss for its away Team.
+A non-consolation playoff Matchup plays a playoff scene instead of WIN or LOSS:
+Advanced for a win before the final, Champion for a win in the final, Eliminated
+for a loss before the final, Runner-up for a loss in the final. A Consolation
+Matchup keeps WIN and LOSS. A Manager with several Teams is owed one per Team.
 After the result it closes with one card naming the Team's Trophies for
 the week and its Called shot result, read from the records written at
 Advance week (ADR 0052, amended). Distinct from the touchdown cutscene (one
@@ -1826,7 +1831,7 @@ A notification delivered to a Manager's phone, tablet or desktop through the
 browser's push service, whether the app is open or not. A home-screen install
 receives the same alert as a browser tab; on iOS only a home-screen install
 can receive one. Every Push alert has a kind: Injury alert, Score update, Big
-play, close matchup, IR action, Lineup reminder, Advance reminder, Pick'em
+play, close matchup, IR action, Lineup reminder, Advance reminder, Playoff result, Pick'em
 reminder, waiver results, trade offer, draft reminder, the draft starting, or
 the Test alert.
 Each kind has its own per-Manager preference (the Test alert none), its own
@@ -1903,6 +1908,9 @@ Kickoff if the week is still not advanced. At most two per League and week,
 never to a Manager who is not a Commissioner, and never for a pick'em-only
 League, whose week advances on the NFL calendar. It carries no Banter.
 _Avoid_: advance alert, advance nudge, commissioner alert
+
+**Playoff result**:
+A Playoff result is sent at Advance week to the Manager of each Team in a just-settled playoff Matchup outside the Consolation bracket; tapping it plays that Matchup's Postgame cutscene.
 
 **Test alert**:
 A Push alert a Manager sends to their own devices from Notification Settings,

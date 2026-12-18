@@ -48,24 +48,40 @@ async function loadPlayerIdsByExternalId(client, athleteIds) {
 }
 
 /**
- * #3422: the newest `player_depth_chart` row of each player (`{ teamCode, capturedDate }`), one query for the
- * unit's transaction. `captured_date` is read as its `YYYY-MM-DD` text so no driver date parsing is involved.
+ * #3422: the newest `player_depth_chart` row of each player (`{ teamCode, capturedDate, clubCapturedDate }`), and
+ * #3426: beside it the latest capture of that row's club (`clubCapturedDate`), read in its own query with the clubs as
+ * its parameter. `captured_date` is read as its `YYYY-MM-DD` text so no driver date parsing is involved.
+ * `clubLatest` is keyed by the raw `player_depth_chart.team_code` on purpose (CONTEXT.md **Team code**): both sides of
+ * that lookup hold one writer's raw spelling. The single writer is `applyDepthChartUnit`, the partner: it stores the
+ * `teamCode` that `normalizeDepthChart` stamps from `ESPN_TEAM_NUMERIC_ID`'s keys, which the player rows read as well.
  */
 async function loadLatestDepthCharts(client, playerIds) {
   if (playerIds.length === 0) return new Map();
-  const result = await client.query(
+  const playerRows = await client.query(
     `SELECT DISTINCT ON ("player_id") "player_id", "team_code", to_char("captured_date", 'YYYY-MM-DD') AS "captured_date"
      FROM "player_depth_chart" WHERE "player_id" = ANY($1::int[])
      ORDER BY "player_id", "captured_date" DESC`,
     [playerIds]
   );
-  return new Map(result.rows.map((r) => [r.player_id, { teamCode: r.team_code, capturedDate: r.captured_date }]));
+  if (playerRows.rows.length === 0) return new Map();
+  const clubRows = await client.query(
+    `SELECT "team_code", to_char(MAX("captured_date"), 'YYYY-MM-DD') AS "captured_date"
+     FROM "player_depth_chart" WHERE "team_code" = ANY($1::text[]) GROUP BY "team_code"`,
+    [[...new Set(playerRows.rows.map((r) => r.team_code))]]
+  );
+  const clubLatest = new Map(clubRows.rows.map((r) => [r.team_code, r.captured_date]));
+  return new Map(playerRows.rows.map((r) => [r.player_id, {
+    teamCode: r.team_code,
+    capturedDate: r.captured_date,
+    clubCapturedDate: clubLatest.get(r.team_code),
+  }]));
 }
 
 /**
  * #3422 (ADR 0041 amendment): the club each ESPN practice-squad athlete in `rows` moves to Active on, keyed by ESPN
  * athlete id. Empty without an nflverse snapshot, and the depth chart is read only when a practice-squad athlete
- * has a stored player row. `playerIdOf(athleteId)` resolves our `players.id`.
+ * has a stored player row; `loadLatestDepthCharts` then issues two statements, the newest row of each player and each
+ * club's latest capture. `playerIdOf(athleteId)` resolves our `players.id`.
  */
 async function practiceSquadMovesToActive(client, rows, { playerIdOf, nflverse, now }) {
   const moves = new Map();

@@ -760,8 +760,10 @@ function kcTransport(kc) {
   return { get: async (url) => (KC_ROSTER_URL.test(url) ? kc : emptyRoster) };
 }
 
-/** Runs the roster-status sync with nflverse ACT for Singletary on `actTeam` and his newest depth chart on `depthTeam` at `depthDate`. */
-async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthDate = '2026-12-15' }) {
+/** Runs the roster-status sync with nflverse ACT for Singletary on `actTeam` and his newest depth chart on `depthTeam` at `depthDate`.
+ * `clubDate` is that club's latest capture (#3426), the day of his row unless a case says otherwise. */
+async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthDate = '2026-12-15', clubDate = depthDate }) {
+  const clubParams = [];
   nflverseSync.fetchWeeklyRostersLastUpdated.mock.mockImplementation(async () => '2026-12-15 08:00:00 EST');
   nflverseSync.fetchWeeklyRostersForSeason.mock.mockImplementation(async () => [
     { week: '6', status: 'ACT', espn_id: String(SINGLETARY_ID), team: actTeam },
@@ -772,6 +774,11 @@ async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthD
     [/AS "season"/, () => ({ rows: [{ season: 2026 }] })],
     [PLAYERS_BY_EXTERNAL_ID, (text, params) => ({ rows: params[0].map((id) => ({ id: id + 1000, external_id: id })) })],
     [/FROM "nfl_games"/, () => ({ rows: [] })],
+    // #3426: the club's latest capture, read with the club's team codes as its one parameter; listed before the rule below.
+    [/FROM "player_depth_chart" WHERE "team_code" = ANY\(/, (text, params) => {
+      clubParams.push(params[0]);
+      return { rows: params[0].map((team) => ({ team_code: team, captured_date: clubDate })) };
+    }, 'client'],
     [/FROM "player_depth_chart"/, (text, params) => ({ rows: [{ player_id: params[0][0], team_code: depthTeam, captured_date: depthDate }] }), 'client'],
     [insert('player_nfl_roster_status'), (text, params) => { written = params; return { rowCount: params[0].length }; }],
     [insert('data_sync_runs'), () => ({ rows: [{ id: 1 }] })],
@@ -780,7 +787,7 @@ async function runSingletary(t, { kc, actTeam = 'NYG', depthTeam = 'NYG', depthD
   const result = await runRosterStatusSync({ now: new Date('2026-12-15T14:00:00Z'), transport: kcTransport(kc) });
   const [playerIds, teamCodes, statuses] = written;
   const at = playerIds.indexOf(SINGLETARY_ID + 1000);
-  return { result, status: statuses[at], team: teamCodes[at] };
+  return { result, status: statuses[at], team: teamCodes[at], clubParams };
 }
 
 test('runRosterStatusSync (#3422): ESPN practice squad on KC, nflverse ACT on NYG, fresh NYG depth chart -> active on NYG, counted', async (t) => {
@@ -805,4 +812,17 @@ test('runRosterStatusSync (#3422): an ESPN reserve row with the same nflverse an
   const { result, status, team } = await runSingletary(t, { kc: kcRoster('injuredReserveOrOut') });
   assert.deepEqual([status, team], ['reserve', 'KC']);
   assert.equal(result.results[0].nflverseActive, 0);
+});
+
+test('runRosterStatusSync (#3426): his row a day older than NYG\'s latest capture (cut after it) leaves ESPN practice squad on KC', async (t) => {
+  const cut = await runSingletary(t, { kc: kcRoster('practiceSquad'), depthDate: '2026-12-14', clubDate: '2026-12-15' });
+  assert.deepEqual([cut.status, cut.team], ['practice_squad', 'KC']);
+  assert.equal(cut.result.results[0].nflverseActive, 0);
+  assert.deepEqual(cut.clubParams, [['NYG']], 'the club read names NYG only');
+});
+
+test('runRosterStatusSync (#3426): NYG\'s latest capture also yesterday (today\'s has not run) -> active on NYG', async (t) => {
+  const { result, status, team } = await runSingletary(t, { kc: kcRoster('practiceSquad'), depthDate: '2026-12-14', clubDate: '2026-12-14' });
+  assert.deepEqual([status, team], ['active', 'NYG']);
+  assert.equal(result.results[0].nflverseActive, 1);
 });

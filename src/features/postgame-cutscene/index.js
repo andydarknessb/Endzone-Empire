@@ -3,8 +3,9 @@
  * full-screen result a manager sees the first time they open Home after a week
  * is final. Home composes it from this index only.
  *
- *   - `usePostgameCutscenes()` fetches the due list once per mount of the caller
- *     and returns `{ cutscenes }`; a failed fetch is an empty list.
+ *   - `usePostgameCutscenes(matchupId?)` fetches the due list once per mount of the
+ *     caller (again when a Playoff result tap names a Matchup) and returns
+ *     `{ cutscenes, settled }`; a failed fetch is an empty list.
  *   - `PostgameCutscenes` renders nothing for an empty list, and otherwise
  *     lazy-loads the one chunk holding the title card, the queue, the scenes and
  *     (later) the audio.

@@ -7,7 +7,8 @@ const { homeAdvancesOnTie } = require('./seasonChampion');
  * Matchup is DUE when the Matchup is `final`, they hold a Team in it, no
  * `postgame_cutscene_views` row of theirs exists for it, and it has not
  * expired. Seen is a fact of the account, not of a browser, so it plays once
- * across every device.
+ * across every device, except the one Matchup a Playoff result push names
+ * (`focusMatchupId`, ADR 0052 amendment), which is due again until it expires.
  *
  * Expiry needs no column (see expiryOf): the last Kickoff of the week after
  * the Matchup's, else its last Kickoff plus 7 days. Scores are read live: a later stat correction
@@ -62,6 +63,27 @@ function outcomeOf(mine, theirs, { advancesOnTie, home }) {
   if (mine < theirs) return 'loss';
   if (advancesOnTie) return home ? 'win' : 'loss';
   return 'tie';
+}
+
+/**
+ * Pure (#3513): the playoff scene a Matchup plays instead of WIN or LOSS, or
+ * null. Only a non-consolation playoff Matchup has one: Advanced or Eliminated
+ * before the League's last playoff week, Champion or Runner-up in it.
+ */
+function playoffSceneOf({ outcome, isPlayoff, isConsolation, week, lastPlayoffWeek }) {
+  if (!isPlayoff || isConsolation) return null;
+  const final = Number(week) === Number(lastPlayoffWeek);
+  if (outcome === 'win') return final ? 'champion' : 'advanced';
+  if (outcome === 'loss') return final ? 'runnerUp' : 'eliminated';
+  return null;
+}
+
+// The Bracket screen's round names (LeagueBracketPage's roundName): the last
+// round is the Final, the one before it the Semifinals.
+function roundName(round, count) {
+  if (round === count) return 'Final';
+  if (round === count - 1) return 'Semifinals';
+  return `Round ${round}`;
 }
 
 const awardKey = (leagueId, season, week, teamId) => `${leagueId}:${season}:${week}:${teamId}`;
@@ -165,6 +187,19 @@ async function loadNarratives(db, due) {
   return byMatchup;
 }
 
+/** The Playoff seeds of the due Matchups' seasons, keyed league:season:team (#3513). */
+async function loadPlayoffSeeds(db, due) {
+  const { rows } = await db.query(
+    `SELECT "league_id", "season", "team_id", "seed" FROM "playoff_seeds"
+     WHERE "league_id" = ANY($1) AND "season" = ANY($2)`,
+    [
+      [...new Set(due.map(({ league }) => Number(league.id)))],
+      [...new Set(due.map(({ row }) => Number(row.season)))],
+    ]
+  );
+  return new Map(rows.map((r) => [`${Number(r.league_id)}:${Number(r.season)}:${Number(r.team_id)}`, r.seed]));
+}
+
 /** The viewer's `postgameCutscenes` preference; opt-out, so unset is on. */
 async function cutscenesWanted({ userId, db }) {
   const result = await db.query(
@@ -177,9 +212,11 @@ async function cutscenesWanted({ userId, db }) {
 /**
  * The viewer's Postgame cutscenes that are due at `now`, sorted by league
  * name, then league id (then week and Matchup id). One batched read per
- * table across every league the viewer is in.
+ * table across every league the viewer is in. `focusMatchupId` (a Playoff
+ * result push tap, ADR 0052 amendment) is the one Matchup that plays even when
+ * seen, and comes first; it still expires and still has to be the viewer's.
  */
-async function listDue({ userId, now, db }) {
+async function listDue({ userId, now, db, focusMatchupId }) {
   if (!(await cutscenesWanted({ userId, db }))) return [];
 
   const leagues = await homeStatus.listMyLeagues(db, userId);
@@ -226,14 +263,17 @@ async function listDue({ userId, now, db }) {
   const nowMs = new Date(now).getTime();
 
   const due = candidates.filter(({ row, league }) => {
-    if (seenIds.has(Number(row.id))) return false;
+    if (seenIds.has(Number(row.id)) && Number(row.id) !== focusMatchupId) return false;
     const expiry = expiryOf({ league, matchup: row, kickoffs });
     return expiry === null || nowMs < expiry;
   });
 
   const awardsByKey = due.length > 0 ? await loadAwards(db, due) : new Map();
   const narrativeByMatchup = due.length > 0 ? await loadNarratives(db, due) : new Map();
-  const { computeStandings } = require('./season.service');
+  const seedByTeam = due.some(({ row }) => row.is_playoff && !row.is_consolation)
+    ? await loadPlayoffSeeds(db, due)
+    : new Map();
+  const { computeStandings, lastPlayoffWeek, playoffRounds } = require('./season.service');
   const standingsByLeague = new Map();
   const items = due.map(({ row, league, home }) => {
     const leagueId = Number(league.id);
@@ -256,6 +296,17 @@ async function listDue({ userId, now, db }) {
     const oppScore = num(home ? row.away_score : row.home_score);
     const playoff = Boolean(row.is_playoff);
     const mine = playoff ? null : standings.find((s) => Number(s.teamId) === myId);
+    const outcome = outcomeOf(myScore, oppScore, { advancesOnTie: homeAdvancesOnTie(row), home });
+    const playoffScene = playoffSceneOf({
+      outcome,
+      isPlayoff: playoff,
+      isConsolation: row.is_consolation,
+      week: row.week,
+      lastPlayoffWeek: lastPlayoffWeek(league),
+    });
+    // The round is the week less the regular-season weeks; a bracket of `count` rounds ends in its Final.
+    const count = playoffRounds(league.playoff_teams);
+    const round = Number(row.week) - (Number(league.regular_season_weeks) || 0);
     return {
       matchupId: Number(row.id),
       leagueId,
@@ -263,18 +314,25 @@ async function listDue({ userId, now, db }) {
       season: Number(row.season),
       week: Number(row.week),
       playoff,
-      outcome: outcomeOf(myScore, oppScore, { advancesOnTie: homeAdvancesOnTie(row), home }),
+      outcome,
       me: side(myId, myScore),
       opponent: side(oppId, oppScore),
       record: mine ? { wins: mine.wins, losses: mine.losses, ties: mine.ties } : null,
       standing: mine ? { rank: mine.rank, of: standings.length } : null,
       awards: awardsByKey.get(awardKey(leagueId, row.season, row.week, myId)) || [],
       narrative: narrativeByMatchup.get(Number(row.id)) ?? null,
+      playoffScene,
+      consolation: Boolean(row.is_consolation),
+      round: playoffScene
+        ? { name: roundName(round, count), next: round < count ? roundName(round + 1, count) : null }
+        : null,
+      seed: playoffScene ? (seedByTeam.get(`${leagueId}:${Number(row.season)}:${myId}`) ?? null) : null,
     };
   });
 
   return items.sort((a, b) =>
-    String(a.leagueName).localeCompare(String(b.leagueName))
+    Number(b.matchupId === focusMatchupId) - Number(a.matchupId === focusMatchupId)
+    || String(a.leagueName).localeCompare(String(b.leagueName))
     || a.leagueId - b.leagueId
     || a.week - b.week
     || a.matchupId - b.matchupId);
@@ -305,4 +363,4 @@ async function markSeen({ userId, matchupId, db }) {
   return true;
 }
 
-module.exports = { listDue, markSeen };
+module.exports = { listDue, markSeen, outcomeOf, playoffSceneOf, roundName };

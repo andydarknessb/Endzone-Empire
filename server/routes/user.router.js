@@ -50,9 +50,16 @@ router.get('/action-items', requireAuth, async (req, res) => {
 // GET /api/user/postgame-cutscenes — the caller's due Postgame cutscenes
 // (ADR 0052): final Matchups of their Teams they have not seen and that have
 // not expired, empty when they turned the preference off. Team identity only.
+// `?matchupId=` (a Playoff result push tap, #3512) names the one Matchup that
+// plays even when seen; a non-number names none (NaN matches nothing).
 router.get('/postgame-cutscenes', requireAuth, async (req, res) => {
   try {
-    const cutscenes = await postgameCutscene.listDue({ userId: req.user.id, now: clock.now(), db: pool });
+    const cutscenes = await postgameCutscene.listDue({
+      userId: req.user.id,
+      now: clock.now(),
+      db: pool,
+      focusMatchupId: Number(req.query.matchupId),
+    });
     res.json({ cutscenes });
   } catch (error) {
     console.error('Error listing postgame cutscenes:', error);

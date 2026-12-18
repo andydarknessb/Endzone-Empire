@@ -10,6 +10,13 @@ export const OUTCOME_WORD = Object.freeze({
   tie: 'TIE GAME',
 });
 
+// A playoff item's word; ADVANCED's depends on the round, so resultWord builds it.
+export const PLAYOFF_WORD = Object.freeze({
+  champion: 'CHAMPIONS',
+  eliminated: 'SEASON OVER',
+  runnerUp: 'RUNNER-UP',
+});
+
 /**
  * The queue: the first MAX_SCENES items in the server order play, and the rest
  * are summarised by their W-L(-T) as one line ("2 MORE RESULTS: 1-1"). Ties are
@@ -58,11 +65,22 @@ export function recordLine(item) {
   return `RECORD ${record}${place}`;
 }
 
+/** The word a result card shows: a playoff item's scene word, else its outcome's. */
+export function resultWord(item) {
+  if (item.playoffScene === 'advanced') return `ON TO THE ${item.round.next.toUpperCase()}`;
+  if (item.playoffScene) return PLAYOFF_WORD[item.playoffScene];
+  return OUTCOME_WORD[item.outcome] || OUTCOME_WORD.tie;
+}
+
 /** The dialog name: the result as a sentence. */
 export function resultSentence(item) {
   const me = item.me.name || 'You';
   const opp = item.opponent.name || 'your opponent';
   const score = `${item.me.score} to ${item.opponent.score}`;
+  if (item.playoffScene === 'advanced') return `${me} beat ${opp} ${score} and move on to the ${item.round.next}.`;
+  if (item.playoffScene === 'champion') return `${me} beat ${opp} ${score} and are the ${item.leagueName} champions.`;
+  if (item.playoffScene === 'eliminated') return `${me} lost to ${opp} ${score}. Season over.`;
+  if (item.playoffScene === 'runnerUp') return `${me} lost to ${opp} ${score}. Runner-up.`;
   if (item.outcome === 'win') return `${me} beat ${opp}, ${score}`;
   if (item.outcome === 'loss') return `${me} lost to ${opp}, ${score}`;
   return `${me} tied ${opp}, ${score}`;

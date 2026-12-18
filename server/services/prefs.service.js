@@ -34,6 +34,9 @@ const DEFAULT_PREFS = {
   // viewer's own final Matchup, on their next visit to Home. Opt-out; off
   // returns an empty due list.
   postgameCutscenes: true,
+  // Push: the Manager of a Team in a just-settled playoff Matchup (outside the
+  // Consolation bracket) hears the result at Advance week. Opt-out.
+  playoffResult: true,
 };
 
 /** Pure: merge a stored prefs object onto the defaults. Unknown stored keys are ignored. */

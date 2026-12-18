@@ -33,6 +33,7 @@ const ALLOWLIST = [
   'src/features/postgame-cutscene/ui/LossScene.css', // the LOSS scene's fixed storm-night palette, rain, lightning and amber scoreboard (not themeable)
   'src/features/postgame-cutscene/ui/TieScene.css', // the TIE scene's fixed day-game sky, crowd and black band (not themeable)
   'src/features/postgame-cutscene/ui/sprites.js', // the football's two pixel-art colors (fixed data encoding)
+  'src/features/postgame-cutscene/playoff/art.js', // the playoff cutscene's fixed pixel-art sprite and stage palette (data encoding)
   'src/shared/ui/TecmoSprite.jsx', // fixed pixel-art sprite palette (data encoding)
   'src/content/articles/', // inline SVG illustrations in article hero banners (not themeable)
 ];

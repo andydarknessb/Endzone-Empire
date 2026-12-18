@@ -191,3 +191,23 @@ nothing on the card blocks on ESPN.
   `nflverseActive`, beside `nflversePracticeSquad`, so a run's record shows
   how many fired. No migration and no repair script: the next daily run
   rewrites player 222's status and team.
+
+## Amendment (#3426)
+
+- 2026-12-17. The #3422 rule gains a fourth condition, which shrinks its
+  accepted residual to one capture. Club B's latest capture is the newest
+  `captured_date` among `player_depth_chart` rows on club B. The loader reads
+  it in its own query, with the team codes of the athlete's newest rows as the
+  parameter, and only for a practice-squad athlete who passes conditions 1 and
+  2. The move then also needs his newest row dated that same day, so a row
+  older than club B's latest capture leaves ESPN's row standing. Conditions 1
+  to 3 and the 48-hour window are unchanged.
+  The residual of the #3422 amendment followed from the cut player's last row
+  staying newest for the whole window. A player cut on day D keeps his row D
+  while club B's latest capture is still D. Once club B's next daily capture
+  lands without him, that capture is newer than his row, and ESPN's row
+  stands. The gap is now the time to club B's next capture, about one day,
+  instead of up to about three days. This paragraph supersedes the "Accepted
+  residual" paragraph of the #3422 amendment above, which is left as written.
+  A decision call without the club's latest capture is decided exactly as
+  #3422 wrote it. No migration, no new column, no repair script.
