@@ -381,6 +381,48 @@ describe('sound', () => {
   });
 });
 
+describe('playoff scenes', () => {
+  // jsdom has no 2D canvas: the playoff scene draws into a ctx that accepts fills.
+  let getContext;
+  const playoff = (id, over = {}) => item(id, {
+    outcome: 'win',
+    playoff: true,
+    playoffScene: 'champion',
+    round: { name: 'Final', next: null },
+    season: 2026,
+    seed: null,
+    ...over,
+  });
+
+  beforeEach(() => {
+    getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(() => ({ fillStyle: '#000000', fillRect: jest.fn() }));
+  });
+  afterEach(() => getContext.mockRestore());
+
+  test('a playoff item mounts the playoff canvas, not WinScene', async () => {
+    await show([playoff(1)]);
+    startFromTitle();
+    expect(screen.getByRole('img', {
+      name: 'Mine 1 beat Theirs 1 120 to 100 and are the Sunday League champions.',
+    })).toBeInTheDocument();
+    expect(screen.queryByTestId('win-scene')).not.toBeInTheDocument();
+  });
+
+  test('a win with no playoff scene still mounts WinScene', async () => {
+    await show([item(1, { outcome: 'win', playoff: true, playoffScene: null })]);
+    startFromTitle();
+    expect(screen.getByTestId('win-scene')).toBeInTheDocument();
+  });
+
+  test('under reduced motion a champion item shows the result card with CHAMPIONS', async () => {
+    setReducedMotion(true);
+    await show([playoff(1)]);
+    expect(screen.getByTestId('postgame-result-card')).toHaveTextContent('CHAMPIONS');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+});
+
 describe('keyboard and focus', () => {
   test('Tab is refused when nothing inside can take focus', async () => {
     await show([item(1)]);

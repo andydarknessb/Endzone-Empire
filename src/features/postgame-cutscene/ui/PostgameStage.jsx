@@ -9,6 +9,7 @@ import AwardsCard from './AwardsCard';
 import WinScene from './WinScene';
 import LossScene from './LossScene';
 import TieScene from './TieScene';
+import PlayoffScene from './PlayoffScene';
 import useOverlayFocus from './useOverlayFocus';
 import {
   planQueue, planSteps, resultSentence, awardsSentence,
@@ -25,6 +26,7 @@ import './PostgameCutscenes.css';
 // A scene is mounted with { cutscene, sfx, onDone, onLeave } and owns its own
 // length: the queue advances on its `onDone`, not on SCENE_MS. `onLeave` ends the
 // whole queue (the loss scene's waiver link); a scene with no link (win, tie) ignores it.
+// A playoff item (`playoffScene` set) plays PlayoffScene instead of its outcome's scene.
 // Later scenes register here.
 const SCENES = { win: WinScene, loss: LossScene, tie: TieScene };
 
@@ -175,7 +177,8 @@ function PostgameStage({ cutscenes, onFinish }) {
   const step = steps[index];
   const { item } = step;
   const onAwards = step.kind === 'awards';
-  const Scene = reduced || onAwards ? null : SCENES[item.outcome];
+  let Scene = null;
+  if (!reduced && !onAwards) Scene = item.playoffScene ? PlayoffScene : SCENES[item.outcome];
 
   // Following a link (a loss's waiver wire) ends the queue behind the navigation.
   const leave = useCallback(() => { finish(false); }, [finish]);

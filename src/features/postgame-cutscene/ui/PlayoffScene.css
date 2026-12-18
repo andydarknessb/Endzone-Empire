@@ -1,0 +1,42 @@
+/* The playoff scene: one pixel canvas between a status line and a caption. */
+.playoff-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: hidden;
+  color: #fcfcfc;
+  text-align: center;
+}
+
+.playoff-status,
+.playoff-caption-title,
+.playoff-caption-detail {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.playoff-caption-title {
+  color: #ffd23f;
+}
+
+/* The canvas keeps its 16:9 or 9:16 stage; the height left for it is the viewport less the text. */
+.playoff-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.playoff-canvas--wide {
+  width: min(100%, calc((100vh - 120px) * 16 / 9));
+}
+
+.playoff-canvas--portrait {
+  width: min(100%, calc((100vh - 120px) * 9 / 16));
+}

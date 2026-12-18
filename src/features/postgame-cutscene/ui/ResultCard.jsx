@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Sprite, TeamAvatar } from '../../../shared/ui';
-import { OUTCOME_WORD, recordLine } from '../model/plan';
+import { resultWord, recordLine } from '../model/plan';
 import { kitForTeam } from '../model/teamKit';
 
 function Side({ side, kit, testId }) {
@@ -39,7 +39,7 @@ function ResultCard({ item, onLeave }) {
   return (
     <div className="postgame-card" data-testid="postgame-result-card" data-outcome={item.outcome}>
       <div className="postgame-league">{item.leagueName}</div>
-      <div className="postgame-outcome">{OUTCOME_WORD[item.outcome] || OUTCOME_WORD.tie}</div>
+      <div className="postgame-outcome">{resultWord(item)}</div>
       <div className="postgame-sides">
         <Side side={item.me} kit={myKit} testId="postgame-side-me" />
         <span className="postgame-vs" aria-hidden="true">VS</span>
