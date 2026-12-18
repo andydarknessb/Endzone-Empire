@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
 import PlayoffScene from './PlayoffScene';
+import { SCENES } from '../playoff/art';
 
 const playoffItem = (over = {}) => ({
   matchupId: 7,
@@ -97,7 +98,7 @@ describe('PlayoffScene', () => {
     expect(caption()).toBeNull();
     advance(16);
     expect(caption()).toHaveTextContent('RUNNER-UP');
-    expect(caption()).toHaveTextContent('LOST THE FINAL TO THEIRS 1 98.6 TO 112.4');
+    expect(caption()).toHaveTextContent('LOST THE FINAL TO THEIRS 1 112.4 TO 98.6');
   });
 
   test('the advanced scene names the next round in its sentence and caption at 6000 ms', () => {
@@ -144,10 +145,40 @@ describe('PlayoffScene', () => {
     expect(sfx.startLoop).toHaveBeenCalledWith('dirge');
   });
 
-  test('no status or caption string has an en or em dash', () => {
-    mount(LOSS);
-    advance(2015);
-    expect(statusText()).not.toMatch(/[–—]/);
-    expect(caption().textContent).not.toMatch(/[–—]/);
+  test('the champion caption reads the league and season over the winner score', () => {
+    mount();
+    advance(4599);
+    expect(caption()).toBeNull();
+    advance(16);
+    expect(caption()).toHaveTextContent('SUNDAY LEAGUE CHAMPIONS');
+    expect(caption()).toHaveTextContent('2026 · 120 TO 100');
   });
+
+  test('the eliminated caption reads SEASON OVER over the winner score, and the board carries it first', () => {
+    const renderSpy = jest.spyOn(SCENES.eliminated, 'render');
+    mount({ ...LOSS, playoffScene: 'eliminated' });
+    expect(renderSpy.mock.calls[0][2].score).toBe('112.4 98.6');
+    advance(1999);
+    expect(caption()).toBeNull();
+    advance(16);
+    expect(caption()).toHaveTextContent('SEASON OVER');
+    expect(caption()).toHaveTextContent('LOST TO THEIRS 1 112.4 TO 98.6');
+    renderSpy.mockRestore();
+  });
+
+  test.each(['advanced', 'champion', 'eliminated', 'runnerUp'])(
+    'no status or caption string has an en or em dash (%s)',
+    (playoffScene) => {
+      const over = {
+        advanced: { playoffScene, round: { name: 'Quarterfinals', next: 'Semifinals' } },
+        champion: { playoffScene },
+        eliminated: { ...LOSS, playoffScene },
+        runnerUp: LOSS,
+      }[playoffScene];
+      mount(over);
+      advance(6016);
+      expect(statusText()).not.toMatch(/[–—]/);
+      expect(caption().textContent).not.toMatch(/[–—]/);
+    },
+  );
 });

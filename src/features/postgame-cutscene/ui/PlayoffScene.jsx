@@ -24,22 +24,22 @@ function soundOf(key, captionAt) {
 
 const TEAM = (side) => (side.name || 'TEAM').toUpperCase();
 
+// The winner's side first: the status, the caption and the board all read the score that way (spec #3512).
+const sidesOf = (item) => (item.outcome === 'win' ? [item.me, item.opponent] : [item.opponent, item.me]);
+
 function captionOf(item) {
-  const me = TEAM(item.me);
-  const opp = TEAM(item.opponent);
-  const score = `${item.me.score} TO ${item.opponent.score}`;
+  const [winner, loser] = sidesOf(item);
+  const score = `${winner.score} TO ${loser.score}`;
   if (item.playoffScene === 'champion') {
     return { title: `${item.leagueName.toUpperCase()} CHAMPIONS`, detail: `${item.season} · ${score}` };
   }
-  if (item.playoffScene === 'advanced') return { title: resultWord(item), detail: `${me} BEAT ${opp} ${score}` };
-  if (item.playoffScene === 'eliminated') return { title: resultWord(item), detail: `LOST TO ${opp} ${score}` };
-  return { title: resultWord(item), detail: `LOST THE FINAL TO ${opp} ${score}` };
+  if (item.playoffScene === 'advanced') return { title: resultWord(item), detail: `${TEAM(winner)} BEAT ${TEAM(loser)} ${score}` };
+  if (item.playoffScene === 'eliminated') return { title: resultWord(item), detail: `LOST TO ${TEAM(winner)} ${score}` };
+  return { title: resultWord(item), detail: `LOST THE FINAL TO ${TEAM(winner)} ${score}` };
 }
 
 function statusOf(item) {
-  const won = item.outcome === 'win';
-  const winner = won ? item.me : item.opponent;
-  const loser = won ? item.opponent : item.me;
+  const [winner, loser] = sidesOf(item);
   return `FINAL · ${TEAM(winner)} ${winner.score} · ${TEAM(loser)} ${loser.score}`;
 }
 
@@ -60,7 +60,8 @@ function PlayoffScene({ cutscene, sfx, onDone }) {
   const [captioned, setCaptioned] = useState(false);
   const oppKit = useMemo(() => kitForTeam(opponent.teamId), [opponent.teamId]);
   const myKit = useMemo(() => kitForTeam(me.teamId, oppKit), [me.teamId, oppKit]);
-  const score = `${me.score} ${opponent.score}`;
+  const [winner, loser] = sidesOf(cutscene);
+  const score = `${winner.score} ${loser.score}`;
 
   useEffect(() => {
     const ctx = canvasRef.current.getContext('2d');
