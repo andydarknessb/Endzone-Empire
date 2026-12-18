@@ -72,6 +72,7 @@ test('netlify.toml cancels push builds of main with ignore in [context.productio
   const productionTable = toml.slice(header.index + header[0].length).split(/\n(?=\[)/)[0];
   const keys = productionTable.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   expect(keys).toEqual(['ignore = "exit 0"']);
+  expect(toml.match(/^\s*ignore\s*=/gm)).toHaveLength(1);
 
   const buildTable = toml.split(/^\[build\]\s*$/m)[1].split(/\n(?=\[)/)[0];
   expect(buildTable).not.toMatch(/^\s*ignore\s*=/m);
