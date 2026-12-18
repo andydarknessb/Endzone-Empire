@@ -46,14 +46,13 @@ const statusText = () => screen.getByRole('status').textContent;
 // check just before a beat and one frame after it holds whatever the frame grid.
 describe('PlayoffScene', () => {
   let ctx;
-  let getContext;
 
   beforeEach(() => {
     jest.useFakeTimers();
     window.innerWidth = 1280;
     window.innerHeight = 800;
     ctx = { fillStyle: '#000000', fillRect: jest.fn() };
-    getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx);
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx);
   });
 
   afterEach(() => {
