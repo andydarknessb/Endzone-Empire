@@ -35,12 +35,12 @@ export function usePostgameCutscenes(matchupId) {
     } catch {
       request = Promise.resolve(null);
     }
+    const settle = (list) => {
+      if (!cancelled) setState({ focus, cutscenes: withoutStarted(list, focus) });
+    };
     request
-      .then((res) => (res && res.data && Array.isArray(res.data.cutscenes) ? res.data.cutscenes : []))
-      .catch(() => [])
-      .then((list) => {
-        if (!cancelled) setState({ focus, cutscenes: withoutStarted(list, focus) });
-      });
+      .then((res) => settle(res && res.data && Array.isArray(res.data.cutscenes) ? res.data.cutscenes : []))
+      .catch(() => settle([]));
     return () => { cancelled = true; };
   }, [focus]);
 
