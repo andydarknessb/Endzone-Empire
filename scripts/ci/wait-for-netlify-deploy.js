@@ -11,9 +11,9 @@
  * What it does: polls the site's deploy list, which is readable without a token,
  * and selects the production deploy of --sha created at or after --since (the
  * hook POST time, less 60 s of clock skew). The newest such deploy decides:
- *   - `ready` exits 0;
- *   - `error` exits 1 within one poll, naming the id, state, commit and admin_url
- *     (the build log), and error_message when the entry carries one;
+ *   - `ready` with `published_at` exits 0; a ready deploy without it is not live, so it keeps waiting;
+ *   - `error` exits 1 within one poll, naming the id, state, commit and the build log
+ *     (under admin_url), and error_message when the entry carries one;
  *   - anything else keeps waiting, and exits 1 at the ceiling with the last state.
  *
  * Deliberate limits: a deploy of the sha from before the hook is ignored, so an
@@ -63,7 +63,7 @@ async function fetchDeploys({ fetch, siteId, log }) {
 function failureText(deploy) {
   const lines = [
     `Netlify production deploy ${deploy.id} of ${deploy.commit_ref} ended in ${deploy.state}`,
-    `build log: ${deploy.admin_url}`,
+    `build log: ${deploy.admin_url}/deploys/${deploy.id}`,
   ];
   if (deploy.error_message) lines.push(`error_message: ${deploy.error_message}`);
   return lines.join('\n');
@@ -89,7 +89,7 @@ async function waitForNetlifyDeploy(opts, io = defaultIo()) {
     const deploy = selectDeploy(await fetchDeploys({ fetch: io.fetch, siteId, log }), sha, sinceMs);
     if (deploy) {
       last = deploy.state;
-      if (deploy.state === 'ready') {
+      if (deploy.state === 'ready' && deploy.published_at) {
         log(`attempt ${attempt}: production deploy ${deploy.id} of ${sha} is ready`);
         return 0;
       }
@@ -97,7 +97,13 @@ async function waitForNetlifyDeploy(opts, io = defaultIo()) {
         log(failureText(deploy));
         return 1;
       }
-      log(`attempt ${attempt} (${elapsedS}s): production deploy ${deploy.id} state=${deploy.state}`);
+      if (deploy.state === 'ready') {
+        // Auto-publish can be locked: the build is ready but never goes live, so keep polling.
+        last = 'ready (not published)';
+        log(`attempt ${attempt} (${elapsedS}s): production deploy ${deploy.id} is ready but not published; still waiting`);
+      } else {
+        log(`attempt ${attempt} (${elapsedS}s): production deploy ${deploy.id} state=${deploy.state}`);
+      }
     } else {
       log(`attempt ${attempt} (${elapsedS}s): no production deploy of ${sha} since the hook yet`);
     }
