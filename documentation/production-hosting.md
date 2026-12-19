@@ -15,7 +15,7 @@ one instance until scheduled jobs are moved into a separate worker or proven saf
 run concurrently.
 
 Configuration is checked in as `netlify.toml`, `render.yaml`, and `.node-version`.
-Both providers use Node 24. Render auto-deploys are disabled until CI/CD is added.
+Both providers use Node 24. Render auto-deploys are off for the API and the worker; `.github/workflows/deploy.yml` is the promotion path.
 Netlify sets `CI = "true"` for the CRA build (`netlify.toml:6`).
 
 ## Environment variables
@@ -278,7 +278,10 @@ newest of those decides. It passes when that deploy is `ready` with a `published
 ready deploy without one keeps the step waiting. It fails on an `error` deploy within one
 poll, or when the 10-minute ceiling passes first. A failed step skips
 `Verify production readiness` and the two worker steps after it, so a red run stops
-before the readiness check and the worker deploy. Recovery is a `worker_only` re-dispatch,
+before the readiness check and the worker deploy. `worker_only` skips the web hook, readiness
+wait, client build hook and Netlify wait and always deploys the worker, so it does not retry a
+red client build. Recover a red client build by dispatching Promote again from `main` with
+`promote_production` checked (`deploy_worker` if the worker is part of it),
 subject to the `main` checks above.
 
 Before the first run, configure in GitHub:
@@ -292,11 +295,13 @@ Before the first run, configure in GitHub:
 | Secret | `NETLIFY_PRODUCTION_BUILD_HOOK` | Netlify > Build & deploy > Build hooks | **Outstanding** |
 | Secret | `RENDER_API_KEY` | Render account API key | Required on every promote (the client build waits on the web deploy) |
 | Variable | `RENDER_WEB_SERVICE_ID` | Render service id of the web API (`srv-...`) | Required on every promote (the client build waits on the web deploy) |
+| Secret | `RENDER_WORKER_DEPLOY_HOOK` | Render > `endzone-empire-worker` > Settings > Deploy Hook | Required when `deploy_worker` or `worker_only` is checked |
+| Variable | `RENDER_WORKER_SERVICE_ID` | Render service id of the worker (`srv-...`) | Required when `deploy_worker` or `worker_only` is checked |
 
-Scope both secrets to the `production` environment, not the repository. Each hook URL is
+Scope the hook secrets, `RENDER_PRODUCTION_DEPLOY_HOOK`, `NETLIFY_PRODUCTION_BUILD_HOOK` and
+`RENDER_WORKER_DEPLOY_HOOK`, to the `production` environment, not the repository. Each hook URL is
 itself the credential — anyone holding it can trigger a deploy — so copy them straight
-from the provider dashboards into GitHub. The worker service is not triggered
-separately; it redeploys from the same Blueprint commit.
+from the provider dashboards into GitHub.
 
 Required reviewers could not be enabled: GitHub rejects environment protection rules on
 a private repository under this billing plan (HTTP 422). The `production` environment
