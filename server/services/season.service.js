@@ -220,6 +220,23 @@ function playoffRounds(playoffTeams) {
 }
 
 /**
+ * Pure: a playoff Matchup's round in words, named from the end of its own
+ * bracket, sized as Advance week seeds it, so the last round is the
+ * 'championship' (a consolation bracket's is the 'consolation final'); null
+ * for a regular-season game or a round the bracket size cannot place. Narratives read it.
+ */
+function playoffStage(matchup, playoffTeams, teamCount) {
+  if (!matchup || !matchup.is_playoff || matchup.playoff_round == null) return null;
+  const seeded = Math.min(Number(playoffTeams) || 0, teamCount);
+  const size = matchup.is_consolation ? Math.min(teamCount - seeded, 2 ** playoffRounds(seeded)) : seeded;
+  const fromEnd = playoffRounds(size) - Number(matchup.playoff_round);
+  if (!(fromEnd >= 0)) return null;
+  const name = ['championship', 'semifinal', 'quarterfinal'][fromEnd] || 'opening round';
+  if (!matchup.is_consolation) return name;
+  return `consolation ${name === 'championship' ? 'final' : name}`;
+}
+
+/**
  * Pure: the last week of `league`'s season a fantasy matchup can still be
  * played — its last playoff week, `regular_season_weeks` plus the rounds
  * `playoffRounds` derives from `playoff_teams`. A league with fewer than two
@@ -417,5 +434,6 @@ module.exports = {
   getConsolationSeeds,
   materializeNewWeekLineups,
   playoffRounds,
+  playoffStage,
   lastPlayoffWeek,
 };

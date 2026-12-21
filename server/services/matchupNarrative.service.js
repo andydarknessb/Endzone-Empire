@@ -5,7 +5,7 @@ const claude = require('./claude');
 const { voiceBlockFor, withVoice, deniedTerm } = require('./narrativeVoice');
 const lineup = require('./lineup.service');
 const expectedFinal = require('./expectedFinal.service');
-const { computeStandings } = require('./season.service');
+const { computeStandings, playoffStage } = require('./season.service');
 const { countedRoster } = require('./countedRoster.service');
 const { rulesForLeague, calculateFantasyPoints, round2 } = require('./scoringRules');
 const { homeAdvancesOnTie } = require('./seasonChampion');
@@ -33,13 +33,22 @@ const SYSTEM =
   'headings, no em dashes.';
 const PREVIEW_SYSTEM = `${SYSTEM} This is a preview before kickoff: state the projected edge in words only; the text must contain no digits at all.`;
 const POSTGAME_SYSTEM = `${SYSTEM} This is a postgame note: you may state the final score and a top scorer's points exactly as given, and no other number. When the facts carry advancedOnTie, the home Team advanced on the level score as the home Team; never call that Matchup a tie.`;
+// Appended only for a playoff game, so a regular-season prompt is unchanged.
+const PLAYOFF_RULE =
+  'The facts carry a stage: this is a playoff game. Name the round and lead with its stakes: in the ' +
+  'championship the winner is the league champion; in any other non-consolation round the loser is ' +
+  'eliminated; a consolation game is for pride only.';
+const forStage = (system, stage) => (stage ? `${system} ${PLAYOFF_RULE}` : system);
+const inRound = (stage) => (stage ? `in the ${stage}` : 'this week');
 
 const token = (teamId) => `[[team:${teamId}]]`;
 const record = (s) => `${s.wins}-${s.losses}${s.ties ? `-${s.ties}` : ''}`;
 
 /** Pure: the preview template. Tokens name the Teams; no number is stated. */
 function templatePreview(f) {
-  const lines = [`${f.home.token} and ${f.away.token} meet this week.`];
+  const lines = [`${f.home.token} and ${f.away.token} meet ${inRound(f.stage)}.`];
+  if (f.stage === 'championship') lines.push('The winner is the league champion.');
+  else if (f.stage && !f.stage.startsWith('consolation')) lines.push("The loser's season is over.");
   if (f.favoured === 'even') {
     lines.push('The projections have them neck and neck.');
   } else {
@@ -59,13 +68,19 @@ function templatePostgame(f) {
   const lines = [];
   const tail = f.closest ? ', the closest finish of the week' : '';
   if (f.winner === 'tie') {
-    lines.push(`${home.token} and ${away.token} tied ${home.score} to ${away.score} this week${tail}.`);
+    lines.push(`${home.token} and ${away.token} tied ${home.score} to ${away.score} ${inRound(f.stage)}${tail}.`);
   } else if (home.score === away.score) {
     // A level playoff Matchup: its winner is the home Team, which advanced (#3274).
-    lines.push(`${home.token} advanced past ${away.token} as the home Team, ${home.score} to ${away.score} this week${tail}.`);
+    lines.push(`${home.token} advanced past ${away.token} as the home Team, ${home.score} to ${away.score} ${inRound(f.stage)}${tail}.`);
   } else {
     const [w, l] = f.winner === home.token ? [home, away] : [away, home];
-    lines.push(`${w.token} beat ${l.token} ${w.score} to ${l.score} this week${tail}.`);
+    lines.push(`${w.token} beat ${l.token} ${w.score} to ${l.score} ${inRound(f.stage)}${tail}.`);
+  }
+  // Only a regular-season or consolation Matchup is still a tie (homeAdvancesOnTie), and neither has stakes.
+  const [up, out] = f.winner === home.token ? [home, away] : [away, home];
+  if (f.winner !== 'tie' && f.stage === 'championship') lines.push(`${up.token} is the league champion.`);
+  else if (f.winner !== 'tie' && f.stage && !f.stage.startsWith('consolation')) {
+    lines.push(home.score === away.score ? `${out.token} is eliminated.` : `${up.token} advances and ${out.token} is eliminated.`);
   }
   const led = [home, away]
     .filter((s) => s.topScorer && s.topScorer.points > 0)
@@ -229,11 +244,13 @@ async function writePreviews({ league, now = new Date(), db = defaultPool, clien
       const diff = h.expectedFinal - a.expectedFinal;
       const gap = Math.abs(diff) / Math.max(h.expectedFinal, a.expectedFinal);
       const even = diff === 0 || gap < 0.05;
+      const stage = playoffStage(m, league.playoff_teams, names.size);
       const facts = {
         home: side(teamIds[0], h),
         away: side(teamIds[1], a),
         favoured: even ? 'even' : diff > 0 ? 'home' : 'away',
         edge: even ? 'even' : gap > 0.15 ? 'clear' : 'slim',
+        ...(stage && { stage }), // absent in the regular season, so a stored preview's facts key is unchanged
       };
       const factsKey = JSON.stringify(facts);
       if (store[m.id]?.preview?.facts === factsKey) continue;
@@ -242,7 +259,7 @@ async function writePreviews({ league, now = new Date(), db = defaultPool, clien
         matchupId: m.id,
         moment: 'preview',
         feature: 'matchup_preview',
-        system: withVoice(PREVIEW_SYSTEM, league.narrative_voice),
+        system: withVoice(forStage(PREVIEW_SYSTEM, stage), league.narrative_voice),
         facts,
         factsKey,
         templateFacts: facts,
@@ -318,11 +335,13 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
       };
       const home = await side(m.home_team_id, m.home_score);
       const away = await side(m.away_team_id, m.away_score);
+      const stage = playoffStage(m, league?.playoff_teams, names.size);
       const full = {
         home,
         away,
         winner: home.score === away.score && !homeAdvancesOnTie(m) ? 'tie' : home.score >= away.score ? home.token : away.token,
         closest: finals.length > 1 && margin(m) === smallest,
+        ...(stage && { stage }),
       };
       // The prompt carries scores and top scorers, not the W-L records.
       const { record: homeRecord, ...promptHome } = home;
@@ -335,7 +354,7 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
         matchupId: m.id,
         moment: 'postgame',
         feature: 'matchup_postgame',
-        system: withVoice(POSTGAME_SYSTEM, league?.narrative_voice),
+        system: withVoice(forStage(POSTGAME_SYSTEM, stage), league?.narrative_voice),
         facts,
         templateFacts: full,
         template: templatePostgame,
