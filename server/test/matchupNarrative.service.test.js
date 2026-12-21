@@ -556,3 +556,50 @@ test('a neutral league has no deny check', async (t) => {
   await preview(p, stubClient(p, `Cory's Crunchers hold the edge, says ${DENY[0]}.`));
   assert.equal(p.stored.matchups[901].preview.source, 'claude');
 });
+
+// ---- playoffs ------------------------------------------------------------------
+
+const PLAYOFF_LEAGUE = { regular_season_weeks: 14, playoff_teams: 4 };
+const playoffGame = (round, extra = {}) => ({
+  ...open(901, 10, 20), week: 14 + round, is_playoff: true, playoff_round: round, is_consolation: false, ...extra,
+});
+
+test('a playoff preview template names the round and its stakes; a consolation game has no stakes line', () => {
+  assert.match(templatePreview(facts({ stage: 'championship' })), /meet in the championship\. The winner is the league champion\./);
+  assert.match(templatePreview(facts({ stage: 'semifinal' })), /meet in the semifinal\. The loser's season is over\./);
+  const consolation = templatePreview(facts({ stage: 'consolation final' }));
+  assert.match(consolation, /meet in the consolation final\./);
+  assert.doesNotMatch(consolation, /champion\b|season is over/);
+});
+
+test('a playoff postgame template names the round, the champion or who is out; a level final is the home Team\'s', () => {
+  const noRecords = { home: { ...finalFacts().home, record: null }, away: { ...finalFacts().away, record: null } };
+  assert.match(templatePostgame(finalFacts({ ...noRecords, stage: 'championship' })),
+    /beat \[\[team:20\]\] 114\.5 to 98\.2 in the championship\. \[\[team:10\]\] is the league champion\./);
+  assert.match(templatePostgame(finalFacts({ ...noRecords, stage: 'semifinal', winner: '[[team:20]]' })),
+    /\[\[team:20\]\] advances and \[\[team:10\]\] is eliminated\./);
+  const level = { home: { ...noRecords.home, score: 100 }, away: { ...noRecords.away, score: 100 } };
+  assert.match(templatePostgame(finalFacts({ ...level, stage: 'championship' })),
+    /advanced past \[\[team:20\]\] as the home Team, 100 to 100 in the championship\. \[\[team:10\]\] is the league champion\./);
+  assert.doesNotMatch(templatePostgame(finalFacts({ ...noRecords, stage: 'consolation final' })), /champion\b|eliminated/);
+  const consolationTie = templatePostgame(finalFacts({ ...level, stage: 'consolation semifinal', winner: 'tie' }));
+  assert.match(consolationTie, /tied 100 to 100 in the consolation semifinal\./);
+  assert.doesNotMatch(consolationTie, /champion\b|eliminated|advance/);
+});
+
+test('a championship preview and postgame carry the stage to Claude with the playoff rule; the stored template says so', async (t) => {
+  stubEngine(t);
+  const p = world({ matchups: [playoffGame(2)] });
+  const pc = stubClient(p, '');
+  await writePreviews({ league: { ...LEAGUE, current_week: 16, ...PLAYOFF_LEAGUE }, now: NOW, db: p.fake, client: pc });
+  assert.match(p.stored.matchups[901].preview.narrative, /meet in the championship/);
+  assert.match(JSON.stringify(pc.requests[0].messages), /\\"stage\\": \\"championship\\"/);
+  assert.match(pc.requests[0].system, /this is a playoff game/);
+
+  const g = world({ matchups: [playoffGame(2, { final: true, home_score: 120, away_score: 100 })], leagueRow: PLAYOFF_LEAGUE });
+  const gc = stubClient(g, '');
+  await writePostgames({ leagueId: 71, season: 2026, week: 16, now: NOW, db: g.fake, client: gc });
+  assert.match(g.stored.matchups[901].postgame.narrative, /in the championship\. Cory's Crunchers is the league champion\./);
+  assert.match(JSON.stringify(gc.requests[0].messages), /\\"stage\\": \\"championship\\"/);
+  assert.match(gc.requests[0].system, /this is a playoff game/);
+});

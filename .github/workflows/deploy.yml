@@ -105,8 +105,19 @@ jobs:
             --readyz "$API_URL/api/health/readyz" \
             --ceiling-ms 2700000 \
             --interval-ms 15000
+          echo "NETLIFY_HOOK_POSTED_AT=$(date +%s%3N)" >> "$GITHUB_ENV"
           node scripts/ci/check-ci-passed.js --sha "$GITHUB_SHA" --branch main
           curl --fail --silent --show-error --request POST "$NETLIFY_HOOK"
+      # The hook's 200 means Netlify accepted the build, not that it published:
+      # wait for the production deploy of this commit to end ready (#3498).
+      - name: Wait for production client deploy
+        if: ${{ !inputs.worker_only }}
+        run: |
+          node scripts/ci/wait-for-netlify-deploy.js \
+            --sha "$GITHUB_SHA" \
+            --since "$NETLIFY_HOOK_POSTED_AT" \
+            --ceiling-ms 600000 \
+            --interval-ms 15000
       - name: Verify production readiness
         env:
           API_URL: ${{ vars.PRODUCTION_API_URL }}

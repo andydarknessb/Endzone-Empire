@@ -133,6 +133,7 @@
     "test:close-merged-issues": "node --test scripts/ci/close-merged-issues.test.js",
     "test:audit-with-retry": "node --test scripts/ci/audit-with-retry.test.js",
     "test:wait-for-render-deploy": "node --test scripts/ci/wait-for-render-deploy.test.js",
+    "test:wait-for-netlify-deploy": "node --test scripts/ci/wait-for-netlify-deploy.test.js",
     "test:check-ci-passed": "node --test scripts/ci/check-ci-passed.test.js",
     "test:check-anon-surface": "node --test scripts/ci/check-anon-surface.test.js"
   },
