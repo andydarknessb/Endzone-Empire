@@ -220,14 +220,16 @@ function playoffRounds(playoffTeams) {
 }
 
 /**
- * Pure: a playoff Matchup's round in words, named from the end of its bracket
- * so the last round is the 'championship' (a consolation bracket's is the
- * 'consolation final'); null for a regular-season game or a round the bracket
- * size cannot place. Narratives read it.
+ * Pure: a playoff Matchup's round in words, named from the end of its own
+ * bracket, sized as Advance week seeds it, so the last round is the
+ * 'championship' (a consolation bracket's is the 'consolation final'); null
+ * for a regular-season game or a round the bracket size cannot place. Narratives read it.
  */
-function playoffStage(matchup, playoffTeams) {
+function playoffStage(matchup, playoffTeams, teamCount) {
   if (!matchup || !matchup.is_playoff || matchup.playoff_round == null) return null;
-  const fromEnd = playoffRounds(playoffTeams) - Number(matchup.playoff_round);
+  const seeded = Math.min(Number(playoffTeams) || 0, teamCount);
+  const size = matchup.is_consolation ? Math.min(teamCount - seeded, 2 ** playoffRounds(seeded)) : seeded;
+  const fromEnd = playoffRounds(size) - Number(matchup.playoff_round);
   if (!(fromEnd >= 0)) return null;
   const name = ['championship', 'semifinal', 'quarterfinal'][fromEnd] || 'opening round';
   if (!matchup.is_consolation) return name;

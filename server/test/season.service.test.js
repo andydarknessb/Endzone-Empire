@@ -59,16 +59,24 @@ test('playoffRounds: each round halves the field to one champion', () => {
 
 test('playoffStage names a round from the end of its bracket; a regular-season game has none', () => {
   const game = (playoff_round, extra = {}) => ({ is_playoff: true, is_consolation: false, playoff_round, ...extra });
-  assert.equal(playoffStage({ is_playoff: false, playoff_round: null }, 4), null);
-  assert.equal(playoffStage(game(1), 4), 'semifinal');
-  assert.equal(playoffStage(game(2), 4), 'championship');
-  assert.equal(playoffStage(game(1), 6), 'quarterfinal', 'six teams: three rounds');
-  assert.equal(playoffStage(game(1), 16), 'opening round');
-  assert.equal(playoffStage(game(2, { is_consolation: true }), 4), 'consolation final');
-  assert.equal(playoffStage(game(1, { is_consolation: true }), 4), 'consolation semifinal');
-  assert.equal(playoffStage(game(null), 4), null, 'no round: unplaceable');
-  assert.equal(playoffStage(game(1), null), null, 'no bracket size: unplaceable');
-  assert.equal(playoffStage(game(3), 4), null, 'a round past the bracket: unplaceable');
+  assert.equal(playoffStage({ is_playoff: false, playoff_round: null }, 4, 10), null);
+  assert.equal(playoffStage(game(1), 4, 10), 'semifinal');
+  assert.equal(playoffStage(game(2), 4, 10), 'championship');
+  assert.equal(playoffStage(game(1), 6, 12), 'quarterfinal', 'six teams: three rounds');
+  assert.equal(playoffStage(game(1), 16, 16), 'opening round');
+  assert.equal(playoffStage(game(2, { is_consolation: true }), 4, 10), 'consolation final');
+  assert.equal(playoffStage(game(1, { is_consolation: true }), 4, 10), 'consolation semifinal');
+  // 12 Teams, 8 playoff Teams: the consolation field is 4 Teams, two rounds, not three.
+  assert.equal(playoffStage(game(1, { is_consolation: true }), 8, 12), 'consolation semifinal');
+  assert.equal(playoffStage(game(2, { is_consolation: true }), 8, 12), 'consolation final');
+  // 8 Teams, 6 playoff Teams: the consolation field is 2 Teams, one round.
+  assert.equal(playoffStage(game(1, { is_consolation: true }), 6, 8), 'consolation final');
+  // 4 Teams, 8 playoff Teams: only the 4 Teams that exist are seeded.
+  assert.equal(playoffStage(game(2), 8, 4), 'championship');
+  assert.equal(playoffStage(game(1), 8, 4), 'semifinal');
+  assert.equal(playoffStage(game(null), 4, 10), null, 'no round: unplaceable');
+  assert.equal(playoffStage(game(1), null, 10), null, 'no bracket size: unplaceable');
+  assert.equal(playoffStage(game(3), 4, 10), null, 'a round past the bracket: unplaceable');
 });
 
 test('lastPlayoffWeek: two leagues with different playoff lengths end on different weeks', () => {

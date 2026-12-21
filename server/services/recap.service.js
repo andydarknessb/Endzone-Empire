@@ -152,10 +152,11 @@ function calledShotFacts(rows) {
  * an earlier round who advanced and who is out. A playoff tie goes to the home
  * Team (settle.service bracketAdvancing). A regular-season week adds no key.
  */
-function playoffFacts(matchups, playoffTeams) {
+function playoffFacts(matchups, playoffTeams, teamCount) {
   const games = matchups.filter((m) => m.final && m.is_playoff && !m.is_consolation);
   if (games.length === 0) return {};
-  const stage = playoffStage(games[0], playoffTeams);
+  const stage = playoffStage(games[0], playoffTeams, teamCount);
+  if (!stage) return {};
   const results = games.map((m) => (Number(m.home_score) >= Number(m.away_score)
     ? [m.home_team_name, m.away_team_name]
     : [m.away_team_name, m.home_team_name]));
@@ -473,7 +474,11 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     console.error('recap: called shot lookup failed:', err.message);
   }
 
-  const bracket = playoffFacts(matchupsResult.rows, league && league.playoff_teams);
+  const hasPlayoff = matchupsResult.rows.some((m) => m.final && m.is_playoff);
+  const teamCount = hasPlayoff
+    ? (await pool.query(`SELECT COUNT(*)::int AS "n" FROM "teams" WHERE "league_id" = $1`, [leagueId])).rows[0].n
+    : 0;
+  const bracket = playoffFacts(matchupsResult.rows, league && league.playoff_teams, teamCount);
   const facts = buildRecapFacts(week, matchupsResult.rows, {
     benchBlunder,
     waiverSteal,

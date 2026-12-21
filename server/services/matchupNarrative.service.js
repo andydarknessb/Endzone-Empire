@@ -244,7 +244,7 @@ async function writePreviews({ league, now = new Date(), db = defaultPool, clien
       const diff = h.expectedFinal - a.expectedFinal;
       const gap = Math.abs(diff) / Math.max(h.expectedFinal, a.expectedFinal);
       const even = diff === 0 || gap < 0.05;
-      const stage = playoffStage(m, league.playoff_teams);
+      const stage = playoffStage(m, league.playoff_teams, names.size);
       const facts = {
         home: side(teamIds[0], h),
         away: side(teamIds[1], a),
@@ -335,7 +335,7 @@ async function writePostgames({ leagueId, season, week, now = new Date(), db = d
       };
       const home = await side(m.home_team_id, m.home_score);
       const away = await side(m.away_team_id, m.away_score);
-      const stage = playoffStage(m, league?.playoff_teams);
+      const stage = playoffStage(m, league?.playoff_teams, names.size);
       const full = {
         home,
         away,
