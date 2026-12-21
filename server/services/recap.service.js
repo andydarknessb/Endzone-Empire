@@ -474,10 +474,17 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     console.error('recap: called shot lookup failed:', err.message);
   }
 
-  const hasPlayoff = matchupsResult.rows.some((m) => m.final && m.is_playoff);
-  const teamCount = hasPlayoff
-    ? (await pool.query(`SELECT COUNT(*)::int AS "n" FROM "teams" WHERE "league_id" = $1`, [leagueId])).rows[0].n
-    : 0;
+  // The bracket's size for playoffStage, read only in a playoff week. A failed
+  // read leaves 0, so the stage is unplaceable and the Recap keeps the regular wording.
+  let teamCount = 0;
+  if (matchupsResult.rows.some((m) => m.final && m.is_playoff)) {
+    try {
+      const counted = await pool.query(`SELECT COUNT(*)::int AS "n" FROM "teams" WHERE "league_id" = $1`, [leagueId]);
+      teamCount = counted.rows[0].n;
+    } catch (err) {
+      console.error('recap: team count lookup failed:', err.message);
+    }
+  }
   const bracket = playoffFacts(matchupsResult.rows, league && league.playoff_teams, teamCount);
   const facts = buildRecapFacts(week, matchupsResult.rows, {
     benchBlunder,

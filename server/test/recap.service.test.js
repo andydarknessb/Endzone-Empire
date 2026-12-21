@@ -777,3 +777,29 @@ test('a final week whose only playoff game has no round says nothing about the p
   assert.equal(data.facts.playoffs, undefined);
   assert.doesNotMatch(data.narrative, /null/);
 });
+
+test('a playoff week whose Team count read fails still stores its Recap, with no bracket summary', async (t) => {
+  const fake = createFakePool([
+    [/COUNT\(\*\)::int AS "n" FROM "teams"/, () => { throw new Error('pool down'); }],
+    [/FROM "lineup_overrides"/, () => ({ rows: [] })],
+    [/^SELECT "matchups"\.\*/, () => ({
+      rows: [{
+        id: 1, final: true, home_team_id: 1, away_team_id: 2, home_team_name: 'Team A', away_team_name: 'Team B',
+        home_score: 120, away_score: 100, is_playoff: true, is_consolation: false, playoff_round: 2,
+      }],
+    })],
+    [/^SELECT \* FROM "leagues" WHERE "id" = \$1/, () => ({ rows: [{ id: 7, scoring_rules: null, regular_season_weeks: 14, playoff_teams: 4 }] })],
+    [/^INSERT INTO "league_analytics"/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+  t.mock.method(console, 'error', () => {});
+  const claude = require('../services/claude');
+  t.mock.method(claude, 'narrative', async () => null);
+  const { computeAndStoreWeeklyRecap } = require('../services/recap.service');
+
+  const data = await computeAndStoreWeeklyRecap({ leagueId: 7, season: 2026, week: 16 });
+
+  assert.equal(data.facts.playoffs, undefined);
+  assert.match(data.narrative, /Team A lit up the scoreboard/);
+  assert.equal(fake.matching(/INSERT INTO "league_analytics"/).length, 1, 'the template Recap is stored');
+});
