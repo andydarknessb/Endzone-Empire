@@ -11,6 +11,7 @@ const { rowsHeldAsPlayed } = require('./lineup.service');
 const claude = require('./claude');
 const { logger } = require('../modules/logger');
 const { voiceBlockFor, withVoice, deniedTerm } = require('./narrativeVoice');
+const { playoffStage } = require('./season.service');
 
 /**
  * Weekly league recaps: after a week is finalized, gather its storylines
@@ -145,9 +146,38 @@ function calledShotFacts(rows) {
   return calledShots.length > 0 ? { calledShots } : {};
 }
 
+/**
+ * Pure: the week's championship-bracket results, named by round (playoffStage);
+ * consolation games stay out. The championship names the champion and runner-up,
+ * an earlier round who advanced and who is out. A playoff tie goes to the home
+ * Team (settle.service bracketAdvancing). A regular-season week adds no key.
+ */
+function playoffFacts(matchups, playoffTeams) {
+  const games = matchups.filter((m) => m.final && m.is_playoff && !m.is_consolation);
+  if (games.length === 0) return {};
+  const stage = playoffStage(games[0], playoffTeams);
+  const results = games.map((m) => (Number(m.home_score) >= Number(m.away_score)
+    ? [m.home_team_name, m.away_team_name]
+    : [m.away_team_name, m.home_team_name]));
+  if (stage === 'championship') return { playoffs: { stage, champion: results[0][0], runnerUp: results[0][1] } };
+  return { playoffs: { stage, advanced: results.map((r) => r[0]), eliminated: results.map((r) => r[1]) } };
+}
+
+const and = (names) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
 /** Pure: render the fallback narrative from recap facts. */
 function templateNarrative(facts) {
   const lines = [];
+  const p = facts.playoffs;
+  if (p && p.champion) {
+    lines.push(`${p.champion} beat ${p.runnerUp} in the championship and is the league champion.`);
+  } else if (p) {
+    const one = p.advanced.length === 1;
+    lines.push(
+      `${and(p.advanced)} ${one ? 'moves' : 'move'} on from the ${p.stage}; ` +
+        `${and(p.eliminated)} ${one ? 'is' : 'are'} eliminated.`
+    );
+  }
   if (facts.highestScorer) {
     lines.push(
       `${facts.highestScorer.team} lit up the scoreboard with a league-best ` +
@@ -222,6 +252,10 @@ const SYSTEM =
   `Two paragraphs max. ${TRASH_TALK}Use ONLY the facts ` +
   'provided. Never invent players, scores, or events. Plain text, no headings, no em dashes. ' +
   'Team names appear as [[team:N]] tokens; copy each token exactly where the team is named.';
+// Appended only in a playoff week, so a regular-season prompt is unchanged.
+const PLAYOFF_RULE =
+  ' The facts carry playoffs: this is a playoff week. Lead with it: name the round, crown the ' +
+  'champion when there is one, and say who was eliminated.';
 
 /**
  * Narrative via Claude (services/claude.js: ANTHROPIC_API_KEY, monthly budget);
@@ -232,9 +266,10 @@ const SYSTEM =
  */
 async function llmNarrative(facts, { client, pool, placeholders, voice, leagueId } = {}) {
   const voiced = Boolean(voiceBlockFor(voice));
+  const system = facts.playoffs ? `${SYSTEM}${PLAYOFF_RULE}` : SYSTEM;
   const text = await claude.narrative({
     feature: 'recap',
-    system: voiced ? withVoice(SYSTEM.replace(TRASH_TALK, ''), voice) : SYSTEM,
+    system: voiced ? withVoice(system.replace(TRASH_TALK, ''), voice) : system,
     user: `Write the week ${facts.week} recap from these facts:\n${JSON.stringify(facts, null, 2)}`,
     placeholders,
   }, { client, pool });
@@ -438,10 +473,12 @@ async function computeAndStoreWeeklyRecap({ leagueId, season, week }) {
     console.error('recap: called shot lookup failed:', err.message);
   }
 
+  const bracket = playoffFacts(matchupsResult.rows, league && league.playoff_teams);
   const facts = buildRecapFacts(week, matchupsResult.rows, {
     benchBlunder,
     waiverSteal,
-    playoffOdds,
+    playoffOdds: bracket.playoffs ? null : playoffOdds, // the playoff race is over once the bracket plays
+    ...bracket,
     ...lineupFacts,
     ...calledFacts,
   });
@@ -539,6 +576,7 @@ module.exports = {
   pickWaiverSteal,
   lineupTrophyFacts,
   calledShotFacts,
+  playoffFacts,
   templateNarrative,
   llmNarrative,
   computeAndStoreWeeklyRecap,

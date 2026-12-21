@@ -8,6 +8,7 @@ const {
   getStandings,
   getPlayoffSeeds,
   playoffRounds,
+  playoffStage,
   lastPlayoffWeek,
   buildOpeningBrackets,
   generateRegularSeason,
@@ -54,6 +55,20 @@ test('playoffRounds: each round halves the field to one champion', () => {
   assert.equal(playoffRounds(4), 2);
   assert.equal(playoffRounds(6), 3, 'byes in round one still cost a full round');
   assert.equal(playoffRounds(8), 3);
+});
+
+test('playoffStage names a round from the end of its bracket; a regular-season game has none', () => {
+  const game = (playoff_round, extra = {}) => ({ is_playoff: true, is_consolation: false, playoff_round, ...extra });
+  assert.equal(playoffStage({ is_playoff: false, playoff_round: null }, 4), null);
+  assert.equal(playoffStage(game(1), 4), 'semifinal');
+  assert.equal(playoffStage(game(2), 4), 'championship');
+  assert.equal(playoffStage(game(1), 6), 'quarterfinal', 'six teams: three rounds');
+  assert.equal(playoffStage(game(1), 16), 'opening round');
+  assert.equal(playoffStage(game(2, { is_consolation: true }), 4), 'consolation final');
+  assert.equal(playoffStage(game(1, { is_consolation: true }), 4), 'consolation semifinal');
+  assert.equal(playoffStage(game(null), 4), null, 'no round: unplaceable');
+  assert.equal(playoffStage(game(1), null), null, 'no bracket size: unplaceable');
+  assert.equal(playoffStage(game(3), 4), null, 'a round past the bracket: unplaceable');
 });
 
 test('lastPlayoffWeek: two leagues with different playoff lengths end on different weeks', () => {
