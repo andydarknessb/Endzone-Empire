@@ -62,14 +62,17 @@ test('a token for another user, or an invalid one, is refused and changes nothin
   assert.equal(client.connected, true, 'a refusal does not disconnect');
 });
 
+// The expiry is reached on the harness clock: a real 1 s token minted at a second's end
+// is already expired at the handshake (exp is whole seconds), which flaked (#3541).
 test('a socket whose token expired less than 60 s ago is not disconnected', async (t) => {
-  skew = 0;
-  const client = await harness.connectAs(USER, t, { auth: { token: mint({ expiresIn: 1 }) } });
+  t.after(() => { skew = 0; });
+  const client = await harness.connectAs(USER, t, { auth: { token: mint({ expiresIn: '1h' }) } });
 
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  skew = HOUR + 30_000;
   harness.sweepExpiredSockets();
+  await new Promise((resolve) => setTimeout(resolve, 50));
 
-  assert.ok(harness.serverSocket(client).data.tokenExpiresAt < Date.now(), 'the token is past its expiry');
+  assert.ok(harness.serverSocket(client).data.tokenExpiresAt < Date.now() + skew, 'the token is past its expiry');
   assert.equal(client.connected, true);
 });
 
