@@ -63,14 +63,23 @@ test('a token for another user, or an invalid one, is refused and changes nothin
 });
 
 test('a socket whose token expired less than 60 s ago is not disconnected', async (t) => {
-  skew = 0;
-  const client = await harness.connectAs(USER, t, { auth: { token: mint({ expiresIn: 1 }) } });
+  t.after(() => { skew = 0; });
+  const client = await harness.connectAs(USER, t, { auth: { token: mint({ expiresIn: '1h' }) } });
 
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  skew = HOUR + 30_000;
   harness.sweepExpiredSockets();
 
-  assert.ok(harness.serverSocket(client).data.tokenExpiresAt < Date.now(), 'the token is past its expiry');
+  assert.ok(harness.serverSocket(client), 'the sweep kept the socket');
+  assert.ok(harness.serverSocket(client).data.tokenExpiresAt < Date.now() + skew, 'the token is past its expiry on the harness clock');
+  await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(client.connected, true);
+});
+
+test('a token whose exp is the current second is refused at the handshake', async (t) => {
+  const exp = Math.floor(Date.now() / 1000);
+  const token = jwt.sign({ sub: USER.userId, username: 'user-7', exp }, SECRET);
+
+  assert.equal(await harness.connectExpectingRefusal({ auth: { token } }, t), 'unauthorized');
 });
 
 test('a socket 60 s past its recorded expiry with no refresh is disconnected by the server', async (t) => {
