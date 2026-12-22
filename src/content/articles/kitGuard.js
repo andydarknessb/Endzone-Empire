@@ -7,7 +7,7 @@ const KIT_NAMES = ['Note', 'Pill', 'Chip', 'Tag'];
 export const SHARED_PART_NAMES = [
   'Flag', 'SplitBar', 'CallList', 'GameCard', 'SlateBoard', 'MatchupGrid', 'PlayoffRunway', 'JumpGrid',
   'InjuryGroup', 'TierBoard', 'RulingCard', 'RailList', 'WindowChecklist',
-  'BidTrack', 'PriorityCard', 'FaabLadder', 'OpponentChart',
+  'BidTrack', 'PriorityCard', 'FaabLadder', 'OpponentChart', 'LockBoard', 'ScoreSpread',
 ];
 const GUARDS = [
   { names: KIT_NAMES, fromWeek: 9 },
