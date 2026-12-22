@@ -104,7 +104,7 @@ function ActivityRow({ txn, onOpenPlayer, last }) {
       sx={{
         display: 'grid',
         gridTemplateAreas: { xs: '"tag time" "text text"', sm: '"tag text time"' },
-        gridTemplateColumns: { xs: 'auto 1fr', sm: '120px minmax(0, 1fr) auto' },
+        gridTemplateColumns: { xs: 'auto 1fr', sm: '160px minmax(0, 1fr) auto' },
         alignItems: 'start',
         gap: { xs: '6px 12px', sm: '12px' },
         minHeight: '44px',

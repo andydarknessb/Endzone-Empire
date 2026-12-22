@@ -22,8 +22,9 @@ import { activityBadge, formatActivityTime } from '../model/recentActivityModel'
  * `ceil(team count * 3 / 4)` so that, beside the standings (a 44px row against a two-line activity row),
  * the two end about level in season. On game day and a completed league it passes 3 and the dashboard top-aligns
  * the row, so the frame ends at its third row instead of stretching to the standings. `compact` is that side-by-side
- * placement: the narrow rail gives the kind tag a 72px column instead of the 160px a full-width frame has, so the sentence keeps
- * its room. The loading skeleton follows the SAME cap rather than always holding 17.
+ * placement: at `lg` the narrow rail gives the kind tag a column as wide as the tag (72px at least) instead of the 160px
+ * a full-width frame has, and at `md` it sets the sentence under the tag, as a phone does, so the sentence
+ * keeps its room. The loading skeleton follows the SAME cap rather than always holding 17.
  *
  * `onFeedShort(boolean)` reports whether the resolved feed has fewer rows than the wide cap (#1998);
  * the dashboard stacks the frame under the standings when it does, since a short frame leaves the
@@ -84,14 +85,18 @@ function ActivityRow({ row, last, now, compact }) {
       data-type={row.type}
       sx={{
         display: 'grid',
-        gridTemplateAreas: { xs: '"tag time" "text text"', sm: '"tag text time"' },
+        gridTemplateAreas: {
+          xs: '"tag time" "text text"',
+          sm: '"tag text time"',
+          ...(compact && { md: '"tag time" "text text"', lg: '"tag text time"' }),
+        },
         gridTemplateColumns: {
           xs: 'auto 1fr',
           sm: '160px minmax(0, 1fr) auto',
-          md: `${compact ? '72px' : '160px'} minmax(0, 1fr) auto`,
+          ...(compact && { md: 'auto 1fr', lg: 'minmax(72px, auto) minmax(0, 1fr) auto' }),
         },
         alignItems: 'start',
-        gap: { xs: '6px 12px', sm: '12px' },
+        gap: '6px 12px',
         minHeight: '44px',
         boxSizing: 'border-box',
         padding: { xs: '10px 0', sm: '8px 0' },
