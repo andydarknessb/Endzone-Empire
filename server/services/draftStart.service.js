@@ -116,6 +116,12 @@ async function startDraft({ leagueId, userId = null, within }) {
       throw new DraftError(409, "Every regular-season week of this NFL season has already kicked off. Schedule this League's draft for next season.");
     }
 
+    // The Team count freezes with the draft, so a playoff Teams setting above it is lowered
+    // to it in this write: every reader of the setting then agrees with the bracket (#3570).
+    if (teams.length < league.playoff_teams) {
+      await client.query(`UPDATE "leagues" SET "playoff_teams" = $1 WHERE "id" = $2`, [teams.length, leagueId]);
+    }
+
     // The one roster-add site that skips rosterCapacity (#97): keepers are
     // bounded by validateKeepers (count and round within the draft roster
     // size, capacity's floor) and only run from draft_status 'pending', so
