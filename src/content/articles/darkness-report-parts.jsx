@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { Pill, Chip } from '../../components/public/kit/ArticleBits';
 import { positionColorVar } from '../../components/public/kit/positionColor';
 
@@ -559,6 +560,162 @@ export function OpponentChart({ targets }) {
             <Box component="span" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>{r.pts}</Box>
           </Box>
         ))}
+      </Box>
+    </Box>
+  );
+}
+
+const LOCK_EARLY = { bgcolor: 'color-mix(in srgb, var(--accent) 22%, var(--surface-raised))', borderBottom: '3px solid var(--accent)' };
+const LOCK_LATE = { bgcolor: 'var(--surface-sunken)', borderBottom: '3px solid var(--border-strong)' };
+
+// Windows are [{ day, date, count, games, names }] in kickoff order. The running count and the total are derived here.
+export function LockBoard({ label, windows }) {
+  const total = windows.reduce((sum, w) => sum + w.count, 0);
+  let locked = 0;
+  const lockedBy = windows.map((w) => (locked += w.count));
+  return (
+    <Box role="group" aria-label={label} sx={{ my: 3, width: '100%' }}>
+      <Box aria-hidden="true" sx={{ display: 'flex', gap: '2px', height: 34, borderRadius: 'var(--radius-md, 8px)', overflow: 'hidden' }}>
+        {windows.map((w) => {
+          const early = !['Sun', 'Mon'].includes(w.day);
+          return (
+            <Box
+              key={w.day}
+              data-early={early ? 'true' : undefined}
+              sx={{
+                flexGrow: w.count, flexBasis: 0, minWidth: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                whiteSpace: 'nowrap', fontSize: '0.8125rem', fontWeight: 800, color: 'var(--text-primary)', ...(early ? LOCK_EARLY : LOCK_LATE),
+              }}
+            >
+              {w.day} {w.count}
+            </Box>
+          );
+        })}
+      </Box>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 1, fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', boxSizing: 'border-box', mr: 0.75, ...LOCK_EARLY }} />Locks before Sunday</Box>
+        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', boxSizing: 'border-box', mr: 0.75, ...LOCK_LATE }} />Sunday and later</Box>
+      </Box>
+      <Box sx={{ mt: 2 }}>
+        {windows.map((w, i) => (
+          <Box
+            key={w.day}
+            data-testid="lock-row"
+            sx={{
+              display: 'grid', gridTemplateColumns: { xs: '72px minmax(0, 1fr)', sm: '72px minmax(0, 1fr) 9.5em' },
+              columnGap: 1.5, rowGap: 0.5, py: 1.25, borderBottom: '1px solid var(--border-subtle)',
+            }}
+          >
+            <Box sx={{ gridColumn: 1, gridRow: 1, lineHeight: 1.4 }}>
+              <Box sx={{ fontWeight: 800 }}>{w.day}</Box>
+              <Box sx={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>{w.date}</Box>
+            </Box>
+            <Box sx={{ gridColumn: 2, gridRow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+              <Box sx={{ fontSize: '0.875rem', lineHeight: 1.5, color: 'var(--text-muted)' }}>
+                {w.games.map((g, j) => (
+                  <React.Fragment key={g}>{j > 0 ? ' · ' : null}<Box component="span">{g}</Box></React.Fragment>
+                ))}
+              </Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.75 }}>
+                {w.names.map((n) => (
+                  <Box
+                    key={n}
+                    component="span"
+                    sx={{ px: 1, py: 0.2, borderRadius: 'var(--radius-pill, 999px)', border: '1px solid var(--border-subtle)', bgcolor: 'var(--surface-raised)', color: 'var(--text-primary)', fontSize: '0.82rem', lineHeight: 1.4 }}
+                  >
+                    {n}
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+            <Box sx={{ gridColumn: { xs: 2, sm: 3 }, gridRow: { xs: 2, sm: 1 }, textAlign: { sm: 'right' }, whiteSpace: 'nowrap', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+              {lockedBy[i]} of {total} <Box component="span" sx={{ fontWeight: 600, color: 'var(--text-muted)' }}>locked</Box>
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+// Scores share one 0 to 35 axis; a score outside it is pinned to the edge.
+const SPREAD_MAX = 35;
+const spreadAt = (score) => (Math.min(SPREAD_MAX, Math.max(0, score)) / SPREAD_MAX) * 100;
+const SPREAD_LATEST = { bgcolor: 'var(--accent)' };
+const SPREAD_EARLIER = { bgcolor: 'var(--bg-page)', border: '2px solid var(--accent)' };
+const SPREAD_GRID = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: '210px minmax(0, 1fr) 110px' }, columnGap: 1.5, alignItems: 'center' };
+const fmt = (n) => n.toFixed(1);
+
+// Rows are [name, pos, [oldest, middle, latest]]: a dot per score, and a bar from the worst score to the best.
+export function ScoreSpread({ label, latestLabel, rows }) {
+  return (
+    <Box sx={{ my: 3, width: '100%' }}>
+      <Box aria-hidden="true" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, mb: 1.25, fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', ...SPREAD_LATEST }} />
+          {latestLabel}
+        </Box>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', ...SPREAD_EARLIER }} />
+          The two games before it
+        </Box>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 16, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
+          Worst to best
+        </Box>
+      </Box>
+      <Box role="list" aria-label={label} sx={{ display: 'grid', rowGap: 0.5 }}>
+        {rows.map(([name, pos, scores]) => {
+          const lo = Math.min(...scores);
+          const hi = Math.max(...scores);
+          const sentence = `${name}, ${pos}: ${scores.map(fmt).join(', ')}, latest last. Range ${fmt(lo)} to ${fmt(hi)}.`;
+          return (
+            <Box
+              key={name}
+              role="listitem"
+              sx={{ ...SPREAD_GRID, position: 'relative', py: 0.9, borderBottom: '1px solid var(--border-subtle)' }}
+            >
+              <Box component="span" sx={visuallyHidden}>{sentence}</Box>
+              <Box aria-hidden="true" sx={{ gridColumn: 1, gridRow: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: '0.95rem', lineHeight: 1.35 }}>
+                <Box component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75 }} />
+                <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{' '}
+                <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{pos}</Box>
+              </Box>
+              <Box aria-hidden="true" sx={{ gridColumn: { xs: '1 / -1', sm: 2 }, gridRow: { xs: 2, sm: 1 }, position: 'relative', height: 22, minWidth: 0 }}>
+                {[10, 20, 30].map((t) => (
+                  <Box key={t} sx={{ position: 'absolute', top: 0, bottom: 0, left: `${spreadAt(t)}%`, width: '1px', bgcolor: 'var(--border-subtle)' }} />
+                ))}
+                <Box sx={{ position: 'absolute', top: '50%', mt: '-2px', left: `${spreadAt(lo)}%`, width: `${spreadAt(hi) - spreadAt(lo)}%`, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
+                {scores.map((score, i) => {
+                  const latest = i === scores.length - 1;
+                  return (
+                    <Box
+                      key={i}
+                      data-testid="spread-dot"
+                      data-latest={latest ? 'true' : undefined}
+                      title={fmt(score)}
+                      sx={{
+                        position: 'absolute', top: '50%', left: `${spreadAt(score)}%`, width: 10, height: 10, boxSizing: 'border-box',
+                        borderRadius: '50%', transform: 'translate(-50%, -50%)', boxShadow: '0 0 0 2px var(--bg-page)',
+                        ...(latest ? SPREAD_LATEST : SPREAD_EARLIER),
+                      }}
+                    />
+                  );
+                })}
+              </Box>
+              <Box aria-hidden="true" sx={{ gridColumn: { xs: 2, sm: 3 }, gridRow: 1, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                {fmt(lo)} to {fmt(hi)}
+              </Box>
+            </Box>
+          );
+        })}
+      </Box>
+      <Box aria-hidden="true" sx={{ ...SPREAD_GRID, mt: 0.5, fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+        <Box sx={{ gridColumn: { xs: '1 / -1', sm: 2 }, position: 'relative', height: '1.25em' }}>
+          {[0, 10, 20, 30].map((t) => (
+            <Box key={t} component="span" sx={{ position: 'absolute', left: `${spreadAt(t)}%`, transform: 'translateX(-50%)' }}>{t}</Box>
+          ))}
+        </Box>
       </Box>
     </Box>
   );

@@ -804,3 +804,68 @@ test('every Week 15 entry carries a non-empty reason', () => {
     assert.ok(e.reason.trim().length > 0, `${e.name} reason`);
   }
 });
+
+// The article's "The Full Board" table order (Week 16 2026 Darkness Report).
+const WEEK16_NAMES = [
+  'Emanuel Wilson',
+  'Fernando Mendoza',
+  'Samaje Perine',
+  'Marvin Harrison Jr.',
+  'Anthony Richardson Sr.',
+  'Tank Bigsby',
+  'Harrison Wallace III',
+  'Brian Robinson Jr.',
+  'Audric Estime',
+  'Justice Hill',
+  'Juwan Johnson',
+  'Tommy Tremble',
+  'Elic Ayomanor',
+  'Spencer Rattler',
+  'Justin Herbert',
+  'Jahan Dotson',
+  'Gunnar Helm',
+  'Tyrone Tracy Jr.',
+];
+
+test('getBoard(2026, 16) lists the 18 Darkness Report players in the column order', () => {
+  const board = waiverBoards.getBoard(2026, 16);
+  assert.ok(board, 'Week 16 2026 board is listed');
+  assert.equal(board.season, 2026);
+  assert.equal(board.week, 16);
+  assert.equal(board.entries.length, 18);
+  assert.deepEqual(
+    board.entries.map((e) => e.name),
+    WEEK16_NAMES
+  );
+  assert.equal(board.entries[0].name, 'Emanuel Wilson');
+  assert.equal(board.entries[0].playerId, 363);
+  assert.equal(board.entries[0].bidMin, 12);
+  assert.equal(board.entries[0].bidMax, 18);
+  assert.equal(board.entries[17].name, 'Tyrone Tracy Jr.');
+});
+
+test('every Week 16 entry has a distinct positive integer playerId', () => {
+  const { entries } = waiverBoards.getBoard(2026, 16);
+  for (const e of entries) {
+    assert.ok(Number.isInteger(e.playerId) && e.playerId > 0, `${e.name} playerId`);
+  }
+  assert.equal(new Set(entries.map((e) => e.playerId)).size, entries.length);
+});
+
+test('every Week 16 entry has an integer bid range 1..100 with bidMin <= bidMax', () => {
+  const { entries } = waiverBoards.getBoard(2026, 16);
+  for (const e of entries) {
+    for (const bid of [e.bidMin, e.bidMax]) {
+      assert.ok(Number.isInteger(bid) && bid >= 1 && bid <= 100, `${e.name} bid ${bid}`);
+    }
+    assert.ok(e.bidMin <= e.bidMax, `${e.name} bidMin <= bidMax`);
+  }
+});
+
+test('every Week 16 entry carries a non-empty reason', () => {
+  const { entries } = waiverBoards.getBoard(2026, 16);
+  for (const e of entries) {
+    assert.equal(typeof e.reason, 'string');
+    assert.ok(e.reason.trim().length > 0, `${e.name} reason`);
+  }
+});
