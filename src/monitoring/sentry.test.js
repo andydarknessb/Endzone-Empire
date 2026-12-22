@@ -48,11 +48,33 @@ test('with a DSN the SDK loads, initialises once and captures each error with it
   expect(Sentry.init).toHaveBeenCalledTimes(1);
   expect(Sentry.init).toHaveBeenCalledWith(expect.objectContaining({
     dsn: 'https://key@example.ingest.sentry.io/1',
-    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: { allow: [] } },
   }));
   expect(scope.setExtra).toHaveBeenCalledWith('a', 1);
   expect(Sentry.captureException).toHaveBeenCalledTimes(2);
   expect(Sentry.captureException).toHaveBeenCalledWith(error);
+});
+
+test('the presenter token is redacted from breadcrumbs and events, and the hash route is kept (#3566)', async () => {
+  process.env.REACT_APP_SENTRY_DSN = 'https://key@example.ingest.sentry.io/1';
+
+  sentry.initializeSentry();
+  await flush();
+
+  const options = Sentry.init.mock.calls[0][0];
+  const breadcrumbs = [
+    { category: 'xhr', data: { url: '/api/draft/board/PLANTED-TOKEN/activity' } },
+    { category: 'navigation', data: { from: '/', to: '/Present/PLANTED-TOKEN' } },
+  ];
+  const results = [
+    ...breadcrumbs.map((breadcrumb) => options.beforeBreadcrumb(breadcrumb)),
+    options.beforeSend({ request: { url: 'https://app.test/#/present/PLANTED-TOKEN' }, breadcrumbs }),
+  ];
+
+  const wire = JSON.stringify(results);
+  expect(wire).not.toContain('PLANTED-TOKEN');
+  expect(wire).toContain('/api/draft/board/:token/activity');
+  expect(wire).toContain('#/present/:token');
 });
 
 test('a failed SDK load leaves reporting off and does not throw', async () => {
