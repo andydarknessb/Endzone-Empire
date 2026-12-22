@@ -151,11 +151,12 @@ const PAIRINGS = [
   // pairing since neither carries a fill (a risk-review finding: the
   // original design tinted BOTH with `accent-soft`, which measured 4.44 in
   // light mode, under AA_TEXT's 4.5 - the outline-on-surface pairing here
-  // clears it comfortably: 5.13 light, 10.31 dark). New per the issue's
+  // clears it comfortably: 5.49 light, 10.31 dark). New per the issue's
   // premise-check ruling item 4 - the other two Decision-card pairings it
   // names (`on-accent`/`accent`, `text-inverse`/`warning`) were already
   // registered above.
   pairing('success', 'surface', AA_TEXT, 'the Decision card current-week marker and Upgrade pill'),
+  pairing('success', 'surface-sunken', AA_TEXT, 'the article kit Chip label (window chip on a Darkness Report PriorityCard)'),
   // #354 sweep: every other `accent-soft` consumer checked below sits on
   // `surface` (already covered by the two rows above) or has no text on it.
   // Five do not:

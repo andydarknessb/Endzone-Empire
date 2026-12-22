@@ -28,8 +28,8 @@ export const colorTokens = {
     'accent-hover': '#17498f',
     'accent-soft': 'rgba(30, 91, 184, 0.10)',
     'on-accent': '#ffffff',
-    secondary: '#1b7d4f',
-    success: '#1b7d4f',
+    secondary: '#18784a',
+    success: '#18784a',
     danger: '#c62828',
     warning: '#8a5a00',
     // The filled info toast (the Draft board's "You're on the clock!"): its fill and the label on it, 4.80:1 (#3020).
