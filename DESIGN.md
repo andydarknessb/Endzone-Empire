@@ -5,7 +5,7 @@ colors:
   signal-blue: "#7eaaff"
   signal-blue-light: "#1e5bb8"
   sideline-green: "#7ee2a8"
-  sideline-green-light: "#1b7d4f"
+  sideline-green-light: "#18784a"
   paper-surface: "#ffffff"
   # Home surface (play-select): dark under ps-<name>, light overrides under ps-<name>-light
   ps-field: "#07080f"
