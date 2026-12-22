@@ -145,11 +145,15 @@ already loaded, so a rejected async handler arrives there without a
   the envelope this ADR set: `{ code, message }` when it carries a code,
   `{ error }` when it carries none. It is not reported.
 - **A fault** is everything else. It is logged with its request, reported to
-  Sentry and answered. A fault that carries its own status (an upstream 502 or
-  503) keeps that status, its code and its sentence. A fault with no status is
-  answered 500 with the code `INTERNAL_ERROR`, the request id and one
-  sentence, "Something went wrong. Try again."; the sentence each route wrote
-  for its own 500 goes.
+  Sentry and answered. A fault that carries an upstream status (502 or 503)
+  keeps that status, its code and its sentence. Every other fault, one thrown
+  with a `statusCode` of 500 included, is answered 500 with the request id and
+  one sentence, "Something went wrong. Try again.", under its own code when it
+  carries one and `INTERNAL_ERROR` when it carries none: a fault's own message
+  is not copy a manager reads. The sentence each route wrote for its own 500
+  goes.
+- A converted router mounts the same function as its own last layer, so it
+  answers the same in a test's own Express app as in the server.
 - Fields that ride beside the envelope (`details`, `leagueId`, `season`,
   `reason`) stay on the wire as they are. Consequences already says it of the
   commissioner helper's `leagueId` and `season`: extra fields ride alongside
