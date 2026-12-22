@@ -244,7 +244,7 @@ A league setting that can no longer change once the draft starts, because the
 draft was run under it: roster shape, scoring rules, season and playoff
 structure, size limits and every draft setup setting. League phase owns when
 the freeze applies, so a pick'em-only league, which has no draft, never freezes
-anything. Managers see the refusal as "locked once the draft starts". Unrelated
+anything. Managers see the refusal as "locked once the draft starts". The one change after that is the app's own, made as the draft starts: a playoff Teams setting above the Team count is lowered to it (see Playoff bracket). Unrelated
 to the evaluation apparatus's freeze.
 _Avoid_: locked setting (lock already names lineup, roster and keeper locks),
 frozen (unqualified, in evaluation contexts)
@@ -1537,7 +1537,7 @@ bracket exists.
 _Avoid_: rank (a standings position, which can still move), playoff rank
 
 **Playoff bracket**:
-The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score. It never seats more Teams than the League has. A round is named from the end of its own bracket, in two vocabularies for the same round: a screen says Final, Semifinals and, before those, Round 1, Round 2; a Narrative says championship, semifinal, quarterfinal and opening round, and prefixes a Consolation bracket's rounds with "consolation", its last being the consolation final.
+The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score. It never seats more Teams than the League has. When a League's draft starts with fewer Teams than its playoff Teams setting, the setting is lowered to the Team count. A round is named from the end of its own bracket, in two vocabularies for the same round: a screen says Final, Semifinals and, before those, Round 1, Round 2; a Narrative says championship, semifinal, quarterfinal and opening round, and prefixes a Consolation bracket's rounds with "consolation", its last being the consolation final.
 _Avoid_: championship bracket, winners bracket, playoff tree (re-seeding means there is no fixed tree)
 
 **Consolation bracket**:
