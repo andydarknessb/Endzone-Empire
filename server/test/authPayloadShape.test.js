@@ -138,6 +138,63 @@ test('POST /register refusals publish exactly an error', async (t) => {
   taken.assertClean();
 });
 
+// #3559: a register email is one mailbox or the route refuses it before any write.
+// Every shape here reached the INSERT with a 201 before the route checked its shape.
+const NOT_ONE_MAILBOX = [
+  'a@b.com,c@d.com',
+  'a,b@example.com',
+  'a@example.com;b@example.com',
+  'a;b@example.com',
+  'user@evil.com @company.com',
+  'a@example.com b@example.com',
+  'user(x)name@example.com',
+  'a@b@c.com',
+  '<a@example.com>',
+  'Bob <a@example.com>',
+  '.user@example.com',
+  'user.@example.com',
+  'notanemail',
+  '@example.com',
+  'user@',
+  'victim:attacker@evil.com',
+  '"victim@example.com',
+  'a\\b@example.com',
+  'a\u0000b@x.com',
+];
+const ONE_MAILBOX = ['Bob+Tag@Example.com', 'user@münchen.de', 'user@xn--mnchen-3ya.de'];
+
+test('POST /register refuses every email that is not exactly one mailbox, before any write', async (t) => {
+  const fake = registerPool().install(t);
+  const issued = t.mock.method(tokens, 'issueRefreshToken', async () => 'raw-refresh-token');
+  t.mock.method(tokens, 'revokeRefreshToken', async () => ({ ok: true }));
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  for (const email of NOT_ONE_MAILBOX) {
+    const res = await request(app).post('/api/auth/register').send({ ...registerBody, email });
+    assert.equal(res.status, 400, `${email}: ${JSON.stringify(res.body)}`);
+    assert.deepEqual(Object.keys(res.body), ['error'], email);
+    assert.equal(fake.matching(insert('users')).length, 0, `${email}: no account was created`);
+    assert.equal(issued.mock.callCount(), 0, `${email}: no refresh token was issued`);
+  }
+  fake.assertClean();
+});
+
+test('POST /register accepts plus tags and unicode or IDN domains, and stores the address lowercased', async (t) => {
+  const fake = registerPool().install(t);
+  stubTokens(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  for (const email of ONE_MAILBOX) {
+    const res = await request(app).post('/api/auth/register').send({ ...registerBody, email });
+    assert.equal(res.status, 201, `${email}: ${JSON.stringify(res.body)}`);
+  }
+  assert.deepEqual(
+    fake.matching(insert('users')).map((call) => call.params[1]),
+    ['bob+tag@example.com', 'user@münchen.de', 'user@xn--mnchen-3ya.de']
+  );
+  fake.assertClean();
+});
+
 // #2837: a registration replaces the cookie the browser holds, so it revokes
 // the family that cookie presents. The revoke sits after the commit.
 test('POST /register revokes the presented refresh family after the commit and before the new cookie', async (t) => {

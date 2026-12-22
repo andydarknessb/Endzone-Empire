@@ -64,6 +64,10 @@ async function revokePresentedRefreshToken(req) {
   }
 }
 
+// One local@domain mailbox (#3559): no list separator, whitespace, comment, quote,
+// bracket, backslash, control byte, second @, or dot at either end of the local part.
+const MAILBOX = /^(?!\.)[^\s@,;:()<>"\\\p{Cc}]*[^\s@,;:()<>"\\.\p{Cc}]@[^\s@,;:()<>"\\\p{Cc}]+$/u;
+
 router.post('/register', async (req, res) => {
   const username = String(req.body?.username || '').trim();
   const email = String(req.body?.email || '').trim().toLowerCase();
@@ -73,6 +77,9 @@ router.post('/register', async (req, res) => {
   }
   if (username.length > 80 || email.length > 255) {
     return res.status(400).json({ error: 'username or email is too long' });
+  }
+  if (!MAILBOX.test(email)) {
+    return res.status(400).json({ error: 'email must be a single address, like name@example.com' });
   }
   if (String(password).length < 8 || String(password).length > 128) {
     return res.status(400).json({ error: 'password must be between 8 and 128 characters' });
