@@ -343,8 +343,7 @@ async function getStandings({ leagueId }) {
 
 /**
  * The current season's stored Playoff seeds as Map(teamId -> seed). Empty
- * until the bracket is created (and for a League already in its playoffs
- * before seeds were stored).
+ * until the bracket is created.
  */
 async function getPlayoffSeeds({ leagueId }) {
   const result = await pool.query(
@@ -360,8 +359,7 @@ async function getPlayoffSeeds({ leagueId }) {
 
 /**
  * The current season's stored Consolation seeds as Map(teamId -> seed). Empty
- * until the bracket is created, and for a League whose Consolation bracket
- * predates consolation_seeds (#2744).
+ * until the bracket is created.
  */
 async function getConsolationSeeds({ leagueId }) {
   const result = await pool.query(

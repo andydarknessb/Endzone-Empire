@@ -276,7 +276,7 @@ test('bracket: a pick\'em-only League never has a bracket, even once complete', 
   assert.equal(res.body.consolation, null);
 });
 
-test('bracket: a legacy Consolation bracket with no seed rows still shows its games', async (t) => {
+test('bracket: a Consolation bracket with no seed rows has no rounds', async (t) => {
   const res = await fetchBracket(t, {
     row: league({ playoff_consolation: true }),
     playoffSeeds: SIX_SEEDS,
@@ -285,7 +285,7 @@ test('bracket: a legacy Consolation bracket with no seed rows still shows its ga
 
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.consolation.seeds, []);
-  assert.deepEqual(res.body.consolation.rounds[0].games.map((g) => g.matchupId), [10, 11]);
+  assert.deepEqual(res.body.consolation.rounds, []);
 });
 
 test('bracket: a non-member gets a 403 before any League data is read', async (t) => {
