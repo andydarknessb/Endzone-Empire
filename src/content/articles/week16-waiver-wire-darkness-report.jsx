@@ -455,7 +455,7 @@ const Body = () => (
         <strong>Justin Herbert</strong> (LAC, 33.1%) went 29 of 45 for 291 yards and 2 TDs in the loss to San Francisco. Miami ranks 14th and Kansas City, in the final, ranks 30th. Rent him for one week.
       </LI>
       <LI>
-        <strong>Andy Dalton</strong> (ATL, 0.9%) threw for 309 yards and 3 TDs at Washington, worth 24.3, and he has scored 10.4, 18.0 and 24.3 in three starts. Tampa Bay ranks 28th against quarterbacks and Drake London is in the concussion protocol, so he is a dollar.
+        <strong>Andy Dalton</strong> (ATL, 0.9%) threw for 309 yards and 3 TDs at Washington, worth 24.3, and he is going to the bench anyway. The Falcons plan to promote <strong>Daniel Jones</strong> (6.5%) from the practice squad and start him Sunday (Adam Schefter). Leave both on the wire.
       </LI>
       <LI>
         <strong>Sam Darnold</strong> (SEA, 40.6%) scored 16.7 and hosts the Rams on Friday night. He is a fair second quarterback and he locks before you know much.
@@ -609,7 +609,7 @@ const Body = () => (
       <LI><strong>Saquon Barkley</strong> (PHI RB): neck, questionable. He did not take part in Monday&apos;s walkthrough, and Philadelphia plays Thursday. <strong>Will Shipley</strong> (PHI RB): oblique, questionable. Bigsby.</LI>
       <LI><strong>DeVonta Smith</strong> (PHI WR): glute, questionable, limited Monday. <strong>Dallas Goedert</strong> (PHI TE): questionable. <strong>Joe Milton</strong> (PHI QB): ankle, doubtful.</LI>
       <LI><strong>Amon-Ra St. Brown</strong> (DET WR): ribs, questionable. Ian Rapoport reports &quot;there&apos;s even a chance&quot; he plays Monday night. Have a Monday pivot or do not wait.</LI>
-      <LI><strong>Sione Vaki</strong> (DET RB): concussion, questionable. <strong>Isiah Pacheco</strong> (DET RB): ankle, questionable. Both missed Sunday, and Jahmyr Gibbs ran 26 times for 133 yards and 2 TDs.</LI>
+      <LI><strong>Sione Vaki</strong> (DET RB): cleared concussion protocol, Dan Campbell said Tuesday (Dave Birkett). <strong>Isiah Pacheco</strong> (DET RB): ankle, questionable. Both missed Sunday, and Jahmyr Gibbs ran 26 times for 133 yards and 2 TDs.</LI>
       <LI><strong>Trevor Lawrence</strong> (JAX QB): concussion, questionable. He missed Sunday. Quinn Ewers scored 1.9, and I am not starting him.</LI>
       <LI><strong>Bucky Irving</strong> (TB RB): questionable, and ESPN lists the reason as ankle and personal. The Buccaneers ruled him out on Friday and called his &quot;safety and well-being&quot; a priority. Sean Tucker is the back to roster behind him.</LI>
       <LI><strong>Josh Jacobs</strong> (GB RB): illness, questionable. He played Sunday, and Green Bay plays Friday. Chris Brooks.</LI>
@@ -618,7 +618,7 @@ const Body = () => (
       <LI><strong>Mike Evans</strong> (SF WR): Achilles, questionable. <strong>Deebo Samuel Sr.</strong> (SF WR): shoulder, questionable. Both left Thursday&apos;s game early.</LI>
       <LI><strong>Darren Waller</strong> (CAR TE): knee, questionable, and he has missed two straight. Tremble.</LI>
       <LI><strong>Ollie Gordon II</strong> (MIA RB): ankle, questionable, inactive two straight games. <strong>Jaylen Wright</strong> (MIA RB): shoulder, questionable, day-to-day (Travis Wingfield).</LI>
-      <LI><strong>Colston Loveland</strong> (CHI TE): doubtful, and Chicago plays Friday. <strong>Jake Ferguson</strong> (DAL TE): questionable. He has missed five straight.</LI>
+      <LI><strong>Colston Loveland</strong> (CHI TE): knee, questionable, with a chance to play Friday (Cameron Wolfe). <strong>Jake Ferguson</strong> (DAL TE): questionable. He has missed five straight.</LI>
       <LI><strong>Tank Dell</strong> (HOU WR): abdomen, questionable. <strong>Xavier Hutchinson</strong> (HOU WR): hip, questionable. Both were limited Monday, and Houston plays Thursday. Harrison.</LI>
       <LI><strong>Treylon Burks</strong> (WSH WR): quadriceps, doubtful. <strong>Kimani Vidal</strong> (LAC RB): doubtful. <strong>Chris Boswell</strong> (PIT K): questionable.</LI>
     </UL>
