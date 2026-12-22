@@ -122,8 +122,8 @@ someone makes rather than one nobody dares to.
 This ADR settled what a refusal looks like on the wire and left every route to
 write it. At integration 6d7f7aff the sixteen router files under
 `server/routes` hold 156 `catch` blocks. Most of them turn a thrown error into
-a response by hand: an inline `if (error.statusCode)` line in 65 places, three
-per-router helpers (`handle` in the commissioner router, `fail` in the pick'em
+a response by hand: an inline `if (error.statusCode)` line in 65 places (twenty
+of them the second line of the pair named below), three per-router helpers (`handle` in the commissioner router, `fail` in the pick'em
 router, `serviceErrorBody` in the league router), and a two-line pair pasted
 into twenty handlers of the league, scoring, team, trades and waivers routers.
 A new refusal code has to be taught to each router: `LEAGUE_BUSY` took four
@@ -145,13 +145,14 @@ already loaded, so a rejected async handler arrives there without a
   the envelope this ADR set: `{ code, message }` when it carries a code,
   `{ error }` when it carries none. It is not reported.
 - **A fault** is everything else. It is logged with its request, reported to
-  Sentry and answered. A fault that carries an upstream status (502 or 503)
-  keeps that status, its code and its sentence. Every other fault, one thrown
-  with a `statusCode` of 500 included, is answered 500 with the request id and
-  one sentence, "Something went wrong. Try again.", under its own code when it
-  carries one and `INTERNAL_ERROR` when it carries none: a fault's own message
-  is not copy a manager reads. The sentence each route wrote for its own 500
-  goes.
+  Sentry and answered. A fault that carries a 502 or a 503 keeps that status,
+  its code and its sentence, as the routes that can throw one answer it today.
+  Every other fault, one thrown with a `statusCode` of 500 included, is
+  answered 500 with the request id and one sentence, "Something went wrong.
+  Try again.", under its own code when it carries one and `INTERNAL_ERROR`
+  when it carries none: the message of a fault thrown with a 500, or with no
+  status, is not copy a manager reads. The sentence each route wrote for its
+  own 500 goes.
 - A converted router mounts the same function as its own last layer, so it
   answers the same in a test's own Express app as in the server.
 - Fields that ride beside the envelope (`details`, `leagueId`, `season`,
