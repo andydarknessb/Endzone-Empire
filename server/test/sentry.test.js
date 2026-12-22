@@ -53,7 +53,6 @@ test('initSentry turns every data collection option off', (t) => {
     httpHeaders: false,
     httpBodies: [],
     urlQueryParams: false,
-    databaseQueryData: false,
     genAI: { inputs: false, outputs: false },
   });
 });

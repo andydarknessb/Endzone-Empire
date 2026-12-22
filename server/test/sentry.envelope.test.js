@@ -3,6 +3,8 @@ process.env.SENTRY_DSN = 'https://public@example.test/1';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+// Before the SDK initialises, as server.js loads it: that order decides which Sentry path captures a route error.
+const express = require('express');
 const realSentry = require('@sentry/node');
 const sentryModule = require('../modules/sentry');
 
@@ -32,7 +34,6 @@ const PLANTED = [
 
 test('no planted secret reaches a Sentry envelope', async (t) => {
   sentryModule.initSentry(wrapper);
-  const express = require('express');
   const app = express();
   app.use(express.json());
   app.post('/boom', () => { throw new Error('envelope test boom'); });
