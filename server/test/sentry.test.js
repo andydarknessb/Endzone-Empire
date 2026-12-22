@@ -44,11 +44,17 @@ function withFakeSentry(t) {
   return fake;
 }
 
-test('initSentry keeps Claude prompt and reply text off gen_ai spans', (t) => {
+test('initSentry turns every data collection option off', (t) => {
   const fake = withFakeSentry(t);
 
-  assert.deepEqual(fake.initOptions.dataCollection, { genAI: { inputs: false, outputs: false } });
-  assert.equal(fake.initOptions.sendDefaultPii, false);
+  assert.deepEqual(fake.initOptions.dataCollection, {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: false,
+    httpBodies: [],
+    urlQueryParams: false,
+    genAI: { inputs: false, outputs: false },
+  });
 });
 
 test('captureError sets the fingerprint on the scope and captures the error', (t) => {
