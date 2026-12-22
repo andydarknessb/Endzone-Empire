@@ -122,7 +122,7 @@ someone makes rather than one nobody dares to.
 This ADR settled what a refusal looks like on the wire and left every route to
 write it. At integration 6d7f7aff the sixteen router files under
 `server/routes` hold 156 `catch` blocks. Most of them turn a thrown error into
-a response by hand: an inline `if (error.statusCode)` line in most, three
+a response by hand: an inline `if (error.statusCode)` line in 65 places, three
 per-router helpers (`handle` in the commissioner router, `fail` in the pick'em
 router, `serviceErrorBody` in the league router), and a two-line pair pasted
 into twenty handlers of the league, scoring, team, trades and waivers routers.
@@ -162,8 +162,9 @@ already loaded, so a rejected async handler arrives there without a
 
 The codeless refusal keeps `{ error }`. Nothing here changes the four-envelope
 tolerance or the three conditions under which the reader's tolerance is
-deleted. The eight allowlisted `code-beside-error` sites are rewritten in the
-same conversion, the league-type middleware with the routers it is mounted on.
+deleted. The eight allowlisted `code-beside-error` sites are rewritten by the
+same tickets: those in a catch block by the conversion itself, the league-type
+middleware with the routers it is mounted on, and the inline ones by hand.
 
 ### Considered and rejected in this amendment
 
