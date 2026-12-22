@@ -55,7 +55,7 @@ const FILLER_ROWS = Array.from({ length: 28 }, (_, i) => ({
   detail: { playerId: 100 + i },
   created_at: hoursAgo(90 + i),
 }));
-const ROWS = [...BASE_ROWS, ...FILLER_ROWS];
+export const ROWS = [...BASE_ROWS, ...FILLER_ROWS];
 
 export type ActivityFixtureOptions = { theme: 'light' | 'dark'; pickemOnly?: boolean };
 
