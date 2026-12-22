@@ -44,6 +44,40 @@ test('win becoming a tie counts as a flipped result', () => {
   assert.equal(changes[0].winnerFlipped, true);
 });
 
+// A playoff level score goes to the home Team (bracketAdvancing), so the flip is
+// the advancing Team changing, not the sign of the margin.
+test('a final playoff matchup moving from a level score to a home lead is not a flipped result', () => {
+  const changes = diffMatchupScores(
+    [matchup(1, 100, 100, { is_playoff: true })],
+    [matchup(1, 101, 100)]
+  );
+  assert.equal(changes[0].winnerFlipped, false);
+});
+
+test('a final playoff matchup moving from a home lead to a level score is not a flipped result', () => {
+  const changes = diffMatchupScores(
+    [matchup(1, 101, 100, { is_playoff: true })],
+    [matchup(1, 100, 100)]
+  );
+  assert.equal(changes[0].winnerFlipped, false);
+});
+
+test('a final playoff matchup moving from a level score to an away lead is a flipped result', () => {
+  const changes = diffMatchupScores(
+    [matchup(1, 100, 100, { is_playoff: true })],
+    [matchup(1, 100, 101)]
+  );
+  assert.equal(changes[0].winnerFlipped, true);
+});
+
+test('a final playoff matchup moving from an away lead to a level score is a flipped result', () => {
+  const changes = diffMatchupScores(
+    [matchup(1, 99, 100, { is_playoff: true })],
+    [matchup(1, 100, 100)]
+  );
+  assert.equal(changes[0].winnerFlipped, true);
+});
+
 test('both scores moving without changing the winner is not a flip', () => {
   const changes = diffMatchupScores([matchup(1, 100, 90)], [matchup(1, 102, 95)]);
   assert.equal(changes.length, 1);
