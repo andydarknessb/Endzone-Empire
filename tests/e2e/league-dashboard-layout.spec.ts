@@ -40,6 +40,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { setupLayoutGuard, DASHBOARD_URL, LEAGUE_ID } from './fixtures/layoutGuardFixtures';
 import { routeLeagueOfSize } from './fixtures/teamCountDashboardFixtures';
 import { setupDashboard, DASH_URL } from './fixtures/leagueDashboardPlayselectFixtures';
+import { json } from './fixtures/jsonRoute';
+import { ROWS as EVERY_KIND_ROWS } from './fixtures/wave5ActivityFixtures';
 
 type TeamCount = 6 | 12 | 20;
 const TEAM_COUNTS: TeamCount[] = [6, 12, 20];
@@ -489,6 +491,35 @@ test(`League Dashboard, 12 teams, 9-row feed @ ${MEASURED_WIDTH}x${HEIGHT}: the 
   expect(Math.abs((bound.railRowsBottom as number) - (bound.standingsRowsBottom as number))).toBeLessThanOrEqual(RAIL_ROW_BOUND);
   expect(Math.abs((bound.standingsHeight as number) - (bound.railCardHeight as number))).toBeLessThanOrEqual(1);
 });
+
+// A kind tag never wraps, so one wider than its column paints over the sentence beside it ("Stat correction"
+// did in the rail). 20 teams keeps a row of each kind on screen.
+for (const width of WIDTHS) {
+  test(`League Dashboard @ ${width}x${HEIGHT}: no Recent activity tag covers its sentence`, async ({ page }) => {
+    await setupLayoutGuard(page);
+    await routeLeagueOfSize(page, 20);
+    await page.route(
+      (u: URL) => u.pathname === `/api/league/${LEAGUE_ID}/transactions`,
+      // Longest kind first: a phone shows three rows.
+      (route) => json(route, 200, [...EVERY_KIND_ROWS].sort((a, b) => b.type.length - a.type.length)),
+    );
+    await page.setViewportSize({ width, height: HEIGHT });
+    await page.goto(DASHBOARD_URL);
+    await page.getByTestId('standings-table-count').waitFor();
+    await page.getByTestId('recent-activity-row').first().waitFor();
+    await fontsReady(page);
+
+    const rows = await page.getByTestId('recent-activity-row').evaluateAll((els) => els.map((row) => {
+      const tag = row.querySelector('[data-testid="recent-activity-kind"]')!.getBoundingClientRect();
+      const text = row.querySelector('[data-testid="recent-activity-sentence"]')!.parentElement!.getBoundingClientRect();
+      return {
+        type: row.getAttribute('data-type'), tagWidth: Math.round(tag.width), covers: tag.right > text.left && tag.bottom > text.top,
+      };
+    }));
+    expect(rows.map((r) => r.type)).toContain('stat_correction');
+    expect(rows.filter((r) => r.covers), JSON.stringify(rows)).toEqual([]);
+  });
+}
 
 // The widget stays the feed's only reader: a second caller of
 // `useLeagueTransactions` would be a second request (`useEndpoint` has no
