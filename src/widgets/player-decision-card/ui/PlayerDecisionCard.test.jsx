@@ -404,7 +404,7 @@ describe('commissioner Roster lock (#3330)', () => {
     mockCardRoute({ ...RICH_CARD });
     renderCard({
       entry: availabilityEntry(),
-      context: freeAgent({ availability: { rosterCount: 10, rosterCapacity: 16 }, roster: [], transactionsLocked: true }),
+      context: freeAgent({ availability: { rosterCount: 10, rosterCapacity: 16 }, roster: [], lockCopy: LOCK_COPY }),
     });
     const add = await screen.findByTestId('add-player-submit');
     expect(add).toBeDisabled();
@@ -417,7 +417,7 @@ describe('commissioner Roster lock (#3330)', () => {
     mockCardRoute({ ...RICH_CARD });
     renderCard({
       entry: availabilityEntry({ name: 'Michael Wilson', position: 'WR', slot: 'WR', nflTeam: 'ARI' }),
-      context: waivers({ availability: { waiverPriority: 5 }, roster: [], transactionsLocked: true }),
+      context: waivers({ availability: { waiverPriority: 5 }, roster: [], lockCopy: LOCK_COPY }),
     });
     const claim = await screen.findByTestId('claim-player-submit');
     expect(claim).toBeDisabled();
@@ -436,7 +436,7 @@ describe('commissioner Roster lock (#3330)', () => {
         onRequestDrop,
         canDropEntry: () => true,
         entries: [lineupEntry(), bench],
-        transactionsLocked: true,
+        lockCopy: LOCK_COPY,
       }),
     });
     const drop = await screen.findByTestId('decision-card-drop');

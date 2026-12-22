@@ -6,7 +6,6 @@ import { PixelCheck } from '../../shared/ui/playselect/Icons';
 import { PosTag } from '../../shared/ui/playselect/Marks';
 import { psRootSx } from '../../shared/ui/playselect/root';
 import { SR_ONLY_SX, pixelSx } from '../../shared/ui/playselect/type';
-import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
 import { AnalysisError, AnalysisResult, useTradeAnalysis } from './TradeAnalysis';
 import TradeAlert from './TradeAlert';
 
@@ -188,7 +187,7 @@ export default function TradeDialog({
   onSend,
   sendError,
   sending,
-  locked,
+  lockCopy,
   onOpenPlayer,
   compact,
 }) {
@@ -308,7 +307,7 @@ export default function TradeDialog({
           </Box>
         )}
 
-        {locked && (
+        {lockCopy && (
           <Box
             component="p"
             id={LOCKED_STATUS_ID}
@@ -316,7 +315,7 @@ export default function TradeDialog({
             data-testid="trade-dialog-locked"
             sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}
           >
-            {TRANSACTIONS_LOCKED_COPY}
+            {lockCopy}
           </Box>
         )}
         {sendError && <Box ref={errorRef}><TradeAlert testId="trade-dialog-error">{sendError}</TradeAlert></Box>}
@@ -326,8 +325,8 @@ export default function TradeDialog({
         <PsButton variant="ghost" onClick={onClose}>Cancel</PsButton>
         <PsButton
           variant="fill"
-          disabled={locked || sending || offered.length === 0 || requested.length === 0}
-          describedBy={locked ? LOCKED_STATUS_ID : undefined}
+          disabled={!!lockCopy || sending || offered.length === 0 || requested.length === 0}
+          describedBy={lockCopy ? LOCKED_STATUS_ID : undefined}
           onClick={onSend}
         >
           Send Offer

@@ -13,7 +13,7 @@ import { DropConfirmationDialog, useDropPlayer } from "../../features/drop-playe
 import { useClaimPlayer } from "../../features/claim-player";
 import { useWatchPlayer } from "../../features/watch-player";
 import { proposeTradeHref } from "../../features/propose-trade";
-import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase, TRANSACTIONS_LOCKED_COPY } from "../../shared/lib/leaguePhase";
+import { deriveLeaguePhase, LEAGUE_PHASE, rosterActionForPhase } from "../../shared/lib/leaguePhase";
 import { isRosterAtCapacity } from "../../shared/lib/rosterCapacity";
 import { isPickemOnly } from "../../shared/lib/leagueType";
 import { useFocusHandOff } from "../../shared/lib/focusHandOff";
@@ -53,9 +53,10 @@ function PlayerManagement() {
   const activeLeague = leagues.find(
     (league) => String(league.id) === selectedLeague,
   );
-  const rosterAction = rosterActionForPhase(activeLeague);
-  // #3295: the lock is the answer only when no phase answers first, so a phase's own reason keeps its controls and its note.
-  const transactionsLocked = rosterAction.helper === TRANSACTIONS_LOCKED_COPY;
+  // The viewer's own Team's lock rides on the my-Leagues row (#3569).
+  const rosterAction = rosterActionForPhase(activeLeague, { locked: activeLeague?.my_team_locked });
+  // #3295: a lock answers only after the phases, so a phase's own reason keeps its controls and its note.
+  const lockCopy = rosterAction.code ? rosterAction.helper : null;
   const phase = deriveLeaguePhase(activeLeague);
   const draftingNow = phase === LEAGUE_PHASE.DRAFTING;
   const bestBall = !!activeLeague?.best_ball;
@@ -288,9 +289,9 @@ function PlayerManagement() {
           label: rowPending ? "Claiming…" : "Claim",
           ariaLabel: rowPending ? `Claiming ${player.name}` : `Claim ${player.name}`,
           onClick: opensClaimCard ? () => setQuickViewId(player.id) : () => claimFromRow(player),
-          disabled: rowPending || transactionsLocked,
-          helper: transactionsLocked
-            ? TRANSACTIONS_LOCKED_COPY
+          disabled: rowPending || !!lockCopy,
+          helper: lockCopy
+            ? lockCopy
             : rosterAtCapacity
               ? "Your roster is full. Choose a player to drop in the claim card."
               : faabLeague
@@ -338,7 +339,7 @@ function PlayerManagement() {
             : rosterAction.helper,
       };
     },
-    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, transactionsLocked],
+    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, lockCopy],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
   const marketContext =
@@ -389,9 +390,9 @@ function PlayerManagement() {
     !quickViewPlayer
       ? myTeam({ managed: false, ...quickViewShared })
       : quickViewContext === "free_agent"
-      ? freeAgent({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
+      ? freeAgent({ availability: quickViewAvailability, roster, lockCopy, ...quickViewShared })
       : quickViewContext === "waivers"
-      ? waivers({ availability: quickViewAvailability, roster, transactionsLocked, ...quickViewShared })
+      ? waivers({ availability: quickViewAvailability, roster, lockCopy, ...quickViewShared })
       : quickViewContext === "rostered"
       ? rostered({ availability: quickViewPlayer.availability || {}, ...quickViewShared })
       : myTeam({ managed: false, ...quickViewShared });
@@ -436,7 +437,7 @@ function PlayerManagement() {
               {contextLine}
             </Box>
           )}
-          {rosterAction.disabled && !transactionsLocked && (
+          {rosterAction.disabled && !lockCopy && (
             <Box component="p" data-testid="players-phase-note" sx={{ m: 0, fontSize: { xs: "16px", sm: "17px" }, color: "var(--ps-dim)" }}>
               {rosterAction.helper}
               {draftingNow && (
@@ -450,9 +451,9 @@ function PlayerManagement() {
         </Box>
         {lineupPath && <PsButton to={lineupPath}>Set lineup</PsButton>}
       </Box>
-      {transactionsLocked && (
+      {lockCopy && (
         <Box role="status" data-testid="transactions-locked-banner" sx={{ m: 0, p: "8px 12px", border: "2px solid currentColor", fontSize: { xs: "16px", sm: "17px" } }}>
-          {TRANSACTIONS_LOCKED_COPY}
+          {lockCopy}
         </Box>
       )}
       {error && (

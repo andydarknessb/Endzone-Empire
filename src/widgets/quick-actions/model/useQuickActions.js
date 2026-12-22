@@ -8,7 +8,7 @@ import {
 } from '../../../shared/lib';
 import { useLeague } from '../../../hooks/useLeague';
 import { useTeamLineup } from '../../../entities/roster';
-import { TRANSACTIONS_LOCKED_COPY } from '../../../shared/lib/leaguePhase';
+import { rosterLockCopy } from '../../../shared/lib/leaguePhase';
 
 /**
  * Data model for the quick-actions widget (League Dashboard, ticket #643): the
@@ -131,10 +131,10 @@ function lineupRecommendationCopy({ emptyStarterSlots, startersOnBye }) {
 // The two states in which the server REFUSES a move, mirrored here so a card
 // stops inviting an action that comes back a 409:
 //
-//   - Waivers are gated on `transactions_locked` alone (waiver.service.js:143
-//     on claimTarget, :177 on submitClaim). The other refusal, the viewer's own
-//     `teams.locked`, is a team-row field this widget never reads, so the card
-//     deliberately says nothing about it rather than guessing.
+//   - Waivers are gated on the League's lock (waiver.service.js:143 on
+//     claimTarget, :177 on submitClaim) and on the viewer's own Team's lock
+//     (#3569). Both are read through rosterLockCopy, so the card states whichever
+//     one answers.
 //   - Trades check that SAME lock first (trade.service.js:82) and only then the
 //     deadline (assertBeforeDeadline, trade.service.js:59).
 //
@@ -153,7 +153,7 @@ function tradeDeadlinePassed(week, tradeDeadlineWeek) {
 // `attention` is null unless the lineup read has resolved.
 function describeCard(key, ctx) {
   const {
-    phase, seasonLive, week, attention, transactionsLocked, tradeDeadlineWeek,
+    phase, seasonLive, week, attention, lockCopy, tradeDeadlineWeek,
   } = ctx;
   const weekLabel = week != null ? `Week ${week}` : null;
 
@@ -191,15 +191,15 @@ function describeCard(key, ctx) {
     case 'bracket':
       return { status: 'Playoff seeds and every round', recommended: false };
     case 'waivers':
-      if (transactionsLocked) {
-        return { status: TRANSACTIONS_LOCKED_COPY, recommended: false };
+      if (lockCopy) {
+        return { status: lockCopy, recommended: false };
       }
       return { status: 'Claim free agents and place bids', recommended: false };
     case 'trades':
       // Lock first, then deadline: that is the order trade.service.js answers
       // in, so the card names the refusal the server would actually give.
-      if (transactionsLocked) {
-        return { status: TRANSACTIONS_LOCKED_COPY, recommended: false };
+      if (lockCopy) {
+        return { status: lockCopy, recommended: false };
       }
       if (tradeDeadlinePassed(week, tradeDeadlineWeek)) {
         return { status: `Trade deadline passed · week ${tradeDeadlineWeek}`, recommended: false };
@@ -221,15 +221,15 @@ function describeCard(key, ctx) {
 }
 
 export function useQuickActions(leagueId) {
-  const { league } = useLeague(leagueId);
+  const { league, teams, viewerTeamId } = useLeague(leagueId);
   const pickemOnly = isPickemOnly(league);
   const isCommissioner = !!league?.is_commissioner;
   const phase = league ? deriveLeaguePhase(league) : null;
   const seasonLive = isSeasonLive(league);
   const week = league?.current_week ?? null;
-  // Both ride on the league row this hook already holds (SELECT leagues.*), so
-  // the refusal states cost no request.
-  const transactionsLocked = !!league?.transactions_locked;
+  // Both ride on the League and teams this hook already holds, so the refusal
+  // states cost no request.
+  const lockCopy = rosterLockCopy(league, teams.find((t) => t.teamId === viewerTeamId));
   const tradeDeadlineWeek = league?.trade_deadline_week ?? null;
 
   // The one sanctioned extra read, for the Set Lineup recommendation. Skipped
@@ -253,7 +253,7 @@ export function useQuickActions(leagueId) {
     : null;
 
   const ctx = {
-    phase, seasonLive, week, attention, transactionsLocked, tradeDeadlineWeek,
+    phase, seasonLive, week, attention, lockCopy, tradeDeadlineWeek,
   };
 
   // Resolve each group: filter cards this league/viewer cannot see, attach copy
