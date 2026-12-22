@@ -125,6 +125,30 @@ test('startDraft skips keeper reads and inserts when keepers are disabled', asyn
   fake.assertClean();
 });
 
+const teamsOf = (n) => Array.from({ length: n }, (_, i) => ({ id: 11 + i, name: `Team ${i + 1}`, owner_id: 7 + i, draft_position: i + 1, autodraft: false, locked: false }));
+
+// #3570: a playoff Teams setting above the Team count is lowered to it, on the start's own write.
+test('startDraft lowers a playoff Teams setting above the Team count to it, on the start client', async (t) => {
+  const fake = draftStartPool({ league: { ...baseLeague, playoff_teams: 6 }, teams: teamsOf(4) }).install(t);
+
+  await startDraft({ leagueId: 1, userId: 7 });
+
+  const lowered = fake.matching(/^UPDATE "leagues" SET "playoff_teams" = \$1 WHERE "id" = \$2$/);
+  assert.equal(lowered.length, 1);
+  assert.equal(lowered[0].via, 'client');
+  assert.deepEqual(lowered[0].params, [4, 1]);
+  fake.assertClean();
+});
+
+test('startDraft leaves a playoff Teams setting at or below the Team count alone', async (t) => {
+  const fake = draftStartPool({ league: { ...baseLeague, playoff_teams: 4 }, teams: teamsOf(12) }).install(t);
+
+  await startDraft({ leagueId: 1, userId: 7 });
+
+  assert.equal(fake.matching(/^UPDATE "leagues" SET "playoff_teams"/).length, 0);
+  fake.assertClean();
+});
+
 // ADR 0005: starting a draft must fix draft_rounds once, from Draft roster
 // size at that instant, so active/completed reads never recompute it.
 test('startDraft fixes draft_rounds (roster_limit - ir_slots) when the draft goes active', async (t) => {

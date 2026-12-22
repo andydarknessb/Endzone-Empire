@@ -390,6 +390,17 @@ if (!ENABLED) {
     assert.equal(lastDraftState().boardVersion, after);
   });
 
+  // #3570: a playoff Teams setting above the Team count is lowered to it by the start, in the row.
+  test('a Draft start lowers a playoff Teams setting above the Team count, in the database', async () => {
+    const league = await seedLeague({ name: 'Board Version PG Playoff', inviteCode: 'bvplayoff1', owner: ownerA, status: 'pending', currentPick: 0 });
+    await pool.query('UPDATE "leagues" SET "playoff_teams" = 6 WHERE "id" = $1', [league]);
+    const owners = [ownerA, ownerB, await seedUser('board_version_pg_playoff_c'), await seedUser('board_version_pg_playoff_d')];
+    for (let i = 0; i < owners.length; i += 1) await seedTeam(league, owners[i], `Playoff ${i + 1}`, i + 1);
+    await startDraft({ leagueId: league, userId: ownerA });
+    const res = await pool.query('SELECT "playoff_teams" FROM "leagues" WHERE "id" = $1', [league]);
+    assert.equal(res.rows[0].playoff_teams, 4);
+  });
+
   test('memberSnapshot carries the version of the same read as the row', async () => {
     // Read after the writers above: the snapshot's version is the row's version.
     const { memberSnapshot } = require('../services/draftRoomSnapshot');
