@@ -16,9 +16,10 @@
  * payload - #1514 moved this off the earlier loose `contextFromCard` prop
  * onto `context.fromCard`, which `ui/PlayerDecisionCard.jsx` reads instead).
  *
- * `transactionsLocked` (#3330): the commissioner's Roster lock, carried on
- * `myTeam`, `freeAgent` and `waivers` as a boolean (absent reads false). The card
- * disables its Drop, Add and Claim on it; Bench, Start and swap are never locked.
+ * `lockCopy` (#3330, #3569): the roster lock's sentence (the League's or the
+ * viewer's Team's), or null, carried on `myTeam`, `freeAgent` and `waivers`
+ * (absent reads null). The card disables its Drop, Add and Claim on it; Bench,
+ * Start and swap are never locked.
  *
  * `playerIds`/`onNavigate` (#1515, restated from the card's own prev/next
  * contract, f5): optional on every builder a caller that opens the card from
@@ -89,7 +90,7 @@ export function myTeam({
   onNavigate,
   onActionDone,
   compareWith,
-  transactionsLocked,
+  lockCopy,
 } = {}) {
   if (typeof managed !== 'boolean') {
     throw new Error('myTeam(...): managed must be a boolean');
@@ -117,7 +118,7 @@ export function myTeam({
     onNavigate,
     onActionDone,
     compareWith: managed ? compareWith : undefined,
-    transactionsLocked: Boolean(transactionsLocked),
+    lockCopy: lockCopy || null,
   };
 }
 
@@ -132,7 +133,7 @@ export function myTeam({
  * prev/next over the page it opened the card from.
  */
 export function freeAgent({
-  availability, roster, onActionDone, playerIds, onNavigate, transactionsLocked,
+  availability, roster, onActionDone, playerIds, onNavigate, lockCopy,
 } = {}) {
   requirePlainObject(availability, 'freeAgent(...): availability');
   if (!Array.isArray(roster)) throw new Error('freeAgent(...): roster must be an array');
@@ -143,7 +144,7 @@ export function freeAgent({
     onActionDone,
     playerIds,
     onNavigate,
-    transactionsLocked: Boolean(transactionsLocked),
+    lockCopy: lockCopy || null,
   };
 }
 
@@ -156,7 +157,7 @@ export function freeAgent({
  * this context from a list and both refresh after a claim.
  */
 export function waivers({
-  availability, roster, onActionDone, playerIds, onNavigate, transactionsLocked,
+  availability, roster, onActionDone, playerIds, onNavigate, lockCopy,
 } = {}) {
   requirePlainObject(availability, 'waivers(...): availability');
   if (!Array.isArray(roster)) throw new Error('waivers(...): roster must be an array');
@@ -167,7 +168,7 @@ export function waivers({
     onActionDone,
     playerIds,
     onNavigate,
-    transactionsLocked: Boolean(transactionsLocked),
+    lockCopy: lockCopy || null,
   };
 }
 

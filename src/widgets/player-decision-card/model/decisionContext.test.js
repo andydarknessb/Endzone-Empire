@@ -23,7 +23,7 @@ describe('myTeam: the your-team context, managed vs read-only (#1512, ADR 0040)'
       entries,
       bestBall: true,
       leagueUnsettled: false,
-      transactionsLocked: false,
+      lockCopy: null,
     });
   });
 
@@ -38,7 +38,7 @@ describe('myTeam: the your-team context, managed vs read-only (#1512, ADR 0040)'
       entries: undefined,
       bestBall: false,
       leagueUnsettled: false,
-      transactionsLocked: false,
+      lockCopy: null,
     });
   });
 
@@ -100,7 +100,7 @@ describe('freeAgent: the free-agent action-bar context', () => {
   it('accepts an availability object and a roster array', () => {
     const availability = { rosterCount: 1, rosterCapacity: 16 };
     const roster = [];
-    expect(freeAgent({ availability, roster })).toEqual({ kind: 'free_agent', availability, roster, transactionsLocked: false });
+    expect(freeAgent({ availability, roster })).toEqual({ kind: 'free_agent', availability, roster, lockCopy: null });
   });
 
   it('rejects a missing availability', () => {
@@ -128,7 +128,7 @@ describe('waivers: the waivers action-bar context', () => {
   it('accepts an availability object and a roster array', () => {
     const availability = { faabRemaining: 42 };
     const roster = [];
-    expect(waivers({ availability, roster })).toEqual({ kind: 'waivers', availability, roster, transactionsLocked: false });
+    expect(waivers({ availability, roster })).toEqual({ kind: 'waivers', availability, roster, lockCopy: null });
   });
 
   it('rejects a missing availability', () => {
@@ -190,24 +190,25 @@ describe('rostered: the rostered-by-another-team context', () => {
 });
 
 // #3330: the commissioner's Roster lock rides in the context so the card can disable its roster actions.
-describe('transactionsLocked: the commissioner Roster lock on the managed, free-agent and waivers contexts (#3330)', () => {
+describe('lockCopy: the roster lock sentence on the managed, free-agent and waivers contexts (#3330, #3569)', () => {
+  const COPY = 'Transactions locked by your commissioner';
   const availability = { rosterCount: 10, rosterCapacity: 16 };
   const handlers = { managed: true, onSwap: noop, onRequestDrop: noop, canDropEntry: noop, entries: [] };
 
-  it('freeAgent carries the lock as true when built with it, and false when built without it', () => {
-    expect(freeAgent({ availability, roster: [], transactionsLocked: true }).transactionsLocked).toBe(true);
-    expect(freeAgent({ availability, roster: [] }).transactionsLocked).toBe(false);
+  it('freeAgent carries the lock sentence when built with it, and null when built without it', () => {
+    expect(freeAgent({ availability, roster: [], lockCopy: COPY }).lockCopy).toBe(COPY);
+    expect(freeAgent({ availability, roster: [] }).lockCopy).toBeNull();
   });
 
-  it('waivers carries the lock as true when built with it, and false when built without it', () => {
+  it('waivers carries the lock sentence when built with it, and null when built without it', () => {
     const waiverAvailability = { waiverPriority: 3 };
-    expect(waivers({ availability: waiverAvailability, roster: [], transactionsLocked: true }).transactionsLocked).toBe(true);
-    expect(waivers({ availability: waiverAvailability, roster: [] }).transactionsLocked).toBe(false);
+    expect(waivers({ availability: waiverAvailability, roster: [], lockCopy: COPY }).lockCopy).toBe(COPY);
+    expect(waivers({ availability: waiverAvailability, roster: [] }).lockCopy).toBeNull();
   });
 
-  it('a managed my_team carries the lock as true when built with it, and false when built without it', () => {
-    expect(myTeam({ ...handlers, transactionsLocked: true }).transactionsLocked).toBe(true);
-    expect(myTeam(handlers).transactionsLocked).toBe(false);
+  it('a managed my_team carries the lock sentence when built with it, and null when built without it', () => {
+    expect(myTeam({ ...handlers, lockCopy: COPY }).lockCopy).toBe(COPY);
+    expect(myTeam(handlers).lockCopy).toBeNull();
   });
 });
 

@@ -337,6 +337,19 @@ test('a locked League disables Accept Trade, described by the lock reason, and p
   expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
 });
 
+// #3569: the viewer's own Team locked (the League open) disables Propose Trade with the Team's sentence.
+test('a locked Team disables Propose Trade with the Team copy, and banners it (#3569)', async () => {
+  const TEAM_LOCK_COPY = 'Transactions locked for your team by your commissioner';
+  mockGetSequence({ trades: [], league: { ...leagueResponse(), teams: [{ teamId: 1, locked: true }] } });
+  renderScreen();
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner.textContent).toBe(TEAM_LOCK_COPY);
+  const propose = screen.getByRole('button', { name: 'Propose Trade' });
+  expect(propose).toBeDisabled();
+  expect(propose).toHaveAccessibleDescription(TEAM_LOCK_COPY);
+});
+
 // #3349: the server freezes a counter too (its replacement offer runs the propose freeze), so Counter is gated like Accept.
 test('a locked League disables Counter, described by the lock reason, opens no dialog, and leaves Decline enabled', async () => {
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });
@@ -821,6 +834,18 @@ test('a locked League keeps Commissioner Veto enabled and posts approve false', 
   await waitFor(() =>
     expect(apiClient.post).toHaveBeenCalledWith('/api/trades/5/decide', { approve: false })
   );
+});
+
+// #3569: a locked Team alone is not the League's lock, so Force Approve (which follows the League's lock only) stays enabled.
+test('a locked Team alone keeps Force Approve enabled (#3569)', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 30, league: { ...leagueResponse({ ownerTeamId: 1 }), teams: [{ teamId: 1, locked: true }] } });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreen();
+  const c = await findCard();
+  const forceApprove = within(c.getByRole('group', { name: 'Commissioner' })).getByRole('button', { name: 'Force Approve' });
+  expect(forceApprove).toBeEnabled();
+  expect(forceApprove).not.toHaveAccessibleDescription(FORCE_APPROVE_LOCK_COPY);
 });
 
 test.each([

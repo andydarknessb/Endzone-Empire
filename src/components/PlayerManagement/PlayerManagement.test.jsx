@@ -2114,6 +2114,23 @@ describe("commissioner Roster lock on the Players rows (#3295)", () => {
   });
 });
 
+// #3569: a locked Team disables its Manager's roster moves with the Team's own sentence, while the League stays open.
+describe("Team Roster lock on the Players rows (#3569)", () => {
+  const teamLockCopy = "Transactions locked for your team by your commissioner";
+
+  test("on an unlocked League whose Team is locked, a free agent's Add is disabled and described by the Team sentence, and Add posts nothing", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false, my_team_locked: true }], players: [player({ id: 8, name: "Free Agent" })] });
+    renderWithProviders(<PlayerManagement />);
+
+    const add = await screen.findByRole("button", { name: "Transactions locked" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(teamLockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+});
+
 // #3330: a row tap on a locked League opens the Decision card, whose own Add carries the same commissioner lock.
 describe("commissioner Roster lock on the Decision card (#3330)", () => {
   const lockCopy = "Transactions locked by your commissioner";
