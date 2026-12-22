@@ -11,7 +11,8 @@ export function initializeSentry() {
       dsn,
       environment: process.env.REACT_APP_ENVIRONMENT || process.env.NODE_ENV,
       release: process.env.REACT_APP_RELEASE,
-      sendDefaultPii: false,
+      // Every dataCollection default is on (#3558); the browser SDK would send cookies, headers, bodies and query values.
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
       tracesSampleRate: Number(process.env.REACT_APP_SENTRY_TRACES_SAMPLE_RATE || 0.02),
     });
     return { withScope, captureException };

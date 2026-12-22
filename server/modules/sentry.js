@@ -25,9 +25,17 @@ function initSentry(injectedClient) {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.NODE_ENV,
       release: process.env.RENDER_GIT_COMMIT || process.env.APP_RELEASE,
-      sendDefaultPii: false,
-      // @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
-      dataCollection: { genAI: { inputs: false, outputs: false } },
+      // Every dataCollection default is on (#3558): bodies, cookies, headers, query values, IP and SQL parameters all ship unless turned off here.
+      // genAI: @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: false,
+        httpBodies: [],
+        urlQueryParams: false,
+        databaseQueryData: false,
+        genAI: { inputs: false, outputs: false },
+      },
       tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.05),
     });
   } catch (error) {

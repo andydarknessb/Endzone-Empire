@@ -48,7 +48,7 @@ test('with a DSN the SDK loads, initialises once and captures each error with it
   expect(Sentry.init).toHaveBeenCalledTimes(1);
   expect(Sentry.init).toHaveBeenCalledWith(expect.objectContaining({
     dsn: 'https://key@example.ingest.sentry.io/1',
-    sendDefaultPii: false,
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
   }));
   expect(scope.setExtra).toHaveBeenCalledWith('a', 1);
   expect(Sentry.captureException).toHaveBeenCalledTimes(2);
