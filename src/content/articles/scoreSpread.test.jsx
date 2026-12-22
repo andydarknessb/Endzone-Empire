@@ -63,6 +63,22 @@ test('ScoreSpread puts one latest dot per row at the last score, not the max', (
   expect(latestOf(items[0])[0]).toHaveStyle({ left: '64%' });
 });
 
+test('ScoreSpread places every dot, the range bar and the axis labels on the 0 to 35 scale', () => {
+  const at = (score) => (Math.min(35, score) / 35) * 100;
+  const leftOf = (node) => parseFloat(getComputedStyle(node).left);
+  drawRows().forEach((item, i) => {
+    const scores = ROWS[i][2];
+    dotsOf(item).forEach((dot, j) => {
+      expect(leftOf(dot)).toBeCloseTo(at(scores[j]), 3);
+      expect(dot).toHaveAttribute('title', scores[j].toFixed(1));
+    });
+    const bar = within(item).getByTestId('spread-bar');
+    expect(leftOf(bar)).toBeCloseTo(at(Math.min(...scores)), 3);
+    expect(parseFloat(getComputedStyle(bar).width)).toBeCloseTo(at(Math.max(...scores)) - at(Math.min(...scores)), 3);
+  });
+  for (const tick of [0, 10, 20, 30]) expect(leftOf(screen.getByText(String(tick)))).toBeCloseTo(at(tick), 3);
+});
+
 test('ScoreSpread sits a zero score at the left edge and prints it as 0.0', () => {
   const [, helm] = drawRows();
   expect(within(helm).getByText('0.0 to 13.6', { exact: true })).toBeInTheDocument();

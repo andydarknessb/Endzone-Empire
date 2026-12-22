@@ -40,6 +40,11 @@ test('LockBoard renders every game and name once, in its own day row', () => {
   });
 });
 
+test('LockBoard sizes each segment by its game count', () => {
+  render(<LockBoard label="Players locked by window" windows={WINDOWS} />);
+  for (const w of WINDOWS) expect(getComputedStyle(screen.getByText(`${w.day} ${w.count}`)).flexGrow).toBe(String(w.count));
+});
+
 test('LockBoard marks only the segments before Sunday as early', () => {
   render(<LockBoard label="Players locked by window" windows={WINDOWS} />);
   for (const day of ['Thu', 'Fri', 'Sat']) {

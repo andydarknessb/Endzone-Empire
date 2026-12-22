@@ -52,7 +52,7 @@ module.exports = {
       name: 'Tank Bigsby',
       bidMin: 5,
       bidMax: 8,
-      reason: 'Barkley and Shipley did not practice Monday.',
+      reason: "Barkley and Shipley sat out Monday's walkthrough.",
     },
     {
       playerId: 1146,

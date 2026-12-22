@@ -594,7 +594,7 @@ export function LockBoard({ label, windows }) {
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 1, fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-muted)' }}>
         <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', boxSizing: 'border-box', mr: 0.75, ...LOCK_EARLY }} />Locks before Sunday</Box>
-        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', boxSizing: 'border-box', mr: 0.75, ...LOCK_LATE }} />Sunday and later</Box>
+        <Box component="span"><Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 12, height: 12, borderRadius: '3px', boxSizing: 'border-box', mr: 0.75, ...LOCK_LATE, boxShadow: 'inset 0 0 0 1px var(--text-muted)' }} />Sunday and later</Box>
       </Box>
       <Box sx={{ mt: 2 }}>
         {windows.map((w, i) => (
@@ -638,7 +638,7 @@ export function LockBoard({ label, windows }) {
   );
 }
 
-// Scores share one 0 to 35 axis; a score outside it is pinned to the edge.
+// shortcut: scores share one 0 to 35 axis and a score outside it is pinned to the edge, raise SPREAD_MAX when a row passes 35.
 const SPREAD_MAX = 35;
 const spreadAt = (score) => (Math.min(SPREAD_MAX, Math.max(0, score)) / SPREAD_MAX) * 100;
 const SPREAD_LATEST = { bgcolor: 'var(--accent)' };
@@ -685,7 +685,7 @@ export function ScoreSpread({ label, latestLabel, rows }) {
                 {[10, 20, 30].map((t) => (
                   <Box key={t} sx={{ position: 'absolute', top: 0, bottom: 0, left: `${spreadAt(t)}%`, width: '1px', bgcolor: 'var(--border-subtle)' }} />
                 ))}
-                <Box sx={{ position: 'absolute', top: '50%', mt: '-2px', left: `${spreadAt(lo)}%`, width: `${spreadAt(hi) - spreadAt(lo)}%`, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
+                <Box data-testid="spread-bar" sx={{ position: 'absolute', top: '50%', mt: '-2px', left: `${spreadAt(lo)}%`, width: `${spreadAt(hi) - spreadAt(lo)}%`, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
                 {scores.map((score, i) => {
                   const latest = i === scores.length - 1;
                   return (

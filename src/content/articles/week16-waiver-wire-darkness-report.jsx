@@ -197,10 +197,10 @@ const HeroBanner = () => (
         <text x={o.x} y={o.big ? o.cy + 16 : o.cy + 12} textAnchor="middle" fill="#0b1020" fontFamily="system-ui, sans-serif" fontWeight="700" fontSize={o.big ? 17 : 14}>{o.count}</text>
       </g>
     ))}
-    <text x="400" y="30" textAnchor="middle" fill="#8badc9" fontFamily="system-ui, sans-serif" fontWeight="700" fontSize="12" letterSpacing="4">THE DARKNESS REPORT</text>
+    <text x="400" y="30" textAnchor="middle" fill="#8badc9" fontFamily="system-ui, sans-serif" fontWeight="700" fontSize="17" letterSpacing="4">THE DARKNESS REPORT</text>
     <rect x="120" y="222" width="560" height="64" rx="14" fill="rgba(3,8,20,0.84)" stroke="rgba(245,196,81,0.35)" />
     <text x="400" y="253" textAnchor="middle" fill="#ffffff" fontFamily="system-ui, sans-serif" fontWeight="850" fontSize="24" letterSpacing="1">WEEK 16 WAIVER WIRE</text>
-    <text x="400" y="274" textAnchor="middle" fill="#f5c451" fontFamily="system-ui, sans-serif" fontWeight="600" fontSize="12" letterSpacing="1.5">THE SEMIFINAL EDITION</text>
+    <text x="400" y="274" textAnchor="middle" fill="#f5c451" fontFamily="system-ui, sans-serif" fontWeight="600" fontSize="17" letterSpacing="1.5">THE SEMIFINAL EDITION</text>
   </Box>
 );
 
@@ -384,7 +384,7 @@ const Body = () => (
 
     <H2>The Full Board</H2>
     <P>
-      Window is how long the role should last. Season means no starter is coming back to take it, and &quot;If X sits&quot; means exactly that. Rostered% is our snapshot, so a name at 45% is already in almost half the leagues out there.
+      Window is how long the role should last. Season means no starter is coming back to take it, &quot;This week&quot; means the bid is for this matchup, and &quot;If X sits&quot; means exactly that. Rostered% is our snapshot, so a name at 45% is already in almost half the leagues out there.
     </P>
     <Table aria-label="Week 16 offensive waiver board">
       <THead>
@@ -398,7 +398,7 @@ const Body = () => (
         <TR><TD>3</TD><TD><strong>Samaje Perine</strong></TD><TD>RB</TD><TD>CIN</TD><TD>Next up behind Chase Brown (ankle). Implied for 30.25.</TD><TD>at IND (Sat)</TD><TD>If Brown sits</TD><TD>8&ndash;12%</TD><TD>26.2%</TD></TR>
         <TR><TD>4</TD><TD><strong>Marvin Harrison Jr.</strong></TD><TD>WR</TD><TD>HOU</TD><TD>4 for 58 and a TD. Eagles allow the second-most to receivers.</TD><TD>at PHI (Thu)</TD><TD>Season</TD><TD>6&ndash;10%</TD><TD>52.9%</TD></TR>
         <TR><TD>5</TD><TD><strong>Anthony Richardson Sr.</strong></TD><TD>QB</TD><TD>IND</TD><TD>16.4 or more in all three starts, with 160 rushing yards.</TD><TD>vs CIN (Sat)</TD><TD>Season</TD><TD>6&ndash;10%</TD><TD>54.9%</TD></TR>
-        <TR><TD>6</TD><TD><strong>Tank Bigsby</strong></TD><TD>RB</TD><TD>PHI</TD><TD>Barkley and Shipley did not practice Monday.</TD><TD>vs HOU (Thu)</TD><TD>If both sit</TD><TD>5&ndash;8%</TD><TD>4.1%</TD></TR>
+        <TR><TD>6</TD><TD><strong>Tank Bigsby</strong></TD><TD>RB</TD><TD>PHI</TD><TD>Barkley and Shipley sat out Monday&apos;s walkthrough.</TD><TD>vs HOU (Thu)</TD><TD>If both sit</TD><TD>5&ndash;8%</TD><TD>4.1%</TD></TR>
         <TR><TD>7</TD><TD><strong>Harrison Wallace III</strong></TD><TD>WR</TD><TD>ARI</TD><TD>5 for 84 and a TD on 10 targets, a 26% share.</TD><TD>at NO</TD><TD>Season</TD><TD>5&ndash;8%</TD><TD>13.2%</TD></TR>
         <TR><TD>8</TD><TD><strong>Brian Robinson Jr.</strong></TD><TD>RB</TD><TD>ATL</TD><TD>11 carries in his first game back. Bijan Robinson is day-to-day.</TD><TD>vs TB</TD><TD>If Bijan sits</TD><TD>4&ndash;7%</TD><TD>12.0%</TD></TR>
         <TR><TD>9</TD><TD><strong>Audric Estime</strong></TD><TD>RB</TD><TD>NO</TD><TD>5 carries for 57 yards and 2 TDs behind Etienne.</TD><TD>vs ARI</TD><TD>Season</TD><TD>4&ndash;7%</TD><TD>12.9%</TD></TR>
@@ -461,7 +461,7 @@ const Body = () => (
         <strong>Sam Darnold</strong> (SEA, 40.6%) scored 16.7 and hosts the Rams on Friday night. He is a fair second quarterback and he locks before you know much.
       </LI>
       <LI>
-        <strong>Will Howard</strong> (PIT, 0.1%) is slated to make his first regular-season start (Tom Pelissero) against Carolina. A dollar, and only if you have nobody.
+        <strong>Will Howard</strong> (PIT, 0.1%) starts Sunday against Carolina, Mike McCarthy announced Monday. It would be his first regular-season start (Tom Pelissero). A dollar, and only if you have nobody.
       </LI>
       <LI>
         <strong>Avoid:</strong> Tanner McKee (PHI, implied for 14.75 on Thursday), Carson Beck (ARI, implied for 19.25), Baker Mayfield (TB, 3.9 on Sunday) and Shedeur Sanders (CLE, 4.5 on Sunday).
@@ -475,7 +475,7 @@ const Body = () => (
     <OpponentChart targets={DST_TARGETS} />
     <UL>
       <LI>
-        <strong>Houston D/ST</strong> is at Philadelphia (14.75) on Thursday. Adam Schefter reports that Joe Milton has a high ankle sprain, our database lists him as doubtful, and Mike Garafolo reports that Tanner McKee is likely to start. The Texans D/ST scored 8 against Jacksonville.
+        <strong>Houston D/ST</strong> is at Philadelphia (14.75) on Thursday. Adam Schefter reports that Joe Milton has a high ankle sprain, our database lists him as doubtful, and Nick Sirianni said Tuesday on SportsRadio 94WIP that Tanner McKee will start. The Texans D/ST scored 8 against Jacksonville.
       </LI>
       <LI>
         <strong>New Orleans D/ST</strong> hosts Arizona (19.25). Mike LaFleur confirmed Monday that Carson Beck will make his second start of the season (Darren Urban). The Saints D/ST scored 18 against Tampa Bay. This is my pick if you want one claim for both games.
@@ -591,7 +591,7 @@ const Body = () => (
     <UL>
       <LI><strong>Drake Maye</strong> (NE QB): fibula, listed out. Tommy DeVito threw for 255 yards and 2 TDs against Kansas City.</LI>
       <LI><strong>Tyler Shough</strong> (NO QB): shoulder. Kellen Moore ruled him out Monday, his fourth straight missed game (Katherine Terrell). Rattler.</LI>
-      <LI><strong>Mason Rudolph</strong> (PIT QB): hamstring, listed out. Will Howard is slated to start (Tom Pelissero).</LI>
+      <LI><strong>Mason Rudolph</strong> (PIT QB): hamstring, listed out. Mike McCarthy announced Monday that Will Howard will start.</LI>
       <LI><strong>Davante Adams</strong> (LAR WR): IR, hamstring. Sean McVay said Monday that his practice window opens this week and that the Rams are hopeful he can play Friday (Stu Jackson). <strong>Puka Nacua</strong> (LAR WR) and <strong>Terrance Ferguson</strong> (LAR TE): IR.</LI>
       <LI><strong>Jeremiyah Love</strong> (ARI RB): IR, ankle. Mike LaFleur said Monday that he is not guaranteed to be activated before his window closes Wednesday (Theo Mackie).</LI>
       <LI><strong>Tucker Kraft</strong> (GB TE): IR, knee. His season is over. Jonnu Smith caught 2 for 13.</LI>
@@ -611,7 +611,7 @@ const Body = () => (
       <LI><strong>Amon-Ra St. Brown</strong> (DET WR): ribs, questionable. Ian Rapoport reports &quot;there&apos;s even a chance&quot; he plays Monday night. Have a Monday pivot or do not wait.</LI>
       <LI><strong>Sione Vaki</strong> (DET RB): concussion, questionable. <strong>Isiah Pacheco</strong> (DET RB): ankle, questionable. Both missed Sunday, and Jahmyr Gibbs ran 26 times for 133 yards and 2 TDs.</LI>
       <LI><strong>Trevor Lawrence</strong> (JAX QB): concussion, questionable. He missed Sunday. Quinn Ewers scored 1.9, and I am not starting him.</LI>
-      <LI><strong>Bucky Irving</strong> (TB RB): questionable, and ESPN lists the reason as ankle and personal. The Buccaneers ruled him out on Friday and called his &quot;safety and well-being&quot; a priority. Sean Tucker.</LI>
+      <LI><strong>Bucky Irving</strong> (TB RB): questionable, and ESPN lists the reason as ankle and personal. The Buccaneers ruled him out on Friday and called his &quot;safety and well-being&quot; a priority. Sean Tucker is the back to roster behind him.</LI>
       <LI><strong>Josh Jacobs</strong> (GB RB): illness, questionable. He played Sunday, and Green Bay plays Friday. Chris Brooks.</LI>
       <LI><strong>Carnell Tate</strong> (TEN WR): low-grade ankle sprain, questionable, week-to-week (Adam Schefter). Ayomanor.</LI>
       <LI><strong>Quinshon Judkins</strong> (CLE RB): concussion, questionable, and he has missed two straight games. Raheim Sanders and Dylan Sampson.</LI>
@@ -667,7 +667,7 @@ const Body = () => (
     </P>
     <H3>The lesson</H3>
     <P>
-      The Big Three scored 27.6 combined, and Pacheco was the reason. I paid 8&ndash;12% for Jahmyr Gibbs to sit. Gibbs played, and Pacheco was out with an ankle injury anyway. The name I should have had was Sean Tucker, who was not in the column at all. Bucky Irving missed Sunday, Tucker scored 21.3, and he is at 71.5% rostered now. That is why the Insurance Desk comes with instructions this week. The back behind an injury is worth more on Tuesday than he is on Sunday afternoon.
+      The Big Three scored 27.6 combined, and Pacheco was the reason. I paid 8&ndash;12% for Jahmyr Gibbs to sit. Gibbs played, and Pacheco was out with an ankle injury anyway. The name I should have had was Sean Tucker, who was not in the column at all. Bucky Irving missed Sunday, Tucker scored 21.3, and he is at 71.5% rostered now. That is why the Insurance Desk comes with instructions this week. A backup is worth more on Tuesday than he is on Sunday afternoon.
     </P>
     <H3>Where the market went</H3>
     <UL>
