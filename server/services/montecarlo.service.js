@@ -347,12 +347,10 @@ async function computeLeagueOdds({ leagueId, runs = DEFAULT_RUNS, seed }) {
       `SELECT "team_id", "seed" FROM "playoff_seeds" WHERE "league_id" = $1 AND "season" = $2`,
       [leagueId, season]
     );
-    // shortcut: a League already in its playoffs before playoff_seeds shipped has no rows
-    // and derives seeds from live standings, drop when those seasons end.
-    const seeds = storedSeeds.rows.length > 0
-      ? storedSeeds.rows.map((r) => ({ teamId: r.team_id, seed: r.seed }))
-      : standings.slice(0, Math.min(league.playoff_teams, teams.length))
-        .map((s, i) => ({ teamId: s.teamId, seed: i + 1 }));
+    if (storedSeeds.rows.length === 0) {
+      throw new Error(`League ${leagueId} season ${season}: no playoff seeds are stored`);
+    }
+    const seeds = storedSeeds.rows.map((r) => ({ teamId: r.team_id, seed: r.seed }));
     const { qualifiers, aliveEntrants, fixedGames } = playoffAliveEntrants({
       seeds,
       playoffRows: matchupsResult.rows.filter((m) => m.is_playoff),
