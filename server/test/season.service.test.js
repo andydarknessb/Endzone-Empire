@@ -450,7 +450,7 @@ test('stored byes advance without playing: a 6-Team bracket re-pairs the winners
   world.pool.assertClean();
 });
 
-test('a League already in its playoffs with no stored seeds derives its byes from live standings', async (t) => {
+test('a League in its playoffs with no stored seeds refuses the advance, naming the League and the season, and writes nothing', async (t) => {
   t.mock.method(lineupService, 'materializeLineup', async () => {});
   t.mock.method(matchupScoring, 'scoreMatchupsInTransaction', async () => null);
   t.mock.method(settleFollowUpSvc, 'settleFollowUp', async () => {});
@@ -464,14 +464,10 @@ test('a League already in its playoffs with no stored seeds derives its byes fro
   }));
   world.pool.install(t);
 
-  await settleWeek({ leagueId: 1 });
+  await assert.rejects(settleWeek({ leagueId: 1 }), /League 1 season 2026/);
 
-  const round2 = world.matchups.filter((m) => m.is_playoff && m.week === 5);
-  assert.deepEqual(
-    round2.map((m) => [m.home_team_id, m.away_team_id]),
-    [[1, 5], [3, 2]],
-    'live-standings seeds 1 and 2 (T1, T3) advance from their bye'
-  );
+  assert.deepEqual(world.matchups.filter((m) => m.is_playoff && m.week === 5), [], 'no round two Matchup is written');
+  assert.equal(world.league.current_week, 4, 'the League does not advance');
   world.pool.assertClean();
 });
 

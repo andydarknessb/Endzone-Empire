@@ -46,10 +46,12 @@ const teamsFor = (count) =>
   Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `Team ${i + 1}`, owner_id: null }));
 
 /** Runs Advance week for `lg` and reports what it wrote. */
-async function advance(t, { lg, teams, seeds, consolationSeeds = [], matchups }) {
+async function advance(t, { lg, teams, seeds, consolationSeeds = [], matchups, seen = {} }) {
   const inserted = [];
   const leagueUpdates = [];
   const seedWrites = [];
+  // Exposed before the advance runs, so a refused advance can be checked for writes.
+  Object.assign(seen, { inserted, leagueUpdates });
   const fake = createFakePool([
     [/^UPDATE "leagues" SET "board_version"/, () => ({ rows: [lg] }), 'client'],
     [/^SELECT \* FROM "matchups" WHERE "league_id" = \$1 AND "season" = \$2 AND "week" = \$3$/,
@@ -161,23 +163,27 @@ test('the regular-season end writes consolation seeds for the field, not for the
   assert.deepEqual([...r.seedWrites[0].seeds].sort(), [1, 2]);
 });
 
-test('a League in its playoffs before consolation_seeds shipped plays no consolation round past its first', async (t) => {
+test('a week with Consolation games and no stored Consolation seeds refuses the advance, naming the League and the season', async (t) => {
   const matchups = [
     game(701, 15, 1, 1, 4, 100, 90, true),
     game(702, 15, 1, 2, 3, 95, 80, true),
     consolationGame(703, 15, 1, 5, 8, 100, 90, true),
     consolationGame(704, 15, 1, 6, 7, 99, 98, true),
   ];
-  const r = await advance(t, {
-    lg: league({ playoffTeams: 4, currentWeek: 15, consolation: true }),
-    teams: teamsFor(8),
-    seeds: seeded(4),
-    consolationSeeds: [],
-    matchups,
-  });
-
-  assert.deepEqual(pairs(r.inserted.filter((g) => g.consolation)), []);
-  assert.deepEqual(pairs(r.inserted.filter((g) => !g.consolation)), [[1, 2, 2]]);
+  const seen = {};
+  await assert.rejects(
+    advance(t, {
+      lg: league({ playoffTeams: 4, currentWeek: 15, consolation: true }),
+      teams: teamsFor(8),
+      seeds: seeded(4),
+      consolationSeeds: [],
+      matchups,
+      seen,
+    }),
+    /League 7 season 2026/
+  );
+  assert.deepEqual(seen.inserted, [], 'no championship or consolation Matchup is written');
+  assert.deepEqual(seen.leagueUpdates, [], 'the League does not advance');
 });
 
 test('12 Teams, 8 playoff Teams: the consolation final is in week two, the championship final alone in week three', async (t) => {
