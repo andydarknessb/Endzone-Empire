@@ -116,3 +116,69 @@ someone makes rather than one nobody dares to.
 - The `leagueId` and `season` fields the commissioner helper spreads beside a
   rollover integrity refusal are unaffected. Extra fields ride alongside the
   envelope; they are not part of it.
+
+## Amendment (2026-12-22, spec #3561): one responder writes the failure answer
+
+This ADR settled what a refusal looks like on the wire and left every route to
+write it. At integration 6d7f7aff the sixteen router files under
+`server/routes` hold 156 `catch` blocks. Most of them turn a thrown error into
+a response by hand: an inline `if (error.statusCode)` line in 65 places (twenty
+of them the second line of the pair named below), three per-router helpers (`handle` in the commissioner router, `fail` in the pick'em
+router, `serviceErrorBody` in the league router), and a two-line pair pasted
+into twenty handlers of the league, scoring, team, trades and waivers routers.
+A new refusal code has to be taught to each router: `LEAGUE_BUSY` took four
+tickets, #3437 to #3440. And a fault caught by a route's own catch block is
+logged and answered 500 there, so it never reaches the error middleware
+mounted after the routes, which is where a request's fault is reported to
+Sentry. No router calls `captureError`.
+
+We decide that the API's last error middleware, `handleUnhandledError` in
+`server/modules/errorHandler.js`, is the one writer of a failure answer, and
+that a route handler lets a thrown error reach it. `express-async-errors` is
+already loaded, so a rejected async handler arrives there without a
+`next(error)`.
+
+- **A refusal** is an error whose `statusCode` is a number below 500, or a
+  `LeagueBusyError` (503). This is the rule the Draft routes already apply
+  (`isDraftRefusal` in `server/services/draft.service.js`), and the Draft
+  socket keeps asking the same check. A refusal is answered with its status and
+  the envelope this ADR set: `{ code, message }` when it carries a code,
+  `{ error }` when it carries none. It is not reported.
+- **A fault** is everything else. It is logged with its request, reported to
+  Sentry and answered. A fault that carries a 502 or a 503 keeps that status,
+  its code and its sentence, as the routes that can throw one answer it today.
+  Every other fault, one thrown with a `statusCode` of 500 included, is
+  answered 500 with the request id and one sentence, "Something went wrong.
+  Try again.", under its own code when it carries one and `INTERNAL_ERROR`
+  when it carries none: the message of a fault thrown with a 500, or with no
+  status, is not copy a manager reads. The sentence each route wrote for its
+  own 500 goes.
+- A converted router mounts the same function as its own last layer, so it
+  answers the same in a test's own Express app as in the server.
+- Fields that ride beside the envelope (`details`, `leagueId`, `season`,
+  `reason`) stay on the wire as they are. Consequences already says it of the
+  commissioner helper's `leagueId` and `season`: extra fields ride alongside
+  the envelope.
+- The conversion is shrink-only, a router at a time, as this ADR's own
+  convergence was. `scripts/envelopeConformance.js` gains a count of each
+  router's catch blocks that write a response, and a count only goes down. A
+  route's inline validation answers (a 400 written before any module is
+  called) and the health router's probes are not part of it.
+
+The codeless refusal keeps `{ error }`. Nothing here changes the four-envelope
+tolerance or the three conditions under which the reader's tolerance is
+deleted. The eight allowlisted `code-beside-error` sites are rewritten by the
+same tickets: those in a catch block by the conversion itself, the league-type
+middleware with the routers it is mounted on, and the inline ones by hand.
+
+### Considered and rejected in this amendment
+
+- **Give every refusal a code now.** Rejected for this change: a large share of
+  the error classes carry no code, and the server tests read failure bodies in
+  many places, so it is a copy and contract change of its own.
+- **Answer a fault with no sentence and let each screen show its own
+  fallback.** Rejected: some client call sites fall back to the HTTP client's
+  own error text when a failure carries no sentence, so a manager would read
+  "Request failed with status code 500".
+- **Convert every router in one pass.** Rejected for the reason this ADR
+  rejected sweeping every emitter in one pass.
