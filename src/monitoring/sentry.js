@@ -1,6 +1,10 @@
 // Resolves to the SDK's capture functions once the chunk has loaded and initialised; undefined without a DSN.
 let sentryReady;
 
+// The presenter share token rides in /api/draft/board/<token> and /present/<token> (#3566). Same rule as the server's, case-insensitive.
+const PRESENTER_TOKEN_IN_ROUTE = /(\/api\/draft\/board\/|\/present\/)[^/?#"\\\s]+/gi;
+const redactPayload = (payload) => JSON.parse(JSON.stringify(payload).replace(PRESENTER_TOKEN_IN_ROUTE, '$1:token'));
+
 export function initializeSentry() {
   const dsn = process.env.REACT_APP_SENTRY_DSN;
   if (!dsn) return;
@@ -12,7 +16,10 @@ export function initializeSentry() {
       environment: process.env.REACT_APP_ENVIRONMENT || process.env.NODE_ENV,
       release: process.env.REACT_APP_RELEASE,
       // Every dataCollection default is on (#3558); the browser SDK would send cookies, headers, bodies and query values.
-      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+      // allow: [] keeps path and hash-route segments (#/login) and filters each key=value (#3566).
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: { allow: [] } },
+      beforeBreadcrumb: redactPayload,
+      beforeSend: redactPayload,
       tracesSampleRate: Number(process.env.REACT_APP_SENTRY_TRACES_SAMPLE_RATE || 0.02),
     });
     return { withScope, captureException };

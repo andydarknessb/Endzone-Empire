@@ -30,6 +30,8 @@ const PLANTED = [
   'HEADER-SECRET-VALUE',
   '203.0.113.7',
   '198.51.100.9',
+  'PRESENTER-TOKEN-SECRET-VALUE',
+  'UPPER-TOKEN-SECRET-VALUE',
 ];
 
 test('no planted secret reaches a Sentry envelope', async (t) => {
@@ -38,6 +40,8 @@ test('no planted secret reaches a Sentry envelope', async (t) => {
   app.use(express.json());
   app.post('/boom', () => { throw new Error('envelope test boom'); });
   app.post('/ok', (req, res) => res.json({ ok: true }));
+  app.get('/api/draft/board/:token', (req, res) => res.json({ ok: true }));
+  app.get('/api/draft/board/:token/activity', () => { throw new Error('envelope test boom'); });
   sentryModule.setupSentryErrorHandler(app);
   app.use((err, req, res, next) => res.status(500).json({ error: 'x' }));
 
@@ -51,12 +55,12 @@ test('no planted secret reaches a Sentry envelope', async (t) => {
   });
 
   const body = JSON.stringify({ email: 'planted-user@example.com', password: 'PASSWORD-SECRET-VALUE', note: 'BODY-SECRET-VALUE' });
-  const post = (path) => new Promise((resolve, reject) => {
+  const send = (method, path) => new Promise((resolve, reject) => {
     const req = http.request({
       host: '127.0.0.1',
       port: server.address().port,
       path,
-      method: 'POST',
+      method,
       headers: {
         Cookie: 'theme=COOKIE-SECRET-VALUE; refresh_token=COOKIETOKEN-SECRET-VALUE',
         Authorization: 'Bearer AUTH-SECRET-VALUE',
@@ -69,11 +73,15 @@ test('no planted secret reaches a Sentry envelope', async (t) => {
       res.on('end', () => resolve(res.statusCode));
     });
     req.on('error', reject);
-    req.end(body);
+    req.end(method === 'POST' ? body : undefined);
   });
 
-  assert.equal(await post('/boom?season=QUERY-SECRET-VALUE'), 500);
-  assert.equal(await post('/ok?season=QUERY-SECRET-VALUE'), 200);
+  assert.equal(await send('POST', '/boom?season=QUERY-SECRET-VALUE'), 500);
+  assert.equal(await send('POST', '/ok?season=QUERY-SECRET-VALUE'), 200);
+  // The presenter token (#3566): a 200 span, a 500 event, and the upper-cased path Express routes to the same handler.
+  assert.equal(await send('GET', '/api/draft/board/PRESENTER-TOKEN-SECRET-VALUE'), 200);
+  assert.equal(await send('GET', '/api/draft/board/PRESENTER-TOKEN-SECRET-VALUE/activity?season=QUERY-SECRET-VALUE'), 500);
+  assert.equal(await send('GET', '/API/DRAFT/BOARD/UPPER-TOKEN-SECRET-VALUE/activity'), 500);
   await new Promise((resolve) => setTimeout(resolve, 500));
   await sentryModule.flushSentry(5000);
 
@@ -83,6 +91,7 @@ test('no planted secret reaches a Sentry envelope', async (t) => {
     'positive control: an error event was captured');
   assert.ok(wire.includes('http.server'), 'positive control: an http.server span was captured');
   assert.ok(wire.includes('envelope test boom'), 'positive control: the thrown error is the one captured');
+  assert.ok(wire.includes('/api/draft/board/:token'), 'positive control: the board route is still named, with the token redacted');
 
   const leaked = PLANTED.filter((secret) => wire.includes(secret));
   assert.deepEqual(leaked, [], 'planted strings found in a Sentry envelope');
