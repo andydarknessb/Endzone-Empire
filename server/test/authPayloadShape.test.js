@@ -156,6 +156,10 @@ const NOT_ONE_MAILBOX = [
   'notanemail',
   '@example.com',
   'user@',
+  'victim:attacker@evil.com',
+  '"victim@example.com',
+  'a\\b@example.com',
+  'a\u0000b@x.com',
 ];
 const ONE_MAILBOX = ['Bob+Tag@Example.com', 'user@münchen.de', 'user@xn--mnchen-3ya.de'];
 

@@ -64,9 +64,9 @@ async function revokePresentedRefreshToken(req) {
   }
 }
 
-// One local@domain mailbox (#3559): no list separator, whitespace, comment, bracket,
-// second @, or dot at either end of the local part.
-const MAILBOX = /^(?!\.)[^\s@,;()<>]*[^\s@,;()<>.]@[^\s@,;()<>]+$/;
+// One local@domain mailbox (#3559): no list separator, whitespace, comment, quote,
+// bracket, backslash, control byte, second @, or dot at either end of the local part.
+const MAILBOX = /^(?!\.)[^\s@,;:()<>"\\\p{Cc}]*[^\s@,;:()<>"\\.\p{Cc}]@[^\s@,;:()<>"\\\p{Cc}]+$/u;
 
 router.post('/register', async (req, res) => {
   const username = String(req.body?.username || '').trim();
