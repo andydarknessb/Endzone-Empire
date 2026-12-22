@@ -28,7 +28,7 @@ exports[`renders the same anonymous hero and stat grid as before the In your lea
           class="MuiStack-root css-1dwv3yg-MuiStack-root"
         >
           <div
-            class="MuiChip-root MuiChip-filled MuiChip-sizeSmall MuiChip-colorDefault MuiChip-filledDefault css-1h28m9i-MuiChip-root"
+            class="MuiChip-root MuiChip-filled MuiChip-sizeSmall MuiChip-colorDefault MuiChip-filledDefault css-1yb5dwe-MuiChip-root"
           >
             <span
               class="MuiChip-label MuiChip-labelSmall css-t3ycia-MuiChip-label"
@@ -37,7 +37,7 @@ exports[`renders the same anonymous hero and stat grid as before the In your lea
             </span>
           </div>
           <div
-            class="MuiChip-root MuiChip-outlined MuiChip-sizeSmall MuiChip-colorDefault MuiChip-outlinedDefault css-5yqxi7-MuiChip-root"
+            class="MuiChip-root MuiChip-outlined MuiChip-sizeSmall MuiChip-colorDefault MuiChip-outlinedDefault css-1k24s1c-MuiChip-root"
           >
             <span
               class="MuiChip-label MuiChip-labelSmall css-gbf2tt-MuiChip-label"
