@@ -882,6 +882,7 @@ async function listMyLeagues(db, userId) {
             "teams"."avatar_static_url" AS "my_team_avatar_static_url",
             "teams"."waiver_priority" AS "my_team_waiver_priority",
             "teams"."faab_remaining" AS "my_team_faab_remaining",
+            "teams"."locked" AS "my_team_locked",
             (SELECT COUNT(*)::int FROM "teams" "t" WHERE "t"."league_id" = "leagues"."id") AS "team_count",
             ("leagues"."owner_id" = $1) AS "is_owner",
             ${commissionerPredicate(1)} AS "is_commissioner"
