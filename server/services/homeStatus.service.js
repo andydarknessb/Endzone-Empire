@@ -861,7 +861,8 @@ async function leagueStatuses(db, { userId, leagues, now }) {
 /**
  * The caller's leagues, one row per league they hold a team in: `leagues.*`
  * plus their team's id, name, avatar and waiver standing, the league's team
- * count, and their role (`invite_code` only where the viewer is a Commissioner).
+ * count, the viewer's Team's Roster lock as `my_team_locked` (#3569), and their role
+ * (`invite_code` only where the viewer is a Commissioner).
  * GET /api/league's own list query, shared so the to-do list reads exactly the
  * rows the league list shows.
  *

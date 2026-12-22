@@ -836,6 +836,18 @@ test('a locked League keeps Commissioner Veto enabled and posts approve false', 
   );
 });
 
+// #3569: a locked Team alone is not the League's lock, so Force Approve (which follows the League's lock only) stays enabled.
+test('a locked Team alone keeps Force Approve enabled (#3569)', async () => {
+  mockGetSequence({ trades: [pendingTrade()], myTeamId: 30, league: { ...leagueResponse({ ownerTeamId: 1 }), teams: [{ teamId: 1, locked: true }] } });
+  apiClient.post.mockResolvedValue({});
+
+  renderScreen();
+  const c = await findCard();
+  const forceApprove = within(c.getByRole('group', { name: 'Commissioner' })).getByRole('button', { name: 'Force Approve' });
+  expect(forceApprove).toBeEnabled();
+  expect(forceApprove).not.toHaveAccessibleDescription(FORCE_APPROVE_LOCK_COPY);
+});
+
 test.each([
   ['an unlocked League', { transactions_locked: false }],
   ['a League without the field', {}],

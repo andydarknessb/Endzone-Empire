@@ -2966,6 +2966,14 @@ test('a locked Team disables every shown Drop with the Team copy, and banners it
   });
 });
 
+// #3569: before the League read lands, the list row's my_team_locked answers for the viewer's Team.
+test('a locked Team in the list row answers before the League read lands (#3569)', async () => {
+  renderPage({ [LEAGUES_URL]: leaguesListResponse({ my_team_locked: true }), [LEAGUE_URL]: { pending: true } });
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner.textContent).toBe(TEAM_LOCKED_COPY);
+});
+
 test('an unlocked League keeps every Ledger Drop live and shows no lock banner (#3328 case E)', async () => {
   renderPage();
   const drops = await screen.findAllByRole('button', { name: /^Drop / });

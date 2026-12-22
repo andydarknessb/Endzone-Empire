@@ -410,6 +410,24 @@ describe('Team Roster lock on the card (#3569)', () => {
     expect(add).toBeDisabled();
     expect(add).toHaveAccessibleDescription(TEAM_COPY);
   });
+
+  test('a managed my_team with the Team lock: Drop is disabled with the Team copy as its description, and Bench stays enabled', async () => {
+    mockCardRoute({ ...RICH_CARD });
+    renderCard({
+      context: myTeam({
+        managed: true,
+        onSwap: jest.fn(),
+        onRequestDrop: jest.fn(),
+        canDropEntry: () => true,
+        entries: [lineupEntry(), bench],
+        lockCopy: TEAM_COPY,
+      }),
+    });
+    const drop = await screen.findByTestId('decision-card-drop');
+    expect(drop).toBeDisabled();
+    expect(drop).toHaveAccessibleDescription(TEAM_COPY);
+    expect(screen.getByTestId('decision-card-bench-action')).toBeEnabled();
+  });
 });
 
 // #3330: a commissioner Roster lock disables the card's own Drop, Add and Claim, each described by the lock copy.
