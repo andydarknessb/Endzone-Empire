@@ -396,6 +396,22 @@ describe('compare', () => {
   });
 });
 
+// #3569: a Team's own lock reaches the card as its own sentence, and the card shows that sentence.
+describe('Team Roster lock on the card (#3569)', () => {
+  const TEAM_COPY = 'Transactions locked for your team by your commissioner';
+
+  test('a free agent with the Team lock: Add is disabled with the Team copy as its description', async () => {
+    mockCardRoute({ ...RICH_CARD });
+    renderCard({
+      entry: availabilityEntry(),
+      context: freeAgent({ availability: { rosterCount: 10, rosterCapacity: 16 }, roster: [], lockCopy: TEAM_COPY }),
+    });
+    const add = await screen.findByTestId('add-player-submit');
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(TEAM_COPY);
+  });
+});
+
 // #3330: a commissioner Roster lock disables the card's own Drop, Add and Claim, each described by the lock copy.
 describe('commissioner Roster lock (#3330)', () => {
   const LOCK_COPY = 'Transactions locked by your commissioner';

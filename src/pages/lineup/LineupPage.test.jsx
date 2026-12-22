@@ -2947,6 +2947,25 @@ test('a locked League disables every shown Drop with the lock copy, banners it, 
   );
 });
 
+// #3569: the viewer's own Team locked (the League open) disables the same Drops, described by the Team's sentence.
+const TEAM_LOCKED_COPY = 'Transactions locked for your team by your commissioner';
+
+test('a locked Team disables every shown Drop with the Team copy, and banners it (#3569)', async () => {
+  const teamLocked = leagueResponse();
+  teamLocked.data.teams[0].locked = true;
+  renderPage({ [LEAGUE_URL]: teamLocked });
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner.textContent).toBe(TEAM_LOCKED_COPY);
+
+  const drops = await screen.findAllByRole('button', { name: /^Drop / });
+  expect(drops.length).toBeGreaterThan(0);
+  drops.forEach((drop) => {
+    expect(drop).toBeDisabled();
+    expect(drop).toHaveAccessibleDescription(TEAM_LOCKED_COPY);
+  });
+});
+
 test('an unlocked League keeps every Ledger Drop live and shows no lock banner (#3328 case E)', async () => {
   renderPage();
   const drops = await screen.findAllByRole('button', { name: /^Drop / });

@@ -337,6 +337,19 @@ test('a locked League disables Accept Trade, described by the lock reason, and p
   expect(c.getByRole('button', { name: 'Decline' })).toBeEnabled();
 });
 
+// #3569: the viewer's own Team locked (the League open) disables Propose Trade with the Team's sentence.
+test('a locked Team disables Propose Trade with the Team copy, and banners it (#3569)', async () => {
+  const TEAM_LOCK_COPY = 'Transactions locked for your team by your commissioner';
+  mockGetSequence({ trades: [], league: { ...leagueResponse(), teams: [{ teamId: 1, locked: true }] } });
+  renderScreen();
+
+  const banner = await screen.findByTestId('transactions-locked-banner');
+  expect(banner.textContent).toBe(TEAM_LOCK_COPY);
+  const propose = screen.getByRole('button', { name: 'Propose Trade' });
+  expect(propose).toBeDisabled();
+  expect(propose).toHaveAccessibleDescription(TEAM_LOCK_COPY);
+});
+
 // #3349: the server freezes a counter too (its replacement offer runs the propose freeze), so Counter is gated like Accept.
 test('a locked League disables Counter, described by the lock reason, opens no dialog, and leaves Decline enabled', async () => {
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ transactions_locked: true }) });

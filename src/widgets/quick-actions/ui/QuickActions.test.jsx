@@ -324,6 +324,22 @@ test('a locked league names the lock on Waivers and on Trades', async () => {
   expect(within(tile('trades')).queryByText('Recommended')).not.toBeInTheDocument();
 });
 
+// #3569: a locked Team (the viewer's own, the League open) names its own sentence on Waivers and on Trades.
+test('a locked Team names its lock on Waivers and on Trades (#3569)', async () => {
+  const teamLocked = leagueResponse({ trade_deadline_week: 14 });
+  teamLocked.data.teams[0].locked = true;
+  mockNamed({ '/api/league/1': teamLocked, [ROSTER_URL]: { data: [] } });
+  renderWithProviders(<QuickActions leagueId={1} />);
+  await screen.findByTestId('quick-actions');
+
+  expect(
+    within(tile('waivers')).getByText('Transactions locked for your team by your commissioner')
+  ).toBeInTheDocument();
+  expect(
+    within(tile('trades')).getByText('Transactions locked for your team by your commissioner')
+  ).toBeInTheDocument();
+});
+
 test('a past deadline names the week on Trades and leaves Waivers alone', async () => {
   renderWidget({ current_week: 12, trade_deadline_week: 11 });
   await screen.findByTestId('quick-actions');
