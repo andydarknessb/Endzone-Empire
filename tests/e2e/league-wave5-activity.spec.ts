@@ -6,7 +6,8 @@
  * Every case runs at 1440 and 390, in both themes, for a fantasy league and a pick'em-only league, and asserts:
  *  - zero `.cursor` and zero `[data-variant="fill"]`;
  *  - no sideways scroll on the document;
- *  - every button at least 44px (the player-name links and filter segments included).
+ *  - every button at least 44px (the player-name links and filter segments included);
+ *  - no kind tag painted over its row's sentence.
  *
  * Not covered here: colours (src/theme/tokens.contrast.test.js), the rows' sentences (TransactionLog tests).
  */
@@ -40,11 +41,19 @@ async function expectPlayselectPage(page: Page) {
     smallButtons: Array.from(document.querySelectorAll('[data-testid="transaction-log"] button, [data-testid="transaction-log"] [role="radio"]'))
       .map((el) => ({ name: (el.textContent || el.getAttribute('aria-label') || '').trim(), h: el.getBoundingClientRect().height }))
       .filter((b) => b.h > 0 && b.h < 44),
+    tagsOverText: Array.from(document.querySelectorAll('[data-testid^="txn-"][data-type]'))
+      .filter((row) => {
+        const tag = row.querySelector('[data-testid="txn-kind"]')!.getBoundingClientRect();
+        const text = row.querySelector('[data-testid="txn-desc"]')!.getBoundingClientRect();
+        return tag.right > text.left && tag.bottom > text.top;
+      })
+      .map((row) => row.getAttribute('data-type')),
   }));
   expect(p.cursors, 'a read-only page has no cursor').toBe(0);
   expect(p.filled, 'a read-only page has no filled action').toBe(0);
   expect(p.scrollWidth, `document scrollWidth ${p.scrollWidth} vs innerWidth ${p.innerWidth}`).toBeLessThanOrEqual(p.innerWidth);
   expect(p.smallButtons, 'every button is at least 44px tall').toEqual([]);
+  expect(p.tagsOverText, 'no kind tag covers its sentence').toEqual([]);
 }
 
 for (const viewport of Object.keys(VIEWPORTS) as ViewportName[]) {
