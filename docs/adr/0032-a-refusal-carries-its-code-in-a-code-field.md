@@ -121,15 +121,16 @@ someone makes rather than one nobody dares to.
 
 This ADR settled what a refusal looks like on the wire and left every route to
 write it. At integration 6d7f7aff the sixteen router files under
-`server/routes` hold 156 `catch` blocks. Most of them turn a thrown error
-into a response by hand, through three per-router helpers (`handle` in the
-commissioner router, `fail` in the pick'em router, `serviceErrorBody` in the
-league router) and a two-line pair pasted into twenty handlers of the league,
-scoring, team, trades and waivers routers. A new refusal code has to be taught
-to each router: `LEAGUE_BUSY` took four tickets, #3437 to #3440. And a fault
-caught by a route's own catch block is logged and answered 500 there, so it
-never reaches the error middleware mounted after the routes, which is where a
-fault is reported to Sentry. No router calls `captureError`.
+`server/routes` hold 156 `catch` blocks. Most of them turn a thrown error into
+a response by hand: an inline `if (error.statusCode)` line in most, three
+per-router helpers (`handle` in the commissioner router, `fail` in the pick'em
+router, `serviceErrorBody` in the league router), and a two-line pair pasted
+into twenty handlers of the league, scoring, team, trades and waivers routers.
+A new refusal code has to be taught to each router: `LEAGUE_BUSY` took four
+tickets, #3437 to #3440. And a fault caught by a route's own catch block is
+logged and answered 500 there, so it never reaches the error middleware
+mounted after the routes, which is where a request's fault is reported to
+Sentry. No router calls `captureError`.
 
 We decide that the API's last error middleware, `handleUnhandledError` in
 `server/modules/errorHandler.js`, is the one writer of a failure answer, and
@@ -150,8 +151,9 @@ already loaded, so a rejected async handler arrives there without a
   sentence, "Something went wrong. Try again."; the sentence each route wrote
   for its own 500 goes.
 - Fields that ride beside the envelope (`details`, `leagueId`, `season`,
-  `reason`) stay on the wire as they are, as Consequences already says of the
-  commissioner helper's.
+  `reason`) stay on the wire as they are. Consequences already says it of the
+  commissioner helper's `leagueId` and `season`: extra fields ride alongside
+  the envelope.
 - The conversion is shrink-only, a router at a time, as this ADR's own
   convergence was. `scripts/envelopeConformance.js` gains a count of each
   router's catch blocks that write a response, and a count only goes down. A
@@ -159,15 +161,15 @@ already loaded, so a rejected async handler arrives there without a
   called) and the health router's probes are not part of it.
 
 The codeless refusal keeps `{ error }`. Nothing here changes the four-envelope
-tolerance or the three conditions under which `readHttpFailure` drops its
-retired arms; the eight allowlisted `code-beside-error` sites converge as
-their routers are converted.
+tolerance or the three conditions under which the reader's tolerance is
+deleted. The eight allowlisted `code-beside-error` sites are rewritten in the
+same conversion, the league-type middleware with the routers it is mounted on.
 
 ### Considered and rejected in this amendment
 
 - **Give every refusal a code now.** Rejected for this change: a large share of
   the error classes carry no code, and the server tests read failure bodies in
-  hundreds of places, so it is a copy and contract change of its own.
+  many places, so it is a copy and contract change of its own.
 - **Answer a fault with no sentence and let each screen show its own
   fallback.** Rejected: some client call sites fall back to the HTTP client's
   own error text when a failure carries no sentence, so a manager would read
