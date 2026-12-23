@@ -444,6 +444,29 @@ test('syncPlayers does not report a stored Player whose NFL team changes under t
   fake.assertClean();
 });
 
+// A complete sweep: the old id is on no roster, so the same unit clears its team. The report reads the set as it stood at insertion, before that clear.
+test('syncPlayers reports a re-minted athlete at insertion on a complete sweep, though the same unit then clears the old id\'s team', async (t) => {
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 1111, name: 'Dup Name', position: 'WR', nfl_team: 'BUF' }] }), 'client'],
+    [select('leagues'), () => ({ rows: [] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext) => ({ id: 99, external_id: Number(ext) })) }), 'client'],
+    [/^WITH "target" AS \(/, () => ({ rows: [{ id: 7 }, { id: 99 }] }), 'client'],
+    [update('players'), () => ({ rows: [] }), 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const result = await syncPlayers({ season: 2026, sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' })]) });
+
+  assert.deepEqual(result.identitySets, [{ playerId: 99, identityIds: [7, 99] }]);
+  assert.equal(result.teamsCleared, 1, 'the same unit clears the old id, which is on no roster');
+  const clear = fake.matching(update('players')).find((c) => /"nfl_team" = NULL/.test(c.text));
+  assert.deepEqual(clear.params, [[7]]);
+  assert.equal(sentry.messages.length, 1);
+  fake.assertClean();
+});
+
 // normalizeRosterRow: the ESPN roster row -> player shape (replaces the Tank01
 // entry normaliser's cases, #2117).
 test('normalizeRosterRow maps a roster row, uppercases the position and stringifies the id', () => {
