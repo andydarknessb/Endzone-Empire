@@ -27,12 +27,21 @@ const rosterRow = (athleteId, teamCode, extra = {}) => ({
 });
 const sweepOf = (rows, complete = true) => async () => ({ units: [{ teamCode: 'ANY', rows }], complete });
 
-// A Sentry double, the liveBox.test.js shape: each captureMessage is recorded with the extras in scope when it fired.
+// The SDK's normalizeDepth (3) on an extras object: an object or array nested past depth 3 is written as "[Object]" or "[Array]".
+// Checked against @sentry/core's normalize: a nested identityIds array comes out "[Array]", a flat pair survives.
+function normalizeDepth(value, depth = 3) {
+  if (value === null || typeof value !== 'object') return value;
+  if (depth === 0) return Array.isArray(value) ? '[Array]' : '[Object]';
+  if (Array.isArray(value)) return value.map((v) => normalizeDepth(v, depth - 1));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, normalizeDepth(v, depth - 1)]));
+}
+
+// A Sentry double, the liveBox.test.js shape: each captureMessage is recorded with the extras in scope when it fired, normalized to the SDK's depth.
 function fakeSentry() {
   const sentry = {
     messages: [], extras: {}, init() {}, captureException() {},
     withScope(fn) { fn({ setExtra: (k, v) => { sentry.extras[k] = v; }, setFingerprint() {} }); },
-    captureMessage(msg) { sentry.messages.push({ message: msg, extras: { ...sentry.extras } }); },
+    captureMessage(msg) { sentry.messages.push({ message: msg, extras: normalizeDepth({ ...sentry.extras }) }); },
   };
   return sentry;
 }
@@ -407,7 +416,7 @@ test('syncPlayers reports an athlete inserted into an existing Identity set: the
   assert.deepEqual(result.identitySets, identitySets);
   assert.deepEqual(recorded.identitySets, identitySets, 'the Sync run detail carries the list');
   assert.equal(sentry.messages.length, 1);
-  assert.deepEqual(sentry.messages[0].extras.identitySets, identitySets);
+  assert.deepEqual(sentry.messages[0].extras.identitySets, [[7, 99]], 'the context carries the set as a flat id list');
   fake.assertClean();
 });
 
@@ -468,7 +477,7 @@ test('syncPlayers lists each inserted athlete with the sorted Identity set when 
   const set = [7, 99, 100];
   assert.deepEqual(result.identitySets, [{ playerId: 99, identityIds: set }, { playerId: 100, identityIds: set }]);
   assert.equal(sentry.messages.length, 1);
-  assert.deepEqual(sentry.messages[0].extras.identitySets, [{ playerId: 99, identityIds: set }, { playerId: 100, identityIds: set }]);
+  assert.deepEqual(sentry.messages[0].extras.identitySets, [set, set]);
   fake.assertClean();
 });
 

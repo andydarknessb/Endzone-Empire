@@ -145,7 +145,8 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
     apply: (client, unit) => applySyncPlayersUnit(client, unit, now),
   });
   if (players.identitySets.length > 0) {
-    captureMessage('Player sync inserted an athlete into an existing Identity set', { season, identitySets: players.identitySets });
+    // Sentry normalizes extras to depth 3, so each set goes out as a flat id list (#3572).
+    captureMessage('Player sync inserted an athlete into an existing Identity set', { season, identitySets: players.identitySets.map((set) => set.identityIds) });
   }
   return players;
 }
