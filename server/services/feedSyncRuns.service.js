@@ -15,9 +15,11 @@ const { PLAYERS_BULK_WRITE_LOCK, NFL_GAMES_BULK_WRITE_LOCK } = require('../modul
 const { tank01Get, getQuotaState } = require('../modules/tank01Client');
 const { fetchWeekGames } = require('../modules/espnScoreboard');
 const { runSyncJob } = require('../modules/syncRun');
+const { captureMessage } = require('../modules/sentry');
 const cadence = require('../modules/cadence');
 const { POSITION_GROUPS } = require('./lineup.service');
 const { normalizeNflTeam } = require('./nflTeam');
+const { loadIdentityIdsFor } = require('./playerIdentity.service');
 const { fantasySideWhereSql } = require('./leagueType');
 const { calculateFantasyPoints } = require('./scoringRules');
 const {
@@ -121,8 +123,11 @@ function normalizeRosterRow(row) {
  * (#1204). The one unit (every roster row) upserts in a single transaction: a
  * mid-run upsert failure rolls the whole unit back. Resolved shape:
  * `{ season, playersUpserted, skippedNonFantasy, rosterComplete, teamChanges,
- * teamsCleared, teamsDeferred }` - a roster set listing a duplicate id counts
- * it once in `playersUpserted` (#1251's JS-side dedup).
+ * teamsCleared, teamsDeferred, identitySets }` - a roster set listing a duplicate
+ * id counts it once in `playersUpserted` (#1251's JS-side dedup). `identitySets`
+ * lists each athlete this run inserted whose Identity set (CONTEXT.md) already
+ * holds another record, with that set's `players.id` values; a run that has any
+ * sends one Sentry message after its commit (#3572).
  *
  * The #1562 identity guard (a second Tank01 `playerID` minted for an athlete
  * already stored under his ESPN id) is gone with Tank01's ids: the roster's id IS
@@ -139,6 +144,9 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
     },
     apply: (client, unit) => applySyncPlayersUnit(client, unit, now),
   });
+  if (players.identitySets.length > 0) {
+    captureMessage('Player sync inserted an athlete into an existing Identity set', { season, identitySets: players.identitySets });
+  }
   return players;
 }
 
@@ -155,7 +163,9 @@ async function syncPlayers({ season, now = new Date(), sweep = sharedRosterSweep
  * `external_id` appears twice in one statement, so a duplicate key within the batch is
  * deduped in JS first (last row wins, keyed by the NUMERIC external_id - the
  * actual ::int[] conflict target - so '4432' and '04432' collide) and counted
- * once in `playersUpserted`. An empty batch issues no write statement.
+ * once in `playersUpserted`. An empty batch issues no write statement. The upsert
+ * RETURNs each row's id: an athlete the stored read above did not carry was
+ * inserted, and the Identity sets of those inserted athletes come back in one read.
  */
 async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete = false, nflverse = null }, now = new Date()) {
   const existing = await client.query(
@@ -204,8 +214,9 @@ async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete
   }
   const rows = Array.from(byExternalId.values());
 
+  let upserted = [];
   if (rows.length > 0) {
-    await client.query(
+    const written = await client.query(
       `INSERT INTO "players" ("external_id", "name", "position", "nfl_team", "photo_url", "jersey_number")
        SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
        ON CONFLICT ("external_id")
@@ -213,7 +224,8 @@ async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete
                      "nfl_team" = EXCLUDED."nfl_team",
                      -- keep an existing headshot/jersey if the roster omits it
                      "photo_url" = COALESCE(EXCLUDED."photo_url", "players"."photo_url"),
-                     "jersey_number" = COALESCE(EXCLUDED."jersey_number", "players"."jersey_number")`,
+                     "jersey_number" = COALESCE(EXCLUDED."jersey_number", "players"."jersey_number")
+       RETURNING "id", "external_id"`,
       [
         rows.map((r) => r.externalId),
         rows.map((r) => r.name),
@@ -225,6 +237,19 @@ async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete
         rows.map((r) => r.jerseyNumber),
       ]
     );
+    upserted = written.rows;
+  }
+  // A row the stored read did not carry was inserted: read those rows' Identity sets once for the unit.
+  const identitySets = [];
+  const insertedIds = upserted
+    .filter((row) => !existingByExternalId.has(Number(row.external_id)))
+    .map((row) => row.id);
+  if (insertedIds.length > 0) {
+    const identities = await loadIdentityIdsFor(insertedIds, client);
+    for (const playerId of insertedIds) {
+      const identityIds = identities.get(playerId);
+      if (identityIds.length > 1) identitySets.push({ playerId, identityIds: [...identityIds].sort((a, b) => a - b) });
+    }
   }
   // Team maintenance (#1385, #1391). Moves first: a player a roster put on a
   // different real team than the stored one (compared through the Team code
@@ -270,6 +295,7 @@ async function applySyncPlayersUnit(client, { season, rows: rosterRows, complete
     teamChanges,
     teamsCleared: clearedIds.length,
     teamsDeferred,
+    identitySets,
   };
 }
 

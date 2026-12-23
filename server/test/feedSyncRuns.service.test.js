@@ -212,7 +212,7 @@ test('syncPlayers upserts every roster row inside one transaction under PLAYERS_
 
   assert.deepEqual(result, {
     season: 2026, playersUpserted: 1, skippedNonFantasy: 0, rosterComplete: true,
-    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0,
+    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0, identitySets: [],
   });
 
   // Red-tell: remove the lock and this ordering assertion goes red.
