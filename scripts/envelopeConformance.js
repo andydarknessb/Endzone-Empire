@@ -61,33 +61,16 @@ const SHAPES = {
 };
 
 // The emitters that still do not carry the code in its own field beside a
-// `message` sentence. Shrink these numbers as they migrate; never raise one.
-const ALLOWLIST = [
-  {
-    file: 'server/routes/pickem.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 2,
-    reason:
-      "The pick'em fail() helper and the PICKEM_DISABLED refusal. fail() also spreads `error.details` into the same envelope, so converging it needs the details contract pinned first.",
-  },
-  {
-    file: 'server/services/leagueType.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 1,
-    reason:
-      'The PickemOnlyLeagueError middleware refusal. It is mounted across several routers, so it converges with them rather than on its own.',
-  },
-];
+// `message` sentence. Empty: every coded refusal answers { code, message }.
+const ALLOWLIST = [];
 
 // ADR 0032 amendment: a router's catch block that writes a response is a site the
 // error responder takes over. Counted per router file under server/routes, shrink-only.
 const CATCH_ALLOWLIST = [
   ['server/routes/admin.router.js', 3],
   ['server/routes/auth.router.js', 5],
-  ['server/routes/commissioner.router.js', 12],
   ['server/routes/draft.router.js', 2],
   ['server/routes/notifications.router.js', 7],
-  ['server/routes/pickem.router.js', 5],
   ['server/routes/player.router.js', 6],
   ['server/routes/public.router.js', 7],
   ['server/routes/scoring.router.js', 1],

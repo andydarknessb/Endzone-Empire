@@ -261,6 +261,8 @@ test('changing the mode after picks exist is a 409 PICKEM_MODE_LOCKED', async (t
 
   assert.equal(res.status, 409);
   assert.equal(res.body.code, 'PICKEM_MODE_LOCKED');
+  assert.ok(!('error' in res.body), 'a coded refusal carries no error key');
+  assert.equal(typeof res.body.message, 'string');
   // #274. The service-level sibling of this case (pickem.service.test.js)
   // already asserted the absence; the router test did not. The upsert handler
   // is live, so a lock moved below it would rewrite the mode and still 409.
@@ -277,6 +279,8 @@ test('the week board is 403 PICKEM_DISABLED until the commissioner turns it on',
     .get('/api/pickem/league/3/week/1').set('Authorization', authed());
   assert.equal(res.status, 403);
   assert.equal(res.body.code, 'PICKEM_DISABLED');
+  assert.equal(res.body.message, "Pick'em is not enabled for this league");
+  assert.ok(!('error' in res.body), 'a coded refusal carries no error key');
 });
 
 test('the week board derives the slate from nfl_games even with no live rows', async (t) => {
@@ -590,6 +594,8 @@ test('saving picks for a kicked-off game is a 409 naming the offending games', a
 
   assert.equal(res.status, 409);
   assert.equal(res.body.code, 'PICKEM_LOCKED');
+  assert.ok(!('error' in res.body), 'a coded refusal carries no error key');
+  assert.equal(typeof res.body.message, 'string');
   assert.deepEqual(res.body.gameKeys, ['BUF|MIA']);
   // #274, and this is the textbook shape: the lock is re-checked INSIDE the
   // transaction, so a check moved below the upsert saves a pick on a game that
@@ -641,6 +647,8 @@ test('a duplicate confidence in confidence mode is a 400 PICKEM_BAD_CONFIDENCE',
 
   assert.equal(res.status, 400);
   assert.equal(res.body.code, 'PICKEM_BAD_CONFIDENCE');
+  assert.ok(!('error' in res.body), 'a coded refusal carries no error key');
+  assert.equal(typeof res.body.message, 'string');
   assert.deepEqual(res.body.gameKeys, ['DAL|WAS']);
   // #274: a rejected batch must not be half-written. The upsert is one bulk
   // statement, so a validation moved below it would store BOTH duplicate

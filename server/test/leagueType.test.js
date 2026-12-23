@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const request = require('supertest');
 const pool = require('../modules/pool');
+const { logger } = require('../modules/logger');
+const { handleUnhandledError } = require('../modules/errorHandler');
 const {
   isPickemOnly,
   assertFantasyLeague,
@@ -77,6 +79,7 @@ function appWith(middleware, { mount = '/league/:id', route = '/league/:id/thing
   const router = express.Router();
   router.use(mount, middleware);
   router.all(route, (req, res) => res.json({ reached: true, method: req.method }));
+  router.use(handleUnhandledError);
   app.use('/api/x', router);
   return app;
 }
@@ -95,7 +98,7 @@ test("requireFantasyLeague 409s a write to a pick'em-only league and never reach
   const app = appWith(requireFantasyLeague());
   const res = await request(app).post('/api/x/league/3/thing').send({});
   assert.equal(res.status, 409);
-  assert.deepEqual(res.body, { error: PICKEM_MESSAGE, code: 'PICKEM_ONLY_LEAGUE' });
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: PICKEM_MESSAGE });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].params, [3]);
 });
@@ -151,14 +154,14 @@ test('requireFantasyLeague leaves an unknown league to the route (no row, no ver
   assert.equal(res.status, 200);
 });
 
-test('requireFantasyLeague answers 500 JSON (not an HTML stack) when the lookup itself fails', async (t) => {
+test('requireFantasyLeague hands a failed lookup to the responder: a 500 body and one report, never an HTML stack', async (t) => {
   t.mock.method(pool, 'query', async () => { throw new Error('connection reset'); });
-  const errorLog = t.mock.method(console, 'error', () => {});
+  const errorLog = t.mock.method(logger, 'error', () => {});
   const app = appWith(requireFantasyLeague());
   const res = await request(app).post('/api/x/league/3/thing').send({});
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to check league type' });
-  assert.ok(errorLog.mock.callCount() >= 1);
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
+  assert.equal(errorLog.mock.callCount(), 1);
 });
 
 /* ------------------------------------------------------------------ *
@@ -226,7 +229,8 @@ function mockPool(t, { pickemOnly, overrides = [] }) {
 const expectPickemOnly409 = (res, label) => {
   assert.equal(res.status, 409, `${label}: ${JSON.stringify(res.body)}`);
   assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE', label);
-  assert.equal(res.body.error, PICKEM_MESSAGE, label);
+  assert.equal(res.body.message, PICKEM_MESSAGE, label);
+  assert.ok(!('error' in res.body), label);
 };
 
 // --- scoring.router blanket mount -----------------------------------------
@@ -667,7 +671,8 @@ test("pickem settings: turning pick'em off is refused for a pick'em-only league 
     .put('/api/pickem/league/3/settings').set('Authorization', authed()).send({ enabled: false });
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE');
-  assert.match(res.body.error, /pick'em league/);
+  assert.match(res.body.message, /pick'em league/);
+  assert.ok(!('error' in res.body));
   assert.ok(!calls.some((c) => /INSERT INTO "pickem_settings"/.test(c.text)), 'settings were not written');
   assert.ok(calls.some((c) => c.text === 'ROLLBACK'), 'the transaction rolled back');
 });

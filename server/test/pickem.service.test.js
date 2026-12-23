@@ -884,7 +884,7 @@ test('upsertPicks re-checks the lock INSIDE the transaction', async (t) => {
     (error) => {
       assert.equal(error.statusCode, 409);
       assert.equal(error.code, 'PICKEM_LOCKED');
-      assert.deepEqual(error.details, { gameKeys: ['BUF|MIA'] });
+      assert.deepEqual(error.extras, { gameKeys: ['BUF|MIA'] });
       return true;
     }
   );
@@ -1094,7 +1094,7 @@ test('upsertPicks refuses to clear a pick after kickoff and deletes nothing', as
     (error) => {
       assert.equal(error.statusCode, 409);
       assert.equal(error.code, 'PICKEM_LOCKED');
-      assert.deepEqual(error.details, { gameKeys: ['BUF|MIA'] });
+      assert.deepEqual(error.extras, { gameKeys: ['BUF|MIA'] });
       return true;
     }
   );

@@ -60,7 +60,7 @@ class PickemError extends Error {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
-    this.details = details;
+    this.extras = details;
   }
 }
 
