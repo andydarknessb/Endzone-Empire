@@ -11,17 +11,29 @@ const { LeagueBusyError } = require('./leagueWrite');
 const BAD_INPUT_SQLSTATES = new Set(['22003', '22P02']);
 const FAULT_SENTENCE = 'Something went wrong. Try again.';
 
-// A refusal is copy a manager reads: an error the caller caused (a numeric
-// statusCode below 500), or a League write that waited past its bound.
+// A refusal is copy a manager reads, so its sentence is echoed. An error with a
+// numeric statusCode below 500 is one, on purpose (#808): no instanceof DraftError,
+// so any caller-caused error keeps its status. A LeagueBusyError (503) is one too
+// (#3437). An error of 500 or above is an internal invariant and gets the generic sentence.
 function isRefusal(error) {
   return !!error && ((typeof error.statusCode === 'number' && error.statusCode < 500) || error instanceof LeagueBusyError);
+}
+
+// A router that has answered mounts this responder last and calls next(err), so
+// the same fault reaches it twice. Logged and reported once per error object.
+const reportedFaults = new WeakSet();
+function firstReport(err) {
+  if (typeof err !== 'object' || err === null) return true;
+  if (reportedFaults.has(err)) return false;
+  reportedFaults.add(err);
+  return true;
 }
 
 // The API's last error middleware (server.js mounts it after every route, and a
 // converted router mounts it as its own last layer). The one writer of a failure answer.
 function handleUnhandledError(err, req, res, next) {
   const refusal = isRefusal(err);
-  if (!refusal) {
+  if (!refusal && firstReport(err)) {
     logger.error({ err, requestId: req.id, method: req.method, path: loggedPath(req.originalUrl) }, 'unhandled request error');
     captureError(err, { requestId: req.id });
   }

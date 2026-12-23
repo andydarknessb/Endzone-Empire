@@ -403,7 +403,8 @@ function main() {
   for (const line of result.messages) console.error(`  - ${line}`);
   console.error(
     '\nFix: emit { code, message } (the code in its own field, the sentence in message), ' +
-      'or, when an emitter genuinely cannot converge yet, shrink the allowlist rather than grow it.'
+      'or, when an emitter genuinely cannot converge yet, shrink the allowlist rather than grow it. ' +
+      'A GREW or NEW catch is a response-writing catch in a router: throw to the error responder instead of answering in the catch, and do not raise CATCH_ALLOWLIST.'
   );
   return 1;
 }

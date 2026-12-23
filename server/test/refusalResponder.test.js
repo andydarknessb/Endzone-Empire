@@ -145,3 +145,27 @@ test('a router that requires the responder first and mounts it last answers asyn
   assert.equal(faulted.status, 500);
   assert.deepEqual(faulted.body, { ...INTERNAL, requestId: 'req-router' });
 });
+
+// A router that has answered mounts the responder last and calls next(err): the same
+// fault reaches the responder twice, and it must be logged and reported once.
+test('a fault after headers are sent is logged and reported once, and a second pass repeats neither', (t) => {
+  const errorLog = t.mock.method(logger, 'error', () => {});
+  const before = getErrorStats().errorsSinceBoot;
+  const err = new Error('stream broke');
+  const req = { id: 'req-twice', method: 'GET', originalUrl: '/api/stream' };
+  const res = {
+    statusCode: null,
+    body: null,
+    headersSent: true,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  const passed = [];
+  const next = (e) => passed.push(e);
+  handleUnhandledError(err, req, res, next);
+  handleUnhandledError(err, req, res, next);
+  assert.deepEqual(passed, [err, err]);
+  assert.equal(res.statusCode, null, 'headers are sent, so nothing is answered');
+  assert.equal(errorLog.mock.calls.length, 1);
+  assert.equal(getErrorStats().errorsSinceBoot - before, 1);
+});
