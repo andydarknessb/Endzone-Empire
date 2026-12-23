@@ -43,7 +43,7 @@ test("GET /api/players?leagueId=N for a non-member maps the module's refusal to 
     .set("Authorization", `Bearer ${token}`);
 
   assert.equal(res.status, 403);
-  assert.deepEqual(res.body, { error: "not a member of this league" });
+  assert.deepEqual(res.body, { code: "NOT_A_MEMBER", message: "not a member of this league" });
 });
 
 test("GET /api/players passes a successful read's module result straight through", async (t) => {

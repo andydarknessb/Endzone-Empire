@@ -15,6 +15,9 @@ const playerCardService = require('../services/playerCard.service');
 // #1312: the watchlist writes/reads PUT/DELETE /:id/watch and the
 // view=cards/`:id/card` `watching` field go through.
 const playerWatchlistService = require('../services/playerWatchlist');
+// Loaded before the Router is created: it wires express-async-errors, so a rejected
+// async handler reaches the responder mounted last below (ADR 0032 amendment).
+const { handleUnhandledError } = require('../modules/errorHandler');
 
 const router = express.Router();
 
@@ -193,31 +196,24 @@ router.get('/', requireAuth, async (req, res) => {
   // stable "id" ordering, silently, exactly as before.
   const sortField = ACCEPTED_SORT_FIELDS.includes(req.query.sort) ? req.query.sort : null;
 
-  try {
-    const result = await readPlayersPage(
-      {
-        userId: req.user.id,
-        page,
-        requestedPositions,
-        search,
-        leagueId,
-        availableOnly,
-        availability,
-        view,
-        byeWeeksRaw,
-        sortField,
-        dir,
-        nullTeamLast: req.query.nullTeamLast === 'true',
-      },
-      { db: pool },
-    );
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode)
-      return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error on GET players query', error);
-    res.status(500).json({ error: 'failed to fetch players' });
-  }
+  const result = await readPlayersPage(
+    {
+      userId: req.user.id,
+      page,
+      requestedPositions,
+      search,
+      leagueId,
+      availableOnly,
+      availability,
+      view,
+      byeWeeksRaw,
+      sortField,
+      dir,
+      nullTeamLast: req.query.nullTeamLast === 'true',
+    },
+    { db: pool },
+  );
+  res.json(result);
 });
 
 // GET /api/players/:id — player detail: weekly stat lines, fantasy points by
@@ -229,50 +225,45 @@ router.get('/:id', requireAuth, async (req, res) => {
       .json({ error: 'player id must be a positive integer' });
   }
   const playerId = Number(req.params.id);
-  try {
-    const playerResult = await pool.query(
-      `SELECT * FROM "players" WHERE "id" = $1`,
-      [playerId],
-    );
-    const player = playerResult.rows[0];
-    if (!player) return res.status(404).json({ error: 'player not found' });
+  const playerResult = await pool.query(
+    `SELECT * FROM "players" WHERE "id" = $1`,
+    [playerId],
+  );
+  const player = playerResult.rows[0];
+  if (!player) return res.status(404).json({ error: 'player not found' });
 
-    const weeklyResult = await pool.query(
-      `SELECT "season", "week", "stats", "fantasy_points"
-       FROM "player_stats" WHERE "player_id" = $1
-       ORDER BY "season" DESC, "week"`,
-      [playerId],
-    );
-    const weekly = weeklyResult.rows.map((r) => ({
-      ...r,
-      fantasy_points: Number(r.fantasy_points),
-    }));
-    const latestSeason = weekly.length > 0 ? weekly[0].season : null;
-    const seasonWeeks = weekly.filter((w) => w.season === latestSeason);
-    const totalPoints = seasonWeeks.reduce(
-      (sum, w) => sum + w.fantasy_points,
-      0,
-    );
-    res.json({
-      player,
-      weekly,
-      seasonTotals:
-        latestSeason === null
-          ? null
-          : {
-              season: latestSeason,
-              games: seasonWeeks.length,
-              points: Math.round(totalPoints * 100) / 100,
-              projectedPoints:
-                seasonWeeks.length > 0
-                  ? Math.round((totalPoints / seasonWeeks.length) * 10) / 10
-                  : null,
-            },
-    });
-  } catch (error) {
-    console.error('Error fetching player detail', error);
-    res.status(500).json({ error: 'failed to fetch player' });
-  }
+  const weeklyResult = await pool.query(
+    `SELECT "season", "week", "stats", "fantasy_points"
+     FROM "player_stats" WHERE "player_id" = $1
+     ORDER BY "season" DESC, "week"`,
+    [playerId],
+  );
+  const weekly = weeklyResult.rows.map((r) => ({
+    ...r,
+    fantasy_points: Number(r.fantasy_points),
+  }));
+  const latestSeason = weekly.length > 0 ? weekly[0].season : null;
+  const seasonWeeks = weekly.filter((w) => w.season === latestSeason);
+  const totalPoints = seasonWeeks.reduce(
+    (sum, w) => sum + w.fantasy_points,
+    0,
+  );
+  res.json({
+    player,
+    weekly,
+    seasonTotals:
+      latestSeason === null
+        ? null
+        : {
+            season: latestSeason,
+            games: seasonWeeks.length,
+            points: Math.round(totalPoints * 100) / 100,
+            projectedPoints:
+              seasonWeeks.length > 0
+                ? Math.round((totalPoints / seasonWeeks.length) * 10) / 10
+                : null,
+          },
+  });
 });
 
 // GET /api/players/:id/card?leagueId=N — the Decision card payload for every
@@ -325,53 +316,46 @@ router.get('/:id/card', requireAuth, async (req, res) => {
   }
   const dropPlayerId = rawDrop !== undefined ? Number(rawDrop) : null;
 
-  try {
-    const team = await requireMember(pool, { leagueId: Number(leagueId), userId: req.user.id });
-    if (dropPlayerId !== null) {
-      const onRoster = await pool.query(
-        `SELECT "player_id" FROM "team_players" WHERE "team_id" = $1 AND "player_id" = $2`,
-        [team.id, dropPlayerId]
-      );
-      if (onRoster.rows.length === 0) {
-        return res.status(400).json({ error: 'dropPlayerId is not on your roster' });
-      }
+  const team = await requireMember(pool, { leagueId: Number(leagueId), userId: req.user.id });
+  if (dropPlayerId !== null) {
+    const onRoster = await pool.query(
+      `SELECT "player_id" FROM "team_players" WHERE "team_id" = $1 AND "player_id" = $2`,
+      [team.id, dropPlayerId]
+    );
+    if (onRoster.rows.length === 0) {
+      return res.status(400).json({ error: 'dropPlayerId is not on your roster' });
     }
-    const cacheKey = `card:${playerId}|${leagueId}|${team.id}|${week ?? 'cur'}|drop:${dropPlayerId ?? ''}`;
-    const cached = summaryCacheGet(cacheKey);
-    if (cached) {
-      // #1312 risk review: `watching` is deliberately read fresh here rather
-      // than baked into the cached value below - a PUT/DELETE /:id/watch
-      // never invalidates this 30s summary cache, so a cached `watching`
-      // would show the manager's own Watch/Unwatch as reverted for up to
-      // 30s on the very next card open (reproduced in review).
-      const watching = await watchlistIsWatchingSafe({ teamId: team.id, playerId });
-      res.set('Cache-Control', 'private, max-age=30');
-      return res.json({ ...cached, watching });
-    }
-
-    const payload = await playerCardService.getPlayerCard({
-      leagueId: Number(leagueId),
-      userId: req.user.id,
-      playerId,
-      week,
-      dropPlayerId,
-    });
-    summaryCacheSet(cacheKey, payload);
-
-    // #1312 Ruling: `watching` rides the same #1306 card payload every
-    // Availability context reads - attached at the ROUTE (not
-    // playerCard.service.js, outside this ticket's Scope) using the SAME
-    // team this handler already resolved above, and read fresh on every
-    // request rather than cached (see the cache-hit branch above).
+  }
+  const cacheKey = `card:${playerId}|${leagueId}|${team.id}|${week ?? 'cur'}|drop:${dropPlayerId ?? ''}`;
+  const cached = summaryCacheGet(cacheKey);
+  if (cached) {
+    // #1312 risk review: `watching` is deliberately read fresh here rather
+    // than baked into the cached value below - a PUT/DELETE /:id/watch
+    // never invalidates this 30s summary cache, so a cached `watching`
+    // would show the manager's own Watch/Unwatch as reverted for up to
+    // 30s on the very next card open (reproduced in review).
     const watching = await watchlistIsWatchingSafe({ teamId: team.id, playerId });
     res.set('Cache-Control', 'private, max-age=30');
-    res.json({ ...payload, watching });
-  } catch (error) {
-    if (error.statusCode)
-      return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error building player card', error);
-    res.status(500).json({ error: 'failed to fetch player card' });
+    return res.json({ ...cached, watching });
   }
+
+  const payload = await playerCardService.getPlayerCard({
+    leagueId: Number(leagueId),
+    userId: req.user.id,
+    playerId,
+    week,
+    dropPlayerId,
+  });
+  summaryCacheSet(cacheKey, payload);
+
+  // #1312 Ruling: `watching` rides the same #1306 card payload every
+  // Availability context reads - attached at the ROUTE (not
+  // playerCard.service.js, outside this ticket's Scope) using the SAME
+  // team this handler already resolved above, and read fresh on every
+  // request rather than cached (see the cache-hit branch above).
+  const watching = await watchlistIsWatchingSafe({ teamId: team.id, playerId });
+  res.set('Cache-Control', 'private, max-age=30');
+  res.json({ ...payload, watching });
 });
 
 // Shared validation for PUT/DELETE /:id/watch (formal review f6): both
@@ -409,12 +393,10 @@ router.put('/:id/watch', requireAuth, async (req, res) => {
     const outcome = await playerWatchlistService.watch({ teamId: team.id, playerId });
     res.json(outcome);
   } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     // A player_id foreign-key violation means no such player, the same
     // translation joinLeague's own unique-violation catch makes for its code.
     if (error.code === '23503') return res.status(404).json({ error: 'player not found' });
-    console.error('Error watching player', error);
-    res.status(500).json({ error: 'failed to watch player' });
+    throw error;
   }
 });
 
@@ -422,15 +404,9 @@ router.delete('/:id/watch', requireAuth, async (req, res) => {
   const params = parseWatchParams(req, res);
   if (!params) return;
   const { playerId, leagueId } = params;
-  try {
-    const team = await requireMember(pool, { leagueId, userId: req.user.id });
-    const outcome = await playerWatchlistService.unwatch({ teamId: team.id, playerId });
-    res.json(outcome);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error unwatching player', error);
-    res.status(500).json({ error: 'failed to unwatch player' });
-  }
+  const team = await requireMember(pool, { leagueId, userId: req.user.id });
+  const outcome = await playerWatchlistService.unwatch({ teamId: team.id, playerId });
+  res.json(outcome);
 });
 
 // GET /api/players/:id/in-your-leagues — the viewer's own leagues, each with
@@ -451,67 +427,62 @@ router.get('/:id/in-your-leagues', requireAuth, async (req, res) => {
   }
   const playerId = Number(req.params.id);
 
-  try {
-    const playerResult = await pool.query(
-      `SELECT * FROM "players" WHERE "id" = $1`,
-      [playerId],
-    );
-    const player = playerResult.rows[0];
-    if (!player) return res.status(404).json({ error: 'player not found' });
+  const playerResult = await pool.query(
+    `SELECT * FROM "players" WHERE "id" = $1`,
+    [playerId],
+  );
+  const player = playerResult.rows[0];
+  if (!player) return res.status(404).json({ error: 'player not found' });
 
-    const leaguesResult = await pool.query(
-      `SELECT "leagues".*, "teams"."id" AS "team_id",
-              "teams"."faab_remaining" AS "team_faab_remaining",
-              "teams"."waiver_priority" AS "team_waiver_priority"
-         FROM "leagues"
-         JOIN "teams" ON "teams"."league_id" = "leagues"."id"
-        WHERE "teams"."owner_id" = $1
-        ORDER BY "leagues"."name" ASC`,
-      [req.user.id],
-    );
+  const leaguesResult = await pool.query(
+    `SELECT "leagues".*, "teams"."id" AS "team_id",
+            "teams"."faab_remaining" AS "team_faab_remaining",
+            "teams"."waiver_priority" AS "team_waiver_priority"
+       FROM "leagues"
+       JOIN "teams" ON "teams"."league_id" = "leagues"."id"
+      WHERE "teams"."owner_id" = $1
+      ORDER BY "leagues"."name" ASC`,
+    [req.user.id],
+  );
 
-    const leagues = await Promise.all(
-      leaguesResult.rows
-        // A pick'em-only league has no roster (CONTEXT.md: In your leagues
-        // covers leagues "whose rosters exist"; Membership: a pick'em-only
-        // member holds none), so it never has an Availability to name —
-        // `deriveLeaguePhase` never resolves it to PRE_DRAFT (it is
-        // IN_SEASON/COMPLETE from creation, leaguePhase.js's isPickemOnly
-        // branch), so that filter alone would leave it in.
-        .filter((league) => deriveLeaguePhase(league) !== LEAGUE_PHASE.PRE_DRAFT && !isPickemOnly(league))
-        .map(async (league) => {
-          const team = {
-            id: league.team_id,
-            faab_remaining: league.team_faab_remaining,
-            waiver_priority: league.team_waiver_priority,
-          };
-          const availability = await playerCardService.availabilityFor({ league, team, player });
-          return {
-            leagueId: league.id,
-            leagueName: league.name,
-            phase: deriveLeaguePhase(league),
-            availability: {
-              state: availability.state,
-              teamId: availability.teamId,
-              teamName: availability.teamName,
-            },
-          };
-        })
-    );
+  const leagues = await Promise.all(
+    leaguesResult.rows
+      // A pick'em-only league has no roster (CONTEXT.md: In your leagues
+      // covers leagues "whose rosters exist"; Membership: a pick'em-only
+      // member holds none), so it never has an Availability to name —
+      // `deriveLeaguePhase` never resolves it to PRE_DRAFT (it is
+      // IN_SEASON/COMPLETE from creation, leaguePhase.js's isPickemOnly
+      // branch), so that filter alone would leave it in.
+      .filter((league) => deriveLeaguePhase(league) !== LEAGUE_PHASE.PRE_DRAFT && !isPickemOnly(league))
+      .map(async (league) => {
+        const team = {
+          id: league.team_id,
+          faab_remaining: league.team_faab_remaining,
+          waiver_priority: league.team_waiver_priority,
+        };
+        const availability = await playerCardService.availabilityFor({ league, team, player });
+        return {
+          leagueId: league.id,
+          leagueName: league.name,
+          phase: deriveLeaguePhase(league),
+          availability: {
+            state: availability.state,
+            teamId: availability.teamId,
+            teamName: availability.teamName,
+          },
+        };
+      })
+  );
 
-    res.set('Cache-Control', 'private, no-store');
-    res.json({ leagues });
-  } catch (error) {
-    if (error.statusCode)
-      return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error building in-your-leagues availability', error);
-    res.status(500).json({ error: 'failed to fetch in-your-leagues availability' });
-  }
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ leagues });
 });
 
 // The old POST /api/players/draft/:playerId route was deleted with #782: it was
 // dead (nothing in src/, tests/ or scripts/ called it, re-confirmed on the
 // branch), and a live Pick lands only through the draft socket, the offline route
 // and the clock, all of which now reach the one seam pick.service.landPick.
+
+router.use(handleUnhandledError);
 
 module.exports = router;
