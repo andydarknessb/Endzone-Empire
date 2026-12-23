@@ -9,9 +9,6 @@ const { requireAuth } = require('../modules/auth');
 // route no longer imports anything from the Socket.IO attach module.
 const { presenterSnapshot } = require('../services/draftRoomSnapshot');
 const { isDraftRefusal } = require('../services/draft.service');
-// The error responder is the router's last layer (ADR 0032 amendment): a handler
-// throws, and the responder answers a refusal with its own envelope and a fault
-// with the one generic sentence.
 const { handleUnhandledError } = require('../modules/errorHandler');
 // Every Draft operation is a named export of the Draft act module (#947, #938,
 // ticket 2697). A route validates its input, calls one operation and maps its
