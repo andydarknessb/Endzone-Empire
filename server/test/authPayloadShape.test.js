@@ -138,6 +138,37 @@ test('POST /register refusals publish exactly an error', async (t) => {
   taken.assertClean();
 });
 
+test('POST /register answers the 409 sentence for a name already taken', async (t) => {
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "users"/, () => ({ rows: [{ '?column?': 1 }] })],
+    [/^INSERT INTO "users"/, () => ({ rows: [wideUserRow()] })],
+  ]).install(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  const res = await request(app).post('/api/auth/register').send(registerBody);
+
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, { error: 'username or email already in use' });
+  assert.equal(fake.matching(insert('users')).length, 0, 'no account was created');
+  fake.assertClean();
+});
+
+test('POST /register answers the same 409 sentence when the unique index refuses a racing insert', async (t) => {
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "users"/, () => ({ rows: [] })],
+    [/^INSERT INTO "users"/, () => {
+      throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+    }],
+  ]).install(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  const res = await request(app).post('/api/auth/register').send(registerBody);
+
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, { error: 'username or email already in use' });
+  fake.assertClean();
+});
+
 // #3559: a register email is one mailbox or the route refuses it before any write.
 // Every shape here reached the INSERT with a 201 before the route checked its shape.
 const NOT_ONE_MAILBOX = [

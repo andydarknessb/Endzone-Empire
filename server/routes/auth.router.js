@@ -14,6 +14,9 @@ const {
 } = require('../modules/refreshCookie');
 const { logger } = require('../modules/logger');
 const { getDraftRoomBroadcast } = require('../modules/draftRoomBroadcast');
+// Loaded before the Router is created: it wires express-async-errors, so a rejected
+// async handler reaches the responder mounted last below (ADR 0032 amendment).
+const { handleUnhandledError } = require('../modules/errorHandler');
 
 const router = express.Router();
 
@@ -122,12 +125,11 @@ router.post('/register', async (req, res) => {
     setRefreshCookie(res, refreshToken);
     return res.status(201).json({ token: signToken(user), user });
   } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    // The unique index answers a racing duplicate; every other error, a refusal included, reaches the responder.
     if (error.code === '23505') {
       return res.status(409).json({ error: 'username or email already in use' });
     }
-    logger.error({ err: error }, 'registration failed');
-    return res.status(500).json({ error: 'registration failed' });
+    throw error;
   }
 });
 
@@ -136,27 +138,22 @@ router.post('/login', async (req, res) => {
   if (!username || !password) {
     return res.status(400).json({ error: 'username and password are required' });
   }
-  try {
-    // The pooler can refuse a checkout for a moment (ECHECKOUTRETRIES, 2026-11-22);
-    // nothing ran, so the read and the token insert below are safe to send again.
-    const result = await withDatabaseRetry(() => pool.query(
-      `SELECT "id", "username", "email", "password" FROM "users"
-       WHERE lower("username") = lower($1) AND "deleted_at" IS NULL`,
-      [String(username).trim()]
-    ));
-    const row = result.rows[0];
-    if (!row || !(await encryptLib.comparePassword(password, row.password))) {
-      return res.status(401).json({ error: 'invalid username or password' });
-    }
-    const user = publicUser(row);
-    await revokePresentedRefreshToken(req);
-    const refreshToken = await withDatabaseRetry(() => tokens.issueRefreshToken({ userId: user.id }));
-    setRefreshCookie(res, refreshToken);
-    return res.json({ token: signToken(user), user });
-  } catch (error) {
-    logger.error({ err: error }, 'login failed');
-    return res.status(500).json({ error: 'login failed' });
+  // The pooler can refuse a checkout for a moment (ECHECKOUTRETRIES, 2026-11-22);
+  // nothing ran, so the read and the token insert below are safe to send again.
+  const result = await withDatabaseRetry(() => pool.query(
+    `SELECT "id", "username", "email", "password" FROM "users"
+     WHERE lower("username") = lower($1) AND "deleted_at" IS NULL`,
+    [String(username).trim()]
+  ));
+  const row = result.rows[0];
+  if (!row || !(await encryptLib.comparePassword(password, row.password))) {
+    return res.status(401).json({ error: 'invalid username or password' });
   }
+  const user = publicUser(row);
+  await revokePresentedRefreshToken(req);
+  const refreshToken = await withDatabaseRetry(() => tokens.issueRefreshToken({ userId: user.id }));
+  setRefreshCookie(res, refreshToken);
+  return res.json({ token: signToken(user), user });
 });
 
 router.post('/refresh', requireTrustedOrigin, async (req, res) => {
@@ -171,29 +168,23 @@ router.post('/refresh', requireTrustedOrigin, async (req, res) => {
   // invalid, revoked, expired or reused still answers 401 below. With the flag
   // nothing is set or cleared: there is no cookie to rotate or drop.
   if (!refreshToken && req.query.optional === '1') return res.status(204).end();
-  try {
-    const rotated = await tokens.rotateRefreshToken({ token: refreshToken });
-    const result = await pool.query(
-      `SELECT "id", "username", "email" FROM "users"
-       WHERE "id" = $1 AND "deleted_at" IS NULL`,
-      [rotated.userId]
-    );
-    const row = result.rows[0];
-    if (!row) {
-      return res.status(401).json({ error: 'invalid refresh token' });
-    }
-    const user = publicUser(row);
-    setRefreshCookie(res, rotated.refreshToken);
-    return res.json({
-      token: signToken(user, { authenticatedAt: rotated.authenticatedAt }),
-      user,
-    });
-  } catch (error) {
-    // No clear on a refusal: a late one would delete the cookie a newer login set (#2835).
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    logger.error({ err: error }, 'token refresh failed');
-    return res.status(500).json({ error: 'token refresh failed' });
+  // A refusal never clears the cookie: a late one would delete the cookie a newer login set (#2835).
+  const rotated = await tokens.rotateRefreshToken({ token: refreshToken });
+  const result = await pool.query(
+    `SELECT "id", "username", "email" FROM "users"
+     WHERE "id" = $1 AND "deleted_at" IS NULL`,
+    [rotated.userId]
+  );
+  const row = result.rows[0];
+  if (!row) {
+    return res.status(401).json({ error: 'invalid refresh token' });
   }
+  const user = publicUser(row);
+  setRefreshCookie(res, rotated.refreshToken);
+  return res.json({
+    token: signToken(user, { authenticatedAt: rotated.authenticatedAt }),
+    user,
+  });
 });
 
 router.post('/logout', requireTrustedOrigin, async (req, res) => {
@@ -213,27 +204,16 @@ router.post('/forgot-password', async (req, res) => {
   if (!email || typeof email !== 'string') {
     return res.status(400).json({ error: 'email is required' });
   }
-  try {
-    await account.requestPasswordReset({ email, appOrigin: appOrigin(req) });
-    return res.json({ ok: true, message: 'If that email exists, a reset link has been sent.' });
-  } catch (error) {
-    logger.error({ err: error }, 'forgot password failed');
-    return res.status(error.statusCode || 500).json({
-      error: error.statusCode ? error.message : 'failed to start password reset',
-    });
-  }
+  await account.requestPasswordReset({ email, appOrigin: appOrigin(req) });
+  return res.json({ ok: true, message: 'If that email exists, a reset link has been sent.' });
 });
 
 router.post('/reset-password', async (req, res) => {
   const { token, password } = req.body || {};
-  try {
-    await account.resetPassword({ token, newPassword: password });
-    return res.json({ ok: true });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    logger.error({ err: error }, 'password reset failed');
-    return res.status(500).json({ error: 'password reset failed' });
-  }
+  await account.resetPassword({ token, newPassword: password });
+  return res.json({ ok: true });
 });
+
+router.use(handleUnhandledError);
 
 module.exports = router;
