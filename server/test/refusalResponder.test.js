@@ -21,6 +21,7 @@ function failure(message, props = {}) {
 
 function answer(t, err, req = { id: 'req-1', method: 'POST', originalUrl: '/api/x?y=1' }) {
   const errorLog = t.mock.method(logger, 'error', () => {});
+  const warnLog = t.mock.method(logger, 'warn', () => {});
   const before = getErrorStats().errorsSinceBoot;
   const res = {
     statusCode: null,
@@ -36,6 +37,8 @@ function answer(t, err, req = { id: 'req-1', method: 'POST', originalUrl: '/api/
     res,
     logged: errorLog.mock.calls.length,
     logCall: errorLog.mock.calls[0],
+    warned: warnLog.mock.calls.length,
+    warnCall: warnLog.mock.calls[0],
     reported: getErrorStats().errorsSinceBoot - before,
   };
 }
@@ -80,18 +83,76 @@ test('a plain Error is a fault: 500 INTERNAL_ERROR with the one sentence and req
   assert.equal(reported, 1);
 });
 
-test('a 500 with its own code and message answers its code and the one sentence, not its own message', (t) => {
-  const { res, reported } = answer(
+test('a 500 with its own code and message answers INTERNAL_ERROR and the one sentence, one log and one report', (t) => {
+  const { res, logged, reported } = answer(
     t,
     failure('row 12 violates check constraint', { statusCode: 500, code: 'PAYROLL_SYNC_FAILED' })
   );
   assert.equal(res.statusCode, 500);
-  assert.deepEqual(res.body, {
-    code: 'PAYROLL_SYNC_FAILED',
-    message: INTERNAL.message,
-    requestId: 'req-1',
-  });
+  assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-1' });
+  assert.equal(logged, 1);
   assert.equal(reported, 1);
+});
+
+test('a fault with a Node errno and no status answers INTERNAL_ERROR, never the raw code', (t) => {
+  const { res, logged, reported } = answer(t, failure('connect ECONNREFUSED 10.0.0.4:5432', { code: 'ECONNREFUSED' }));
+  assert.equal(res.statusCode, 500);
+  assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-1' });
+  assert.equal(logged, 1);
+  assert.equal(reported, 1);
+});
+
+test('a fault with a SQLSTATE answers INTERNAL_ERROR, never the raw code', (t) => {
+  const { res, logged, reported } = answer(t, failure('terminating connection due to administrator command', { code: '57P01' }));
+  assert.equal(res.statusCode, 500);
+  assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-1' });
+  assert.equal(logged, 1);
+  assert.equal(reported, 1);
+});
+
+test('a 23505 unique violation is a fault: INTERNAL_ERROR, one log and one report', (t) => {
+  const { res, logged, reported } = answer(t, failure('duplicate key value violates unique constraint', { code: '23505' }));
+  assert.equal(res.statusCode, 500);
+  assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-1' });
+  assert.equal(logged, 1);
+  assert.equal(reported, 1);
+});
+
+// A caller-caused value is a 400, not a fault: no error log and no Sentry report.
+for (const code of ['22003', '22P02']) {
+  test(`a ${code} answers 400 INVALID_INPUT, warns once with the request id, logs no error and reports nothing`, (t) => {
+    const { res, logged, reported, warned, warnCall } = answer(t, failure('invalid input value', { code }));
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.body, { code: 'INVALID_INPUT', message: 'Invalid input', requestId: 'req-1' });
+    assert.equal(logged, 0);
+    assert.equal(reported, 0);
+    assert.equal(warned, 1);
+    assert.equal(warnCall.arguments[0].requestId, 'req-1');
+  });
+}
+
+test('a 22003 after headers are sent warns once across both passes, logs and reports nothing, answers nothing', (t) => {
+  const errorLog = t.mock.method(logger, 'error', () => {});
+  const warnLog = t.mock.method(logger, 'warn', () => {});
+  const before = getErrorStats().errorsSinceBoot;
+  const err = failure('invalid input value', { code: '22003' });
+  const req = { id: 'req-bad-after', method: 'GET', originalUrl: '/api/stream' };
+  const res = {
+    statusCode: null,
+    body: null,
+    headersSent: true,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  const passed = [];
+  const next = (e) => passed.push(e);
+  handleUnhandledError(err, req, res, next);
+  handleUnhandledError(err, req, res, next);
+  assert.deepEqual(passed, [err, err]);
+  assert.equal(res.statusCode, null, 'headers are sent, so nothing is answered');
+  assert.equal(errorLog.mock.calls.length, 0);
+  assert.equal(warnLog.mock.calls.length, 1);
+  assert.equal(getErrorStats().errorsSinceBoot - before, 0);
 });
 
 test('a 502 fault keeps its status, code and sentence, with one report', (t) => {

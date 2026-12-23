@@ -78,7 +78,7 @@ test('PUT /api/league/:id: a serialization failure answers the responder 500', a
   const fake = settingsPool(t, Object.assign(new Error('could not serialize access'), { code: '40001' }));
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { code: '40001', message: 'Something went wrong. Try again.' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 
