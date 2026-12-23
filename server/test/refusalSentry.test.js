@@ -7,6 +7,8 @@ process.env.SENTRY_TRACES_SAMPLE_RATE = '0';
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const http = require('node:http');
 const express = require('express');
 const realSentry = require('@sentry/node');
@@ -63,4 +65,15 @@ test('a refusal produces no Sentry event and a fault produces exactly one', { ti
   assert.equal(await get('/fault'), 500);
   await sentryModule.flushSentry(5000);
   assert.equal(errorEvents().length, 1, 'a fault produces exactly one event');
+});
+
+// The SDK's own Express capture stays off. expressIntegration() is a default
+// integration whose gate is the >= 500 default, so it is set to false, and the
+// deprecated mount is not re-added. Source pins: re-adding either fails here.
+test('the SDK Express capture is off: no deprecated mount, and expressIntegration is shouldHandleError false', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const sentry = fs.readFileSync(path.join(__dirname, '..', 'modules', 'sentry.js'), 'utf8');
+  assert.doesNotMatch(server, /setupExpressErrorHandler|setupSentryErrorHandler/);
+  assert.doesNotMatch(sentry, /setupExpressErrorHandler|setupSentryErrorHandler/);
+  assert.match(sentry, /expressIntegration\(\{ shouldHandleError: false \}\)/);
 });
