@@ -98,9 +98,9 @@ async function watchlistIsWatchingSafe({ teamId, playerId }) {
 // Paginated player pool with strict integer validation on `page`. The read
 // itself is playersPage.service.js's readPlayersPage (#1497, parent spec
 // #1490): this handler only authenticates, coerces these query strings into
-// the typed query object that function takes, calls it, and maps a
-// refusal's statusCode to a response - unchanged from before that module
-// existed.
+// the typed query object that function takes, calls it, and lets a refusal
+// reach the responder mounted last, which answers it as `{ code, message }`
+// (#3606).
 router.get('/', requireAuth, async (req, res) => {
   const rawPage = req.query.page === undefined ? '1' : String(req.query.page);
   if (!/^\d+$/.test(rawPage) || Number(rawPage) < 1) {
@@ -181,8 +181,8 @@ router.get('/', requireAuth, async (req, res) => {
   // inside the module rather than here: the pre-module handler validated it
   // AFTER the availability and view/sort league-requirement checks, and a
   // request that fails more than one of these at once must keep surfacing
-  // the same 400 it did before (byte-equal responses, not just byte-equal
-  // status codes) - only the module knows where those two checks land in
+  // the same refusal it did before (the same 400 and sentence, not just the
+  // same status code) - only the module knows where those two checks land in
   // its own sequence, so only it can keep byeWeeks validation behind them.
   const byeWeeksRaw = req.query.byeWeeks !== undefined && req.query.byeWeeks !== ''
     ? String(req.query.byeWeeks)

@@ -26,20 +26,16 @@ const playerWatchlistService = require('./playerWatchlist');
  * context - exactly what `GET /api/players` returned before this module
  * existed. `readPlayersPage(query, { db })` is the whole read; the route
  * (player.router.js) only authenticates, coerces the request's query
- * strings into the `query` shape this takes, calls this, and maps a
- * refusal's `statusCode` to a response. No SQL, sort field, filter or
+ * strings into the `query` shape this takes, calls this, and lets a
+ * refusal reach the responder. No SQL, sort field, filter or
  * response shape changed in this move (parent spec #1490: "no wire change") -
- * every response, success or refusal, is byte-equal to before for the same
- * input.
+ * every success response is byte-equal to before for the same input.
  *
  * Refusals throw `PlayersPageError`, a typed error carrying a `code` field
  * (ADR 0032's pattern for a refusal that names itself) alongside `message`
- * (the sentence a manager reads) and `statusCode` (the number the route
- * sends, 400 or 403). `code` is for the route - and this module's own
- * "green for the wrong reason" tests - to branch on; the route still emits
- * today's `{ error: message }` envelope rather than putting `code` on the
- * wire, since this endpoint is not one of ADR 0032's converted emitters and
- * this move changes no response.
+ * (the sentence a manager reads) and `statusCode` (the number the responder
+ * sends, 400 or 403). The responder answers it as `{ code, message }` with
+ * no requestId (#3606).
  */
 class PlayersPageError extends Error {
   constructor(statusCode, code, message) {

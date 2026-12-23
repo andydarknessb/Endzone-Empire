@@ -99,10 +99,11 @@ router.post('/register', async (req, res) => {
         );
         // Read-only refusal before the INSERT: throw (not respond-and-return)
         // so the wrapper rolls the read back instead of committing it (ADR 0033,
-        // #1065 Ruling 2). The throw carries a statusCode the catch maps, the
-        // settled idiom (#967). auth.router has no coded error of its own, so
-        // the account-domain AccountError - already imported and shaped
-        // (statusCode, message) - carries the 409; the catch's own 23505 branch
+        // #1065 Ruling 2). The throw carries a statusCode the responder maps,
+        // the settled idiom (#967). auth.router has no coded error of its own,
+        // so the account-domain AccountError - already imported and shaped
+        // (statusCode, message) - carries the 409, and the responder answers it
+        // as `{ error: message }` with no code. The catch's own 23505 branch
         // still answers the same refusal raised by the unique index below.
         if (existing.rows[0]) {
           throw new account.AccountError(409, 'username or email already in use');
