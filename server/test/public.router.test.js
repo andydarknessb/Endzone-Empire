@@ -4,6 +4,7 @@ const express = require('express');
 const path = require('path');
 const request = require('supertest');
 const pool = require('../modules/pool');
+const { logger } = require('../modules/logger');
 const { SITE_ORIGIN, STATIC_PUBLIC_PATHS } = require('../services/publicSitemap.service');
 
 function makeApp() {
@@ -516,7 +517,7 @@ test('GET /draft-pool surfaces a real query failure as 500', async (t) => {
 
   const res = await request(makeApp()).get('/api/public/draft-pool');
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch the draft pool' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
 });
 
 // ---- Best available (#142): membership rule + order, no id fallback -------
@@ -706,21 +707,21 @@ test('GET /recaps/:gameId returns 404 when the private schema is absent', async 
 
 test('recap list permission failures are logged and surfaced as 500', async (t) => {
   const errors = [];
-  t.mock.method(console, 'error', (...args) => errors.push(args));
+  t.mock.method(logger, 'error', (...args) => errors.push(args));
   installPool(t, [['FROM "private"."game_recaps"', pgErrorThrower('42501')]]);
   const res = await request(makeApp()).get('/api/public/recaps');
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch recaps' });
+  assert.deepEqual(res.body, { code: '42501', message: 'Something went wrong. Try again.' });
   assert.equal(errors.length, 1);
 });
 
 test('recap detail permission failures are logged and surfaced as 500', async (t) => {
   const errors = [];
-  t.mock.method(console, 'error', (...args) => errors.push(args));
+  t.mock.method(logger, 'error', (...args) => errors.push(args));
   installPool(t, [['FROM "private"."game_recaps" WHERE "tank01_game_id" = $1', pgErrorThrower('42501')]]);
   const res = await request(makeApp()).get('/api/public/recaps/20260112_KC@BUF');
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch recap' });
+  assert.deepEqual(res.body, { code: '42501', message: 'Something went wrong. Try again.' });
   assert.equal(errors.length, 1);
 });
 
@@ -1527,13 +1528,13 @@ test('GET /waiver-targets computed: no completed week (waiver week 1) has nothin
 
 test('GET /waiver-targets surfaces a failed read as 500', async (t) => {
   const errors = [];
-  t.mock.method(console, 'error', (...args) => errors.push(args));
+  t.mock.method(logger, 'error', (...args) => errors.push(args));
   installPool(t, [['EXTRACT(MONTH FROM CURRENT_DATE)', () => { throw new Error('db down'); }]]);
 
   const res = await request(makeApp()).get('/api/public/waiver-targets');
 
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch waiver targets' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   assert.equal(errors.length, 1);
 });
 
