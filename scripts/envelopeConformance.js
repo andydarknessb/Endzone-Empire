@@ -106,10 +106,7 @@ const CATCH_ALLOWLIST = [
   ['server/routes/player.router.js', 6],
   ['server/routes/public.router.js', 7],
   ['server/routes/scoring.router.js', 18],
-  ['server/routes/team.router.js', 13],
-  ['server/routes/trades.router.js', 9],
   ['server/routes/user.router.js', 6],
-  ['server/routes/waivers.router.js', 7],
 ].map(([file, count]) => ({ file, count, reason: 'converted to the error responder by a spec #3561 router ticket' }));
 
 function toPosix(p) {
