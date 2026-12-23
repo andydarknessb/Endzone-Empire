@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createFakePool, select, insert, update } = require('./helpers/fakePool');
+const sentryModule = require('../modules/sentry');
 
 // #2117: the player run reads ESPN rosters and spends no Tank01 call. Record and
 // refuse any tank01Get before the service loads, so a call fails loudly here.
@@ -25,6 +26,37 @@ const rosterRow = (athleteId, teamCode, extra = {}) => ({
   athleteId: String(athleteId), teamCode, rosterStatus: 'active', name: `Player ${athleteId}`, position: 'WR', jerseyNumber: null, photoUrl: null, ...extra,
 });
 const sweepOf = (rows, complete = true) => async () => ({ units: [{ teamCode: 'ANY', rows }], complete });
+
+// The SDK's normalizeDepth (3) on an extras object: an object or array nested past depth 3 is written as "[Object]" or "[Array]".
+// Checked against @sentry/core's normalize: a nested identityIds array comes out "[Array]", a flat pair survives.
+function normalizeDepth(value, depth = 3) {
+  if (value === null || typeof value !== 'object') return value;
+  if (depth === 0) return Array.isArray(value) ? '[Array]' : '[Object]';
+  if (Array.isArray(value)) return value.map((v) => normalizeDepth(v, depth - 1));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, normalizeDepth(v, depth - 1)]));
+}
+
+// A Sentry double, the liveBox.test.js shape: each captureMessage is recorded with the extras in scope when it fired, normalized to the SDK's depth.
+function fakeSentry() {
+  const sentry = {
+    messages: [], extras: {}, init() {}, captureException() {},
+    withScope(fn) { fn({ setExtra: (k, v) => { sentry.extras[k] = v; }, setFingerprint() {} }); },
+    captureMessage(msg) { sentry.messages.push({ message: msg, extras: normalizeDepth({ ...sentry.extras }) }); },
+  };
+  return sentry;
+}
+// Points the Sentry seam at the double for one test; the DSN and the resting state are restored after it.
+function injectSentry(t) {
+  const prevDsn = process.env.SENTRY_DSN;
+  process.env.SENTRY_DSN = 'https://public@example.test/1';
+  const sentry = fakeSentry();
+  sentryModule.initSentry(sentry);
+  t.after(() => {
+    if (prevDsn === undefined) delete process.env.SENTRY_DSN; else process.env.SENTRY_DSN = prevDsn;
+    sentryModule.initSentry(null);
+  });
+  return sentry;
+}
 
 // No test here may reach the real nflverse host: the default is a failed fetch (the #2487 file's convention).
 const nflverseSync = require('../services/nflverseSync.service');
@@ -189,7 +221,7 @@ test('syncPlayers upserts every roster row inside one transaction under PLAYERS_
 
   assert.deepEqual(result, {
     season: 2026, playersUpserted: 1, skippedNonFantasy: 0, rosterComplete: true,
-    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0,
+    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0, identitySets: [],
   });
 
   // Red-tell: remove the lock and this ordering assertion goes red.
@@ -275,7 +307,7 @@ test('syncPlayers issues a fixed number of statements between the lock and COMMI
   const fake = createFakePool([
     [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
     [select('players'), () => ({ rows: [] }), 'client'],
-    [insert('players'), () => ({ rows: [] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((id, i) => ({ id: i + 1, external_id: Number(id) })) }), 'client'],
     [insert('data_sync_runs'), () => ({ rows: [] })],
   ]).install(t);
 
@@ -283,14 +315,16 @@ test('syncPlayers issues a fixed number of statements between the lock and COMMI
 
   assert.deepEqual(result, {
     season: 2026, playersUpserted: 250, skippedNonFantasy: 0, rosterComplete: true,
-    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0,
+    teamChanges: 0, teamsCleared: 0, teamsDeferred: 0, identitySets: [],
   });
   const lockIdx = fake.calls.findIndex((c) => /^SELECT pg_advisory_xact_lock/.test(c.text));
   const commitIdx = fake.calls.findIndex((c) => c.text === 'COMMIT');
   const between = fake.calls.slice(lockIdx + 1, commitIdx);
-  assert.equal(between.length, 2, 'one existing-rows read plus one write, independent of row count');
+  assert.equal(between.length, 3, 'one existing-rows read, one write and one Identity-set read, independent of row count');
   assert.ok(between[0].text.startsWith('SELECT "id", "external_id", "name", "position", "nfl_team" FROM "players"'));
   assert.ok(between[1].text.startsWith('INSERT INTO "players"'));
+  assert.ok(between[2].text.startsWith('WITH "target" AS ('), 'the inserted athletes are read in one statement');
+  assert.equal(between[2].params[0].length, 250, 'the one read carries all 250 inserted ids');
   fake.assertClean();
 });
 
@@ -360,6 +394,116 @@ test('syncPlayers inserts an athlete no stored row carries, with the ESPN id as 
   assert.deepEqual(insertParams, [
     ['4431562'], ['New Rookie'], ['K'], ['NYG'], ['https://a.espncdn.com/p/4431562.png'], ['9'],
   ]);
+  fake.assertClean();
+});
+
+// The Identity set (CONTEXT.md): the stored Player under external_id 1111 and the roster's athlete under 2222 share name, position and Team code.
+test('syncPlayers reports an athlete inserted into an existing Identity set: the result and the Sync run detail list both ids, and one Sentry message carries them', async (t) => {
+  let recorded = null;
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 1111, name: 'Dup Name', position: 'WR', nfl_team: 'BUF' }] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext) => ({ id: 99, external_id: Number(ext) })) }), 'client'],
+    [/^WITH "target" AS \(/, () => ({ rows: [{ id: 7 }, { id: 99 }] }), 'client'],
+    [insert('data_sync_runs'), (text, params) => { recorded = JSON.parse(params[3]); return { rows: [] }; }],
+  ]).install(t);
+
+  // An incomplete sweep decides no team clear, so stored id 1111 keeps its team.
+  const result = await syncPlayers({ season: 2026, sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' })], false) });
+
+  const identitySets = [{ playerId: 99, identityIds: [7, 99] }];
+  assert.deepEqual(result.identitySets, identitySets);
+  assert.deepEqual(recorded.identitySets, identitySets, 'the Sync run detail carries the list');
+  assert.equal(sentry.messages.length, 1);
+  assert.deepEqual(sentry.messages[0].extras.identitySets, { 99: [7, 99] }, 'the context keys each set by its inserted playerId, as a flat id list');
+  fake.assertClean();
+});
+
+test('syncPlayers reports nothing for an inserted athlete whose Identity set holds no other record: no message, an empty list', async (t) => {
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 1111, name: 'Other Name', position: 'WR', nfl_team: 'BUF' }] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext) => ({ id: 99, external_id: Number(ext) })) }), 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const result = await syncPlayers({ season: 2026, sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' })], false) });
+
+  assert.deepEqual(result.identitySets, []);
+  assert.equal(sentry.messages.length, 0);
+  fake.assertClean();
+});
+
+test('syncPlayers does not report a stored Player whose NFL team changes under the same external_id', async (t) => {
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 2222, name: 'Dup Name', position: 'WR', nfl_team: 'DAL' }] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext) => ({ id: 7, external_id: Number(ext) })) }), 'client'],
+    // A misclassified update would read an Identity set with a second record here, so the case goes red if the inserted filter is broken.
+    [/^WITH "target" AS \(/, () => ({ rows: [{ id: 7 }, { id: 99 }] }), 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const result = await syncPlayers({ season: 2026, sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' })], false) });
+
+  assert.equal(result.teamChanges, 1);
+  assert.equal(fake.matching(/^WITH "target" AS \(/).length, 0, 'an updated row is never read as inserted');
+  assert.deepEqual(result.identitySets, []);
+  assert.equal(sentry.messages.length, 0);
+  fake.assertClean();
+});
+
+// Two athletes inserted in one unit, both sharing the stored Player's Identity set: the batch read answers each with all three ids, out of order, and each report lists the sorted set.
+test('syncPlayers lists each inserted athlete with the sorted Identity set when two inserts share one', async (t) => {
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 1111, name: 'Dup Name', position: 'WR', nfl_team: 'BUF' }] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext, i) => ({ id: 99 + i, external_id: Number(ext) })) }), 'client'],
+    [/^WITH "target" AS \(/, (text, params) => ({
+      rows: params[0].flatMap((req) => [100, 7, 99].map((identity) => ({ requested_id: req, identity_id: identity }))),
+    }), 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const result = await syncPlayers({
+    season: 2026,
+    sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' }), rosterRow(3333, 'BUF', { name: 'Dup Name' })], false),
+  });
+
+  const set = [7, 99, 100];
+  assert.deepEqual(result.identitySets, [{ playerId: 99, identityIds: set }, { playerId: 100, identityIds: set }]);
+  assert.equal(sentry.messages.length, 1);
+  assert.deepEqual(sentry.messages[0].extras.identitySets, { 99: set, 100: set });
+  fake.assertClean();
+});
+
+// A complete sweep: the old id is on no roster, so the same unit clears its team. The report reads the set as it stood at insertion, before that clear.
+test('syncPlayers reports a re-minted athlete at insertion on a complete sweep, though the same unit then clears the old id\'s team', async (t) => {
+  const sentry = injectSentry(t);
+  const fake = createFakePool([
+    [/^SELECT pg_advisory_xact_lock/, () => ({ rows: [{}] }), 'client'],
+    [select('players'), () => ({ rows: [{ id: 7, external_id: 1111, name: 'Dup Name', position: 'WR', nfl_team: 'BUF' }] }), 'client'],
+    [select('leagues'), () => ({ rows: [] }), 'client'],
+    [insert('players'), (text, params) => ({ rows: params[0].map((ext) => ({ id: 99, external_id: Number(ext) })) }), 'client'],
+    [/^WITH "target" AS \(/, () => ({ rows: [{ id: 7 }, { id: 99 }] }), 'client'],
+    [update('players'), () => ({ rows: [] }), 'client'],
+    [insert('data_sync_runs'), () => ({ rows: [] })],
+  ]).install(t);
+
+  const result = await syncPlayers({ season: 2026, sweep: sweepOf([rosterRow(2222, 'BUF', { name: 'Dup Name' })]) });
+
+  assert.deepEqual(result.identitySets, [{ playerId: 99, identityIds: [7, 99] }]);
+  assert.equal(result.teamsCleared, 1, 'the same unit clears the old id, which is on no roster');
+  const readIdx = fake.calls.findIndex((c) => /^WITH "target" AS \(/.test(c.text));
+  const clearIdx = fake.calls.findIndex((c) => /"nfl_team" = NULL/.test(c.text));
+  assert.ok(readIdx >= 0 && readIdx < clearIdx, 'the Identity set is read before the same unit clears the old id');
+  const clear = fake.matching(update('players')).find((c) => /"nfl_team" = NULL/.test(c.text));
+  assert.deepEqual(clear.params, [[7]]);
+  assert.equal(sentry.messages.length, 1);
   fake.assertClean();
 });
 
