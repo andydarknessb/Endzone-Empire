@@ -117,7 +117,7 @@ test('POST /api/draft/league/:id/clock: a plain lock error keeps the route gener
     .set('Authorization', authed(9))
     .send({ pickTimeSeconds: 90 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to set the pick clock' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 

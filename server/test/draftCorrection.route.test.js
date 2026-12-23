@@ -194,6 +194,7 @@ test('POST correct-pick: a non-commissioner is refused with NOT_COMMISSIONER and
 
   assert.equal(res.status, 403, JSON.stringify(res.body));
   assert.equal(res.body.code, 'NOT_COMMISSIONER');
+  assert.equal('error' in res.body, false, 'a correct-pick refusal answers { code, message }, not error');
   assert.equal(fake.matching(/^DELETE/).length, 0);
   assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
 });

@@ -9,6 +9,10 @@ const { requireAuth } = require('../modules/auth');
 // route no longer imports anything from the Socket.IO attach module.
 const { presenterSnapshot } = require('../services/draftRoomSnapshot');
 const { isDraftRefusal } = require('../services/draft.service');
+// The error responder is the router's last layer (ADR 0032 amendment): a handler
+// throws, and the responder answers a refusal with its own envelope and a fault
+// with the one generic sentence.
+const { handleUnhandledError } = require('../modules/errorHandler');
 // Every Draft operation is a named export of the Draft act module (#947, #938,
 // ticket 2697). A route validates its input, calls one operation and maps its
 // refusal; the module owns the League lock, the transaction and the fan-out order.
@@ -60,20 +64,15 @@ router.get('/board/:token', async (req, res) => {
   if (!token || typeof token !== 'string') {
     return res.status(400).json({ error: 'token is required' });
   }
-  try {
-    const leagueId = await presenterLeagueId(token);
-    if (leagueId == null) return res.status(404).json({ error: 'invalid presenter link' });
-    // The presenter snapshot (#788) is already narrowed to the published league,
-    // team and pick fields at the source - a narrow query, not a redaction of a
-    // wide read - so the route just resolves the token and serves it. A field
-    // can reach an anonymous viewer only by being named in the snapshot module.
-    const state = await presenterSnapshot(leagueId);
-    if (!state) return res.status(404).json({ error: 'invalid presenter link' });
-    res.json(state);
-  } catch (error) {
-    console.error('Error fetching presenter board', error);
-    res.status(500).json({ error: 'failed to fetch draft board' });
-  }
+  const leagueId = await presenterLeagueId(token);
+  if (leagueId == null) return res.status(404).json({ error: 'invalid presenter link' });
+  // The presenter snapshot (#788) is already narrowed to the published league,
+  // team and pick fields at the source - a narrow query, not a redaction of a
+  // wide read - so the route just resolves the token and serves it. A field
+  // can reach an anonymous viewer only by being named in the snapshot module.
+  const state = await presenterSnapshot(leagueId);
+  if (!state) return res.status(404).json({ error: 'invalid presenter link' });
+  res.json(state);
 });
 
 // GET /api/draft/board/:token/activity — PUBLIC presenter-safe Draft activity
@@ -94,19 +93,14 @@ router.get('/board/:token/activity', async (req, res) => {
   }
   const before = intOrNull(req.query.before);
   const after = intOrNull(req.query.after);
-  try {
-    const leagueId = await presenterLeagueId(token);
-    if (leagueId == null) return res.status(404).json({ error: 'invalid presenter link' });
-    const entries = await listPresenterDraftActivity(pool, {
-      leagueId,
-      before,
-      after,
-    });
-    res.json(entries);
-  } catch (error) {
-    console.error('Error fetching presenter activity', error);
-    res.status(500).json({ error: 'failed to fetch draft activity' });
-  }
+  const leagueId = await presenterLeagueId(token);
+  if (leagueId == null) return res.status(404).json({ error: 'invalid presenter link' });
+  const entries = await listPresenterDraftActivity(pool, {
+    leagueId,
+    before,
+    after,
+  });
+  res.json(entries);
 });
 
 router.use(requireAuth);
@@ -119,22 +113,16 @@ router.use('/league/:id', requireFantasyLeague());
 router.get('/queue', async (req, res) => {
   const leagueId = intOrNull(req.query.leagueId);
   if (!leagueId) return res.status(400).json({ error: 'leagueId query param (integer) is required' });
-  try {
-    const team = await requireMember(pool, { leagueId, userId: req.user.id });
-    const result = await pool.query(
-      `SELECT "players"."id", "players"."name", "players"."position", "players"."nfl_team",
-              "draft_queue"."rank"
-       FROM "draft_queue" JOIN "players" ON "players"."id" = "draft_queue"."player_id"
-       WHERE "draft_queue"."team_id" = $1
-       ORDER BY "draft_queue"."rank"`,
-      [team.id]
-    );
-    res.json(result.rows);
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching draft queue', error);
-    res.status(500).json({ error: 'failed to fetch draft queue' });
-  }
+  const team = await requireMember(pool, { leagueId, userId: req.user.id });
+  const result = await pool.query(
+    `SELECT "players"."id", "players"."name", "players"."position", "players"."nfl_team",
+            "draft_queue"."rank"
+     FROM "draft_queue" JOIN "players" ON "players"."id" = "draft_queue"."player_id"
+     WHERE "draft_queue"."team_id" = $1
+     ORDER BY "draft_queue"."rank"`,
+    [team.id]
+  );
+  res.json(result.rows);
 });
 
 // PUT /api/draft/queue — replace the caller's queue with an ordered list
@@ -164,16 +152,12 @@ router.put('/queue', requireFantasyLeague({ param: 'leagueId', from: 'body' }), 
     }, { label: 'draftQueue' });
     res.json({ leagueId, teamId: team.id, queued: playerIds.length });
   } catch (error) {
-    // Ruling 3: the error-code mapping and logging that used to sit in the
-    // in-transaction catch move outward, unchanged. withTransaction rethrows the
-    // ORIGINAL error from work, so requireMember's refusal and the INSERT's 23503
-    // still map exactly as before.
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
+    // Ruling 3: withTransaction rethrows the ORIGINAL error from work, so the
+    // INSERT's 23503 maps here. Every other error, a refusal included, reaches the responder.
     if (error.code === '23503') {
       return res.status(400).json({ error: 'unknown player in queue' });
     }
-    console.error('Error saving draft queue', error);
-    res.status(500).json({ error: 'failed to save draft queue' });
+    throw error;
   }
 });
 
@@ -186,13 +170,7 @@ router.post('/league/:id/order', async (req, res) => {
   if (!randomize && (!Array.isArray(order) || order.some((id) => !Number.isInteger(id)))) {
     return res.status(400).json({ error: 'provide order (array of team ids) or randomize: true' });
   }
-  try {
-    res.json(await setOrder({ leagueId, userId: req.user.id, order, randomize }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error setting draft order', error);
-    res.status(500).json({ error: 'failed to set draft order' });
-  }
+  res.json(await setOrder({ leagueId, userId: req.user.id, order, randomize }));
 });
 
 // POST /api/draft/league/:id/pause — commissioner pauses/resumes an active draft
@@ -207,13 +185,7 @@ router.post('/league/:id/pause', async (req, res) => {
   // Both refusals decidable without the database - the leagueId parse above and
   // the paused-boolean check here - stay AHEAD of the act, so the League row is
   // never locked for malformed input.
-  try {
-    res.json(await setPaused({ leagueId, userId: req.user.id, paused }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error pausing draft', error);
-    res.status(500).json({ error: 'failed to pause draft' });
-  }
+  res.json(await setPaused({ leagueId, userId: req.user.id, paused }));
 });
 
 // POST /api/draft/league/:id/teams/:teamId/autodraft — enable/disable autodraft
@@ -232,13 +204,7 @@ router.post('/league/:id/teams/:teamId/autodraft', async (req, res) => {
   }
   // Both database-free refusals stay AHEAD of the act, so a malformed request
   // never locks the League row.
-  try {
-    res.json(await setAutodraft({ leagueId, userId: req.user.id, teamId, enabled }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error toggling autodraft', error);
-    res.status(500).json({ error: 'failed to toggle autodraft' });
-  }
+  res.json(await setAutodraft({ leagueId, userId: req.user.id, teamId, enabled }));
 });
 
 // POST /api/draft/league/:id/clock — commissioner changes the pick clock
@@ -252,13 +218,7 @@ router.post('/league/:id/clock', async (req, res) => {
   if (!Number.isInteger(pickTimeSeconds) || pickTimeSeconds < 0 || pickTimeSeconds > 3600) {
     return res.status(400).json({ error: 'pickTimeSeconds must be an integer between 0 and 3600 (0 = untimed)' });
   }
-  try {
-    res.json(await setClock({ leagueId, userId: req.user.id, pickTimeSeconds }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error setting pick clock', error);
-    res.status(500).json({ error: 'failed to set the pick clock' });
-  }
+  res.json(await setClock({ leagueId, userId: req.user.id, pickTimeSeconds }));
 });
 
 // POST /api/draft/league/:id/correct-pick — commissioner correction (#439):
@@ -270,28 +230,20 @@ router.post('/league/:id/clock', async (req, res) => {
 // { pickNumber: int (the pick the commissioner confirmed), reason: string }
 router.post('/league/:id/correct-pick', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
-  if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer', code: 'INVALID_REQUEST' });
+  if (!leagueId) return res.status(400).json({ code: 'INVALID_REQUEST', message: 'league id must be a positive integer' });
   const { pickNumber, reason } = req.body || {};
   if (pickNumber !== undefined && pickNumber !== null && !Number.isInteger(pickNumber)) {
-    return res.status(400).json({ error: 'pickNumber must be an integer', code: 'INVALID_REQUEST' });
+    return res.status(400).json({ code: 'INVALID_REQUEST', message: 'pickNumber must be an integer' });
   }
-  try {
-    const outcome = await correctLatestPick({
-      leagueId,
-      userId: req.user.id,
-      // The pick the commissioner is looking at when they confirm; the service
-      // rejects the request as stale if a newer pick has since landed.
-      expectedPickNumber: pickNumber ?? null,
-      reason,
-    });
-    res.json(outcome);
-  } catch (error) {
-    if (isDraftRefusal(error)) {
-      return res.status(error.statusCode).json({ error: error.message, code: error.code });
-    }
-    console.error('Error correcting draft pick', error);
-    res.status(500).json({ error: 'failed to correct the pick' });
-  }
+  const outcome = await correctLatestPick({
+    leagueId,
+    userId: req.user.id,
+    // The pick the commissioner is looking at when they confirm; the service
+    // rejects the request as stale if a newer pick has since landed.
+    expectedPickNumber: pickNumber ?? null,
+    reason,
+  });
+  res.json(outcome);
 });
 
 // POST /api/draft/league/:id/reset — commissioner, destructive: wipes every
@@ -300,13 +252,7 @@ router.post('/league/:id/correct-pick', async (req, res) => {
 router.post('/league/:id/reset', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    res.json(await reset({ leagueId, userId: req.user.id }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error resetting draft', error);
-    res.status(500).json({ error: 'failed to reset the draft' });
-  }
+  res.json(await reset({ leagueId, userId: req.user.id }));
 });
 
 // POST /api/draft/league/:id/ready — any team owner marks their own team
@@ -318,35 +264,23 @@ router.post('/league/:id/ready', async (req, res) => {
   if (typeof ready !== 'boolean') {
     return res.status(400).json({ error: 'ready (boolean) is required' });
   }
-  try {
-    res.json(await setReady({ leagueId, userId: req.user.id, ready }));
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
-    console.error('Error updating draft readiness', error);
-    res.status(500).json({ error: 'failed to update readiness' });
-  }
+  res.json(await setReady({ leagueId, userId: req.user.id, ready }));
 });
 
 // GET /api/draft/league/:id/keepers — any league member views the current keeper board
 router.get('/league/:id/keepers', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    await requireMember(pool, { leagueId, userId: req.user.id });
-    const result = await pool.query(
-      `SELECT "keepers"."team_id", "keepers"."player_id", "keepers"."draft_round",
-              "players"."name", "players"."position", "players"."nfl_team"
-       FROM "keepers" JOIN "players" ON "players"."id" = "keepers"."player_id"
-       WHERE "keepers"."league_id" = $1
-       ORDER BY "keepers"."draft_round", "keepers"."team_id"`,
-      [leagueId]
-    );
-    res.json(result.rows);
-  } catch (error) {
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching keepers', error);
-    res.status(500).json({ error: 'failed to fetch keepers' });
-  }
+  await requireMember(pool, { leagueId, userId: req.user.id });
+  const result = await pool.query(
+    `SELECT "keepers"."team_id", "keepers"."player_id", "keepers"."draft_round",
+            "players"."name", "players"."position", "players"."nfl_team"
+     FROM "keepers" JOIN "players" ON "players"."id" = "keepers"."player_id"
+     WHERE "keepers"."league_id" = $1
+     ORDER BY "keepers"."draft_round", "keepers"."team_id"`,
+    [leagueId]
+  );
+  res.json(result.rows);
 });
 
 // GET /api/draft/league/:id/keeper-candidates — commissioner-only roster
@@ -357,29 +291,24 @@ router.get('/league/:id/keepers', async (req, res) => {
 router.get('/league/:id/keeper-candidates', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    if (!(await isLeagueCommissioner(pool, leagueId, req.user.id))) {
-      return res.status(403).json({ error: 'league not found or you are not the commissioner' });
-    }
-    const result = await pool.query(
-      `SELECT "team_players"."team_id", "players"."id", "players"."name", "players"."position", "players"."nfl_team"
-       FROM "team_players" JOIN "players" ON "players"."id" = "team_players"."player_id"
-       WHERE "team_players"."league_id" = $1
-       ORDER BY "team_players"."team_id", "players"."position", "players"."name"`,
-      [leagueId]
-    );
-    const rostered = new Set(result.rows.map((row) => row.team_id));
-    const archived = (await archivedRosters(pool, leagueId)) || [];
-    const fromArchive = archived
-      .filter((row) => !rostered.has(row.team_id))
-      .map((row) => ({ team_id: row.team_id, id: row.player_id, name: row.player_name, position: row.position, nfl_team: row.nfl_team }))
-      // The panel lists candidates in the order sent, so match the current roster's order.
-      .sort((a, b) => a.team_id - b.team_id || (a.position ?? '').localeCompare(b.position ?? '') || (a.name ?? '').localeCompare(b.name ?? ''));
-    res.json([...result.rows, ...fromArchive]);
-  } catch (error) {
-    console.error('Error fetching keeper candidates', error);
-    res.status(500).json({ error: 'failed to fetch keeper candidates' });
+  if (!(await isLeagueCommissioner(pool, leagueId, req.user.id))) {
+    return res.status(403).json({ error: 'league not found or you are not the commissioner' });
   }
+  const result = await pool.query(
+    `SELECT "team_players"."team_id", "players"."id", "players"."name", "players"."position", "players"."nfl_team"
+     FROM "team_players" JOIN "players" ON "players"."id" = "team_players"."player_id"
+     WHERE "team_players"."league_id" = $1
+     ORDER BY "team_players"."team_id", "players"."position", "players"."name"`,
+    [leagueId]
+  );
+  const rostered = new Set(result.rows.map((row) => row.team_id));
+  const archived = (await archivedRosters(pool, leagueId)) || [];
+  const fromArchive = archived
+    .filter((row) => !rostered.has(row.team_id))
+    .map((row) => ({ team_id: row.team_id, id: row.player_id, name: row.player_name, position: row.position, nfl_team: row.nfl_team }))
+    // The panel lists candidates in the order sent, so match the current roster's order.
+    .sort((a, b) => a.team_id - b.team_id || (a.position ?? '').localeCompare(b.position ?? '') || (a.name ?? '').localeCompare(b.name ?? ''));
+  res.json([...result.rows, ...fromArchive]);
 });
 
 // PUT /api/draft/league/:id/keepers — commissioner replace-all
@@ -394,15 +323,13 @@ router.put('/league/:id/keepers', async (req, res) => {
   try {
     res.json(await saveKeepers({ leagueId, userId: req.user.id, keepers }));
   } catch (error) {
-    // A DraftError refusal maps first (it carries a numeric statusCode); a pg
-    // foreign-key violation (23503) carries `code`, and can only come from the
-    // keepers INSERT, which rolled the whole save back.
-    if (isDraftRefusal(error)) return res.status(error.statusCode).json(error.code ? { code: error.code, message: error.message } : { error: error.message });
+    // A pg foreign-key violation (23503) can only come from the keepers INSERT,
+    // which rolled the whole save back: it keeps its 400 sentence. Every other error,
+    // a refusal included, reaches the responder.
     if (error.code === '23503') {
       return res.status(400).json({ error: 'unknown team or player in keepers list' });
     }
-    console.error('Error saving keepers', error);
-    res.status(500).json({ error: 'failed to save keepers' });
+    throw error;
   }
 });
 
@@ -416,50 +343,44 @@ router.post('/league/:id/offline-picks', async (req, res) => {
   if (!Array.isArray(playerIds) || playerIds.length === 0 || playerIds.some((id) => !Number.isInteger(id))) {
     return res.status(400).json({ error: 'playerIds must be a non-empty array of integers' });
   }
-  try {
-    const leagueResult = await pool.query(
-      `SELECT "draft_status", "draft_type", ${commissionerPredicate(2)} AS "is_commissioner"
-       FROM "leagues" WHERE "id" = $1`,
-      [leagueId, req.user.id]
-    );
-    const league = leagueResult.rows[0];
-    if (!league || !league.is_commissioner) {
-      return res.status(403).json({ error: 'league not found or you are not the commissioner' });
-    }
-    if (league.draft_type !== 'offline' || league.draft_status !== 'active') {
-      return res.status(409).json({ error: 'offline pick entry requires an active offline draft' });
-    }
-    let applied = 0;
-    let result = { applied };
-    for (let i = 0; i < playerIds.length; i++) {
-      try {
-        // Each committed offline Pick fans out exactly like a live one through
-        // landPick (#782 ruling 3): a `pickLanded` per Pick, and the final Pick's
-        // own draftCompleted covers completion. The route emits no closing state.
-        await landPick({ leagueId, by: { kind: 'commissioner', userId: req.user.id }, playerId: playerIds[i] });
-        applied++;
-      } catch (error) {
-        // A refusal below 500 is copy the commissioner reads (which pick failed
-        // and why); a 500-and-up DraftError or any other fault is an internal
-        // invariant, logged here and reported with generic copy, never shown
-        // verbatim (#808).
-        let message;
-        if (isDraftRefusal(error)) {
-          message = error.message;
-        } else {
-          console.error('Error entering offline picks', error);
-          message = 'pick failed';
-        }
-        result = { applied, error: message, failedAtIndex: i };
-        break;
-      }
-    }
-    if (!result.error) result = { applied };
-    res.json(result);
-  } catch (error) {
-    console.error('Error entering offline picks', error);
-    res.status(500).json({ error: 'failed to enter offline picks' });
+  const leagueResult = await pool.query(
+    `SELECT "draft_status", "draft_type", ${commissionerPredicate(2)} AS "is_commissioner"
+     FROM "leagues" WHERE "id" = $1`,
+    [leagueId, req.user.id]
+  );
+  const league = leagueResult.rows[0];
+  if (!league || !league.is_commissioner) {
+    return res.status(403).json({ error: 'league not found or you are not the commissioner' });
   }
+  if (league.draft_type !== 'offline' || league.draft_status !== 'active') {
+    return res.status(409).json({ error: 'offline pick entry requires an active offline draft' });
+  }
+  let applied = 0;
+  let result = { applied };
+  for (let i = 0; i < playerIds.length; i++) {
+    try {
+      // Each committed offline Pick fans out exactly like a live one through
+      // landPick (#782 ruling 3): a `pickLanded` per Pick, and the final Pick's
+      // own draftCompleted covers completion. The route emits no closing state.
+      await landPick({ leagueId, by: { kind: 'commissioner', userId: req.user.id }, playerId: playerIds[i] });
+      applied++;
+    } catch (error) {
+      // A refusal is copy the commissioner reads (which pick failed and why). Any other
+      // fault is an internal invariant: logged here, with generic copy, as the responder
+      // does for a route answer (#808).
+      let message;
+      if (isDraftRefusal(error)) {
+        message = error.message;
+      } else {
+        console.error('Error entering offline picks', error);
+        message = 'pick failed';
+      }
+      result = { applied, error: message, failedAtIndex: i };
+      break;
+    }
+  }
+  if (!result.error) result = { applied };
+  res.json(result);
 });
 
 // POST /api/draft/league/:id/share-token — commissioner generates or rotates
@@ -468,43 +389,36 @@ router.post('/league/:id/share-token', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
   const token = crypto.randomBytes(24).toString('hex');
-  try {
-    const result = await pool.query(
-      `UPDATE "leagues" SET "draft_share_token" = $1, "updated_at" = now()
-       WHERE "id" = $2 AND ${commissionerPredicate(3)}
-       RETURNING "id"`,
-      [token, leagueId, req.user.id]
-    );
-    if (!result.rows[0]) {
-      return res.status(403).json({ error: 'league not found or you are not the commissioner' });
-    }
-    res.json({ leagueId, token, url: `/#/present/${token}` });
-  } catch (error) {
-    console.error('Error generating share token', error);
-    res.status(500).json({ error: 'failed to generate a share link' });
+  const result = await pool.query(
+    `UPDATE "leagues" SET "draft_share_token" = $1, "updated_at" = now()
+     WHERE "id" = $2 AND ${commissionerPredicate(3)}
+     RETURNING "id"`,
+    [token, leagueId, req.user.id]
+  );
+  if (!result.rows[0]) {
+    return res.status(403).json({ error: 'league not found or you are not the commissioner' });
   }
+  res.json({ leagueId, token, url: `/#/present/${token}` });
 });
 
 // GET /api/draft/mine — the caller's leagues with a live or scheduled draft
 // (Draft Central overview on the My Leagues page).
 router.get('/mine', async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT "id", "name", "draft_status", "draft_date", "draft_timezone", "draft_type", "roster_limit", "ir_slots", "draft_rounds",
-              (SELECT COUNT(*)::int FROM "draft_picks" WHERE "draft_picks"."league_id" = "leagues"."id") AS "picks_made",
-              (SELECT COUNT(*)::int FROM "teams" WHERE "teams"."league_id" = "leagues"."id") AS "team_count"
-       FROM "leagues"
-       WHERE ${commissionerPredicate(1)}
-         AND ${fantasySideWhereSql()}
-         AND "draft_status" IN ('active', 'pending')
-       ORDER BY ("draft_status" = 'active') DESC, "draft_date" NULLS LAST`,
-      [req.user.id]
-    );
-    res.json(result.rows);
-  } catch (error) {
-    console.error('Error fetching draft overview', error);
-    res.status(500).json({ error: 'failed to fetch draft overview' });
-  }
+  const result = await pool.query(
+    `SELECT "id", "name", "draft_status", "draft_date", "draft_timezone", "draft_type", "roster_limit", "ir_slots", "draft_rounds",
+            (SELECT COUNT(*)::int FROM "draft_picks" WHERE "draft_picks"."league_id" = "leagues"."id") AS "picks_made",
+            (SELECT COUNT(*)::int FROM "teams" WHERE "teams"."league_id" = "leagues"."id") AS "team_count"
+     FROM "leagues"
+     WHERE ${commissionerPredicate(1)}
+       AND ${fantasySideWhereSql()}
+       AND "draft_status" IN ('active', 'pending')
+     ORDER BY ("draft_status" = 'active') DESC, "draft_date" NULLS LAST`,
+    [req.user.id]
+  );
+  res.json(result.rows);
 });
+
+// The router's last layer: every thrown error above lands here (ADR 0032 amendment).
+router.use(handleUnhandledError);
 
 module.exports = router;
