@@ -320,7 +320,8 @@ test('draft: GET /mine selects draft_timezone so Draft Central can show the leag
 test("league: POST start-draft 409s PICKEM_ONLY_LEAGUE for a pick'em-only league without opening a transaction", async (t) => {
   const calls = mockPool(t, { pickemOnly: true });
   const res = await request(routes).post('/api/league/3/start-draft').set('Authorization', authed()).send({});
-  expectPickemOnly409(res, 'start-draft');
+  assert.equal(res.status, 409, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: PICKEM_MESSAGE });
   assert.ok(!calls.some((c) => c.text === 'BEGIN'), 'no transaction was opened');
 });
 
@@ -360,8 +361,7 @@ test("league: PUT with draftDate 409s naming the field for a pick'em-only league
   const calls = putPool(t, { pickemOnly: true });
   const res = await request(routes).put('/api/league/3').set('Authorization', authed()).send({ draftDate: FUTURE });
   assert.equal(res.status, 409, JSON.stringify(res.body));
-  assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE');
-  assert.equal(res.body.error, "these settings do not apply to a pick'em league: draftDate");
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: "these settings do not apply to a pick'em league: draftDate" });
   assert.ok(!calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'no UPDATE ran');
 });
 
@@ -372,8 +372,7 @@ test("league: PUT with always-editable fantasy settings (waivers/trades) is refu
   const res = await request(routes).put('/api/league/3').set('Authorization', authed())
     .send({ waiverType: 'faab', tradeVetoVotes: 4 });
   assert.equal(res.status, 409, JSON.stringify(res.body));
-  assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE');
-  assert.equal(res.body.error, "these settings do not apply to a pick'em league: waiverType, tradeVetoVotes");
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: "these settings do not apply to a pick'em league: waiverType, tradeVetoVotes" });
   assert.ok(!calls.some((c) => c.text.startsWith('UPDATE "leagues"') && !c.text.includes('"board_version"')), 'no UPDATE ran');
 });
 
@@ -381,8 +380,7 @@ test("league: PUT with a keeper setting (the transactional FOR UPDATE path) roll
   const calls = putPool(t, { pickemOnly: true });
   const res = await request(routes).put('/api/league/3').set('Authorization', authed()).send({ keepersEnabled: true });
   assert.equal(res.status, 409, JSON.stringify(res.body));
-  assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE');
-  assert.equal(res.body.error, "these settings do not apply to a pick'em league: keepersEnabled");
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: "these settings do not apply to a pick'em league: keepersEnabled" });
   assert.ok(calls.some((c) => c.text === 'BEGIN'), 'the transaction opened');
   assert.ok(calls.some((c) => c.text === 'ROLLBACK'), 'the transaction rolled back');
   assert.ok(!calls.some((c) => c.text === 'COMMIT'));
@@ -393,7 +391,7 @@ test("league: PUT with a scoring preset names scoringPreset (what was sent), not
   const calls = putPool(t, { pickemOnly: true });
   const res = await request(routes).put('/api/league/3').set('Authorization', authed()).send({ scoringPreset: 'ppr' });
   assert.equal(res.status, 409, JSON.stringify(res.body));
-  assert.equal(res.body.error, "these settings do not apply to a pick'em league: scoringPreset");
+  assert.deepEqual(res.body, { code: 'PICKEM_ONLY_LEAGUE', message: "these settings do not apply to a pick'em league: scoringPreset" });
   // #274. This is the one refusal in this file with no incidental protection:
   // putPool registers a WORKING UPDATE "leagues" handler, so a guard moved
   // below the write applied the fantasy-only setting to a pick'em league,

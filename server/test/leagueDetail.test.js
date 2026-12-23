@@ -54,7 +54,7 @@ test('GET /api/league/:id calls leagueDetail with the parsed id and the caller a
   assert.equal(seenArgs.viewer, 7);
 });
 
-test('GET /api/league/:id maps a LeagueDetailError to its own statusCode and message, dropping the code (byte-equal to before #1499)', async (t) => {
+test('GET /api/league/:id answers a LeagueDetailError with its statusCode, code and message, error absent', async (t) => {
   t.mock.method(leagueDetailService, 'leagueDetail', async () => {
     throw new leagueDetailService.LeagueDetailError(403, 'NOT_A_MEMBER', 'not a member of this league');
   });
@@ -63,10 +63,10 @@ test('GET /api/league/:id maps a LeagueDetailError to its own statusCode and mes
   const response = await request(app).get('/api/league/1').set('Authorization', `Bearer ${token}`);
 
   assert.equal(response.status, 403);
-  assert.deepEqual(response.body, { error: 'not a member of this league' });
+  assert.deepEqual(response.body, { code: 'NOT_A_MEMBER', message: 'not a member of this league' });
 });
 
-test('GET /api/league/:id maps a 404 LeagueDetailError the same way', async (t) => {
+test('GET /api/league/:id answers a 404 LeagueDetailError the same way', async (t) => {
   t.mock.method(leagueDetailService, 'leagueDetail', async () => {
     throw new leagueDetailService.LeagueDetailError(404, 'LEAGUE_NOT_FOUND', 'league not found');
   });
@@ -75,10 +75,10 @@ test('GET /api/league/:id maps a 404 LeagueDetailError the same way', async (t) 
   const response = await request(app).get('/api/league/404404').set('Authorization', `Bearer ${token}`);
 
   assert.equal(response.status, 404);
-  assert.deepEqual(response.body, { error: 'league not found' });
+  assert.deepEqual(response.body, { code: 'LEAGUE_NOT_FOUND', message: 'league not found' });
 });
 
-test('GET /api/league/:id falls back to a generic 500 for an error the module does not throw as a LeagueDetailError', async (t) => {
+test('GET /api/league/:id answers an error the module does not throw as a LeagueDetailError with the responder 500', async (t) => {
   t.mock.method(leagueDetailService, 'leagueDetail', async () => {
     throw new Error('unexpected failure');
   });
@@ -87,5 +87,5 @@ test('GET /api/league/:id falls back to a generic 500 for an error the module do
   const response = await request(app).get('/api/league/1').set('Authorization', `Bearer ${token}`);
 
   assert.equal(response.status, 500);
-  assert.deepEqual(response.body, { error: 'failed to fetch league details' });
+  assert.deepEqual(response.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
 });

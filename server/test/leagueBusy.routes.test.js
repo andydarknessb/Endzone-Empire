@@ -62,23 +62,23 @@ test('PUT /api/league/:id: a refused League write answers 503 with the sentence 
   const fake = settingsPool(t, busy());
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 503, JSON.stringify(res.body));
-  assert.deepEqual(res.body, { error: SENTENCE, code: 'LEAGUE_BUSY' });
+  assert.deepEqual(res.body, { code: 'LEAGUE_BUSY', message: SENTENCE });
   fake.assertClean();
 });
 
-test('PUT /api/league/:id: a plain lock error keeps the settings route generic 500', async (t) => {
+test('PUT /api/league/:id: a plain lock error answers the responder 500', async (t) => {
   const fake = settingsPool(t, new Error('connection reset'));
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to update league' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 
-test('PUT /api/league/:id: a serialization failure keeps the settings route generic 500', async (t) => {
+test('PUT /api/league/:id: a serialization failure answers the responder 500', async (t) => {
   const fake = settingsPool(t, Object.assign(new Error('could not serialize access'), { code: '40001' }));
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to update league' });
+  assert.deepEqual(res.body, { code: '40001', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 

@@ -90,7 +90,7 @@ test('GET matchup detail answers 500 and rolls back when the read throws', async
     .set('Authorization', authed());
 
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch matchup detail' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   const backstop = fake.calls.filter((c) => c.via === 'client' && c.text === 'ROLLBACK');
   assert.equal(backstop.length, 1, 'the route issued its backstop ROLLBACK on the client');
   fake.assertClean();
