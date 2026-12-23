@@ -67,14 +67,12 @@ const ALLOWLIST = [];
 // ADR 0032 amendment: a router's catch block that writes a response is a site the
 // error responder takes over. Counted per router file under server/routes, shrink-only.
 const CATCH_ALLOWLIST = [
-  ['server/routes/admin.router.js', 3],
-  ['server/routes/auth.router.js', 5],
+  ['server/routes/auth.router.js', 1],
   ['server/routes/draft.router.js', 2],
-  ['server/routes/notifications.router.js', 7],
-  ['server/routes/player.router.js', 6],
-  ['server/routes/public.router.js', 7],
+  ['server/routes/player.router.js', 1],
+  ['server/routes/public.router.js', 1],
   ['server/routes/scoring.router.js', 1],
-  ['server/routes/user.router.js', 6],
+  ['server/routes/user.router.js', 2],
 ].map(([file, count]) => ({ file, count, reason: 'converted to the error responder by a spec #3561 router ticket' }));
 
 function toPosix(p) {

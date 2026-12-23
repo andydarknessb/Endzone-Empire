@@ -417,7 +417,8 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   //
   // This list is therefore EXPECTED to change when the app legitimately adds a
   // path-mounted middleware. Adding the new line is the decision; the failure
-  // is the prompt to make it deliberately. (The counts last moved in #3577,
+  // is the prompt to make it deliberately. (The counts last moved in #3579, which
+  // mounts the error responder on the six converted routers, 43 to 49; before that #3577,
   // which mounts the error responder on the draft router, 40 to 41; before
   // that #3576 mounted it on the league router, 39 to 40; before
   // that #3575 mounted it on the scoring router, 38 to 39; before that #3574
@@ -438,9 +439,9 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   // forces at what was added.
   const layers = terminalMiddleware(app);
   const routerLevel = layers.filter((row) => row.level === 'router');
-  assert.equal(layers.length, 43, 'terminal middlewares in the whole tree');
-  assert.equal(routerLevel.length, 23, 'of which sit inside a router');
-  assert.equal(routerLevel.filter((row) => row.rooted).length, 21, 'of which own no path');
+  assert.equal(layers.length, 49, 'terminal middlewares in the whole tree');
+  assert.equal(routerLevel.length, 29, 'of which sit inside a router');
+  assert.equal(routerLevel.filter((row) => row.rooted).length, 27, 'of which own no path');
 
   assert.deepEqual(pathMounts(app), [
     '<anonymous> /api',                       // Cache-Control: private, no-store
