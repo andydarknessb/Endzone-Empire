@@ -416,7 +416,7 @@ test('syncPlayers reports an athlete inserted into an existing Identity set: the
   assert.deepEqual(result.identitySets, identitySets);
   assert.deepEqual(recorded.identitySets, identitySets, 'the Sync run detail carries the list');
   assert.equal(sentry.messages.length, 1);
-  assert.deepEqual(sentry.messages[0].extras.identitySets, [[7, 99]], 'the context carries the set as a flat id list');
+  assert.deepEqual(sentry.messages[0].extras.identitySets, { 99: [7, 99] }, 'the context keys each set by its inserted playerId, as a flat id list');
   fake.assertClean();
 });
 
@@ -477,7 +477,7 @@ test('syncPlayers lists each inserted athlete with the sorted Identity set when 
   const set = [7, 99, 100];
   assert.deepEqual(result.identitySets, [{ playerId: 99, identityIds: set }, { playerId: 100, identityIds: set }]);
   assert.equal(sentry.messages.length, 1);
-  assert.deepEqual(sentry.messages[0].extras.identitySets, [set, set]);
+  assert.deepEqual(sentry.messages[0].extras.identitySets, { 99: set, 100: set });
   fake.assertClean();
 });
 
