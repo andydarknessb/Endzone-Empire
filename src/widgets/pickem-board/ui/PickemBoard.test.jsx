@@ -329,7 +329,7 @@ describe('save on tap', () => {
     const state = serve({
       myPicks: NINE,
       putImpl: () => Promise.reject({
-        response: { status: 409, data: { code: 'PICKEM_LOCKED', error: 'locked', gameKeys: ['DAL|DEN'] } },
+        response: { status: 409, data: { code: 'PICKEM_LOCKED', message: 'locked', gameKeys: ['DAL|DEN'] } },
       }),
     });
     // The refresh after the 409 shows DAL @ DEN kicked off.
@@ -404,7 +404,7 @@ describe('save on tap', () => {
     const user = userEvent.setup();
     serve({
       myPicks: NINE,
-      putImpl: () => Promise.reject({ response: { status: 400, data: { code: 'PICKEM_BAD_GAME', error: 'bad' } } }),
+      putImpl: () => Promise.reject({ response: { status: 400, data: { code: 'PICKEM_BAD_GAME', message: 'bad' } } }),
     });
     await renderBoard();
     await user.click(teamButton('ARI'));
@@ -422,7 +422,7 @@ describe('save on tap', () => {
       putImpl: () => {
         puts += 1;
         return puts === 2
-          ? Promise.reject({ response: { status: 409, data: { code: 'PICKEM_LOCKED', error: 'locked', gameKeys: ['ARI|SF'] } } })
+          ? Promise.reject({ response: { status: 409, data: { code: 'PICKEM_LOCKED', message: 'locked', gameKeys: ['ARI|SF'] } } })
           : null;
       },
     });

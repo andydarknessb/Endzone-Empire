@@ -3,10 +3,11 @@
 //
 // The convergence this guards: a refusal carries its machine code in a `code`
 // field of its own and the sentence a manager reads in `message`. The reader
-// `src/lib/httpFailure.js` currently TOLERATES four envelopes because the
-// server emits four; that tolerance exists to be removed, and a tolerance with
-// nothing counting its remaining users becomes permanent by default. This
-// script counts them.
+// `src/lib/httpFailure.js` once tolerated four envelopes because the server
+// emitted four. This script counted the non-conforming emitters down to zero,
+// and the reader now reads only the two conforming shapes (#3580): an emitter
+// that regrows a retired shape would reach a manager as a wrong or missing
+// sentence. This script fails on it.
 //
 // It is a guard over the emitters, not over the reader: it parses every
 // `res.json(...)` / `res.status(...).json(...)` object literal under server/
@@ -25,8 +26,8 @@
 //       literal form off the literal itself, so neither is a guess about the
 //       text of an arbitrary sentence.
 //   code-beside-error            { code: <code>, error: <sentence> }  (no `message`)
-//       The code has its own key already but the sentence rides in `error`, so
-//       the reader still needs its `error`-fallback arm.
+//       The code has its own key already but the sentence rides in `error`,
+//       where the reader no longer looks for it.
 //
 // Everything else conforms: `{ code, message }` (the target) and the large
 // codeless `{ error: <sentence> }` population, which carries no code at all and

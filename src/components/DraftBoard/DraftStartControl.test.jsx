@@ -141,14 +141,13 @@ test('showMarketStatus suppresses the market line independently of showHints', (
 });
 
 // #969: the start control reads a thrown refusal through readHttpFailure. The
-// envelope below is shape (b) - the `error` field holds the machine CODE and
-// the sentence rides in `message` - which the old hand-rolled read got exactly
-// backwards, showing the commissioner DRAFT_NOT_READY in the dialog.
+// envelope below carries the machine CODE in `code` and the sentence in
+// `message`. The dialog shows the sentence and never the code.
 test('a thrown refusal carrying a code beside a message shows the message in the dialog', async () => {
   const onStart = jest.fn().mockRejectedValue({
     response: {
       status: 409,
-      data: { error: 'DRAFT_NOT_READY', message: 'Every team must be ready before the draft starts.' },
+      data: { code: 'DRAFT_NOT_READY', message: 'Every team must be ready before the draft starts.' },
     },
   });
   render(<DraftStartControl {...baseProps} onStart={onStart} market={FRESH_MARKET} />);

@@ -20,27 +20,15 @@
 //      so no pattern over the text could tell a code from a sentence; which KEY
 //      a value arrived under is the only reliable signal.
 //
-//   2. Tolerate the envelopes the server actually emits. Enumerated by grepping
-//      origin/integration for `.json({ error`, `.json({ code`, `error: error.code`
-//      and `code: error.code`; that search surfaces four distinct shapes:
-//        a. { error: <sentence> }
-//             the common case (server/modules/auth.js, most of
-//             server/routes/auth.router.js, server/routes/draft.router.js, ...).
-//        b. { error: <code>, message: <sentence> }
-//             the commissioner routes' handle() code branch
-//             (server/routes/commissioner.router.js).
-//        c. { code: <code>, message: <sentence>, requestId }  (no `error` key)
-//             the global express error handler and the /api 404 handler in
-//             server/server.js, the rate limiter (server/modules/rateLimit.js),
-//             and the same shape appears from auth, refresh-cookie and the user
-//             routes.
-//        d. { error: <sentence>, code: <code> }  (no `message` key)
-//             draft.router.js and league.router.js on a refusal that carries a
-//             code alongside the human message.
-//      The three branches below cover all four by key presence alone. This list
-//      is the shapes that search returned on 2026-09-06; it is not a claim that
-//      the server can never grow a fifth, and a call site must still treat an
-//      absent field as absent rather than as proof of a shape.
+//   2. Read the two envelopes the server emits (ADR 0032), told apart by the
+//      presence of a `code` key alone:
+//        { code: <code>, message: <sentence> }
+//             a failure that carries a machine code. Other fields (`requestId`,
+//             a route's own extras) may ride beside the two.
+//        { error: <sentence> }
+//             a codeless refusal: the sentence, and no code.
+//      A call site must still treat an absent field as absent rather than as
+//      proof of a shape.
 //
 //   3. Be total and supply no default copy. It never throws and always returns
 //      for any input: a bare Error, a cancelled request, an HTML error page from
@@ -58,15 +46,11 @@
 // next tickets read): this reads the HTTP *response* envelope only. A failure
 // with no response (a cancel, a DNS or connection error) yields message and code
 // undefined and status undefined; it does not surface axios's own `err.code`.
-// Shrinking the tolerance (#973, ADR 0032). Shape (b) is now emitted by NO
-// server route: the thirteen emitters that carried the code in the
-// message-carrying field were converged onto (c). Shapes (b) and (d) are kept
-// here for hand-written fixtures and for a browser holding a response emitted
-// before that deploy. scripts/envelopeConformance.js counts the remaining
-// non-conforming emitters on a shrink-only allowlist, and ADR 0032 states the
-// three conditions under which the (b)/(d) arms below are deleted: the guard
-// at zero with an empty allowlist, no fixture hand-writing a retired envelope
-// except the ones kept to pin this tolerance, and one release shipped at zero.
+// The retired envelopes (ADR 0032, #3580). The server once also sent
+// { error: <code>, message: <sentence> } and { error: <sentence>, code }. No
+// route emits either now, and scripts/envelopeConformance.js fails when one
+// returns, so nothing here reads them: the first yields its `error` text as
+// the message with no code, the second its code with no message.
 export function readHttpFailure(err) {
   const response = err && typeof err === 'object' ? err.response : undefined;
   const status =
@@ -90,17 +74,12 @@ export function readHttpFailure(err) {
   let message;
 
   if (codeField !== undefined) {
-    // Shapes (c) and (d): a dedicated `code` key carries the machine code. The
-    // human sentence rides in `message` when present, otherwise in `error`.
+    // { code, message }: the code has its own key and the sentence rides in
+    // `message`.
     code = codeField;
-    message = messageField !== undefined ? messageField : errorField;
-  } else if (errorField !== undefined && messageField !== undefined) {
-    // Shape (b): with no `code` key, a `message` sibling means the `error` field
-    // is holding the code, not the sentence.
-    code = errorField;
     message = messageField;
   } else {
-    // Shape (a): the `error` field (or a lone `message`) is the sentence, and
+    // { error }: the `error` field (or a lone `message`) is the sentence, and
     // there is no code.
     code = undefined;
     message = errorField !== undefined ? errorField : messageField;

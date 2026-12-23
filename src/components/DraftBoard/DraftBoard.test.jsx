@@ -1857,11 +1857,9 @@ test('a transient refusal leaves the commissioner controls exactly where they we
     .getByRole('group', { name: 'My picks' })).toBeInTheDocument();
 });
 
-// #969: the room reads a refusal through readHttpFailure. This envelope is the
-// commissioner shape (b): the `error` field holds the machine CODE and the
-// sentence written for the commissioner rides in `message`. The old hand-rolled
-// `err.response?.data?.error` read the code, so a commissioner was shown
-// DRAFT_ORDER_LOCKED. The room must render the sentence and never the code.
+// #969: the room reads a refusal through readHttpFailure. The envelope carries
+// the machine CODE in `code` and the sentence written for the commissioner in
+// `message`. The room must render the sentence and never the code.
 test('a refusal carrying a code beside a message renders the message, not the code', async () => {
   renderBoardWithToasts(1);
   await screen.findByText('Patrick Mahomes');
@@ -1876,7 +1874,7 @@ test('a refusal carrying a code beside a message renders the message, not the co
   apiClient.post.mockRejectedValueOnce({
     response: {
       status: 409,
-      data: { error: 'DRAFT_ORDER_LOCKED', message: 'The draft order is locked once the draft starts.' },
+      data: { code: 'DRAFT_ORDER_LOCKED', message: 'The draft order is locked once the draft starts.' },
     },
   });
   await userEvent.click(screen.getByRole('button', { name: 'Randomize Draft order' }));

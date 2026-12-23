@@ -292,7 +292,7 @@ describe('save on tap', () => {
   test('a failed save reports the refused games and leaves myPicks alone', async () => {
     const router = makeGetRouter();
     apiClient.put.mockRejectedValue({
-      response: { status: 409, data: { code: 'PICKEM_LOCKED', error: 'locked', gameKeys: ['A|B'] } },
+      response: { status: 409, data: { code: 'PICKEM_LOCKED', message: 'locked', gameKeys: ['A|B'] } },
     });
     const { result } = renderHook(() => usePickemWeek(7, 3));
     await act(async () => { router.nth(3, 1).resolve(weekData()); });

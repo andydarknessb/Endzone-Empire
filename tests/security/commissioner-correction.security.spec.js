@@ -22,7 +22,7 @@ test('commissioner cannot override a player score three weeks later', async ({ p
         return {
           status: 403,
           body: {
-            error: 'CORRECTION_WINDOW_EXPIRED',
+            code: 'CORRECTION_WINDOW_EXPIRED',
             message: 'Manual score modifications for this week are locked.',
           },
         };
@@ -41,7 +41,7 @@ test('commissioner cannot override a player score three weeks later', async ({ p
 
   expect(response.status).toBe(403);
   expect(response.body).toEqual({
-    error: 'CORRECTION_WINDOW_EXPIRED',
+    code: 'CORRECTION_WINDOW_EXPIRED',
     message: 'Manual score modifications for this week are locked.',
   });
   expect(state.playerScore).toBe(securityData.staleMatchup.originalScore);

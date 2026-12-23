@@ -34,8 +34,8 @@ const withStop = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
  *
  * BELOW-ISLAND EDGES (ADR 0031 amendment): `api/apiClient` (the app's HTTP
  * client, not a domain concept), `lib/httpFailure` (the shared refusal-
- * envelope reader, #970's shape (b): a machine code and a manager-facing
- * message), and `components/Snackbar/SnackbarProvider` (`useSnackbar`, the
+ * envelope reader: a machine code and a manager-facing message), and
+ * `components/Snackbar/SnackbarProvider` (`useSnackbar`, the
  * app-wide toast, the same plumbing `drop-player` already reaches for the
  * identical reason).
  *
