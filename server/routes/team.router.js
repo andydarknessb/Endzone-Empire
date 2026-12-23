@@ -1,4 +1,7 @@
 const express = require('express');
+// Loaded before the Router is created: it wires express-async-errors, so a rejected
+// async handler reaches the responder mounted last below (ADR 0032 amendment).
+const { handleUnhandledError } = require('../modules/errorHandler');
 const multer = require('multer');
 const pool = require('../modules/pool');
 const { requireAuth } = require('../modules/auth');
@@ -37,54 +40,49 @@ router.get('/roster', async (req, res) => {
   if (!/^\d+$/.test(String(leagueId))) {
     return res.status(400).json({ error: 'leagueId query param (integer) is required' });
   }
-  try {
-    const result = await pool.query(
-      `SELECT "players".*, "team_players"."created_at" AS "acquired_at", "teams"."id" AS "team_id",
-              "lineup_entries"."slot" AS "lineup_slot", "lineup_entries"."ir_attested"
-       FROM "team_players"
-       JOIN "players" ON "players"."id" = "team_players"."player_id"
-       JOIN "teams" ON "teams"."id" = "team_players"."team_id"
-       JOIN "leagues" ON "leagues"."id" = "teams"."league_id"
-       LEFT JOIN "lineup_entries" ON "lineup_entries"."team_id" = "teams"."id"
-         AND "lineup_entries"."player_id" = "players"."id"
-         AND "lineup_entries"."season" = "leagues"."current_season"
-         AND "lineup_entries"."week" = "leagues"."current_week"
-       WHERE "teams"."league_id" = $1 AND "teams"."owner_id" = $2
-       ORDER BY CASE WHEN "lineup_entries"."slot" IN ('BENCH', 'IR') OR "lineup_entries"."slot" IS NULL THEN 1 ELSE 0 END,
-                "lineup_entries"."slot", "players"."position", "players"."name"`,
-      [Number(leagueId), req.user.id]
-    );
-    // The whole league row, not just its season and week: the Weekly projection
-    // prices under the league's scoring rules (ADR 0024), and a row without them
-    // would hash the default profile. No current week, nothing to price (null).
-    const leagueResult = await pool.query(
-      `SELECT * FROM "leagues" WHERE "id" = $1`,
-      [Number(leagueId)]
-    );
-    const league = leagueResult.rows[0];
-    const season = league?.current_season ?? null;
-    const week = league?.current_week ?? null;
-    const weekly = season != null && week != null
-      ? await projectionService.getWeeklyProjections({
-        season, week, league, playerIds: result.rows.map((row) => row.id),
-      })
-      : null;
-    // Bye week is schedule-derived (not a stored players column), so annotate
-    // each roster row with its NFL team's bye for the league's current season.
-    // Batched: a full roster resolves in one nfl_games query, not one per slot.
-    const byeByTeam = await computeByeWeeks(
-      result.rows.map((row) => row.nfl_team),
-      season
-    );
-    for (const row of result.rows) {
-      row.projected_weekly_points = weekly ? weekly.pointsFor(row.id) : null;
-      row.bye_week = byeByTeam.get(row.nfl_team) ?? null;
-    }
-    res.json(result.rows);
-  } catch (error) {
-    console.error('Error fetching roster', error);
-    res.status(500).json({ error: 'failed to fetch roster' });
+  const result = await pool.query(
+    `SELECT "players".*, "team_players"."created_at" AS "acquired_at", "teams"."id" AS "team_id",
+            "lineup_entries"."slot" AS "lineup_slot", "lineup_entries"."ir_attested"
+     FROM "team_players"
+     JOIN "players" ON "players"."id" = "team_players"."player_id"
+     JOIN "teams" ON "teams"."id" = "team_players"."team_id"
+     JOIN "leagues" ON "leagues"."id" = "teams"."league_id"
+     LEFT JOIN "lineup_entries" ON "lineup_entries"."team_id" = "teams"."id"
+       AND "lineup_entries"."player_id" = "players"."id"
+       AND "lineup_entries"."season" = "leagues"."current_season"
+       AND "lineup_entries"."week" = "leagues"."current_week"
+     WHERE "teams"."league_id" = $1 AND "teams"."owner_id" = $2
+     ORDER BY CASE WHEN "lineup_entries"."slot" IN ('BENCH', 'IR') OR "lineup_entries"."slot" IS NULL THEN 1 ELSE 0 END,
+              "lineup_entries"."slot", "players"."position", "players"."name"`,
+    [Number(leagueId), req.user.id]
+  );
+  // The whole league row, not just its season and week: the Weekly projection
+  // prices under the league's scoring rules (ADR 0024), and a row without them
+  // would hash the default profile. No current week, nothing to price (null).
+  const leagueResult = await pool.query(
+    `SELECT * FROM "leagues" WHERE "id" = $1`,
+    [Number(leagueId)]
+  );
+  const league = leagueResult.rows[0];
+  const season = league?.current_season ?? null;
+  const week = league?.current_week ?? null;
+  const weekly = season != null && week != null
+    ? await projectionService.getWeeklyProjections({
+      season, week, league, playerIds: result.rows.map((row) => row.id),
+    })
+    : null;
+  // Bye week is schedule-derived (not a stored players column), so annotate
+  // each roster row with its NFL team's bye for the league's current season.
+  // Batched: a full roster resolves in one nfl_games query, not one per slot.
+  const byeByTeam = await computeByeWeeks(
+    result.rows.map((row) => row.nfl_team),
+    season
+  );
+  for (const row of result.rows) {
+    row.projected_weekly_points = weekly ? weekly.pointsFor(row.id) : null;
+    row.bye_week = byeByTeam.get(row.nfl_team) ?? null;
   }
+  res.json(result.rows);
 });
 
 // POST /api/team/roster/:playerId — add a player (free agency); transactional
@@ -96,20 +94,12 @@ router.post('/roster/:playerId', async (req, res) => {
   if (!Number.isInteger(leagueId) || leagueId < 1) {
     return res.status(400).json({ error: 'leagueId (integer) is required in the body' });
   }
-  try {
-    const outcome = await addFreeAgent({
-      leagueId,
-      userId: req.user.id,
-      playerId: Number(req.params.playerId),
-    });
-    res.status(201).json(outcome);
-  } catch (error) {
-    // A coded refusal is { code, message } (ADR 0032); a codeless one keeps { error }.
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error adding player to roster', error);
-    res.status(500).json({ error: 'failed to add player' });
-  }
+  const outcome = await addFreeAgent({
+    leagueId,
+    userId: req.user.id,
+    playerId: Number(req.params.playerId),
+  });
+  res.status(201).json(outcome);
 });
 
 // DELETE /api/team/roster/:playerId — drop a player; transactional
@@ -121,19 +111,12 @@ router.delete('/roster/:playerId', async (req, res) => {
   if (!/^\d+$/.test(String(leagueId))) {
     return res.status(400).json({ error: 'leagueId query param (integer) is required' });
   }
-  try {
-    const outcome = await dropPlayer({
-      leagueId: Number(leagueId),
-      userId: req.user.id,
-      playerId: Number(req.params.playerId),
-    });
-    res.json(outcome);
-  } catch (error) {
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error dropping player', error);
-    res.status(500).json({ error: 'failed to drop player' });
-  }
+  const outcome = await dropPlayer({
+    leagueId: Number(leagueId),
+    userId: req.user.id,
+    playerId: Number(req.params.playerId),
+  });
+  res.json(outcome);
 });
 
 // POST /api/team/roster/:playerId/undo-drop — re-add a player this team just
@@ -147,19 +130,12 @@ router.post('/roster/:playerId/undo-drop', async (req, res) => {
   if (!Number.isInteger(leagueId) || leagueId < 1) {
     return res.status(400).json({ error: 'leagueId (integer) is required in the body' });
   }
-  try {
-    const outcome = await undoDrop({
-      leagueId,
-      userId: req.user.id,
-      playerId: Number(req.params.playerId),
-    });
-    res.status(201).json(outcome);
-  } catch (error) {
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error undoing drop', error);
-    res.status(500).json({ error: 'failed to undo drop' });
-  }
+  const outcome = await undoDrop({
+    leagueId,
+    userId: req.user.id,
+    playerId: Number(req.params.playerId),
+  });
+  res.status(201).json(outcome);
 });
 
 // GET /api/team/lineup?leagueId=N&week=W — the caller's weekly lineup
@@ -175,18 +151,12 @@ router.get('/lineup', async (req, res) => {
   if (week !== undefined && (!/^\d+$/.test(String(week)) || !isLeagueWeek(Number(week)))) {
     return res.status(400).json({ error: WEEK_RANGE_ERROR });
   }
-  try {
-    const lineup = await getLineup({
-      leagueId: Number(leagueId),
-      userId: req.user.id,
-      week: week === undefined ? undefined : Number(week),
-    });
-    res.json(lineup);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching lineup', error);
-    res.status(500).json({ error: 'failed to fetch lineup' });
-  }
+  const lineup = await getLineup({
+    leagueId: Number(leagueId),
+    userId: req.user.id,
+    week: week === undefined ? undefined : Number(week),
+  });
+  res.json(lineup);
 });
 
 // PUT/POST /api/team/lineup — move players between slots; the whole batch is
@@ -199,19 +169,9 @@ async function updateLineup(req, res) {
   if (week !== undefined && !isLeagueWeek(week)) {
     return res.status(400).json({ error: WEEK_RANGE_ERROR });
   }
-  try {
-    // A save that contradicts the team's open called shot voids it in the same
-    // transaction (ADR 0058); the answer says whether it did (#1969).
-    res.json(await setLineup({ leagueId, userId: req.user.id, week, moves }));
-  } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json(
-        error.code ? { code: error.code, message: error.message } : { error: error.message }
-      );
-    }
-    console.error('Error setting lineup', error);
-    res.status(500).json({ error: 'failed to set lineup' });
-  }
+  // A save that contradicts the team's open called shot voids it in the same
+  // transaction (ADR 0058); the answer says whether it did (#1969).
+  res.json(await setLineup({ leagueId, userId: req.user.id, week, moves }));
 }
 
 router.put('/lineup', updateLineup);
@@ -232,19 +192,13 @@ router.get('/lineup/advice', async (req, res) => {
   if (week !== undefined && (!/^\d+$/.test(String(week)) || !isLeagueWeek(Number(week)))) {
     return res.status(400).json({ error: WEEK_RANGE_ERROR });
   }
-  try {
-    const advice = await startSitAdvice({
-      leagueId: Number(leagueId),
-      userId: req.user.id,
-      season: season === undefined ? undefined : Number(season),
-      week: week === undefined ? undefined : Number(week),
-    });
-    res.json(advice);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching lineup advice', error);
-    res.status(500).json({ error: 'failed to fetch lineup advice' });
-  }
+  const advice = await startSitAdvice({
+    leagueId: Number(leagueId),
+    userId: req.user.id,
+    season: season === undefined ? undefined : Number(season),
+    week: week === undefined ? undefined : Number(week),
+  });
+  res.json(advice);
 });
 
 // POST /api/team/lineup/called-shot — call a shot on a start/sit suggestion
@@ -257,23 +211,17 @@ router.post('/lineup/called-shot', async (req, res) => {
   if (week !== undefined && !isLeagueWeek(week)) {
     return res.status(400).json({ error: WEEK_RANGE_ERROR });
   }
-  try {
-    const calledShot = await declareCalledShot({
-      leagueId,
-      userId: req.user.id,
-      week,
-      starterId,
-      benchedId,
-      // The advice with any open shot ignored: the pair being called must be a
-      // suggestion the Forecast would make on its own.
-      loadAdvice: (args) => startSitAdvice({ ...args, ignoreCalledShot: true }),
-    });
-    res.status(201).json({ calledShot });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error calling shot', error);
-    res.status(500).json({ error: 'failed to call shot' });
-  }
+  const calledShot = await declareCalledShot({
+    leagueId,
+    userId: req.user.id,
+    week,
+    starterId,
+    benchedId,
+    // The advice with any open shot ignored: the pair being called must be a
+    // suggestion the Forecast would make on its own.
+    loadAdvice: (args) => startSitAdvice({ ...args, ignoreCalledShot: true }),
+  });
+  res.status(201).json({ calledShot });
 });
 
 // DELETE /api/team/lineup/called-shot?leagueId=N&week=W — withdraw the team's
@@ -287,18 +235,12 @@ router.delete('/lineup/called-shot', async (req, res) => {
   if (week !== undefined && !/^\d+$/.test(String(week))) {
     return res.status(400).json({ error: 'week must be a positive integer' });
   }
-  try {
-    const outcome = await withdrawCalledShot({
-      leagueId: Number(leagueId),
-      userId: req.user.id,
-      week: week === undefined ? undefined : Number(week),
-    });
-    res.json(outcome);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error withdrawing called shot', error);
-    res.status(500).json({ error: 'failed to withdraw called shot' });
-  }
+  const outcome = await withdrawCalledShot({
+    leagueId: Number(leagueId),
+    userId: req.user.id,
+    week: week === undefined ? undefined : Number(week),
+  });
+  res.json(outcome);
 });
 
 // GET /api/team/hindsight?leagueId=N&teamId=N&season=S&week=W — actual vs.
@@ -318,20 +260,14 @@ router.get('/hindsight', async (req, res) => {
   if (week !== undefined && !/^\d+$/.test(String(week))) {
     return res.status(400).json({ error: 'week must be a positive integer' });
   }
-  try {
-    await requireMember(pool, { leagueId: Number(leagueId), userId: req.user.id });
+  await requireMember(pool, { leagueId: Number(leagueId), userId: req.user.id });
 
-    const result = week === undefined
-      ? await seasonHindsight({ leagueId: Number(leagueId), teamId: Number(teamId), season: Number(season) })
-      : await weekHindsight({
-          leagueId: Number(leagueId), teamId: Number(teamId), season: Number(season), week: Number(week),
-        });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching hindsight', error);
-    res.status(500).json({ error: 'failed to fetch hindsight' });
-  }
+  const result = week === undefined
+    ? await seasonHindsight({ leagueId: Number(leagueId), teamId: Number(teamId), season: Number(season) })
+    : await weekHindsight({
+        leagueId: Number(leagueId), teamId: Number(teamId), season: Number(season), week: Number(week),
+      });
+  res.json(result);
 });
 
 // PUT /api/team/:id — rename the caller's team
@@ -342,18 +278,13 @@ router.put('/:id', async (req, res) => {
   const { name: rawName } = req.body || {};
   const { value: name, error: nameError } = validateTeamName(rawName);
   if (nameError) return res.status(400).json({ error: nameError });
-  try {
-    const result = await pool.query(
-      `UPDATE "teams" SET "name" = $1, "updated_at" = now()
-       WHERE "id" = $2 AND "owner_id" = $3 RETURNING *`,
-      [name, Number(req.params.id), req.user.id]
-    );
-    if (!result.rows[0]) return res.status(403).json({ error: 'team not found or not yours' });
-    res.json(result.rows[0]);
-  } catch (error) {
-    console.error('Error renaming team', error);
-    res.status(500).json({ error: 'failed to rename team' });
-  }
+  const result = await pool.query(
+    `UPDATE "teams" SET "name" = $1, "updated_at" = now()
+     WHERE "id" = $2 AND "owner_id" = $3 RETURNING *`,
+    [name, Number(req.params.id), req.user.id]
+  );
+  if (!result.rows[0]) return res.status(403).json({ error: 'team not found or not yours' });
+  res.json(result.rows[0]);
 });
 
 // POST /api/team/:id/avatar — upload/replace the caller's team avatar
@@ -375,18 +306,12 @@ router.post('/:id/avatar', avatarRateLimiter, (req, res, next) => {
   if (!req.file) {
     return res.status(400).json({ error: 'avatar file is required (multipart field "avatar")' });
   }
-  try {
-    const team = await uploadTeamAvatar({
-      teamId: Number(req.params.id),
-      ownerId: req.user.id,
-      buffer: req.file.buffer,
-    });
-    res.json(team);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error uploading team avatar', error);
-    res.status(500).json({ error: 'failed to upload avatar' });
-  }
+  const team = await uploadTeamAvatar({
+    teamId: Number(req.params.id),
+    ownerId: req.user.id,
+    buffer: req.file.buffer,
+  });
+  res.json(team);
 });
 
 // DELETE /api/team/:id/avatar — reset the caller's team avatar to the initials fallback
@@ -394,14 +319,11 @@ router.delete('/:id/avatar', avatarRateLimiter, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'team id must be a positive integer' });
   }
-  try {
-    const team = await removeTeamAvatar({ teamId: Number(req.params.id), ownerId: req.user.id });
-    res.json(team);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error removing team avatar', error);
-    res.status(500).json({ error: 'failed to remove avatar' });
-  }
+  const team = await removeTeamAvatar({ teamId: Number(req.params.id), ownerId: req.user.id });
+  res.json(team);
 });
+
+// The last layer: a thrown error is answered here, the one writer of a failure answer.
+router.use(handleUnhandledError);
 
 module.exports = router;
