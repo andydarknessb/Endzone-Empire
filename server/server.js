@@ -15,7 +15,6 @@ const {
   captureError,
   flushSentry,
   initSentry,
-  setupSentryErrorHandler,
 } = require('./modules/sentry');
 const { handleUnhandledError } = require('./modules/errorHandler');
 
@@ -181,7 +180,6 @@ app.get(/^(?!\/api\/).*/, (req, res, next) => {
   return res.sendFile(buildIndexPath);
 });
 
-setupSentryErrorHandler(app);
 app.use(handleUnhandledError);
 
 const PORT = process.env.PORT || 5000;

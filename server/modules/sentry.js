@@ -52,12 +52,6 @@ function initSentry(injectedClient) {
   }
 }
 
-function setupSentryErrorHandler(app) {
-  if (sentry && app && typeof sentry.setupExpressErrorHandler === 'function') {
-    sentry.setupExpressErrorHandler(app);
-  }
-}
-
 /**
  * Report an error to Sentry with `context` as scope extras. `options.fingerprint`
  * (ruling 5, #768) sets an explicit Sentry grouping fingerprint when given - it
@@ -114,5 +108,4 @@ module.exports = {
   flushSentry,
   getErrorStats,
   initSentry,
-  setupSentryErrorHandler,
 };

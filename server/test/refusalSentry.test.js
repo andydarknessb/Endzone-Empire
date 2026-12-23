@@ -38,7 +38,6 @@ test('a refusal produces no Sentry event and a fault produces exactly one', { ti
   app.get('/fault', async () => {
     throw new Error('connection to db.internal refused');
   });
-  sentryModule.setupSentryErrorHandler(app);
   app.use(handleUnhandledError);
 
   const server = http.createServer(app);
