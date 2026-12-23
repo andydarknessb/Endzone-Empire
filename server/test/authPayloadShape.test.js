@@ -599,3 +599,16 @@ test('POST /reset-password publishes exactly an acknowledgement, and its refusal
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(Object.keys(done.body), ['ok']);
 });
+
+// An email-delivery outage is an upstream fault (503), so it takes the responder's
+// { code, message } envelope with its status and sentence kept.
+test('POST /forgot-password answers a delivery outage 503 with its sentence in the { code, message } envelope', async (t) => {
+  t.mock.method(account, 'requestPasswordReset', async () => {
+    throw new account.AccountError(503, 'email delivery is temporarily unavailable');
+  });
+
+  const res = await request(app).post('/api/auth/forgot-password').send({ email: 'alice@example.com' });
+
+  assert.equal(res.status, 503);
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'email delivery is temporarily unavailable' });
+});

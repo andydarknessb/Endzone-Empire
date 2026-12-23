@@ -4,7 +4,7 @@ const COOKIE_NAME = 'endzone_refresh';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // A pair whose percent-encoding is malformed is not a cookie we can read: it is
-// dropped here, so it cannot throw before /refresh's try (and never reaches it as a token).
+// dropped here, so it cannot throw inside the /refresh handler (and never reaches it as a token).
 function safeDecode(text) {
   try {
     return decodeURIComponent(text);
