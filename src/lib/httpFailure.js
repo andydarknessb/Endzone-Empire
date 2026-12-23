@@ -48,9 +48,12 @@
 // undefined and status undefined; it does not surface axios's own `err.code`.
 // The retired envelopes (ADR 0032, #3580). The server once also sent
 // { error: <code>, message: <sentence> } and { error: <sentence>, code }. No
-// route emits either now, and scripts/envelopeConformance.js fails when one
-// returns, so nothing here reads them: the first yields its `error` text as
-// the message with no code, the second its code with no message.
+// route emits either now: the error responder (server/modules/errorHandler.js)
+// writes every thrown failure in one of the two shapes above, pinned by its
+// own tests, and scripts/envelopeConformance.js fails on a route that writes a
+// retired shape as an object literal. So nothing here reads them: the first
+// yields its `error` text as the message with no code, the second its code
+// with no message.
 export function readHttpFailure(err) {
   const response = err && typeof err === 'object' ? err.response : undefined;
   const status =

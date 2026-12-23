@@ -7,7 +7,10 @@
 // emitted four. This script counted the non-conforming emitters down to zero,
 // and the reader now reads only the two conforming shapes (#3580): an emitter
 // that regrows a retired shape would reach a manager as a wrong or missing
-// sentence. This script fails on it.
+// sentence. This script fails on one written as a `.json(...)` object literal.
+// It cannot see the error responder's body, which is built from the thrown
+// error (server/modules/errorHandler.js); server/test/refusalResponder.test.js
+// pins that one.
 //
 // It is a guard over the emitters, not over the reader: it parses every
 // `res.json(...)` / `res.status(...).json(...)` object literal under server/
