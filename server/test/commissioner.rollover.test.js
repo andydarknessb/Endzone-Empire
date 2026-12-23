@@ -190,9 +190,9 @@ test("rolloverSeason refuses a missing Pick'em result before deriving or mutatin
     (error) => {
       assert.equal(error.statusCode, 409);
       assert.equal(error.code, 'PICKEM_SEASON_RESULT_MISSING');
-      assert.equal(error.leagueId, 5);
-      assert.equal(error.season, 2026);
-      assert.equal(Object.hasOwn(error, 'candidate'), false);
+      assert.equal(error.extras.leagueId, 5);
+      assert.equal(error.extras.season, 2026);
+      assert.equal(Object.hasOwn(error.extras, 'candidate'), false);
       return true;
     }
   );
