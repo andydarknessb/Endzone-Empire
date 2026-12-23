@@ -35,8 +35,7 @@ const playerWatchlistService = require('./playerWatchlist');
  * (ADR 0032's pattern for a refusal that names itself) alongside `message`
  * (the sentence a manager reads) and `statusCode` (the number the responder
  * sends, 400 or 403). The responder answers it as `{ code, message }` with
- * no requestId (#3606); `code` is for this module's own "green for the
- * wrong reason" tests to branch on.
+ * no requestId (#3606).
  */
 class PlayersPageError extends Error {
   constructor(statusCode, code, message) {
