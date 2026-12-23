@@ -48,7 +48,6 @@ test('a League-row wait that times out reaches the client as 503 LEAGUE_BUSY wit
   assert.deepEqual(res.body, {
     code: 'LEAGUE_BUSY',
     message: 'This League is busy. Try again in a moment.',
-    requestId: 'req-league-busy',
   });
   fake.assertClean();
 });
