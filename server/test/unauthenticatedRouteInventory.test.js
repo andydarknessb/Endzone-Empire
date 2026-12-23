@@ -397,16 +397,16 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   //
   // WHY THIS LIST IS EXACT RATHER THAN FILTERED, since #241 made it reach into
   // routers and a reader meeting a hardcoded list deserves the reason. There
-  // are 38 terminal middlewares in this tree and 18 of them sit at router
-  // level: 15 guards and rate limiters, and three error responders that spec
-  // #3574 mounts last on the trades, waivers and team routers (ADR 0032
-  // amendment). A harmful mount would look like any of them in every respect a
-  // filter can read - same `use(...)` call, same layer shape, and a name it
-  // chooses for itself. So there is no pattern that excludes the benign 18 and
-  // is guaranteed to keep the harmful 19th. What separates them is not a name
-  // but a POSITION: these are the mounts that own a path.
+  // are 39 terminal middlewares in this tree and 19 of them sit at router
+  // level: 15 guards and rate limiters, and four error responders that specs
+  // #3574 and #3575 mount last on the trades, waivers, team and scoring routers
+  // (ADR 0032 amendment). A harmful mount would look like any of them in every
+  // respect a filter can read - same `use(...)` call, same layer shape, and a
+  // name it chooses for itself. So there is no pattern that excludes the benign
+  // 19 and is guaranteed to keep the harmful 20th. What separates them is not a
+  // name but a POSITION: these are the mounts that own a path.
   //
-  // That splits the 18 rather than excluding them. SIXTEEN are root-mounted
+  // That splits the 19 rather than excluding them. SEVENTEEN are root-mounted
   // and drop out by the rule this assertion already used at app level -
   // root-mounted middleware runs for everything below it and owns no path of
   // its own. The other TWO own a path, so they are here, on the two lines
@@ -417,8 +417,9 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   //
   // This list is therefore EXPECTED to change when the app legitimately adds a
   // path-mounted middleware. Adding the new line is the decision; the failure
-  // is the prompt to make it deliberately. (The counts last moved in #3574,
-  // which mounts the error responder at three routers, 35 to 38; before that
+  // is the prompt to make it deliberately. (The counts last moved in #3575,
+  // which mounts the error responder on the scoring router, 38 to 39; before
+  // that #3574 mounted it at three routers, 35 to 38; before that
   // #2767 deleted the news router and its root-mounted requireAuth, 36 to 35;
   // before that #2551 added the credential limiters, and #884 deleted the games
   // router and its root-mounted requireAuth.)
@@ -435,9 +436,9 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   // forces at what was added.
   const layers = terminalMiddleware(app);
   const routerLevel = layers.filter((row) => row.level === 'router');
-  assert.equal(layers.length, 38, 'terminal middlewares in the whole tree');
-  assert.equal(routerLevel.length, 18, 'of which sit inside a router');
-  assert.equal(routerLevel.filter((row) => row.rooted).length, 16, 'of which own no path');
+  assert.equal(layers.length, 39, 'terminal middlewares in the whole tree');
+  assert.equal(routerLevel.length, 19, 'of which sit inside a router');
+  assert.equal(routerLevel.filter((row) => row.rooted).length, 17, 'of which own no path');
 
   assert.deepEqual(pathMounts(app), [
     '<anonymous> /api',                       // Cache-Control: private, no-store
@@ -470,9 +471,9 @@ test('only one middleware in the tree answers a request rather than passing it o
   // three-argument middleware that responds anyway is invisible to it.
   //
   // That residue has one net, and it is a weak one: the three pins here name 12
-  // of the tree's 38 terminal layers between them (the API 404 shows in both
+  // of the tree's 39 terminal layers between them (the API 404 shows in both
   // the path pin and this one), and the count pinned in the assertion above is
-  // all that stands under the other 26. It says "something was added", never
+  // all that stands under the other 27. It says "something was added", never
   // "something is wrong" - which is the honest limit of what a mounted stack
   // can be asked about a function's behaviour.
   const { app } = require('../server');

@@ -308,8 +308,7 @@ function SaveButton({ dirty, children, ...rest }) {
 }
 
 const fail = (notify) => (err) => {
-  const data = err.response?.data;
-  notify(data?.message || data?.error || err.message, { severity: 'error' });
+  notify(readHttpFailure(err).message || err.message, { severity: 'error' });
 };
 
 /**
