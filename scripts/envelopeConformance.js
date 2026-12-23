@@ -41,6 +41,8 @@
 //     stale entry would let the tolerance silently regrow to its old size.
 // It also fails when it enumerates zero emitters at all, so a broken walk
 // cannot pass vacuously (the rule ADR 0014 set for the harness guard).
+// A second shrink-only count sits beside the emitters (ADR 0032 amendment, #3573):
+// the catch blocks under server/routes that write a response, per router file (CATCH_ALLOWLIST).
 const fs = require('node:fs');
 const path = require('node:path');
 const parser = require('@babel/parser');
