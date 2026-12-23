@@ -77,6 +77,55 @@ test('the presenter token is redacted from breadcrumbs and events, and the hash 
   expect(wire).toContain('#/present/:token');
 });
 
+test('a console breadcrumb the JSON round trip could not serialize keeps its text and the token stays redacted (#3594)', async () => {
+  process.env.REACT_APP_SENTRY_DSN = 'https://key@example.ingest.sentry.io/1';
+
+  sentry.initializeSentry();
+  await flush();
+
+  const options = Sentry.init.mock.calls[0][0];
+  const circular = {};
+  circular.self = circular;
+  const results = [
+    options.beforeBreadcrumb({ category: 'console', message: '/present/PLANTED-TOKEN', data: { url: '/api/draft/board/PLANTED-TOKEN/x', arguments: [circular, circular] } }),
+    options.beforeBreadcrumb({ category: 'console', message: '/present/PLANTED-TOKEN', data: { url: '/api/draft/board/PLANTED-TOKEN/x', arguments: [10n] } }),
+  ];
+
+  for (const result of results) {
+    expect(result).not.toBeNull();
+    expect(result.data.url).toBe('/api/draft/board/:token/x');
+    expect(result.message).toContain('/present/:token');
+    expect(JSON.stringify(result)).not.toContain('PLANTED-TOKEN');
+  }
+  expect(results[0].data.arguments).toEqual([{ self: '[Circular]' }, { self: '[Circular]' }]);
+  expect(results[1].data.arguments).toEqual(['10']);
+});
+
+test('console arguments are flattened to what they said: an Error keeps its text, a Map its tag, undefined stays undefined (#3594)', async () => {
+  process.env.REACT_APP_SENTRY_DSN = 'https://key@example.ingest.sentry.io/1';
+
+  sentry.initializeSentry();
+  await flush();
+
+  const options = Sentry.init.mock.calls[0][0];
+  const error = new Error('boom /present/PLANTED-TOKEN');
+  error.toJSON = () => ({ config: 'REQUEST-CONFIG' });
+  const result = options.beforeBreadcrumb({
+    category: 'console',
+    data: { arguments: [error, new Map([[1, 2]]), undefined, 'see /present/PLANTED-TOKEN', new URL('https://app.test/present/PLANTED-TOKEN')] },
+  });
+
+  const args = result.data.arguments;
+  expect(args).toHaveLength(5);
+  expect(args[0]).toContain('boom');
+  expect(args[0]).not.toContain('PLANTED-TOKEN');
+  expect(args[1]).toBe('[object Map]');
+  expect(args[2]).toBeUndefined();
+  expect(args[3]).toContain('/present/:token');
+  expect(args[4]).toContain('/present/:token');
+  expect(JSON.stringify(result)).not.toContain('PLANTED-TOKEN');
+});
+
 test('a failed SDK load leaves reporting off and does not throw', async () => {
   process.env.REACT_APP_SENTRY_DSN = 'https://key@example.ingest.sentry.io/1';
   mockFailLoad = true;
