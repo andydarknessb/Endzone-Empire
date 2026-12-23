@@ -16,6 +16,8 @@ const { createFakePool } = require('./helpers/fakePool');
 const trades = require('../services/trade.service');
 const waivers = require('../services/waiver.service');
 const { PickemOnlyLeagueError } = require('../services/leagueType');
+const sharp = require('sharp');
+const supabaseAdminModule = require('../modules/supabaseAdmin');
 
 const previousSecret = process.env.JWT_SECRET;
 process.env.JWT_SECRET = 'refusal-responder-routes-test-secret';
@@ -92,5 +94,30 @@ test('a team route whose query throws a plain Error answers 500 INTERNAL_ERROR w
     .send({ name: 'Team Nine' });
   assert.equal(res.status, 500, JSON.stringify(res.body));
   assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-routes' });
+  assert.equal(getErrorStats().errorsSinceBoot - before, 1);
+});
+
+// An upstream-status fault keeps its status and sentence (ADR 0032): storage off is a 503 from the avatar service.
+test('a team avatar upload with storage off answers 503 with its sentence and request id, reported once', async (t) => {
+  t.mock.method(logger, 'error', () => {});
+  const previousStorage = supabaseAdminModule.supabaseAdmin;
+  supabaseAdminModule.supabaseAdmin = null;
+  t.after(() => {
+    supabaseAdminModule.supabaseAdmin = previousStorage;
+  });
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 5, g: 5, b: 200 } } })
+    .png()
+    .toBuffer();
+  const before = getErrorStats().errorsSinceBoot;
+  const res = await request(app)
+    .post('/api/team/41/avatar')
+    .set('Authorization', authed())
+    .attach('avatar', png, 'logo.png');
+  assert.equal(res.status, 503, JSON.stringify(res.body));
+  assert.deepEqual(res.body, {
+    code: 'INTERNAL_ERROR',
+    message: 'avatar storage is not configured on this server',
+    requestId: 'req-routes',
+  });
   assert.equal(getErrorStats().errorsSinceBoot - before, 1);
 });
