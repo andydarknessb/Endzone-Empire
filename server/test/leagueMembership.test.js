@@ -81,9 +81,9 @@ test('requireMember refuses missing ids without querying', async () => {
 test('MembershipError carries a reason only when given one', () => {
   const plain = new MembershipError(409, 'league is full');
   assert.equal(plain.statusCode, 409);
-  assert.equal('reason' in plain, false);
+  assert.equal('extras' in plain, false);
   const reasoned = new MembershipError(409, 'league draft already started', { reason: 'draft-started' });
-  assert.equal(reasoned.reason, 'draft-started');
+  assert.deepEqual(reasoned.extras, { reason: 'draft-started' });
 });
 
 /* ------------------------------------------------------------------ *
@@ -137,8 +137,8 @@ const refusal = (statusCode, message, reason) => (error) => {
   assert.ok(error instanceof MembershipError, `expected MembershipError, got ${error && error.constructor.name}: ${error && error.message}`);
   assert.equal(error.statusCode, statusCode);
   assert.equal(error.message, message);
-  if (reason) assert.equal(error.reason, reason);
-  else assert.equal('reason' in error, false, 'no reason on a per-manager refusal');
+  if (reason) assert.deepEqual(error.extras, { reason });
+  else assert.equal('extras' in error, false, 'no reason on a per-manager refusal');
   return true;
 };
 

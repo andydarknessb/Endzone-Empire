@@ -71,13 +71,6 @@ const ALLOWLIST = [
       'Two INVALID_REQUEST argument refusals on the pick routes plus the isDraftRefusal branch on pick correction. Out of #973 scope: the Draft room reads these through its own refusal path (#808), and moving the sentence out of `error` there is a Draft-island change, not a commissioner one.',
   },
   {
-    file: 'server/routes/league.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 2,
-    reason:
-      'LeagueSettingsError and the start-draft refusal, both `{ error: <sentence>, ...(error.code ? { code } : {}) }`. The conditional spread means the same route emits with and without a code, so converging it is a copy change across the league routes that #973 deliberately left alone.',
-  },
-  {
     file: 'server/routes/pickem.router.js',
     shape: SHAPES.CODE_BESIDE_ERROR,
     count: 2,
@@ -100,7 +93,6 @@ const CATCH_ALLOWLIST = [
   ['server/routes/auth.router.js', 5],
   ['server/routes/commissioner.router.js', 12],
   ['server/routes/draft.router.js', 17],
-  ['server/routes/league.router.js', 26],
   ['server/routes/notifications.router.js', 7],
   ['server/routes/pickem.router.js', 5],
   ['server/routes/player.router.js', 6],
