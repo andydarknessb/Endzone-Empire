@@ -92,13 +92,14 @@ test('GET mine: a DraftError 500 with a code answers that code and the one sente
 });
 
 test('POST correct-pick: a league id that is not a positive integer answers { code, message } with no error key', async (t) => {
-  createFakePool([pickemGate]).install(t);
+  const fake = createFakePool([pickemGate]).install(t);
   const res = await request(app)
     .post('/api/draft/league/0/correct-pick')
     .set('Authorization', authed())
     .send({ pickNumber: 3, reason: 'wrong team entered, correcting now' });
   assert.equal(res.status, 400, JSON.stringify(res.body));
   assert.deepEqual(res.body, { code: 'INVALID_REQUEST', message: 'league id must be a positive integer' });
+  fake.assertClean();
 });
 
 test('POST correct-pick: an invalid pickNumber answers { code, message } with no error key', async (t) => {
