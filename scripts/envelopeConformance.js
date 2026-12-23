@@ -91,6 +91,25 @@ const ALLOWLIST = [
   },
 ];
 
+// ADR 0032 amendment: a router's catch block that writes a response is a site the
+// error responder takes over. Counted per router file under server/routes, shrink-only.
+const CATCH_ALLOWLIST = [
+  ['server/routes/admin.router.js', 3],
+  ['server/routes/auth.router.js', 5],
+  ['server/routes/commissioner.router.js', 12],
+  ['server/routes/draft.router.js', 17],
+  ['server/routes/league.router.js', 26],
+  ['server/routes/notifications.router.js', 7],
+  ['server/routes/pickem.router.js', 5],
+  ['server/routes/player.router.js', 6],
+  ['server/routes/public.router.js', 7],
+  ['server/routes/scoring.router.js', 18],
+  ['server/routes/team.router.js', 13],
+  ['server/routes/trades.router.js', 9],
+  ['server/routes/user.router.js', 6],
+  ['server/routes/waivers.router.js', 7],
+].map(([file, count]) => ({ file, count, reason: 'converted to the error responder by a spec #3561 router ticket' }));
+
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
@@ -297,10 +316,73 @@ function compare(enumeration, allowlist) {
   return { ok: messages.length === 0, messages };
 }
 
+/** The catch blocks in one source that write a response: a call on `res`, or `res` passed to a call. */
+function countResponseCatches(source) {
+  const ast = parser.parse(source, { sourceType: 'script' });
+  let count = 0;
+  traverse(ast, {
+    CatchClause(catchPath) {
+      let writes = false;
+      catchPath.traverse({
+        CallExpression(callPath) {
+          const { callee, arguments: args } = callPath.node;
+          if (callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && callee.object.name === 'res') {
+            writes = true;
+          }
+          if (args.some((arg) => arg.type === 'Identifier' && arg.name === 'res')) writes = true;
+        },
+      });
+      if (writes) count += 1;
+    },
+  });
+  return count;
+}
+
+/** Per router file under server/routes, the number of response-writing catch blocks (files with none are absent). */
+function scanResponseCatches(rootDir) {
+  const counts = new Map();
+  const dir = path.resolve(rootDir, 'server/routes');
+  if (!fs.existsSync(dir)) return counts;
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!isSourceFile(name)) continue;
+    const count = countResponseCatches(fs.readFileSync(path.join(dir, name), 'utf8'));
+    if (count > 0) counts.set(toPosix(path.join('server/routes', name)), count);
+  }
+  return counts;
+}
+
+/** Compares the per-router catch counts against CATCH_ALLOWLIST, shrink-only in both directions. */
+function compareCatches(counts, allowlist) {
+  const allowed = new Map(allowlist.map((entry) => [entry.file, entry]));
+  const messages = [];
+  for (const [file, count] of [...counts.entries()].sort()) {
+    const entry = allowed.get(file);
+    if (!entry) {
+      messages.push(`NEW response-writing catch: ${file} has ${count} and is not on CATCH_ALLOWLIST`);
+    } else if (count > entry.count) {
+      messages.push(`GREW: ${file} is allowed ${entry.count} but has ${count}`);
+    } else if (count < entry.count) {
+      messages.push(
+        `STALE allowlist entry: ${file} is allowed ${entry.count} but ${count} remain; lower the count in CATCH_ALLOWLIST`
+      );
+    }
+  }
+  for (const entry of allowlist) {
+    if (counts.has(entry.file)) continue;
+    messages.push(`STALE allowlist entry: ${entry.file} is allowed ${entry.count} but none remain; delete it from CATCH_ALLOWLIST`);
+  }
+  return { ok: messages.length === 0, messages };
+}
+
 function runGuard(rootDir, allowlist = ALLOWLIST, scanDirs = SCAN_DIRS) {
   const enumeration = enumerateEmitters(rootDir, scanDirs);
   const result = compare(enumeration, allowlist);
-  return { ...result, ...enumeration };
+  const catches = compareCatches(scanResponseCatches(rootDir), CATCH_ALLOWLIST);
+  return {
+    ...enumeration,
+    ok: result.ok && catches.ok,
+    messages: [...result.messages, ...catches.messages],
+  };
 }
 
 function main() {
@@ -330,6 +412,7 @@ if (require.main === module) {
 
 module.exports = {
   ALLOWLIST,
+  CATCH_ALLOWLIST,
   SHAPES,
   SCAN_DIRS,
   DEFAULT_ROOT,
@@ -338,5 +421,8 @@ module.exports = {
   keyNames,
   enumerateEmitters,
   compare,
+  countResponseCatches,
+  scanResponseCatches,
+  compareCatches,
   runGuard,
 };
