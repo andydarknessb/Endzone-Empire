@@ -6,24 +6,22 @@ const privacy = require('../services/privacy.service');
 const clock = require('../modules/clock');
 const homeStatus = require('../services/homeStatus.service');
 const postgameCutscene = require('../services/postgameCutscene.service');
+// Loaded before the Router is created: it wires express-async-errors, so a rejected
+// async handler reaches the responder mounted last below (ADR 0032 amendment).
+const { handleUnhandledError } = require('../modules/errorHandler');
 
 const router = express.Router();
 
 // GET /api/user — current user's profile (from JWT)
 router.get('/', requireAuth, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT "id", "username", "email", "email_verified", "created_at"
-       FROM "users" WHERE "id" = $1 AND "deleted_at" IS NULL`,
-      [req.user.id]
-    );
-    if (!result.rows[0]) return res.status(404).json({ error: 'user not found' });
-    // Display hint only — every /api/admin route re-checks server-side
-    res.json({ ...result.rows[0], isPlatformAdmin: isPlatformAdmin(req.user.id) });
-  } catch (error) {
-    console.error('Error getting user:', error);
-    res.status(500).json({ error: 'internal server error' });
-  }
+  const result = await pool.query(
+    `SELECT "id", "username", "email", "email_verified", "created_at"
+     FROM "users" WHERE "id" = $1 AND "deleted_at" IS NULL`,
+    [req.user.id]
+  );
+  if (!result.rows[0]) return res.status(404).json({ error: 'user not found' });
+  // Display hint only — every /api/admin route re-checks server-side
+  res.json({ ...result.rows[0], isPlatformAdmin: isPlatformAdmin(req.user.id) });
 });
 
 // GET /api/user/action-items?tz=America/Chicago — the caller's Home to-do
@@ -39,12 +37,7 @@ router.get('/action-items', requireAuth, async (req, res) => {
   if (!homeStatus.isValidTimeZone(tz)) {
     return res.status(400).json({ error: 'tz must be a valid IANA time zone' });
   }
-  try {
-    res.json(await homeStatus.actionItems(pool, { userId: req.user.id, now: clock.now(), tz }));
-  } catch (error) {
-    console.error('Error building action items:', error);
-    res.status(500).json({ error: 'failed to build action items' });
-  }
+  res.json(await homeStatus.actionItems(pool, { userId: req.user.id, now: clock.now(), tz }));
 });
 
 // GET /api/user/postgame-cutscenes — the caller's due Postgame cutscenes
@@ -53,18 +46,13 @@ router.get('/action-items', requireAuth, async (req, res) => {
 // `?matchupId=` (a Playoff result push tap, #3512) names the one Matchup that
 // plays even when seen; a non-number names none (NaN matches nothing).
 router.get('/postgame-cutscenes', requireAuth, async (req, res) => {
-  try {
-    const cutscenes = await postgameCutscene.listDue({
-      userId: req.user.id,
-      now: clock.now(),
-      db: pool,
-      focusMatchupId: Number(req.query.matchupId),
-    });
-    res.json({ cutscenes });
-  } catch (error) {
-    console.error('Error listing postgame cutscenes:', error);
-    res.status(500).json({ error: 'failed to list postgame cutscenes' });
-  }
+  const cutscenes = await postgameCutscene.listDue({
+    userId: req.user.id,
+    now: clock.now(),
+    db: pool,
+    focusMatchupId: Number(req.query.matchupId),
+  });
+  res.json({ cutscenes });
 });
 
 // POST /api/user/postgame-cutscenes/:matchupId/seen — record that the caller
@@ -76,14 +64,9 @@ router.post('/postgame-cutscenes/:matchupId/seen', requireAuth, async (req, res)
   if (!/^[1-9]\d{0,9}$/.test(matchupId) || Number(matchupId) > 2147483647) {
     return res.status(400).json({ error: 'matchupId must be a positive integer' });
   }
-  try {
-    const stored = await postgameCutscene.markSeen({ userId: req.user.id, matchupId: Number(matchupId), db: pool });
-    if (!stored) return res.status(404).json({ error: 'matchup not found' });
-    return res.status(204).end();
-  } catch (error) {
-    console.error('Error marking postgame cutscene seen:', error);
-    return res.status(500).json({ error: 'failed to mark postgame cutscene seen' });
-  }
+  const stored = await postgameCutscene.markSeen({ userId: req.user.id, matchupId: Number(matchupId), db: pool });
+  if (!stored) return res.status(404).json({ error: 'matchup not found' });
+  return res.status(204).end();
 });
 
 router.get('/export', requireAuth, async (req, res) => {
@@ -139,5 +122,7 @@ router.delete(
     }
   }
 );
+
+router.use(handleUnhandledError);
 
 module.exports = router;
