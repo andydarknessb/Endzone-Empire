@@ -34,39 +34,43 @@ app.use('/api/draft', require('../routes/draft.router'));
 
 const pickemGate = [/SELECT "pickem_only" FROM "leagues"/, () => ({ rows: [{ pickem_only: false }] })];
 
-test('PUT queue: an unknown player (SQLSTATE 23503) still answers its 400 sentence', async (t) => {
-  createFakePool([
+// The queue replace runs in one transaction: DELETE the slate, then INSERT the
+// new one. A refusal or fault must leave it uncommitted and rolled back once.
+function queueWrite(insertError) {
+  return createFakePool([
     pickemGate,
     [select('teams'), () => ({ rows: [{ id: 11 }] })],
     [remove('draft_queue'), () => ({ rows: [], rowCount: 0 })],
     [insert('draft_queue'), () => {
-      throw Object.assign(new Error('insert or update violates foreign key constraint'), { code: '23503' });
+      throw insertError;
     }],
-  ]).install(t);
-  const res = await request(app)
-    .put('/api/draft/queue')
-    .set('Authorization', authed())
-    .send({ leagueId: 3, playerIds: [100] });
+  ]);
+}
+
+const putQueue = () => request(app)
+  .put('/api/draft/queue')
+  .set('Authorization', authed())
+  .send({ leagueId: 3, playerIds: [100] });
+
+test('PUT queue: an unknown player (SQLSTATE 23503) still answers its 400 sentence', async (t) => {
+  const fake = queueWrite(Object.assign(new Error('insert or update violates foreign key constraint'), { code: '23503' })).install(t);
+  const res = await putQueue();
   assert.equal(res.status, 400, JSON.stringify(res.body));
   assert.deepEqual(res.body, { error: 'unknown player in queue' });
+  assert.equal(fake.matching(/^COMMIT$/).length, 0, 'the queue replace did not commit');
+  assert.equal(fake.matching(/^ROLLBACK$/).length, 1, 'the transaction rolled back once');
+  fake.assertClean();
 });
 
 test('PUT queue: a plain fault answers the responder 500 with its request id, not the route sentence', async (t) => {
   t.mock.method(logger, 'error', () => {});
-  createFakePool([
-    pickemGate,
-    [select('teams'), () => ({ rows: [{ id: 11 }] })],
-    [remove('draft_queue'), () => ({ rows: [], rowCount: 0 })],
-    [insert('draft_queue'), () => {
-      throw new Error('connection to db.internal refused');
-    }],
-  ]).install(t);
-  const res = await request(app)
-    .put('/api/draft/queue')
-    .set('Authorization', authed())
-    .send({ leagueId: 3, playerIds: [100] });
+  const fake = queueWrite(new Error('connection to db.internal refused')).install(t);
+  const res = await putQueue();
   assert.equal(res.status, 500, JSON.stringify(res.body));
   assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-draft' });
+  assert.equal(fake.matching(/^COMMIT$/).length, 0, 'the queue replace did not commit');
+  assert.equal(fake.matching(/^ROLLBACK$/).length, 1, 'the transaction rolled back once');
+  fake.assertClean();
 });
 
 test('GET mine: a DraftError 500 with a code answers that code and the one sentence; its message stays out of the body', async (t) => {
@@ -85,6 +89,16 @@ test('GET mine: a DraftError 500 with a code answers that code and the one sente
     requestId: 'req-draft',
   });
   assert.equal(JSON.stringify(res.body).includes(internal), false);
+});
+
+test('POST correct-pick: a league id that is not a positive integer answers { code, message } with no error key', async (t) => {
+  createFakePool([pickemGate]).install(t);
+  const res = await request(app)
+    .post('/api/draft/league/0/correct-pick')
+    .set('Authorization', authed())
+    .send({ pickNumber: 3, reason: 'wrong team entered, correcting now' });
+  assert.equal(res.status, 400, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { code: 'INVALID_REQUEST', message: 'league id must be a positive integer' });
 });
 
 test('POST correct-pick: an invalid pickNumber answers { code, message } with no error key', async (t) => {
