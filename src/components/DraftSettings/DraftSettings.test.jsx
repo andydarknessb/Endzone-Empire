@@ -488,15 +488,14 @@ test('saving keeper settings preserves and continues guarding unsaved assignment
 
 // #969: Draft settings reads its refusals through readHttpFailure; its private
 // `errorMessage` helper (a twelfth hand-rolled spelling) is deleted. The
-// envelope below is shape (b) - `error` holds the machine CODE, the sentence
-// rides in `message` - which the deleted helper read backwards, putting
-// DRAFT_NOT_READY in the dialog where the sentence belongs.
+// envelope below carries the machine CODE in `code` and the sentence in
+// `message`. The dialog shows the sentence and never the code.
 test('a start refusal carrying a code beside a message shows the message, not the code', async () => {
   mockData();
   apiClient.post.mockRejectedValueOnce({
     response: {
       status: 409,
-      data: { error: 'DRAFT_NOT_READY', message: 'Every team must be ready.' },
+      data: { code: 'DRAFT_NOT_READY', message: 'Every team must be ready.' },
     },
   });
   renderSettings();

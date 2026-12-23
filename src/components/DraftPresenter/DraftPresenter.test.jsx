@@ -231,7 +231,7 @@ test('the presenter link carries no Draft assistant: no panel, no toggle, no ban
 });
 
 // #969: the presenter reads its load failure through readHttpFailure. The
-// envelope below is shape (c) - `code`, `message` and a requestId, with no
+// envelope below carries `code`, `message` and a requestId, with no
 // `error` key at all, which is what the global express error handler and the
 // rate limiter emit. The old hand-rolled `error?.response?.data?.error` found
 // nothing there and fell through to the generic fallback, discarding the only

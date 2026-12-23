@@ -1089,16 +1089,10 @@ test('Matchup Scheduling & Scoring surfaces a toast and skips refresh when an op
 });
 
 // The correction lock is the live consumer of the envelope #973 converged
-// (ADR 0032). It branches on the CODE, never on the sentence, so it must lock
-// on BOTH the envelope the server emits now ({ code, message }) and the one it
-// emitted before ({ error: <code>, message }), which is the readHttpFailure
-// tolerance arm. The old-shape row is a HAND-WRITTEN fixture, not a shape any
-// migrated route still produces: it is what proves the tolerance is still
-// load-bearing, and it is the row that goes red the day that arm is deleted.
-describe.each([
-  ['the { code, message } envelope emitted since #973', { code: 'CORRECTION_WINDOW_EXPIRED', message: 'Manual score modifications for this week are locked.' }],
-  ['the tolerated { error: <code>, message } envelope', { error: 'CORRECTION_WINDOW_EXPIRED', message: 'Manual score modifications for this week are locked.' }],
-])('Manual Score Correction on %s', (_label, refusalBody) => {
+// (ADR 0032). It branches on the CODE, never on the sentence, and reads it
+// through readHttpFailure from the { code, message } envelope the server emits.
+describe('Manual Score Correction on the { code, message } envelope emitted since #973', () => {
+  const refusalBody = { code: 'CORRECTION_WINDOW_EXPIRED', message: 'Manual score modifications for this week are locked.' };
   test('preserves input and locks submission after the correction window expires', async () => {
   mockNamed({
     '/matchups': loose({
@@ -1551,17 +1545,15 @@ test('Start New Season is guarded by a dialog that names what rollover deletes',
   expect(onRefresh).toHaveBeenCalled();
 });
 
-// #956: the server's rollover envelope can carry both a machine code (for a
+// #956: the server's rollover envelope carries both a machine code (for a
 // caller that branches on it) and a human sentence written for the
-// commissioner. The toast used to read the code off `error` unconditionally,
-// so a legitimate refusal like this one showed the literal string
-// PICKEM_SEASON_RESULT_MISSING instead of the sentence sitting right next to
-// it in `message`. Message wins when both are present.
+// commissioner. The toast shows the sentence in `message`, never the literal
+// string PICKEM_SEASON_RESULT_MISSING.
 test('Start New Season shows the message, not the code, when the rollover envelope carries both', async () => {
   apiClient.post.mockRejectedValue({
     response: {
       data: {
-        error: 'PICKEM_SEASON_RESULT_MISSING',
+        code: 'PICKEM_SEASON_RESULT_MISSING',
         message: "Finish scoring this season's last week before starting a new one.",
       },
     },

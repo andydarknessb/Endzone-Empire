@@ -1058,7 +1058,7 @@ test('a failed analysis shows its sentence inside the card and the button comes 
 });
 
 // #970: the trade centre reads its load failure through readHttpFailure. This
-// envelope is shape (c) - `code`, `message` and a requestId, with no `error`
+// envelope carries `code`, `message` and a requestId, with no `error`
 // key at all - which the global express error handler and the rate limiter
 // emit. The old hand-rolled `err.response?.data?.error` found nothing there
 // and fell through to axios's own generic `err.message` ("Request failed with
