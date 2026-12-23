@@ -171,11 +171,12 @@ test('a symbol keeps its redacted description and a function its name, not the r
 
   const options = Sentry.init.mock.calls[0][0];
   const result = options.beforeBreadcrumb({
-    data: { sym: Symbol('/present/PLANTED-TOKEN/x'), fn: function handler() {} },
+    data: { sym: Symbol('/present/PLANTED-TOKEN/x'), fn: function handler() {}, anon: [function () {}] },
   });
 
   expect(result.data.sym).toBe('Symbol(/present/:token/x)');
   expect(result.data.fn).toBe('[Function: handler]');
+  expect(result.data.anon[0]).toBe('[Function: anonymous]');
 });
 
 test('a densely cross-linked graph is cut by a per-event budget, so the event still arrives in time (#3597)', async () => {
