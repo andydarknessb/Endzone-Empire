@@ -3,10 +3,11 @@ process.env.SENTRY_DSN = 'https://public@example.test/1';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-// Before the SDK initialises, as server.js loads it: that order decides which Sentry path captures a route error.
+// Before the SDK initialises, as server.js loads it.
 const express = require('express');
 const realSentry = require('@sentry/node');
 const sentryModule = require('../modules/sentry');
+const { handleUnhandledError } = require('../modules/errorHandler');
 
 // Every envelope the real SDK would have sent, recorded instead of posted.
 const captured = [];
@@ -42,8 +43,7 @@ test('no planted secret reaches a Sentry envelope', async (t) => {
   app.post('/ok', (req, res) => res.json({ ok: true }));
   app.get('/api/draft/board/:token', (req, res) => res.json({ ok: true }));
   app.get('/api/draft/board/:token/activity', () => { throw new Error('envelope test boom'); });
-  sentryModule.setupSentryErrorHandler(app);
-  app.use((err, req, res, next) => res.status(500).json({ error: 'x' }));
+  app.use(handleUnhandledError);
 
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

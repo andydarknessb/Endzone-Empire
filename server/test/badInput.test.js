@@ -58,7 +58,7 @@ test('a non-integer id (SQLSTATE 22P02) reaching the global handler answers 400'
 test('an unrelated error still answers 500 without its detail', () => {
   const res = answerGlobalError(new Error('connection to db.internal refused'));
   assert.equal(res.statusCode, 500);
-  assert.equal(res.body.message, 'Internal server error');
+  assert.equal(res.body.message, 'Something went wrong. Try again.');
 });
 
 // Without the fix the route's async handler throws before its try, and nothing

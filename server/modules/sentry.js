@@ -29,6 +29,8 @@ function initSentry(injectedClient) {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.NODE_ENV,
       release: process.env.RENDER_GIT_COMMIT || process.env.APP_RELEASE,
+      // The SDK's default Express capture gates on >= 500 and would report a LeagueBusyError; the responder's captureError is the one report (ADR 0032, #3573).
+      integrations: [require('@sentry/node').expressIntegration({ shouldHandleError: false })],
       // Every dataCollection default is on (#3558): bodies, cookies, headers, query values and the client IP all ship unless turned off here.
       // No key covers URL paths or the user agent on spans; the presenter token in a path is redacted by the hooks below (#3566).
       // genAI: @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
@@ -49,12 +51,6 @@ function initSentry(injectedClient) {
     logger.error({ err: error }, 'sentry initialization failed');
     sentry = null;
     if (process.env.NODE_ENV === 'production') throw error;
-  }
-}
-
-function setupSentryErrorHandler(app) {
-  if (sentry && app && typeof sentry.setupExpressErrorHandler === 'function') {
-    sentry.setupExpressErrorHandler(app);
   }
 }
 
@@ -114,5 +110,4 @@ module.exports = {
   flushSentry,
   getErrorStats,
   initSentry,
-  setupSentryErrorHandler,
 };

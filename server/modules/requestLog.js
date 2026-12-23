@@ -78,4 +78,4 @@ function requestLogMiddleware(req, res, next) {
   next();
 }
 
-module.exports = { requestLogMiddleware, formatLine, shouldLog, redactPresenterToken };
+module.exports = { requestLogMiddleware, formatLine, shouldLog, loggedPath, redactPresenterToken };
