@@ -464,7 +464,7 @@ test('only one middleware in the tree answers a request rather than passing it o
   // where the path pin will not look.
   //
   // "Answers" is read as "does not declare a `next` parameter, so it cannot
-  // call one" - see canContinue. That is one-directional: the 34 layers not
+  // call one" - see canContinue. That is one-directional: the 38 layers not
   // listed here all COULD hand the request on, which is not the same as
   // proving they do. `requireAuth` is itself an example of one that answers
   // sometimes, and that is the residue this pin does not cover: a

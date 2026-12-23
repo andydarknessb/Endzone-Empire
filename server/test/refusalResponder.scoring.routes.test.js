@@ -45,7 +45,7 @@ test('a scoring route whose module throws a plain Error answers 500 INTERNAL_ERR
     [/^SELECT 1 FROM "leagues"/, () => ({ rows: [{ '?column?': 1 }] })],
   ]).install(t);
   t.mock.method(settleSvc, 'unsettledMatchupCount', async () => 0);
-  t.mock.method(settleSvc, 'settleWeek', async () => {
+  const settleWeek = t.mock.method(settleSvc, 'settleWeek', async () => {
     throw new Error('connection to db.internal refused');
   });
   const before = getErrorStats().errorsSinceBoot;
@@ -53,6 +53,7 @@ test('a scoring route whose module throws a plain Error answers 500 INTERNAL_ERR
     .post('/api/scoring/league/1/advance-week')
     .set('Authorization', authed())
     .send({ week: 3 });
+  assert.equal(settleWeek.mock.callCount(), 1, 'the route reached settleWeek once');
   assert.equal(res.status, 500, JSON.stringify(res.body));
   assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-scoring' });
   assert.equal(getErrorStats().errorsSinceBoot - before, 1);
