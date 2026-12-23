@@ -73,12 +73,12 @@ const authed = `Bearer ${signToken({ id: USER, username: 'commish' })}`;
 const CODE = 'PICKEM_SEASON_RESULT_MISSING';
 const SENTENCE = "Pick'em season result is missing for league 5, season 2026";
 
-/** A refusal shaped like the ones the services actually throw. */
+/** A refusal shaped like the ones the services actually throw: its extra body fields ride in `extras`. */
 function codedRefusal({ statusCode = 409, code = CODE, message = SENTENCE, extra = {} } = {}) {
   const error = new Error(message);
   error.statusCode = statusCode;
   error.code = code;
-  Object.assign(error, extra);
+  error.extras = extra;
   return error;
 }
 

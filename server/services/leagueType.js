@@ -100,11 +100,7 @@ function requireFantasyLeague({ param = 'id', from = 'params', writesOnly = true
     try {
       await assertFantasyLeague(pool, Number(raw));
     } catch (error) {
-      if (error instanceof PickemOnlyLeagueError) {
-        return res.status(error.statusCode).json({ error: error.message, code: error.code });
-      }
-      console.error('league type check failed', error);
-      return res.status(500).json({ error: 'failed to check league type' });
+      return next(error);
     }
     return next();
   };

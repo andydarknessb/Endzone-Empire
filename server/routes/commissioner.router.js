@@ -1,5 +1,8 @@
+// Loaded before the Router is created: express-async-errors then forwards a rejected
+// async handler to the responder mounted last below (ADR 0032 amendment).
 const express = require('express');
 const { requireAuth } = require('../modules/auth');
+const { handleUnhandledError } = require('../modules/errorHandler');
 const commissioner = require('../services/commissioner.service');
 const { requireFantasyLeague } = require('../services/leagueType');
 
@@ -16,29 +19,6 @@ function intOrNull(value) {
   return /^\d+$/.test(String(value)) ? Number(value) : null;
 }
 
-// Refusal envelope (#973, ADR 0032): a coded refusal emits the code in its
-// own `code` field and the sentence a commissioner reads in `message`. It
-// used to put the code in `error` and the sentence in `message`, so any
-// client showing `error` as prose showed an internal identifier. A refusal
-// with no code keeps emitting the sentence in `error`; that shape carries no
-// code and is not part of the convergence.
-function handle(res, error, fallback) {
-  if (error.statusCode) {
-    return res.status(error.statusCode).json(
-      error.code
-        ? {
-            code: error.code,
-            message: error.message,
-            ...(error.leagueId != null ? { leagueId: error.leagueId } : {}),
-            ...(error.season != null ? { season: error.season } : {}),
-          }
-        : { error: error.message }
-    );
-  }
-  console.error(fallback, error);
-  return res.status(500).json({ error: fallback });
-}
-
 // DELETE /api/commissioner/league/:id/teams/:teamId — remove a team
 router.delete('/league/:id/teams/:teamId', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
@@ -46,11 +26,7 @@ router.delete('/league/:id/teams/:teamId', async (req, res) => {
   if (!leagueId || !teamId) {
     return res.status(400).json({ error: 'league id and team id must be positive integers' });
   }
-  try {
-    res.json(await commissioner.removeTeam({ leagueId, userId: req.user.id, teamId }));
-  } catch (error) {
-    handle(res, error, 'failed to remove team');
-  }
+  res.json(await commissioner.removeTeam({ leagueId, userId: req.user.id, teamId }));
 });
 
 // POST /api/commissioner/league/:id/teams/:teamId/ban — Remove & ban. Deletes
@@ -62,22 +38,14 @@ router.post('/league/:id/teams/:teamId/ban', async (req, res) => {
   if (!leagueId || !teamId) {
     return res.status(400).json({ error: 'league id and team id must be positive integers' });
   }
-  try {
-    res.json(await commissioner.banTeam({ leagueId, userId: req.user.id, teamId }));
-  } catch (error) {
-    handle(res, error, 'failed to ban team');
-  }
+  res.json(await commissioner.banTeam({ leagueId, userId: req.user.id, teamId }));
 });
 
 // GET /api/commissioner/league/:id/bans — the league's bans, by Team name
 router.get('/league/:id/bans', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    res.json(await commissioner.listBans({ leagueId, userId: req.user.id }));
-  } catch (error) {
-    handle(res, error, 'failed to fetch bans');
-  }
+  res.json(await commissioner.listBans({ leagueId, userId: req.user.id }));
 });
 
 // DELETE /api/commissioner/league/:id/bans/:banId — lift a ban
@@ -87,11 +55,7 @@ router.delete('/league/:id/bans/:banId', async (req, res) => {
   if (!leagueId || !banId) {
     return res.status(400).json({ error: 'league id and ban id must be positive integers' });
   }
-  try {
-    res.json(await commissioner.unban({ leagueId, userId: req.user.id, banId }));
-  } catch (error) {
-    handle(res, error, 'failed to lift ban');
-  }
+  res.json(await commissioner.unban({ leagueId, userId: req.user.id, banId }));
 });
 
 // PUT /api/commissioner/league/:id/teams/:teamId/lineup — force-set a lineup
@@ -106,11 +70,7 @@ router.put('/league/:id/teams/:teamId/lineup', fantasyOnly, async (req, res) => 
   if (week !== undefined && (!Number.isInteger(week) || week < 1)) {
     return res.status(400).json({ error: 'week must be a positive integer' });
   }
-  try {
-    res.json(await commissioner.forceSetLineup({ leagueId, userId: req.user.id, teamId, week, moves }));
-  } catch (error) {
-    handle(res, error, 'failed to set lineup');
-  }
+  res.json(await commissioner.forceSetLineup({ leagueId, userId: req.user.id, teamId, week, moves }));
 });
 
 // PUT /api/commissioner/league/:id/matchups/:matchupId — adjust scores
@@ -126,17 +86,13 @@ router.put('/league/:id/matchups/:matchupId', fantasyOnly, async (req, res) => {
   if (!validScore(homeScore) || !validScore(awayScore)) {
     return res.status(400).json({ error: 'homeScore and awayScore must be numbers between 0 and 1000' });
   }
-  try {
-    res.json(await commissioner.adjustMatchupScore({
-      leagueId,
-      userId: req.user.id,
-      matchupId,
-      homeScore: Number(homeScore),
-      awayScore: Number(awayScore),
-    }));
-  } catch (error) {
-    handle(res, error, 'failed to adjust score');
-  }
+  res.json(await commissioner.adjustMatchupScore({
+    leagueId,
+    userId: req.user.id,
+    matchupId,
+    homeScore: Number(homeScore),
+    awayScore: Number(awayScore),
+  }));
 });
 
 // PUT /api/commissioner/league/:id/transactions-lock — { locked: true|false }
@@ -147,22 +103,14 @@ router.put('/league/:id/transactions-lock', fantasyOnly, async (req, res) => {
   if (typeof locked !== 'boolean') {
     return res.status(400).json({ error: 'locked (boolean) is required' });
   }
-  try {
-    res.json(await commissioner.setTransactionsLocked({ leagueId, userId: req.user.id, locked }));
-  } catch (error) {
-    handle(res, error, 'failed to update transaction lock');
-  }
+  res.json(await commissioner.setTransactionsLocked({ leagueId, userId: req.user.id, locked }));
 });
 
 // POST /api/commissioner/league/:id/rollover — archive season and reset
 router.post('/league/:id/rollover', async (req, res) => {
   const leagueId = intOrNull(req.params.id);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    res.json(await commissioner.rolloverSeason({ leagueId, userId: req.user.id }));
-  } catch (error) {
-    handle(res, error, 'failed to roll over season');
-  }
+  res.json(await commissioner.rolloverSeason({ leagueId, userId: req.user.id }));
 });
 
 // PUT /api/commissioner/league/:id/teams/:teamId/lock — { locked: true|false }
@@ -176,11 +124,7 @@ router.put('/league/:id/teams/:teamId/lock', fantasyOnly, async (req, res) => {
   if (typeof locked !== 'boolean') {
     return res.status(400).json({ error: 'locked (boolean) is required' });
   }
-  try {
-    res.json(await commissioner.setTeamLocked({ leagueId, userId: req.user.id, teamId, locked }));
-  } catch (error) {
-    handle(res, error, 'failed to update team lock');
-  }
+  res.json(await commissioner.setTeamLocked({ leagueId, userId: req.user.id, teamId, locked }));
 });
 
 // PUT /api/commissioner/league/:id/teams/:teamId/faab — { faabRemaining }
@@ -194,11 +138,7 @@ router.put('/league/:id/teams/:teamId/faab', fantasyOnly, async (req, res) => {
   if (!Number.isInteger(faabRemaining) || faabRemaining < 0 || faabRemaining > 1000) {
     return res.status(400).json({ error: 'faabRemaining must be an integer between 0 and 1000' });
   }
-  try {
-    res.json(await commissioner.setTeamFaab({ leagueId, userId: req.user.id, teamId, faabRemaining }));
-  } catch (error) {
-    handle(res, error, 'failed to update FAAB budget');
-  }
+  res.json(await commissioner.setTeamFaab({ leagueId, userId: req.user.id, teamId, faabRemaining }));
 });
 
 // POST /api/commissioner/league/:id/force-transaction — { teamId, action: 'add'|'drop', playerId }
@@ -215,12 +155,8 @@ router.post('/league/:id/force-transaction', fantasyOnly, async (req, res) => {
   if (!Number.isInteger(playerId) || playerId < 1) {
     return res.status(400).json({ error: 'playerId (integer) is required' });
   }
-  try {
-    const outcome = await commissioner.forceTransaction({ leagueId, userId: req.user.id, teamId, action, playerId });
-    res.json(outcome);
-  } catch (error) {
-    handle(res, error, 'failed to force transaction');
-  }
+  const outcome = await commissioner.forceTransaction({ leagueId, userId: req.user.id, teamId, action, playerId });
+  res.json(outcome);
 });
 
 // DELETE /api/commissioner/league/:id/teams/:teamId/avatar — moderation
@@ -231,11 +167,9 @@ router.delete('/league/:id/teams/:teamId/avatar', async (req, res) => {
   if (!leagueId || !teamId) {
     return res.status(400).json({ error: 'league id and team id must be positive integers' });
   }
-  try {
-    res.json(await commissioner.removeTeamAvatar({ leagueId, userId: req.user.id, teamId }));
-  } catch (error) {
-    handle(res, error, 'failed to remove team avatar');
-  }
+  res.json(await commissioner.removeTeamAvatar({ leagueId, userId: req.user.id, teamId }));
 });
+
+router.use(handleUnhandledError);
 
 module.exports = router;

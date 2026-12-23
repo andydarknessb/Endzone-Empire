@@ -438,9 +438,9 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   // forces at what was added.
   const layers = terminalMiddleware(app);
   const routerLevel = layers.filter((row) => row.level === 'router');
-  assert.equal(layers.length, 41, 'terminal middlewares in the whole tree');
-  assert.equal(routerLevel.length, 21, 'of which sit inside a router');
-  assert.equal(routerLevel.filter((row) => row.rooted).length, 19, 'of which own no path');
+  assert.equal(layers.length, 43, 'terminal middlewares in the whole tree');
+  assert.equal(routerLevel.length, 23, 'of which sit inside a router');
+  assert.equal(routerLevel.filter((row) => row.rooted).length, 21, 'of which own no path');
 
   assert.deepEqual(pathMounts(app), [
     '<anonymous> /api',                       // Cache-Control: private, no-store

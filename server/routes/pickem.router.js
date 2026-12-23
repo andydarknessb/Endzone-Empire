@@ -1,6 +1,9 @@
+// Loaded before the Router is created: express-async-errors then forwards a rejected
+// async handler to the responder mounted last below (ADR 0032 amendment).
 const express = require('express');
 const pool = require('../modules/pool');
 const { requireAuth } = require('../modules/auth');
+const { handleUnhandledError } = require('../modules/errorHandler');
 const { isLeagueCommissioner } = require('../services/leagueRole.service');
 const { requireMember } = require('../services/leagueMembership.service');
 const pickem = require('../services/pickem.service');
@@ -11,9 +14,9 @@ const pickem = require('../services/pickem.service');
  * co-commissioner has the same powers as the owner (never a raw owner_id
  * compare).
  *
- * Error responses carry a machine-readable `code` alongside `error`, and the
- * lock/validation failures also carry `gameKeys` so the board can highlight
- * exactly which rows the server refused.
+ * A coded refusal answers { code, message } and its extras: the lock and
+ * validation failures carry `gameKeys` so the board can highlight exactly which
+ * rows the server refused.
  */
 const router = express.Router();
 router.use(requireAuth);
@@ -24,32 +27,16 @@ function intParam(value) {
   return /^\d+$/.test(String(value)) ? Number(value) : null;
 }
 
-function fail(res, error, fallback) {
-  if (error && error.statusCode) {
-    return res.status(error.statusCode).json({
-      error: error.message,
-      code: error.code,
-      ...(error.details || {}),
-    });
-  }
-  console.error(fallback, error);
-  return res.status(500).json({ error: fallback });
-}
-
 // GET /api/pickem/league/:leagueId/settings — is Pick'em on, and how does it score?
 router.get('/league/:leagueId/settings', async (req, res) => {
   const leagueId = intParam(req.params.leagueId);
   if (!leagueId) return res.status(400).json({ error: 'league id must be a positive integer' });
-  try {
-    await requireMember(pool, { leagueId, userId: req.user.id });
-    const [settings, isCommissioner] = await Promise.all([
-      pickem.getSettings(leagueId),
-      isLeagueCommissioner(pool, leagueId, req.user.id),
-    ]);
-    res.json({ ...settings, isCommissioner });
-  } catch (error) {
-    fail(res, error, "failed to load Pick'em settings");
-  }
+  await requireMember(pool, { leagueId, userId: req.user.id });
+  const [settings, isCommissioner] = await Promise.all([
+    pickem.getSettings(leagueId),
+    isLeagueCommissioner(pool, leagueId, req.user.id),
+  ]);
+  res.json({ ...settings, isCommissioner });
 });
 
 // PUT /api/pickem/league/:leagueId/settings — commissioner turns it on/off, picks a mode
@@ -60,16 +47,12 @@ router.put('/league/:leagueId/settings', async (req, res) => {
   if (enabled !== undefined && typeof enabled !== 'boolean') {
     return res.status(400).json({ error: 'enabled must be a boolean' });
   }
-  try {
-    await requireMember(pool, { leagueId, userId: req.user.id });
-    if (!(await isLeagueCommissioner(pool, leagueId, req.user.id))) {
-      return res.status(403).json({ error: "only the commissioner can change Pick'em settings" });
-    }
-    const settings = await pickem.putSettings({ leagueId, enabled, mode });
-    res.json({ ...settings, isCommissioner: true });
-  } catch (error) {
-    fail(res, error, "failed to save Pick'em settings");
+  await requireMember(pool, { leagueId, userId: req.user.id });
+  if (!(await isLeagueCommissioner(pool, leagueId, req.user.id))) {
+    return res.status(403).json({ error: "only the commissioner can change Pick'em settings" });
   }
+  const settings = await pickem.putSettings({ leagueId, enabled, mode });
+  res.json({ ...settings, isCommissioner: true });
 });
 
 // GET /api/pickem/league/:leagueId/week/:week — the slate, my picks, and
@@ -111,29 +94,25 @@ router.get('/league/:leagueId/week/:week', async (req, res) => {
   if (!week || week > REG_SEASON_WEEKS) {
     return res.status(400).json({ error: `week must be between 1 and ${REG_SEASON_WEEKS}` });
   }
-  try {
-    const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
-    const settings = await pickem.getSettings(leagueId);
-    if (!settings.enabled) {
-      return res.status(403).json({
-        error: "Pick'em is not enabled for this league",
-        code: 'PICKEM_DISABLED',
-      });
-    }
-    const league = await pickem.loadLeague(pool, leagueId);
-    const view = await pickem.getWeekView({
-      leagueId,
-      userId: req.user.id,
-      season: league.current_season,
-      week,
-      mode: settings.mode,
+  const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
+  const settings = await pickem.getSettings(leagueId);
+  if (!settings.enabled) {
+    return res.status(403).json({
+      code: 'PICKEM_DISABLED',
+      message: "Pick'em is not enabled for this league",
     });
-    // viewerTeamId answers "which of these participants is me" without any
-    // consumer holding another manager's account ID (#112, parent #108).
-    res.json({ ...view, viewerTeamId: viewerTeam.id });
-  } catch (error) {
-    fail(res, error, "failed to load the Pick'em week");
   }
+  const league = await pickem.loadLeague(pool, leagueId);
+  const view = await pickem.getWeekView({
+    leagueId,
+    userId: req.user.id,
+    season: league.current_season,
+    week,
+    mode: settings.mode,
+  });
+  // viewerTeamId answers "which of these participants is me" without any
+  // consumer holding another manager's account ID (#112, parent #108).
+  res.json({ ...view, viewerTeamId: viewerTeam.id });
 });
 
 // PUT /api/pickem/league/:leagueId/week/:week/picks — all-or-nothing save of one or more picks (pickedTeam null clears a pick)
@@ -146,20 +125,16 @@ router.put('/league/:leagueId/week/:week/picks', async (req, res) => {
   }
   const picks = req.body && req.body.picks;
   if (!Array.isArray(picks)) return res.status(400).json({ error: 'picks must be an array' });
-  try {
-    await requireMember(pool, { leagueId, userId: req.user.id });
-    const league = await pickem.loadLeague(pool, leagueId);
-    const result = await pickem.upsertPicks({
-      leagueId,
-      userId: req.user.id,
-      season: league.current_season,
-      week,
-      picks,
-    });
-    res.json(result);
-  } catch (error) {
-    fail(res, error, 'failed to save picks');
-  }
+  await requireMember(pool, { leagueId, userId: req.user.id });
+  const league = await pickem.loadLeague(pool, leagueId);
+  const result = await pickem.upsertPicks({
+    leagueId,
+    userId: req.user.id,
+    season: league.current_season,
+    week,
+    picks,
+  });
+  res.json(result);
 });
 
 // GET /api/pickem/league/:leagueId/standings?season= — season leaderboard.
@@ -172,35 +147,33 @@ router.get('/league/:leagueId/standings', async (req, res) => {
   if (req.query.season !== undefined && !requestedSeason) {
     return res.status(400).json({ error: 'season must be a positive integer' });
   }
-  try {
-    const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
-    const league = await pickem.loadLeague(pool, leagueId);
-    const season = requestedSeason || league.current_season;
-    // previousRank only makes sense against the league's OWN current week — a
-    // request for a past season is already fully played, so it is computed
-    // against no week and comes back null on every row (below), rather than
-    // measured against the wrong season's clock.
-    const currentWeek = season === league.current_season ? league.current_week : null;
-    const { standings, ...meta } = await pickem.getStandings({ leagueId, season, currentWeek });
-    // getStandings carries `userId` on each row as the scoring join key, read
-    // by internal callers (e.g. season completion). It is account identity, so
-    // a member-facing standings row names the manager by Team identity only:
-    // strip userId here, at serialization (#343, #115). The viewer knows their
-    // own row from `viewerTeamId`. previousRank is added here too, defaulted
-    // to null: loadStandings only computes it for a real currentWeek, so a
-    // past-season request (currentWeek null, above) reaches here with no such
-    // key on the row — every member-facing standings row still promises the
-    // field (see the route comment above).
-    const sharedStandings = standings.map((row) => {
-      const shared = { ...row };
-      delete shared.userId;
-      if (shared.previousRank === undefined) shared.previousRank = null;
-      return shared;
-    });
-    res.json({ ...meta, standings: sharedStandings, viewerTeamId: viewerTeam.id });
-  } catch (error) {
-    fail(res, error, "failed to load Pick'em standings");
-  }
+  const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
+  const league = await pickem.loadLeague(pool, leagueId);
+  const season = requestedSeason || league.current_season;
+  // previousRank only makes sense against the league's OWN current week — a
+  // request for a past season is already fully played, so it is computed
+  // against no week and comes back null on every row (below), rather than
+  // measured against the wrong season's clock.
+  const currentWeek = season === league.current_season ? league.current_week : null;
+  const { standings, ...meta } = await pickem.getStandings({ leagueId, season, currentWeek });
+  // getStandings carries `userId` on each row as the scoring join key, read
+  // by internal callers (e.g. season completion). It is account identity, so
+  // a member-facing standings row names the manager by Team identity only:
+  // strip userId here, at serialization (#343, #115). The viewer knows their
+  // own row from `viewerTeamId`. previousRank is added here too, defaulted
+  // to null: loadStandings only computes it for a real currentWeek, so a
+  // past-season request (currentWeek null, above) reaches here with no such
+  // key on the row — every member-facing standings row still promises the
+  // field (see the route comment above).
+  const sharedStandings = standings.map((row) => {
+    const shared = { ...row };
+    delete shared.userId;
+    if (shared.previousRank === undefined) shared.previousRank = null;
+    return shared;
+  });
+  res.json({ ...meta, standings: sharedStandings, viewerTeamId: viewerTeam.id });
 });
+
+router.use(handleUnhandledError);
 
 module.exports = router;
