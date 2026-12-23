@@ -182,3 +182,29 @@ middleware with the routers it is mounted on, and the inline ones by hand.
   "Request failed with status code 500".
 - **Convert every router in one pass.** Rejected for the reason this ADR
   rejected sweeping every emitter in one pass.
+
+## Amendment (2026-12-23, #3601)
+
+This supersedes the sentence of the 2026-12-22 amendment that answers a fault
+"under its own code when it carries one". A fault at 500, one thrown with a
+`statusCode` of 500 included, answers `INTERNAL_ERROR` with the request id and
+the one sentence, whatever code it carries. A Node errno (`ECONNREFUSED`) or a
+SQLSTATE is an infra code, and it reached the client unchanged; no client reads
+a code from a 5xx. The diagnostic stays in the error log and the Sentry event.
+
+- `ROSTER_GATE_INDETERMINATE`, a 500 `DraftError` from the roster gate, is the
+  one deliberate app code this changes on the wire. It now answers
+  `INTERNAL_ERROR`. No code under `src/` reads a code from a 5xx; the only
+  status-gated read is `CORRECTION_WINDOW_EXPIRED` at 403, and that is a refusal.
+- A fault that carries a 502 or a 503 keeps its status, code and sentence, as
+  the 2026-12-22 amendment says. Spec #3561 ruling 6 gives the fault body as
+  `{ code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.', requestId }`.
+- A 22003 or 22P02 is a value the caller sent, so it is a 400, not a fault. It
+  answers `{ code: 'INVALID_INPUT', message: 'Invalid input', requestId }`, is
+  logged once at warn with the request id, method, path and error (so a real
+  22003 from a server-computed value stays findable), and is not reported to
+  Sentry. The bad-input answer is checked after the headers-sent pass-on: a 400
+  written after headers are sent would be wrong.
+
+The rest of the 2026-12-22 amendment stands: a refusal is neither logged nor
+reported, and the codeless refusal keeps `{ error }`. No line above is edited.

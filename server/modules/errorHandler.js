@@ -34,8 +34,13 @@ function firstReport(err) {
 function handleUnhandledError(err, req, res, next) {
   const refusal = isRefusal(err);
   if (!refusal && firstReport(err)) {
-    logger.error({ err, requestId: req.id, method: req.method, path: loggedPath(req.originalUrl) }, 'unhandled request error');
-    captureError(err, { requestId: req.id });
+    const line = { err, requestId: req.id, method: req.method, path: loggedPath(req.originalUrl) };
+    // A caller-caused 400 is a warning, not a fault: no error log, no Sentry event.
+    if (BAD_INPUT_SQLSTATES.has(err.code)) logger.warn(line, 'bad input rejected');
+    else {
+      logger.error(line, 'unhandled request error');
+      captureError(err, { requestId: req.id });
+    }
   }
   if (res.headersSent) return next(err);
   if (refusal) {
@@ -48,7 +53,8 @@ function handleUnhandledError(err, req, res, next) {
   if (err.statusCode === 502 || err.statusCode === 503) {
     return res.status(err.statusCode).json({ code: err.code || 'INTERNAL_ERROR', message: err.message, requestId: req.id });
   }
-  return res.status(500).json({ code: err.code || 'INTERNAL_ERROR', message: FAULT_SENTENCE, requestId: req.id });
+  // A fault's code is an infra code (a Node errno, a SQLSTATE): it never reaches a client (ADR 0032, #3601).
+  return res.status(500).json({ code: 'INTERNAL_ERROR', message: FAULT_SENTENCE, requestId: req.id });
 }
 
 module.exports = { handleUnhandledError, isRefusal };

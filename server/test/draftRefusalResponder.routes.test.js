@@ -73,7 +73,7 @@ test('PUT queue: a plain fault answers the responder 500 with its request id, no
   fake.assertClean();
 });
 
-test('GET mine: a DraftError 500 with a code answers that code and the one sentence; its message stays out of the body', async (t) => {
+test('GET mine: a DraftError 500 with a code answers INTERNAL_ERROR and the one sentence; its code and message stay out of the body', async (t) => {
   t.mock.method(logger, 'error', () => {});
   const internal = 'roster gate cannot read the freeze state; refusing';
   createFakePool([
@@ -83,12 +83,9 @@ test('GET mine: a DraftError 500 with a code answers that code and the one sente
   ]).install(t);
   const res = await request(app).get('/api/draft/mine').set('Authorization', authed());
   assert.equal(res.status, 500, JSON.stringify(res.body));
-  assert.deepEqual(res.body, {
-    code: 'ROSTER_GATE_INDETERMINATE',
-    message: INTERNAL.message,
-    requestId: 'req-draft',
-  });
+  assert.deepEqual(res.body, { ...INTERNAL, requestId: 'req-draft' });
   assert.equal(JSON.stringify(res.body).includes(internal), false);
+  assert.equal(JSON.stringify(res.body).includes('ROSTER_GATE_INDETERMINATE'), false);
 });
 
 test('POST correct-pick: a league id that is not a positive integer answers { code, message } with no error key', async (t) => {
