@@ -64,13 +64,6 @@ const SHAPES = {
 // `message` sentence. Shrink these numbers as they migrate; never raise one.
 const ALLOWLIST = [
   {
-    file: 'server/routes/draft.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 3,
-    reason:
-      'Two INVALID_REQUEST argument refusals on the pick routes plus the isDraftRefusal branch on pick correction. Out of #973 scope: the Draft room reads these through its own refusal path (#808), and moving the sentence out of `error` there is a Draft-island change, not a commissioner one.',
-  },
-  {
     file: 'server/routes/pickem.router.js',
     shape: SHAPES.CODE_BESIDE_ERROR,
     count: 2,
@@ -92,7 +85,7 @@ const CATCH_ALLOWLIST = [
   ['server/routes/admin.router.js', 3],
   ['server/routes/auth.router.js', 5],
   ['server/routes/commissioner.router.js', 12],
-  ['server/routes/draft.router.js', 17],
+  ['server/routes/draft.router.js', 2],
   ['server/routes/notifications.router.js', 7],
   ['server/routes/pickem.router.js', 5],
   ['server/routes/player.router.js', 6],

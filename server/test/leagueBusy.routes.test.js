@@ -13,7 +13,7 @@ const { createSocketHarness } = require('./helpers/socketHarness');
  * is LeagueBusyError (503, LEAGUE_BUSY) out of the real leagueWrite. The settings
  * save, the draft room's REST routes, the offline-picks body and the draft
  * socket's acks each answer it with the sentence; a lock failure that is not a
- * busy wait keeps its route's own generic 500, and a non-commissioner keeps the
+ * busy wait answers the responder's generic 500, and a non-commissioner keeps the
  * refusal it already had.
  */
 
@@ -110,14 +110,14 @@ test('POST /api/draft/league/:id/clock: a refused League write answers 503 with 
   fake.assertClean();
 });
 
-test('POST /api/draft/league/:id/clock: a plain lock error keeps the route generic 500', async (t) => {
+test('POST /api/draft/league/:id/clock: a plain lock error answers the responder 500', async (t) => {
   const fake = clockPool(t, new Error('connection reset'));
   const res = await request(draftApp)
     .post(`/api/draft/league/${LEAGUE_ID}/clock`)
     .set('Authorization', authed(9))
     .send({ pickTimeSeconds: 90 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to set the pick clock' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 
