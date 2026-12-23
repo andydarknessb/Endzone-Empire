@@ -711,7 +711,7 @@ test('recap list permission failures are logged and surfaced as 500', async (t) 
   installPool(t, [['FROM "private"."game_recaps"', pgErrorThrower('42501')]]);
   const res = await request(makeApp()).get('/api/public/recaps');
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { code: '42501', message: 'Something went wrong. Try again.' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   assert.equal(errors.length, 1);
 });
 
@@ -721,7 +721,7 @@ test('recap detail permission failures are logged and surfaced as 500', async (t
   installPool(t, [['FROM "private"."game_recaps" WHERE "tank01_game_id" = $1', pgErrorThrower('42501')]]);
   const res = await request(makeApp()).get('/api/public/recaps/20260112_KC@BUF');
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { code: '42501', message: 'Something went wrong. Try again.' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   assert.equal(errors.length, 1);
 });
 
