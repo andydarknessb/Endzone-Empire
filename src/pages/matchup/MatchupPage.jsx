@@ -15,6 +15,9 @@ import RetroScoreboard from '../../widgets/retro-scoreboard';
 import BenchWhatIf, { LineupNote } from '../../features/bench-what-if';
 import ToggleMatchupView, { VIEW_SCOREBOARD, VIEW_STANDARD } from '../../features/toggle-matchup-view';
 import CelebrateTouchdown, { CelebrationsCaption } from '../../features/celebrate-touchdown';
+import {
+  RoundSign, SnowGround, capClass, lookRootProps, usePlayoffLook,
+} from '../../features/playoff-look';
 import PlayerDecisionCard, { myTeam, rostered } from '../../widgets/player-decision-card';
 import { toDecisionCardEntry } from '../../entities/player';
 import { useActionItems, lineupProblemFor } from '../../entities/action-item';
@@ -38,6 +41,9 @@ import LastPlays from './ui/LastPlays';
  *     at the right the Standard / Scoreboard toggle (features/toggle-matchup-view) with the "Set
  *     lineup" link to the Lineup page (ADR 0019: the sole management surface), a ghost button, never
  *     filled. On a phone the toggle fills its row and Set lineup sits at the bottom of the page;
+ *   - the playoff look (features/playoff-look), on for a non-consolation playoff Matchup: the round sign
+ *     above the head, the snow ground behind the column, and the drift class on the scoreboard and the
+ *     frames;
  *   - the Standard view: the scoreboard strip (widgets/scoreboard-strip: the Board-black versus screen
  *     once started, the framed panel before kickoff; the full panel stays in flow and a 56px compact
  *     bar pins when it scrolls out), the NFL game strip while the Matchup is live and games exist
@@ -89,6 +95,13 @@ export default function MatchupPage() {
     statusChip, isLive, canSetLineup, isPlayoff, isConsolation, board, games, benches, benchLeft, showBenchLeft, calledShots,
     whatIf, viewerHasRoster, ticker, retroActivePlay, celebration, view, setView,
   } = useMatchupPage(leagueId, matchupId);
+  // The playoff look (#3621): on for a playoff Matchup that is not consolation.
+  const look = usePlayoffLook({
+    matchup: isPlayoff && !isConsolation ? matchup : null,
+    league,
+    viewerMatchup: matchup,
+    viewerTeamId,
+  });
   const [expandedId, setExpandedId] = useState(null);
   const [decisionCardPlayerId, setDecisionCardPlayerId] = useState(null);
   const [benchOpen, setBenchOpen] = useState(false);
@@ -230,7 +243,7 @@ export default function MatchupPage() {
   const fillBy = noteView && lockAt != null ? formatInstant(lockAt, 'weekdayTime') : undefined;
 
   return (
-    <Shell>
+    <Shell look={look}>
       {error && (
         <Frame
           component="div"
@@ -253,6 +266,7 @@ export default function MatchupPage() {
 
       {matchup && (
         <>
+          {look && <RoundSign look={look} />}
           <Head
             leagueId={leagueId}
             leagueName={leagueName}
@@ -285,7 +299,7 @@ export default function MatchupPage() {
             />
           ) : (
             <>
-              <ScoreboardStrip matchup={matchup} viewerTeamId={viewerTeamId} records={records} sticky />
+              <ScoreboardStrip matchup={matchup} viewerTeamId={viewerTeamId} records={records} sticky className={capClass(look, 'board')} />
               {isLive && games.length > 0 && <NflGameStrip games={games} />}
               {noteCard}
               <SlotComparison
@@ -299,6 +313,7 @@ export default function MatchupPage() {
                 expandedId={expandedId}
                 onToggle={toggleRow}
                 fillBy={fillBy}
+                className={capClass(look, 'frame')}
               />
               <BenchCard
                 firstName={firstName}
@@ -311,6 +326,7 @@ export default function MatchupPage() {
                 benchLeft={benchLeft}
                 showBenchLeft={showBenchLeft}
                 calledShots={calledShots}
+                className={capClass(look, 'frame')}
               />
             </>
           )}
@@ -338,11 +354,13 @@ export default function MatchupPage() {
  * The page frame: the Play-select token context (Field ground, Ink text, Archivo) on a `.ps-root`
  * element, and a 1280px column that is a flex column (not a grid, so a wide child never widens the
  * page) with the stacking gap the compact scoreboard's sticky anchor cancels (`--ps-stack-gap`).
- * Every state renders inside it so the ground is constant.
+ * Every state renders inside it so the ground is constant. With a playoff `look`, the root takes the
+ * look's classes and the snow ground sits behind the column (#3621).
  */
-function Shell({ children }) {
+function Shell({ children, look }) {
   return (
-    <Box className="ps-root" sx={{ ...psRootSx, minHeight: '100%' }}>
+    <Box {...lookRootProps(look)} sx={{ ...psRootSx, minHeight: '100%' }}>
+      {look?.snowOn && <SnowGround look={look} />}
       <Box
         data-testid="matchup-column"
         sx={{
@@ -376,6 +394,7 @@ function Head({
   return (
     <Box
       data-testid="matchup-header"
+      className="po-clear"
       sx={{
         display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px 24px',
       }}
@@ -470,6 +489,7 @@ function SetLineupLink({ href, placement }) {
       component={RouterLink}
       to={href}
       data-testid="set-lineup"
+      className="po-clear"
       data-placement={placement}
       sx={{
         minHeight: '44px',

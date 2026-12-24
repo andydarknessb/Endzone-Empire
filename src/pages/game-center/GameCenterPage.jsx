@@ -9,6 +9,9 @@ import { compactScoreboardView } from '../../widgets/matchup-hero';
 import MatchupGrid from '../../widgets/matchup-grid';
 import NflGameStrip from '../../widgets/nfl-game-strip';
 import { ScoringFeedList, ScoringStrip } from '../../widgets/scoring-feed';
+import {
+  RoundSign, SnowGround, capClass, lookRootProps, playoffMatchup, usePlayoffLook,
+} from '../../features/playoff-look';
 import { matchupBoard } from '../../entities/matchup';
 import { useActionItems } from '../../entities/action-item';
 import { useGameCenter, syncLineText } from './model/useGameCenter';
@@ -25,6 +28,9 @@ import WeekGlance from './ui/WeekGlance';
  *   - the head (ui/GameCenterHead): the breadcrumb, the pixel h1 with the Live chip on its row while a
  *     matchup of the week is live, the sync line, the week picker (one tab stop) and the closed "What the
  *     numbers mean" disclosure;
+ *   - the playoff look (features/playoff-look), on for a week that holds a non-consolation playoff Matchup:
+ *     the round sign above the head, the snow ground behind the column, and the drift class on the hero and
+ *     the frames;
  *   - the lineup note under the hero (the shared decision in entities/roster, laid out by features/bench-what-if)
  *     while the viewer has an empty or Out starting slot to fix in the league's current week;
  *   - on phones and tablets (below `md`) the latest-plays strip, the one newest play below `sm`; desktop
@@ -107,10 +113,19 @@ export default function GameCenterPage() {
   // Only the league's current week has a lineup still to set, and best ball sets none (the optimizer fills the
   // seats); a week on screen that is not the current one has no note.
   const noteEligible = !!hero && !league?.best_ball && !matchupBoard(hero).settled && Number(hero.week) === Number(league?.current_week);
+  // The playoff look (#3621): on while the week on screen holds a playoff Matchup that is not consolation.
+  // "All weeks" is no one week, so it never shows. The hero is the viewer's own Matchup, or null.
+  const look = usePlayoffLook({
+    matchup: week == null || week === 'All' ? null : playoffMatchup([hero, ...(rest || [])]),
+    league,
+    viewerMatchup: hero,
+    viewerTeamId,
+  });
 
   return (
-    <Box className="ps-root" sx={{ ...psRootSx, minHeight: '100%' }}>
+    <Box {...lookRootProps(look)} sx={{ ...psRootSx, minHeight: '100%' }}>
       {heroStarted && <GlobalStyles styles={{ html: { scrollPaddingTop: '72px' } }} />}
+      {look?.snowOn && <SnowGround look={look} />}
       <Container
         maxWidth={false}
         data-testid="game-center-column"
@@ -133,6 +148,7 @@ export default function GameCenterPage() {
           )}
         </Box>
 
+        {look && <RoundSign look={look} />}
         <GameCenterHead
           leagueId={leagueId}
           leagueName={league?.name}
@@ -170,7 +186,7 @@ export default function GameCenterPage() {
                   <HeroSection
                     hero={hero}
                     heroProps={{
-                      viewerTeamId, records, ranks, leagueId, gamesInProgress, nextKickoffAt,
+                      viewerTeamId, records, ranks, leagueId, gamesInProgress, nextKickoffAt, className: capClass(look, 'board'),
                     }}
                     heroRef={setHeroEl}
                     noteEligible={noteEligible}
@@ -187,14 +203,15 @@ export default function GameCenterPage() {
                   viewerTeamId={viewerTeamId}
                   more={hero ? rest.length : undefined}
                   empty={hero ? 'No other league matchups this week.' : 'No matchups this week.'}
+                  className={capClass(look, 'rule')}
                 />
               </Box>
 
               <Box data-testid="game-center-rail" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '24px', minWidth: 0 }}>
-                <ScoringFeedList items={items} week={weekNumber} limit={compact ? 3 : 6} />
+                <ScoringFeedList items={items} week={weekNumber} limit={compact ? 3 : 6} className={capClass(look, 'rule')} />
                 {/* The phone board ends at the feed: no glance frame below sm; under "All weeks" the model
                     hands no rows (the facts are per-week) and the frame renders nothing. */}
-                {!compact && <WeekGlance rows={glance} />}
+                {!compact && <WeekGlance rows={glance} className={capClass(look, 'rule')} />}
               </Box>
             </Box>
           </>

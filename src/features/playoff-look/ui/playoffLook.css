@@ -1,0 +1,609 @@
+/*
+ * Playoff look (DESIGN.md "Playoff look", issue #3621): the round sign, the snow on the ground and the drifts
+ * on Game Center and Matchup during the playoffs. Every rule is scoped under `.po-look`, the class the page
+ * root wears beside `ps-root` while the look is on, so nothing here reaches a page outside the playoffs.
+ * Steps only: no easing, no fades. Every colour is a token; the flakes and drifts are the mask tiles in
+ * tiles.css. Reduced motion is the global policy in theme/base.css (0s, one iteration), which leaves the
+ * flakes and drifts in place as a still.
+ */
+
+/* The root becomes a stacking context so the ground can sit at z-index -1: over the Field, under everything
+   else. A fixed layer would paint over the Nav, which is a static AppBar. */
+.ps-root.po-look {
+  position: relative;
+  z-index: 0;
+  overflow: clip;
+}
+
+/* A page head sits straight on the Field: it keeps a Field backing, so no flake passes behind a sentence. */
+.po-look .po-clear {
+  background-color: var(--ps-field);
+}
+
+/* ---- Snow: tiled pixel flakes on layers that step down one whole tile, then loop ---- */
+
+/* The ground: one viewport tall, stuck to the top of the root, taking no room in the flow. */
+.po-look .po-ground {
+  position: sticky;
+  top: 0;
+  z-index: -1;
+  height: 100vh;
+  margin-bottom: -100vh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.po-look .po-l {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+
+.po-look .po-ground .po-far {
+  left: -100px;
+  top: -400px;
+  background-color: var(--ps-rule);
+  -webkit-mask: var(--po-tile-far) 0 0 / 100px 400px repeat;
+  mask: var(--po-tile-far) 0 0 / 100px 400px repeat;
+  animation: po-fall-far 20s steps(100) infinite;
+}
+
+.po-look .po-ground .po-mid {
+  left: -180px;
+  top: -720px;
+  background-color: var(--ps-frame);
+  -webkit-mask: var(--po-tile-mid) 0 0 / 180px 720px repeat;
+  mask: var(--po-tile-mid) 0 0 / 180px 720px repeat;
+  animation: po-fall-mid 18s steps(180) infinite;
+}
+
+.po-look .po-ground .po-near {
+  left: -240px;
+  top: -960px;
+  background-color: var(--ps-frame);
+  -webkit-mask: var(--po-tile-near) 0 0 / 240px 960px repeat;
+  mask: var(--po-tile-near) 0 0 / 240px 960px repeat;
+  animation: po-fall-near 12s steps(120) infinite;
+}
+
+.po-look .po-ground .po-trophy {
+  left: -200px;
+  top: -800px;
+  background-color: var(--ps-trophy);
+  -webkit-mask: var(--po-tile-trophy) 0 0 / 200px 800px repeat;
+  mask: var(--po-tile-trophy) 0 0 / 200px 800px repeat;
+  animation: po-fall-trophy 12.5s steps(100) infinite;
+}
+
+@keyframes po-fall-far {
+  to {
+    transform: translate3d(100px, 400px, 0);
+  }
+}
+
+@keyframes po-fall-mid {
+  to {
+    transform: translate3d(180px, 720px, 0);
+  }
+}
+
+@keyframes po-fall-near {
+  to {
+    transform: translate3d(240px, 960px, 0);
+  }
+}
+
+@keyframes po-fall-trophy {
+  to {
+    transform: translate3d(200px, 800px, 0);
+  }
+}
+
+/* ---- The round sign: a Play-field band with chase lights, its own snow and the Snow switch ---- */
+
+.po-look .po-sign {
+  --po-bulb: var(--ps-play-ink);
+  background-color: var(--ps-play-field);
+  color: var(--ps-play-ink);
+}
+
+.po-look .po-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.po-look .po-sky .po-far {
+  left: -80px;
+  top: -160px;
+  background-color: var(--ps-play-dim);
+  -webkit-mask: var(--po-tile-sky-far) 0 0 / 80px 160px repeat;
+  mask: var(--po-tile-sky-far) 0 0 / 80px 160px repeat;
+  animation: po-sky-far 10s steps(80) infinite;
+}
+
+.po-look .po-sky .po-mid {
+  left: -120px;
+  top: -240px;
+  background-color: var(--ps-play-ink);
+  -webkit-mask: var(--po-tile-sky-mid) 0 0 / 120px 240px repeat;
+  mask: var(--po-tile-sky-mid) 0 0 / 120px 240px repeat;
+  animation: po-sky-mid 6s steps(60) infinite;
+}
+
+.po-look .po-sky .po-near {
+  left: -160px;
+  top: -320px;
+  background-color: var(--ps-play-ink);
+  -webkit-mask: var(--po-tile-sky-near) 0 0 / 160px 320px repeat;
+  mask: var(--po-tile-sky-near) 0 0 / 160px 320px repeat;
+  animation: po-sky-near 4s steps(40) infinite;
+}
+
+.po-look .po-sky .po-trophy {
+  left: -120px;
+  top: -240px;
+  background-color: var(--ps-trophy);
+  -webkit-mask: var(--po-tile-sky-trophy) 0 0 / 120px 240px repeat;
+  mask: var(--po-tile-sky-trophy) 0 0 / 120px 240px repeat;
+  animation: po-sky-mid 5s steps(60) infinite;
+}
+
+@keyframes po-sky-far {
+  to {
+    transform: translate3d(80px, 160px, 0);
+  }
+}
+
+@keyframes po-sky-mid {
+  to {
+    transform: translate3d(120px, 240px, 0);
+  }
+}
+
+@keyframes po-sky-near {
+  to {
+    transform: translate3d(160px, 320px, 0);
+  }
+}
+
+/* Chase lights: two interleaved rows of square bulbs, one lit while the other is dim, swapping each half second. */
+.po-look .po-lights {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 6px;
+  pointer-events: none;
+}
+
+.po-look .po-lights.po-top {
+  top: 6px;
+}
+
+.po-look .po-lights.po-bot {
+  bottom: 6px;
+}
+
+.po-look .po-lights::before,
+.po-look .po-lights::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(90deg, var(--po-bulb) 0 6px, transparent 6px 32px);
+  animation: po-chase 1s steps(1) infinite;
+}
+
+.po-look .po-lights::after {
+  left: 16px;
+  animation-delay: -0.5s;
+}
+
+@keyframes po-chase {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.po-look .po-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 26px 24px;
+}
+
+.po-look .po-picto {
+  position: relative;
+  flex: none;
+  width: 96px;
+}
+
+.po-look .po-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.po-look .po-title {
+  margin: 0;
+  font-family: 'Press Start 2P', 'Press Start 2P Fallback', 'Press Start 2P Fallback Mono', ui-monospace, monospace;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+/* The stakes line is a sentence: it keeps a Play-field backing so no flake passes behind it. */
+.po-look .po-stakes {
+  width: fit-content;
+  margin: 4px 0 0;
+  background-color: var(--ps-play-field);
+  color: var(--ps-play-dim);
+  font-size: 15px;
+}
+
+.po-look .po-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--ps-play-ink);
+  border-radius: 0;
+  background-color: var(--ps-play-field);
+  color: var(--ps-play-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (max-width: 599.95px) {
+  .po-look .po-body {
+    gap: 10px;
+    padding: 22px 12px;
+  }
+
+  .po-look .po-picto {
+    width: 48px;
+  }
+
+  .po-look .po-title {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .po-look .po-stakes {
+    margin-top: 0;
+    font-size: 14px;
+  }
+
+  .po-look .po-toggle {
+    padding: 0 10px;
+  }
+}
+
+/* ---- The Final: trophy-gold lights, a glint on the Trophy, a gold rule on the scoreboard ---- */
+
+.po-look[data-po-final] .po-sign {
+  --po-bulb: var(--ps-trophy);
+}
+
+.po-look[data-po-final] .po-lights::before,
+.po-look[data-po-final] .po-lights::after {
+  animation-duration: 0.6s;
+}
+
+.po-look[data-po-final] .po-lights::after {
+  animation-delay: -0.3s;
+}
+
+.po-look[data-po-final] .po-picto::after {
+  content: "";
+  position: absolute;
+  left: 34%;
+  top: 20%;
+  width: 4.2%;
+  aspect-ratio: 1;
+  background-color: var(--ps-play-ink);
+  opacity: 0;
+  animation: po-glint 2.4s steps(1) infinite;
+}
+
+@keyframes po-glint {
+  70% {
+    left: 34%;
+    top: 20%;
+    opacity: 1;
+  }
+
+  80% {
+    left: 42%;
+    top: 29%;
+    opacity: 1;
+  }
+
+  90% {
+    opacity: 0;
+  }
+}
+
+.po-look[data-po-final] .po-title {
+  font-size: 32px;
+}
+
+@media (max-width: 599.95px) {
+  .po-look[data-po-final] .po-title {
+    font-size: 24px;
+    line-height: 1.3;
+  }
+}
+
+.po-look[data-po-final] .po-board {
+  border-color: var(--ps-trophy);
+}
+
+/* Fireworks: four stepped frames on one sheet, then nothing. A firework plays when it mounts; the components
+   remount the three of them on each score by the viewer's Team. No fill mode: it rests at opacity 0. */
+.po-look .po-fw {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-mask: var(--po-tile-burst) 0 0 / 320px 64px no-repeat;
+  mask: var(--po-tile-burst) 0 0 / 320px 64px no-repeat;
+  animation: po-fw 0.9s steps(5) 1;
+}
+
+.po-look .po-fw.po-f2 {
+  animation-delay: 0.35s;
+}
+
+.po-look .po-fw.po-f3 {
+  animation-delay: 0.7s;
+}
+
+@keyframes po-fw {
+  from {
+    opacity: 1;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+
+  to {
+    opacity: 1;
+    -webkit-mask-position: -320px 0;
+    mask-position: -320px 0;
+  }
+}
+
+.po-look .po-sky .po-f1 {
+  left: 6%;
+  top: -6px;
+  background-color: var(--ps-trophy);
+}
+
+.po-look .po-sky .po-f2 {
+  left: 44%;
+  top: 8px;
+  background-color: var(--ps-play-ink);
+}
+
+.po-look .po-sky .po-f3 {
+  right: 5%;
+  top: -2px;
+  background-color: var(--ps-trophy);
+}
+
+.po-look .po-ground .po-fw {
+  width: 128px;
+  height: 128px;
+  -webkit-mask-size: 640px 128px;
+  mask-size: 640px 128px;
+  animation-name: po-fw-wide;
+}
+
+@keyframes po-fw-wide {
+  from {
+    opacity: 1;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+
+  to {
+    opacity: 1;
+    -webkit-mask-position: -640px 0;
+    mask-position: -640px 0;
+  }
+}
+
+.po-look .po-ground .po-f1 {
+  left: 1%;
+  top: 150px;
+  background-color: var(--ps-trophy);
+}
+
+.po-look .po-ground .po-f2 {
+  right: 1%;
+  top: 90px;
+  background-color: var(--ps-frame);
+}
+
+.po-look .po-ground .po-f3 {
+  left: 46%;
+  top: 0;
+  background-color: var(--ps-trophy);
+}
+
+/* ---- Drifts: snow on a frame's top edge, built in six steps ---- */
+
+/* --po-bw is the host's border width, so the drift sits on the border's outer edge; --po-cx slides the tile so
+   neighbouring frames do not wear the same snow. */
+.po-look .po-cap {
+  --po-bw: 6px;
+  position: relative;
+}
+
+.po-look .po-cap-2 {
+  --po-bw: 2px;
+  --po-cx: -116px;
+}
+
+.po-look .po-cap-2:nth-child(even) {
+  --po-cx: -29px;
+}
+
+.po-look .po-board {
+  --po-cx: -58px;
+}
+
+.po-look .po-sign {
+  --po-bw: 0px;
+}
+
+.po-look .po-cap::before,
+.po-look .po-cap::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--po-bw));
+  right: calc(-1 * var(--po-bw));
+  bottom: calc(100% + var(--po-bw));
+  pointer-events: none;
+  animation: po-cap-grow 4.8s steps(6) 1 both;
+}
+
+/* The edge: the drift's shape grown by one pixel, in the tertiary frame colour. */
+.po-look .po-cap::before {
+  height: 14px;
+  background-color: var(--ps-frame-2);
+  -webkit-mask: var(--po-cap-edge) var(--po-cx, 0px) 100% / 192px 14px repeat-x;
+  mask: var(--po-cap-edge) var(--po-cx, 0px) 100% / 192px 14px repeat-x;
+}
+
+.po-look .po-cap::after {
+  height: 12px;
+  background-color: var(--ps-snow);
+  -webkit-mask: var(--po-cap-fill) var(--po-cx, 0px) 100% / 192px 12px repeat-x;
+  mask: var(--po-cap-fill) var(--po-cx, 0px) 100% / 192px 12px repeat-x;
+}
+
+@keyframes po-cap-grow {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* A score by the viewer's Team knocks the scoreboard's drift off in three steps; it builds back in six. The two
+   class names carry the same keyframes under two names: swapping the name restarts the animation without
+   remounting the scoreboard. */
+.po-look .po-knock-a::before,
+.po-look .po-knock-a::after {
+  animation: po-cap-knock-a 7s steps(1) 1 both;
+}
+
+.po-look .po-knock-b::before,
+.po-look .po-knock-b::after {
+  animation: po-cap-knock-b 7s steps(1) 1 both;
+}
+
+@keyframes po-cap-knock-a {
+  0% {
+    clip-path: inset(0);
+  }
+
+  3% {
+    clip-path: inset(34% 0 0 0);
+  }
+
+  6% {
+    clip-path: inset(67% 0 0 0);
+  }
+
+  9% {
+    clip-path: inset(100% 0 0 0);
+  }
+
+  30% {
+    clip-path: inset(84% 0 0 0);
+  }
+
+  44% {
+    clip-path: inset(67% 0 0 0);
+  }
+
+  58% {
+    clip-path: inset(50% 0 0 0);
+  }
+
+  72% {
+    clip-path: inset(34% 0 0 0);
+  }
+
+  86% {
+    clip-path: inset(17% 0 0 0);
+  }
+
+  100% {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes po-cap-knock-b {
+  0% {
+    clip-path: inset(0);
+  }
+
+  3% {
+    clip-path: inset(34% 0 0 0);
+  }
+
+  6% {
+    clip-path: inset(67% 0 0 0);
+  }
+
+  9% {
+    clip-path: inset(100% 0 0 0);
+  }
+
+  30% {
+    clip-path: inset(84% 0 0 0);
+  }
+
+  44% {
+    clip-path: inset(67% 0 0 0);
+  }
+
+  58% {
+    clip-path: inset(50% 0 0 0);
+  }
+
+  72% {
+    clip-path: inset(34% 0 0 0);
+  }
+
+  86% {
+    clip-path: inset(17% 0 0 0);
+  }
+
+  100% {
+    clip-path: inset(0);
+  }
+}
+
+/* ---- Snow: Off stills the lights and the glint (the components already drop the flakes and fireworks) ---- */
+
+.po-look[data-po-snow="off"] .po-lights::before,
+.po-look[data-po-snow="off"] .po-lights::after,
+.po-look[data-po-snow="off"] .po-picto::after {
+  animation: none;
+}
+
+/* The global reduced-motion policy stills everything above. A firework is a moment, not a state: it goes. */
+@media (prefers-reduced-motion: reduce) {
+  .po-look .po-fw {
+    display: none;
+  }
+}

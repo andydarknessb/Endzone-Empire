@@ -56,6 +56,7 @@ export default function BenchCard({
   benchLeft,
   showBenchLeft,
   calledShots,
+  className,
 }) {
   const panelId = useId();
   const headingId = useId();
@@ -71,6 +72,7 @@ export default function BenchCard({
     <Frame
       labelledBy={headingId}
       data-testid="bench-card"
+      className={className}
       head={(
         <FrameHead>
           <PixelHeading id={headingId}>Bench</PixelHeading>

@@ -9,7 +9,7 @@ import {
 } from '../../shared/ui/playselect';
 import { SegmentedControl } from '../../shared/ui';
 import {
-  teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META, formatKickoff,
+  teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META, formatKickoff, roundName,
 } from '../../shared/lib';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
@@ -512,12 +512,6 @@ function pickRound(rounds, league) {
   if (byWeek) return byWeek.round;
   if (league?.season_status === 'complete') return rounds.at(-1)?.round;
   return rounds[0]?.round;
-}
-
-function roundName(round, count) {
-  if (round === count) return 'Final';
-  if (round === count - 1) return 'Semifinals';
-  return `Round ${round}`;
 }
 
 // On a desktop the boxes are placed on the round's column by layoutBracket; on a phone they flow, one round at a

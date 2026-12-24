@@ -322,6 +322,8 @@ const PAIRINGS = [
   ...['qb', 'rb', 'wr', 'te', 'k', 'def', 'idp'].map((pos) => pairing(`pos-${pos}`, 'ps-menu-panel', AA_TEXT, `position tag text and edge on the league dashboard menu panel (${pos})`)),
   // League History podium medals: non-text marks on a Play-select frame, held to the 3:1 non-text floor.
   ...['gold', 'silver', 'bronze'].map((m) => pairing(`ps-medal-${m}`, 'ps-panel', AA_LARGE, `the ${m} rank medal on a Play-select frame`)),
+  pairing('ps-trophy', 'ps-play-field', AA_LARGE, 'the Final sign lights and Trophy pictogram on the Play field'),
+  pairing('ps-trophy', 'ps-board', AA_LARGE, 'the Final gold rule on the scoreboard'),
   // Position tags on a frame: a data encoding (RULINGS.md), still held to AA text on Panel.
   ...['qb', 'rb', 'wr', 'te', 'k', 'def', 'idp'].map((pos) => pairing(`pos-${pos}`, 'ps-panel', AA_TEXT, `position tag text and edge on a Play-select frame (${pos})`)),
 ];

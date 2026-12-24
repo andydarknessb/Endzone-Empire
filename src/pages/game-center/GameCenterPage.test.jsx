@@ -1487,3 +1487,145 @@ describe('Play-select', () => {
     expect(region.textContent).toBe(before);
   });
 });
+
+// --- the playoff look (#3621) ---------------------------------------------
+
+const PLAYOFF_LEAGUE = { id: 1, name: 'Sunday Ballers', current_week: 15, regular_season_weeks: 14, playoff_teams: 4 };
+const FINAL_LEAGUE = { ...PLAYOFF_LEAGUE, current_week: 16 };
+const pageRoot = () => screen.getByTestId('game-center-column').parentElement;
+
+test('a playoff week wears the round sign, the snow and the drifts', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [viewerRow({ week: 15, is_playoff: true }), otherRow({ week: 15, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  const sign = await screen.findByTestId('playoff-round-sign');
+  expect(sign).toHaveTextContent('Semifinals');
+  expect(sign).toHaveTextContent('Winners reach the Final');
+  expect(screen.getByTestId('playoff-snow-ground')).toBeInTheDocument();
+  expect(pageRoot()).toHaveClass('po-look');
+  expect(pageRoot()).not.toHaveAttribute('data-po-final');
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-cap', 'po-board');
+  expect(screen.getByTestId('scoring-feed')).toHaveClass('po-cap');
+  expect(screen.getByTestId('week-glance')).toHaveClass('po-cap');
+  expect(document.getElementById('game-center-h1').closest('section')).toHaveClass('po-clear');
+});
+
+test('a regular-season week wears none of it', async () => {
+  window.localStorage.clear();
+  mockApi({ matchups: [viewerRow(), otherRow()], viewerTeamId: 10 });
+  renderPage();
+
+  await screen.findByTestId('matchup-hero');
+  expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(pageRoot()).not.toHaveClass('po-look');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-cap');
+});
+
+test('a week whose only playoff rows are consolation wears none of it', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [
+      viewerRow({ week: 15, is_playoff: true, is_consolation: true }),
+      otherRow({ week: 15, is_playoff: true, is_consolation: true }),
+    ],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('matchup-hero');
+  expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(pageRoot()).not.toHaveClass('po-look');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-cap');
+});
+
+test('All weeks drops the look', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [viewerRow({ week: 15, is_playoff: true }), otherRow({ week: 15, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  await userEvent.click(screen.getByRole('button', { name: 'All weeks' }));
+  expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+});
+
+test('the Final: gold tier, fireworks on open and on each score by the viewer\'s Team', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  const sign = await screen.findByTestId('playoff-round-sign');
+  expect(sign).toHaveTextContent('Final');
+  expect(sign).toHaveTextContent('For the champion Trophy');
+  expect(pageRoot()).toHaveAttribute('data-po-final');
+  expect(document.querySelectorAll('.po-fw')).toHaveLength(6);
+  const before = document.querySelector('.po-ground .po-fw');
+
+  // The viewer is the home side, 30.0 before this score.
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 20, status: 'live' }], plays: [] });
+  expect(document.querySelector('.po-ground .po-fw')).not.toBe(before);
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+  const afterFirst = document.querySelector('.po-ground .po-fw');
+
+  // Only the other side rose: no new fireworks, no new knock.
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 31, status: 'live' }], plays: [] });
+  expect(document.querySelector('.po-ground .po-fw')).toBe(afterFirst);
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-b');
+
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 50, awayScore: 31, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-b');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+});
+
+test('a viewer in a consolation game sees the look and no knock', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [viewerRow({ week: 15, is_playoff: true, is_consolation: true }), otherRow({ week: 15, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  emitScores({ leagueId: 1, week: 15, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 20, status: 'live' }], plays: [] });
+  const hero = screen.getByTestId('matchup-hero');
+  expect(hero).toHaveClass('po-cap');
+  expect(hero).not.toHaveClass('po-knock-a');
+  expect(hero).not.toHaveClass('po-knock-b');
+});
+
+test('the Snow switch turns the flakes off and remembers it', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [viewerRow({ week: 15, is_playoff: true }), otherRow({ week: 15, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  await userEvent.click(screen.getByRole('button', { name: 'Snow: On' }));
+  expect(screen.getByRole('button', { name: 'Snow: Off' })).toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-sign-sky')).not.toBeInTheDocument();
+  expect(pageRoot()).toHaveAttribute('data-po-snow', 'off');
+  expect(window.localStorage.getItem('endzone_playoff_snow')).toBe('0');
+  expect(screen.getByTestId('playoff-round-sign')).toBeInTheDocument();
+});

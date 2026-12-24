@@ -184,6 +184,9 @@ export const LEAGUE_ROW = {
   trade_review_hours: 24,
 };
 
+// The playoff option's regular-season weeks (#3621): week 18 is round 1 of 2 with 17 regular weeks, or the Final with 16.
+const PLAYOFF_REGULAR_WEEKS = { semis: 17, final: 16 };
+
 export const TEAMS = [
   { teamId: VIEWER_TEAM_ID, teamName: HOME_TEAM_NAME },
   { teamId: OPP_TEAM_ID, teamName: AWAY_TEAM_NAME },
@@ -231,21 +234,22 @@ function listRow(id: number, week: number, homeId: number, homeName: string, awa
 // week 18 so the "League matchups" grid renders cards. The week segments are
 // derived from this list, so a season claiming week 18 with no rows would
 // render zero radios.
-function matchupList(names?: [string, string]) {
+function matchupList(names?: [string, string], playoff?: 'semis' | 'final') {
   const rows = [];
   for (let week = 1; week <= CURRENT_WEEK; week++) {
     rows.push(listRow(week, week, VIEWER_TEAM_ID, names?.[0] ?? GC_HOME_NAME, OPP_TEAM_ID, names?.[1] ?? GC_AWAY_NAME));
   }
   rows.push(listRow(500, CURRENT_WEEK, 103, TEAMS[2].teamName, 104, TEAMS[3].teamName));
   rows.push(listRow(501, CURRENT_WEEK, 105, TEAMS[4].teamName, 106, TEAMS[5].teamName));
-  return rows;
+  // With the playoff option every week-18 row is a playoff Matchup (#3621).
+  return playoff ? rows.map((row) => (row.week === CURRENT_WEEK ? { ...row, is_playoff: true } : row)) : rows;
 }
 
 // The detail body (matchupFromDetailBody's shape): one `played` Matchup at week
 // 18, both sides with 22+ char names, starters carrying the league's slot keys
 // and empty NFL game ids (so the Supabase path stays silent regardless of a
 // developer's local environment).
-function matchupDetail(live = false, names?: [string, string]) {
+function matchupDetail(live = false, names?: [string, string], playoff?: 'semis' | 'final') {
   return {
     matchup: {
       id: MATCHUP_ID,
@@ -255,7 +259,7 @@ function matchupDetail(live = false, names?: [string, string]) {
       // A live week prices an Expected final that the footers print (a played
       // one hides it, #2008 QA), so the phone-row guard runs on `live`.
       status: live ? 'live' : 'played',
-      is_playoff: false,
+      is_playoff: Boolean(playoff),
       first_kickoff_at: null,
       synced_at: SYNCED_AT,
       home_score: 112.4,
@@ -441,7 +445,11 @@ function rosterRows() {
  */
 async function fulfilApi(
   route: Route,
-  { liveStarters = false, teamNames, viewerRecord }: { liveStarters?: boolean; teamNames?: [string, string]; viewerRecord?: ViewerRecord } = {},
+  {
+    liveStarters = false, teamNames, viewerRecord, playoff,
+  }: {
+    liveStarters?: boolean; teamNames?: [string, string]; viewerRecord?: ViewerRecord; playoff?: 'semis' | 'final';
+  } = {},
 ) {
   const request = route.request();
   const { pathname } = new URL(request.url());
@@ -457,13 +465,14 @@ async function fulfilApi(
     return json(route, 200, { prefs: {} });
   }
   if (method === 'GET' && pathname === `/api/league/${LEAGUE_ID}`) {
-    return json(route, 200, { league: LEAGUE_ROW, teams: TEAMS, viewerTeamId: VIEWER_TEAM_ID });
+    const league = playoff ? { ...LEAGUE_ROW, regular_season_weeks: PLAYOFF_REGULAR_WEEKS[playoff], playoff_teams: 4 } : LEAGUE_ROW;
+    return json(route, 200, { league, teams: TEAMS, viewerTeamId: VIEWER_TEAM_ID });
   }
   if (method === 'GET' && pathname === `/api/league/${LEAGUE_ID}/matchups`) {
-    return json(route, 200, matchupList(teamNames));
+    return json(route, 200, matchupList(teamNames, playoff));
   }
   if (method === 'GET' && pathname === `/api/league/${LEAGUE_ID}/matchups/${MATCHUP_ID}`) {
-    return json(route, 200, matchupDetail(liveStarters, teamNames));
+    return json(route, 200, matchupDetail(liveStarters, teamNames, playoff));
   }
   if (method === 'GET' && pathname === `/api/league/${LEAGUE_ID}/rosters`) {
     return json(route, 200, rosters());
@@ -574,13 +583,21 @@ async function seedScoreboardView(page: Page) {
  * view. Pass `liveStarters: true` for a live Matchup with two starters per side
  * in progress, flagged and carrying a game clock (the phone-row guard, #2008). Pass
  * `teamNames: [viewer, opponent]` to override both sides' names in the viewer's Matchup (#2363). Pass
- * `viewerRecord` to override the viewer's standings row (record and rank). Must be called before the first `page.goto`.
+ * `viewerRecord` to override the viewer's standings row (record and rank). Pass `playoff: 'semis'` or `'final'` to make
+ * week 18 a playoff week of four teams (#3621): the League row names 17 or 16 regular-season weeks, and every week-18
+ * Matchup is a playoff Matchup. Must be called before the first `page.goto`.
  */
 export async function setupLayoutGuard(
   page: Page,
-  { view, liveStarters = false, teamNames, viewerRecord }: { view?: 'standard' | 'scoreboard'; liveStarters?: boolean; teamNames?: [string, string]; viewerRecord?: ViewerRecord } = {},
+  {
+    view, liveStarters = false, teamNames, viewerRecord, playoff,
+  }: {
+    view?: 'standard' | 'scoreboard'; liveStarters?: boolean; teamNames?: [string, string]; viewerRecord?: ViewerRecord; playoff?: 'semis' | 'final';
+  } = {},
 ) {
   await installSocketStub(page);
   if (view === 'scoreboard') await seedScoreboardView(page);
-  await page.route('**/api/**', (route) => fulfilApi(route, { liveStarters, teamNames, viewerRecord }));
+  await page.route('**/api/**', (route) => fulfilApi(route, {
+    liveStarters, teamNames, viewerRecord, playoff,
+  }));
 }

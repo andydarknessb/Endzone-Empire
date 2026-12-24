@@ -68,6 +68,7 @@ export default function SlotComparison({
   expandedId,
   onToggle,
   fillBy,
+  className,
 }) {
   const baseId = useId();
   const theme = useTheme();
@@ -86,6 +87,7 @@ export default function SlotComparison({
     <Frame
       labelledBy={headingId}
       data-testid="slot-comparison"
+      className={className}
       head={(
         <FrameHead>
           <PixelHeading id={headingId}>Starters</PixelHeading>

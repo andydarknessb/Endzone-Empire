@@ -114,8 +114,8 @@ export const PICTO = {
   settings: H(10, 86, 12) + H(10, 86, 24) + H(10, 86, 36) + knob(56, 12) + knob(26, 24) + knob(64, 36),
 };
 
-/** One pictogram per play kind, white (`ps-play-ink`) on whatever band it sits in. `width` is px or a CSS length. */
-export function Pictogram({ kind, width = 96 }) {
+/** One pictogram per play kind, white (`ps-play-ink`) on whatever band it sits in unless a `color` (a CSS colour value, a token var) is passed. `width` is px or a CSS length. */
+export function Pictogram({ kind, width = 96, color = 'var(--ps-play-ink)' }) {
   const d = PICTO[kind];
   if (!d) return null;
   return (
@@ -125,7 +125,7 @@ export function Pictogram({ kind, width = 96 }) {
       viewBox="0 0 96 48"
       aria-hidden="true"
       shapeRendering="crispEdges"
-      style={{ display: 'block', color: 'var(--ps-play-ink)' }}
+      style={{ display: 'block', color }}
     >
       <path d={d} fill="currentColor" />
     </svg>
