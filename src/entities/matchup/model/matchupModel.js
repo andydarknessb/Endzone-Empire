@@ -51,6 +51,8 @@ export function matchupFromListRow(row) {
     // The earliest kickoff among either side's starters, and when the live
     // score pass last touched the week (#892); ISO strings or null.
     firstKickoffAt: r.first_kickoff_at ?? null,
+    // The NFL week's first kickoff over every game of the week (#3625): the Advance gate's fact.
+    weekFirstKickoffAt: r.week_first_kickoff_at ?? null,
     syncedAt: r.synced_at ?? null,
     homeWinProbability: r.home_win_probability ?? null,
     // The stored preview Narrative (ADR 0063), or null.

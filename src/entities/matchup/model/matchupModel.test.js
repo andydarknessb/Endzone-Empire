@@ -73,6 +73,7 @@ describe('matchupFromListRow / matchupFromDetailBody: one shape from any wire', 
       isConsolation: false,
       nflGameIds: ['20250911_DAL@PHI', '20250914_SF@LAR'],
       firstKickoffAt: null,
+      weekFirstKickoffAt: null,
       syncedAt: null,
       homeWinProbability: null,
       narrative: null,
@@ -276,6 +277,13 @@ describe('firstKickoffAt and syncedAt (#892)', () => {
     const without = matchupFromListRow(listRow);
     expect(without.firstKickoffAt).toBeNull();
     expect(without.syncedAt).toBeNull();
+  });
+
+  test('a list row maps week_first_kickoff_at to weekFirstKickoffAt, null when absent (#3625)', () => {
+    const withWeek = matchupFromListRow({ ...listRow, week_first_kickoff_at: '2025-09-18T17:00:00.000Z' });
+    expect(withWeek.weekFirstKickoffAt).toBe('2025-09-18T17:00:00.000Z');
+    expect(withWeek.firstKickoffAt).toBeNull();
+    expect(matchupFromListRow(listRow).weekFirstKickoffAt).toBeNull();
   });
 
   test('a detail body maps them off the matchup object', () => {

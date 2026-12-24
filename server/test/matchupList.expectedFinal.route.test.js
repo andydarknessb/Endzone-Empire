@@ -97,7 +97,7 @@ for (let w = 1; w <= 18; w++) for (const team of ['KC', 'BUF', 'DAL']) BYE_ROWS.
 const FIXED_NOW = '2026-09-13T16:00:00.000Z';
 const HEALTHY = { outcome: 'recommendable', reason: null, numberTrusted: true };
 
-async function listMatchups(t, { matchups, starters = STARTERS, projections = PROJECTIONS, live = LIVE, narratives = [], league = LEAGUE, query = '' }) {
+async function listMatchups(t, { matchups, starters = STARTERS, projections = PROJECTIONS, live = LIVE, narratives = [], league = LEAGUE, query = '', schedule = SCHEDULE }) {
   t.mock.method(clock, 'now', () => new Date(FIXED_NOW));
   t.mock.method(projectionService, 'getWeeklyProjections', async () => {
     if (projections instanceof Error) throw projections;
@@ -124,7 +124,7 @@ async function listMatchups(t, { matchups, starters = STARTERS, projections = PR
     [/FROM "lineup_entries"/, () => ({ rows: starters })],
     [/FROM "nfl_games" "ng"/, () => ({ rows: BYE_ROWS })],
     [/FROM "live_game_states"/, () => ({ rows: live })],
-    [/FROM "nfl_games" WHERE/, () => ({ rows: SCHEDULE })],
+    [/FROM "nfl_games" WHERE/, () => ({ rows: schedule })],
   ]);
   fake.install(t);
 
@@ -336,6 +336,16 @@ test('synced_at is the newest live row update for the week, null with no live ro
   assert.equal(quiet[0].synced_at, null);
   // No live row: the schedule still names the first kickoff.
   assert.equal(quiet[0].first_kickoff_at, '2026-09-10T00:20:00.000Z');
+});
+
+test('week_first_kickoff_at is the earliest kickoff of the whole NFL week, not the starters\' (LV plays no starter)', async (t) => {
+  // LV plays no starter in this League and kicks off a day before the first starter (DAL).
+  const schedule = [...SCHEDULE, { nfl_team: 'LV', kickoff_at: '2026-09-09T00:20:00.000Z' }];
+  const { body } = await listMatchups(t, { matchups: [OPEN, FINAL], schedule });
+  const open = body.find((m) => m.id === 7);
+  assert.equal(open.first_kickoff_at, '2026-09-10T00:20:00.000Z');
+  assert.equal(open.week_first_kickoff_at, '2026-09-09T00:20:00.000Z');
+  assert.equal(body.find((m) => m.id === 6).week_first_kickoff_at, null);
 });
 
 test('a non-member gets 403 and the matchups are never read', async (t) => {
