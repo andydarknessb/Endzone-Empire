@@ -1,6 +1,6 @@
 # Week 16 rulings
 
-Season 2026, Week 16, PPR. Dump: scheduled capture `projection_snapshots` id 142 (captured 2026-12-24 01:17Z), lines as of the 2026-12-24 14:32Z dump (odds observed 13:46Z), usage weeks 1-15. Practice data is the Wednesday 12-23 report (nflverse, observed 2026-12-24 07:11Z), with ESPN news items dated through 12-24. Houston and Philadelphia play Thursday: their final report lists Tank Dell as questionable and rules out Marlin Klein, Will Shipley and Darius Cooper, and the Eagles start Tanner McKee with Joe Milton III and Saquon Barkley on IR. Green Bay, Chicago, Buffalo, Denver, the Rams and Seattle play Friday, and Cincinnati, Indianapolis, Washington and Minnesota play Saturday: none had posted game statuses at writing, except that the Rams ruled out Davante Adams. The Sunday and Monday teams had posted no game statuses at writing. No byes, and all 32 teams played in Week 15.
+Season 2026, Week 16, PPR. Dump: scheduled capture `projection_snapshots` id 142 (captured 2026-12-24 01:17Z), lines as of the 2026-12-24 14:32Z dump (odds observed 13:46Z), usage weeks 1-15. Practice data is the Tuesday 12-22 and Wednesday 12-23 reports (nflverse, observed 2026-12-23 and 2026-12-24 07:11Z), with ESPN news items dated through 12-24. Houston and Philadelphia play Thursday: their final report lists Tank Dell as questionable and rules out Marlin Klein, Will Shipley and Darius Cooper, and the Eagles start Tanner McKee with Joe Milton III and Saquon Barkley on IR. Green Bay, Chicago, Buffalo, Denver, the Rams and Seattle play Friday, and Cincinnati, Indianapolis, Washington and Minnesota play Saturday, and none had posted a final game-status report at writing; neither had the Sunday and Monday teams. A player a coach or club has already ruled out (Davante Adams, Drake Maye, Tyler Shough) says so on his line. No byes, and all 32 teams played in Week 15.
 
 ## Rulings
 
@@ -23,7 +23,7 @@ C15: Kirk Cousins (QB, MIN, #714) - SIT - Washington allows the 9th-most QB poin
 C16: Spencer Rattler (QB, NO, #1178) - SIT - The starter with Tyler Shough ruled out; Arizona allows the 6th-most QB points and New Orleans is implied for 25.5, but 13.1 and 13.8 in the games either side of 30.9
 C17: C.J. Stroud (QB, HOU, #1373) - SIT - Philadelphia allows the 5th-most QB points, but 11.8, 13.3 and 8.9 his last three games, and Thursday's 35.5 total is the lowest on the slate with rain forecast
 C18: Patrick Mahomes (QB, KC, #1495) - SIT - 7.2, 13.2, 13.9 and 6.5 his last four games; full practice Wednesday (knee), and San Francisco allows the 12th-fewest QB points
-C19: Baker Mayfield (QB, TB, #297) - SIT - 3.9 last week after 28.2 the game before, 12.4 a game; Atlanta allows the 13th-most QB points
+C19: Baker Mayfield (QB, TB, #297) - SIT - 3.9 last week after 28.2 the game before, 12.4 a game, though Atlanta allows the 13th-most QB points
 C20: Sam Darnold (QB, SEA, #1434) - SIT - 16.7 last week, 14.5 a game; the Rams allow the 9th-fewest QB points, and Seattle is implied for 22.0 on Friday
 C21: Jayden Daniels (QB, WAS, #907) - SIT - 14.7 and 13.8 his last two games; Minnesota allows the fewest QB points, and Washington is implied for 17.75
 C22: Matthew Stafford (QB, LAR, #1052) - SIT - 15.0 last week after 3.6, 10.2 and 5.0, with Puka Nacua on IR and Davante Adams ruled out for Friday; Seattle allows the 4th-fewest QB points
@@ -51,7 +51,7 @@ C41: Mason Rudolph (QB, PIT, #1468) - OUT - Listed as out in our data and did no
 C42: Jahmyr Gibbs (RB, DET, #1478) - START - 26 carries on 86% of the snaps for 30.2 last week, 29.5 a game on 22.0 carries; Detroit is implied for 28.25 on Monday, though the Giants allow the 11th-fewest RB points
 C42: Isiah Pacheco (RB, DET, #807) - SIT - His coach said Tuesday he is uncertain to be available (ankle); 15 carries on 42% of the snaps in Week 14, his only game this season
 C43: Chuba Hubbard (RB, CAR, #165) - START - 44.0, 13.2, 39.5 and 26.0 his last four games, 23.5 a game on 19.6 carries; Wednesday was a rest day, and Pittsburgh allows the 16th-fewest RB points
-C44: Christian McCaffrey (RB, SF, #777) - START - 15 carries and 7 targets for 28.2 last week, 22.3 a game on an 18% target share; Wednesday was a rest day, though Kansas City allows the 5th-fewest RB points
+C44: Christian McCaffrey (RB, SF, #777) - START - 15 carries and 7 targets for 28.2 last week, 22.4 a game on an 18% target share; Wednesday was a rest day, though Kansas City allows the 5th-fewest RB points
 C45: James Cook III (RB, BUF, #1157) - START - 20 carries on 64% of the snaps last week, 18.5 a game on 20.7 carries; Buffalo is implied for 27.75 on Friday, and Denver allows the 12th-most RB points
 C46: Kenneth Walker III (RB, KC, #34) - START - 25 carries on 79% of the snaps for 24.8 last week, 22.8 a game on 20.3 carries, though San Francisco allows the 3rd-fewest RB points
 C46: Emmett Johnson (RB, KC, #957) - SIT - 4 carries on 21% of the snaps last week
@@ -63,20 +63,21 @@ C50: Brian Robinson Jr. (RB, ATL, #407) - SIT - 11 carries on 27% of the snaps l
 C51: Bhayshul Tuten (RB, JAX, #190) - START - Dallas allows the 2nd-most RB points and Jacksonville is implied for 29.0; 20 and 21 carries his last two games, for 13.9 each, though he was limited Wednesday (ankle) and played 49% of the snaps last week
 C51: J.K. Dobbins (RB, JAX, #130) - SIT - 14 carries on 32% of the snaps last week, for 6.6
 C52: Josh Jacobs (RB, GB, #152) - START - 22 carries on 60% of the snaps for 17.5 last week and 19 carries for 18.1 the game before; limited Wednesday (finger and illness), and Chicago allows the 15th-most RB points
+C52: Chris Brooks (RB, GB, #1143) - SIT - 5 carries on 33% of the snaps for 14.4 last week, but 4.6 and 4.8 his two games before
 C53: D'Andre Swift (RB, CHI, #545) - START - Green Bay allows the 6th-most RB points and Chicago is implied for 26.0 on Friday; 9 carries and 4 targets on 62% of the snaps for 16.5 last week, 16.5 a game
-C53: Kyle Monangai (RB, CHI, #580) - SIT - 9 carries on 38% of the snaps for 12.9 last week with Swift back; RB27
+C53: Kyle Monangai (RB, CHI, #580) - SIT - 9 carries on 38% of the snaps for 12.9 last week with Swift back
 C54: Jonah Coleman (RB, DEN, #815) - FLEX - 10 carries and 4 targets for 18.2 last week and Buffalo allows the 11th-most RB points, though he played 46% of the snaps in each of his last two games
 C54: RJ Harvey (RB, DEN, #504) - SIT - 6 carries and 6 targets on 48% of the snaps for 11.7 last week
 C55: Javonte Williams (RB, DAL, #1006) - FLEX - 15 carries on 91% of the snaps last week, 17.3 a game on 17.6 carries; Dallas is implied for 25.5, though he scored 9.8 last week and Jacksonville allows the fewest RB points
 C56: Sean Tucker (RB, TB, #447) - FLEX - 21 carries on 59% of the snaps for 21.3 last week with Bucky Irving out, and Irving is doubtful in our data; Atlanta allows the 4th-most RB points
 C56: Bucky Irving (RB, TB, #47) - SIT - Doubtful in our data and not at Wednesday's practice (ankle and a personal matter) after not playing in Week 15
 C57: Rhamondre Stevenson (RB, NE, #1243) - FLEX - 23 carries and 7 targets on 89% of the snaps for 16.4 last week; the Jets allow the 10th-most RB points, though he was limited Wednesday (knee)
-C58: Chase Brown (RB, CIN, #106) - FLEX if active - Limited Wednesday (ankle) and questionable in our data, though he said he has a good shot at playing Saturday; Cincinnati is implied for 30.5, the highest on the slate, and he had 13 carries on 71% of the snaps for 11.1 last week
+C58: Chase Brown (RB, CIN, #106) - FLEX if active - Limited on the week's first practice report (ankle) and questionable in our data; he said he has a good shot at playing Saturday, though NFL Network reported Tuesday that his status is in real doubt; Cincinnati is implied for 30.5, the highest on the slate, and he had 13 carries on 71% of the snaps for 11.1 last week
 C58: Samaje Perine (RB, CIN, #1301) - SIT - 3 carries on 30% of the snaps last week; limited on the week's first practice report (hip)
 C59: Blake Corum (RB, LAR, #635) - FLEX - 27 carries on 81% of the snaps for 23.4 last week, though Seattle allows the 4th-fewest RB points and the Rams are implied for 18.5 on Friday
 C59: Kyren Williams (RB, LAR, #667) - SIT - 6 carries and 4 targets on 42% of the snaps for 13.9 last week, after 2.5 and 3.5
 C60: Derrick Henry (RB, BAL, #568) - FLEX - 10 carries on 52% of the snaps for 13.4 last week, 15.1 a game on 17.4 carries; Baltimore is implied for 22.25, though Cleveland allows the 12th-fewest RB points
-C60: Justice Hill (RB, BAL, #1524) - SIT - 7 carries and 7 targets on 47% of the snaps for 13.0 last week
+C60: Justice Hill (RB, BAL, #1524) - SIT - 7 carries and 7 targets on 47% of the snaps for 13.0 last week, but 4.4 carries a game
 C61: Travis Etienne Jr. (RB, NO, #360) - FLEX - Arizona allows the 9th-most RB points and New Orleans is implied for 25.5; 13 carries and 4 targets for 14.4 last week, though on 43% of the snaps
 C61: Audric Estime (RB, NO, #1357) - SIT - 5 carries on 35% of the snaps for 21.3 last week, after 0.8 the game before
 C61: Alvin Kamara (RB, NO, #266) - SIT - 4 carries on 22% of the snaps last week
@@ -84,16 +85,16 @@ C62: Omarion Hampton (RB, LAC, #785) - FLEX - Miami allows the 7th-most RB point
 C62: Kimani Vidal (RB, LAC, #936) - SIT - Limited Wednesday (knee) and has not played since Week 12
 C63: Braelon Allen (RB, NYJ, #1485) - FLEX - 24 carries on 61% of the snaps for 20.6 last week, and 16 carries to Breece Hall's 11 the game before; New England allows the 14th-most RB points
 C63: Breece Hall (RB, NYJ, #381) - SIT - 13 carries on 39% of the snaps for 5.9 last week
-C64: Tyler Allgeier (RB, ARI, #1379) - FLEX - New Orleans allows the most RB points; 21, 29 and 14 carries his last three games with James Conner on IR, though for 6.4 last week, and Jeremiyah Love is expected back from IR
+C64: Tyler Allgeier (RB, ARI, #1379) - FLEX - New Orleans allows the most RB points; 21, 29 and 14 carries his last three games with James Conner on IR, though for 6.4 last week, and Jeremiyah Love is expected back from IR; RB24
 C64: Jeremiyah Love (RB, ARI, #516) - SIT - Limited Wednesday (ankle) and still on IR, though his coach expects him to be activated Thursday; he has not played since Week 8
-C65: Cam Skattebo (RB, NYG, #492) - FLEX - 18 carries on 59% of the snaps for 19.2 last week, though 5.8, 7.3 and 6.2 his three games before, and Detroit allows the 13th-fewest RB points; RB24
-C65: Tyrone Tracy Jr. (RB, NYG, #76) - SIT - 12 carries on 41% of the snaps for 13.1 last week
-C66: Aaron Jones Sr. (RB, MIN, #1445) - SIT - 8 carries and 5 targets on 61% of the snaps for 9.3 last week; limited Wednesday (knee), and Washington allows the 7th-fewest RB points; RB25
+C65: Cam Skattebo (RB, NYG, #492) - SIT - 18 carries on 59% of the snaps for 19.2 last week, but 5.8, 7.3 and 6.2 his three games before, and Detroit allows the 13th-fewest RB points; RB25
+C65: Tyrone Tracy Jr. (RB, NYG, #76) - SIT - 12 carries on 41% of the snaps for 13.1 last week, but 2.2 the game before
+C66: Aaron Jones Sr. (RB, MIN, #1445) - SIT - 8 carries and 5 targets on 61% of the snaps for 9.3 last week; limited Wednesday (knee), and Washington allows the 7th-fewest RB points; RB26
 C66: Jordan Mason (RB, MIN, #1370) - SIT - 8 carries on 25% of the snaps last week
-C67: Jaylen Warren (RB, PIT, #793) - SIT - Carolina allows the 3rd-most RB points, but 5.6, 11.7, 9.4 and 4.9 his last four games, and Will Howard makes his first NFL start; RB26
+C67: Jaylen Warren (RB, PIT, #793) - SIT - Carolina allows the 3rd-most RB points, but 5.6, 11.7, 9.4 and 4.9 his last four games, and Will Howard makes his first NFL start; RB27
 C67: Rico Dowdle (RB, PIT, #1015) - SIT - 12 carries on 43% of the snaps last week
-C68: Zach Charbonnet (RB, SEA, #1217) - SIT - Did not practice Wednesday and remains in the concussion protocol ahead of Friday's game; 15 carries on 48% of the snaps for 7.7 last week, and the Rams allow the 2nd-fewest RB points
-C68: Emanuel Wilson (RB, SEA, #363) - SIT - 9 carries and 4 targets on 45% of the snaps for 11.6 last week; a flex only if Charbonnet is ruled out
+C68: Zach Charbonnet (RB, SEA, #1217) - SIT - Unlikely to play Friday, per ESPN, after no practice Wednesday in the concussion protocol; 15 carries on 48% of the snaps for 7.7 last week, and the Rams allow the 2nd-fewest RB points
+C68: Emanuel Wilson (RB, SEA, #363) - FLEX - In line to lead Seattle's backfield Friday with Charbonnet unlikely to play and Jadarian Price on IR; 9 carries and 4 targets on 45% of the snaps for 11.6 last week, though the Rams allow the 2nd-fewest RB points
 C69: Quinshon Judkins (RB, CLE, #445) - SIT - Full practice Wednesday (concussion), but he has not played since Week 13, and Baltimore allows the 8th-fewest RB points
 C69: Raheim Sanders (RB, CLE, #835) - SIT - 11 carries on 45% of the snaps for 12.2 last week with Judkins out
 C69: Dylan Sampson (RB, CLE, #589) - SIT - 9 carries on 55% of the snaps for 8.2 last week with Judkins out
@@ -113,7 +114,7 @@ C79: Jaxon Smith-Njigba (WR, SEA, #28) - START - 25.4 a game on a 37% target sha
 C80: Ja'Marr Chase (WR, CIN, #586) - START - 16 targets for 27.1 last week, 30% target share; Cincinnati is implied for 30.5 on Saturday, the highest on the slate
 C81: Justin Jefferson (WR, MIN, #826) - START - 10 targets on 99% of the snaps for 19.4 last week, 32% target share; Washington allows the 8th-most WR points, and Minnesota is implied for 24.75 on Saturday
 C82: CeeDee Lamb (WR, DAL, #794) - START - 21.3 a game on a 32% target share; Jacksonville allows the 9th-most WR points in a 54.5 total, the highest total on the slate, though he had 4 targets for 4.1 last week
-C83: Chris Olave (WR, NO, #538) - START - 27.6 and 19.4 his last two games with Spencer Rattler at quarterback, 28% target share; New Orleans is implied for 25.5, though Arizona allows the 14th-fewest WR points
+C83: Chris Olave (WR, NO, #538) - START - 1.9, 27.6 and 19.4 in Spencer Rattler's three starts, 28% target share; New Orleans is implied for 25.5, though Arizona allows the 14th-fewest WR points
 C83: Jordyn Tyson (WR, NO, #650) - SIT - 5 targets on 69% of the snaps for 7.8 last week; limited Wednesday (knee)
 C83: Devaughn Vele (WR, NO, #1113) - SIT - No targets on 91% of the snaps last week
 C84: Tee Higgins (WR, CIN, #1139) - START - 8 targets on 79% of the snaps for 21.6 last week, 17.7 a game; Cincinnati is implied for 30.5, the highest on the slate
@@ -122,15 +123,16 @@ C86: Tetairoa McMillan (WR, CAR, #467) - START - 22.4, 18.1 and 34.1 his last th
 C87: Christian Watson (WR, GB, #213) - START - 11 targets in each of his last two games, for 16.8 and 17.6; Chicago allows the 13th-most WR points, though he was limited Wednesday (quadriceps) and 20 mph wind is forecast on Friday
 C88: Malik Nabers (WR, NYG, #1444) - START - Detroit allows the 6th-most WR points; 8 targets for 21.4 last week, 29% target share
 C89: George Pickens (WR, DAL, #404) - START - 11 targets on 74% of the snaps for 14.0 last week, 15.6 a game; Jacksonville allows the 9th-most WR points in a 54.5 total, the highest total on the slate
-C90: Nico Collins (WR, HOU, #1116) - START - Philadelphia allows the 2nd-most WR points; 7 targets on 82% of the snaps last week, 14.6 a game, though for 8.7, and rain is forecast Thursday in a 35.5 total, the lowest on the slate
+C90: Nico Collins (WR, HOU, #1116) - START - Philadelphia allows the 2nd-most WR points; 14.6 a game, with 7 targets on 82% of the snaps for 8.7 last week, though rain is forecast Thursday in a 35.5 total, the lowest on the slate
 C91: Garrett Wilson (WR, NYJ, #96) - START - 8 targets for 17.7 last week, 28% target share; New England allows the 7th-most WR points
 C91: Adonai Mitchell (WR, NYJ, #1337) - SIT - 2 targets on 54% of the snaps last week
 C91: Omar Cooper Jr. (WR, NYJ, #336) - SIT - 1 target on 52% of the snaps last week
 C92: Pat Bryant (WR, DEN, #470) - START - 31.5, 17.9 and 21.4 his last three games, with 9 targets on 70% of the snaps last week; Buffalo allows the 14th-most WR points, and Denver is implied for 24.75 on Friday
 C92: Jaylen Waddle (WR, DEN, #1384) - SIT - 8 targets on 59% of the snaps for 10.4 last week, 9.4 a game
 C92: Courtland Sutton (WR, DEN, #664) - SIT - 1 target on 57% of the snaps last week
+C92: Troy Franklin (WR, DEN, #261) - SIT - 5 targets on 44% of the snaps for 14.6 last week, but 2.4 and 4.7 his two games before
 C93: Khalil Shakir (WR, BUF, #1527) - START - 20.0, 21.3 and 25.0 his last three games; Buffalo is implied for 27.75 on Friday, though he played 57% of the snaps last week and Denver allows the 4th-fewest WR points
-C94: Zay Flowers (WR, BAL, #967) - FLEX - 10 targets on 89% of the snaps last week, 29% target share, though for 10.4, and Cleveland allows the 8th-fewest WR points
+C94: Zay Flowers (WR, BAL, #967) - FLEX - 10 targets on 89% of the snaps for 10.4 last week, 29% target share, though Cleveland allows the 8th-fewest WR points
 C95: Matthew Golden (WR, GB, #573) - FLEX - 25.6 and 25.4 before 5 targets for 8.4 last week, 26% target share; Chicago allows the 13th-most WR points, though 20 mph wind is forecast on Friday
 C96: Rome Odunze (WR, CHI, #708) - FLEX - 6 targets on 96% of the snaps for 15.2 last week; Green Bay allows the 12th-most WR points and Chicago is implied for 26.0, though 20 mph wind is forecast on Friday
 C97: Parker Washington (WR, JAX, #693) - FLEX - 8 targets for 8.3 last week in his first game since Week 11, with Quinn Ewers at quarterback; full practice Wednesday (shoulder), Dallas allows the 4th-most WR points, and Jacksonville is implied for 29.0
@@ -139,16 +141,18 @@ C99: Luther Burden III (WR, CHI, #819) - FLEX - 8 targets for 21.2 last week, 13
 C100: DJ Moore (WR, BUF, #1112) - FLEX - 20.0 and 29.3 his last two games on 8 targets each, though he played 56% of the snaps last week and Denver allows the 4th-fewest WR points
 C101: Drake London (WR, ATL, #868) - FLEX if active - Limited Wednesday and in the concussion protocol after 1 target on 28% of the snaps last week; 22.8 and 26.6 the two games before, though Tampa Bay allows the 11th-fewest WR points
 C101: Jahan Dotson (WR, ATL, #1344) - SIT - 7 targets on 94% of the snaps for 18.0 last week; a flex only if London sits
+C101: Zachariah Branch (WR, ATL, #223) - SIT - 4 targets on 58% of the snaps for 17.1 last week, but 4.2 and 5.2 his two games before
 C102: Carnell Tate (WR, TEN, #277) - FLEX if active - Did not practice Wednesday (ankle) after 3 targets on 24% of the snaps last week, and his coach called him iffy for Sunday; 22.1, 30.7 and 23.2 the three games before, and the Raiders allow the 5th-most WR points
 C102: Elic Ayomanor (WR, TEN, #1004) - SIT - 6 targets on 99% of the snaps for 19.0 last week; a flex only if Tate sits
-C102: Xavier Restrepo (WR, TEN, #339) - SIT - 10 targets on 85% of the snaps for 14.6 last week
-C103: Jakobi Meyers (WR, JAX, #487) - FLEX - 15 and 12 targets for 17.3 and 23.8 in Weeks 13 and 14 with Trevor Lawrence at quarterback, then 5 targets for 0.0 last week with Quinn Ewers; Dallas allows the 4th-most WR points
+C102: Xavier Restrepo (WR, TEN, #339) - SIT - 10 targets on 85% of the snaps for 14.6 last week, but 5.9 the game before
+C103: Jakobi Meyers (WR, JAX, #487) - FLEX - 15 and 12 targets for 17.3 and 23.8 in Weeks 13 and 14 with Parker Washington out, then 5 targets for 0.0 last week with Washington back and Quinn Ewers at quarterback; Trevor Lawrence is in line to return, and Dallas allows the 4th-most WR points
 C104: Harrison Wallace III (WR, ARI, #1146) - FLEX - 10 targets in each of his last two games, for 21.4 and 19.4, with Michael Wilson on IR, though New Orleans allows the 9th-fewest WR points and Carson Beck starts at quarterback
-C104: Reggie Virgil (WR, ARI, #69) - SIT - 9 targets on 74% of the snaps for 18.9 last week, after 25.4 in Week 13
+C104: Reggie Virgil (WR, ARI, #69) - SIT - 9 targets on 74% of the snaps for 18.9 last week, after 25.4 in Week 13, but 0.0 and 3.5 his two games before those
 C105: DK Metcalf (WR, PIT, #1340) - FLEX - Carolina allows the 3rd-most WR points; 7 targets on 90% of the snaps for 12.7 last week, and 12.6, 9.9 and 12.1 the three games before, though Will Howard makes his first NFL start
 C106: Jordan Addison (WR, MIN, #514) - FLEX - 9 targets on 89% of the snaps for 23.6 last week; Washington allows the 8th-most WR points, though 6.1 and 10.0 his two games before
 C107: Ladd McConkey (WR, LAC, #117) - FLEX - 17.2 and 18.0 before 4 targets for 4.3 last week, on 86% of the snaps; the Chargers are implied for 23.0, though Miami allows the 10th-fewest WR points
 C107: Quentin Johnston (WR, LAC, #940) - SIT - 9 targets for 12.2 last week and 8 targets for 24.6 the game before, but 7.2 a game
+C107: Derius Davis (WR, LAC, #262) - SIT - 5 targets on 54% of the snaps for 14.4 last week, but 2.4 the game before
 C108: Tre Tucker (WR, LV, #172) - FLEX - Tennessee allows the most WR points and Las Vegas is implied for 27.25, though he had 2 targets on 57% of the snaps last week and has a 16% target share; WR30
 C109: DeVonta Smith (WR, PHI, #271) - SIT - 7 targets on 95% of the snaps for 19.9 last week, 34% target share, but Tanner McKee starts Thursday with Joe Milton III on IR, and Philadelphia is implied for 14.25, the lowest on the slate; WR31
 C109: Makai Lemon (WR, PHI, #1432) - SIT - 5 targets on 89% of the snaps for 10.4 last week
@@ -160,6 +164,7 @@ C113: Mike Evans (WR, SF, #541) - SIT - Did not practice Wednesday (Achilles); 7
 C113: Keenan Allen (WR, SF, #563) - SIT - 3 targets on 60% of the snaps last week
 C114: Stefon Diggs (WR, WAS, #577) - SIT - 6 targets on 52% of the snaps for 12.4 last week; limited Wednesday (knee), and Minnesota allows the 3rd-fewest WR points
 C114: Antonio Williams (WR, WAS, #1177) - SIT - 5 targets on 44% of the snaps for 14.6 last week in his first game since Week 12; limited Wednesday (knee)
+C114: Treylon Burks (WR, WAS, #188) - SIT - Doubtful in our data and not at Wednesday's practice (quadriceps)
 C115: Marvin Harrison Jr. (WR, HOU, #1097) - SIT - 5 targets on 52% of the snaps for 15.8 last week, but 8.0 a game
 C115: Xavier Hutchinson (WR, HOU, #296) - SIT - 6 targets on 87% of the snaps for 6.4 last week
 C115: Tank Dell (WR, HOU, #1221) - SIT - Questionable for Thursday (abdomen); 7 targets on 57% of the snaps for 11.8 last week
@@ -167,18 +172,20 @@ C116: Rashee Rice (WR, KC, #108) - SIT - 4 targets for 2.7 last week, and 3.9, 9
 C116: Josh Downs (WR, KC, #856) - SIT - 2 targets on 38% of the snaps last week
 C116: Xavier Worthy (WR, KC, #110) - SIT - 2 targets on 52% of the snaps last week
 C117: Jalen Coker (WR, CAR, #788) - SIT - 4 targets on 86% of the snaps for 4.8 last week; Pittsburgh allows the 7th-fewest WR points
+C117: John Metchie III (WR, CAR, #655) - SIT - 4 targets on 44% of the snaps for 17.3 last week, but 2.8 the game before
 C118: Konata Mumpfield (WR, LAR, #412) - SIT - First on the Rams' depth chart with Puka Nacua on IR and Davante Adams ruled out; 6 targets for 16.9 last week, but Seattle allows the 2nd-fewest WR points
 C119: Cooper Kupp (WR, SEA, #1028) - SIT - 7 targets on 53% of the snaps for 16.6 last week, but 1 target in each of his two games before
 C120: Caleb Douglas (WR, MIA, #1190) - SIT - 1 target on 78% of the snaps last week; Miami is implied for 18.5
+C120: Kevin Coleman Jr. (WR, MIA, #1323) - SIT - 2 targets on 34% of the snaps for 12.3 last week, but 4.7 a game
 C121: Mack Hollins (WR, NE, #100) - SIT - 7 targets on 91% of the snaps last week, for 8.2
 C122: Malachi Fields (WR, NYG, #31) - SIT - 2 targets on 81% of the snaps last week, for 1.5
 C123: Tre' Harris (WR, LAC, #1160) - SIT - Did not practice Wednesday (back) and has not played since Week 13
 C124: Jerry Jeudy (WR, CLE, #211) - SIT - 1 target on 52% of the snaps last week
 C125: Puka Nacua (WR, LAR, #438) - OUT - On IR (knee and toe); the engine still projects 20.4
 C126: Davante Adams (WR, LAR, #1201) - OUT - On IR and ruled out for Friday (hamstring); the engine still projects 13.4
-C127: Michael Wilson (WR, ARI, #1297) - OUT - On IR (neck); the engine still projects 12.9
+C127: Michael Wilson (WR, ARI, #1297) - OUT - On IR (neck); the engine still projects 13.0
 C128: Wan'Dale Robinson (WR, TEN, #1093) - OUT - On IR (ankle); the engine still projects 11.2
-C129: A.J. Brown (WR, NE, #103) - OUT - On IR (hamstring); the engine still projects 9.3
+C129: A.J. Brown (WR, NE, #103) - OUT - On IR (hamstring); the engine still projects 9.4
 C130: Alec Pierce (WR, IND, #1461) - OUT - On IR (heel) and not ready to practice this week, his coach said; the engine still projects 9.2
 C131: Terry McLaurin (WR, WAS, #521) - OUT - On IR after surgery on a torn patellar tendon; the engine still projects 8.6
 C132: Malik Washington (WR, MIA, #575) - OUT - On IR (knee); the engine still projects 8.3
@@ -199,13 +206,14 @@ C144: Gunnar Helm (TE, TEN, #1523) - START - 10 and 7 targets his last two games
 C145: Sam LaPorta (TE, DET, #253) - SIT - 8 targets on 96% of the snaps last week and Detroit is implied for 28.25, but 5.3, 5.8 and 6.3 his last three games; TE13
 C146: Dalton Kincaid (TE, BUF, #157) - SIT - Denver allows the 4th-most TE points and Buffalo is implied for 27.75, but 4 targets for 1.6 last week on 57% of the snaps; TE14
 C147: Hunter Henry (TE, NE, #166) - SIT - 6 targets for 15.0 last week and the Jets allow the 12th-most TE points, but New England is implied for 19.25 with Tommy DeVito at quarterback
-C147: Eli Raridon (TE, NE, #676) - SIT - 7 targets on 61% of the snaps for 16.5 last week
+C147: Eli Raridon (TE, NE, #676) - SIT - 7 targets on 61% of the snaps for 16.5 last week, but second on the depth chart behind Henry
 C148: Cade Otton (TE, TB, #813) - SIT - 2 targets on 97% of the snaps for 5.2 last week after 9 targets for 21.5; Atlanta allows the 14th-fewest TE points
 C149: Colby Parkinson (TE, LAR, #327) - SIT - 10 targets on 87% of the snaps for 15.1 last week, but 5.9 a game, and the Rams are implied for 18.5
 C149: Tyler Higbee (TE, LAR, #765) - SIT - 1 target on 79% of the snaps last week
 C150: Pat Freiermuth (TE, PIT, #689) - SIT - Did not practice Wednesday (knee); 5 targets on 69% of the snaps for 9.4 last week
 C151: Dalton Schultz (TE, HOU, #855) - SIT - 8 targets on 67% of the snaps for 8.6 last week, but Philadelphia allows the 4th-fewest TE points
 C152: Mason Taylor (TE, NYJ, #1173) - SIT - 3 targets for 13.7 last week; New England allows the 8th-fewest TE points
+C152: Kenyon Sadiq (TE, NYJ, #202) - SIT - 4 targets on 54% of the snaps for 14.8 last week, but 6.0 a game
 C153: Mark Andrews (TE, BAL, #1034) - SIT - 4 targets on 66% of the snaps for 5.3 last week, 6.4 a game
 C154: Chig Okonkwo (TE, WAS, #1269) - SIT - 2 targets for 1.9 last week; Minnesota allows the 6th-fewest TE points
 C155: Mike Gesicki (TE, CIN, #1360) - SIT - 2 targets on 43% of the snaps last week, for 0.0
@@ -214,7 +222,8 @@ C157: AJ Barner (TE, SEA, #1415) - SIT - 3 targets for 8.0 last week, 7.1 a game
 C158: Greg Dulcich (TE, MIA, #587) - SIT - 3 targets on 68% of the snaps last week; Miami is implied for 18.5
 C159: Brenton Strange (TE, JAX, #1268) - SIT - 2 targets on 78% of the snaps for 4.0 last week, and Dallas allows the 16th-fewest TE points
 C160: David Njoku (TE, LAC, #718) - SIT - 6 targets on 54% of the snaps for 10.8 last week; limited Wednesday (foot)
-C161: Dallas Goedert (TE, PHI, #987) - SIT - A full practice participant this week (shoulder), but he has not played since Week 12, and Philadelphia is implied for 14.25, the lowest on the slate
+C160: Charlie Kolar (TE, LAC, #321) - SIT - 6 targets on 55% of the snaps for 16.2 last week, but 1.6 and 1.8 his two games before
+C161: Dallas Goedert (TE, PHI, #987) - SIT - Cleared to play Thursday (shoulder), per ESPN, but he has not played since Week 12, and Philadelphia is implied for 14.25, the lowest on the slate
 C162: Colston Loveland (TE, CHI, #409) - SIT - Full practice Wednesday (knee) and in line to return Friday, though he has not played since Week 12 and his coach raised a pitch count
 C163: Jonnu Smith (TE, GB, #632) - SIT - First on Green Bay's depth chart with Tucker Kraft on IR, but 2 targets on 59% of the snaps last week
 C164: Tucker Kraft (TE, GB, #1332) - OUT - On IR (knee); the engine still projects 7.7
@@ -230,7 +239,7 @@ C173: San Francisco 49ers (DEF, SF, #25) - START - 10.6 a game; Kansas City is i
 
 ## Injury flags
 
-C8, C16, C22, C25, C26, C28, C29, C30, C31, C33, C34, C35, C36, C37, C38, C39, C40, C41, C50, C56, C58, C64, C68, C69, C72, C73, C74, C75, C76, C77, C78, C85, C101, C102, C104, C109, C112, C113, C118, C123, C125, C126, C127, C128, C129, C130, C131, C132, C143, C150, C161, C162, C163, C164, C165
+C8, C16, C22, C25, C26, C28, C29, C30, C31, C33, C34, C35, C36, C37, C38, C39, C40, C41, C50, C56, C58, C64, C68, C69, C71, C72, C73, C74, C75, C76, C77, C78, C85, C101, C102, C103, C104, C109, C112, C113, C118, C123, C125, C126, C127, C128, C129, C130, C131, C132, C143, C150, C161, C162, C163, C164, C165
 
 ## Tiers
 
@@ -275,11 +284,11 @@ C8, C16, C22, C25, C26, C28, C29, C30, C31, C33, C34, C35, C36, C37, C38, C39, C
 20. Travis Etienne Jr. (NO, #360)
 21. Omarion Hampton (LAC, #785)
 22. Braelon Allen (NYJ, #1485)
-23. Tyler Allgeier (ARI, #1379)
-24. Cam Skattebo (NYG, #492)
-25. Aaron Jones Sr. (MIN, #1445)
-26. Jaylen Warren (PIT, #793)
-27. Kyle Monangai (CHI, #580)
+23. Emanuel Wilson (SEA, #363)
+24. Tyler Allgeier (ARI, #1379)
+25. Cam Skattebo (NYG, #492)
+26. Aaron Jones Sr. (MIN, #1445)
+27. Jaylen Warren (PIT, #793)
 
 ### WR
 
