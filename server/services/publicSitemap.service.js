@@ -54,6 +54,7 @@ const STATIC_PUBLIC_PATHS = [
   '/strategy/week13-start-sit-darkness-report',
   '/strategy/week14-start-sit-darkness-report',
   '/strategy/week15-start-sit-darkness-report',
+  '/strategy/week16-start-sit-darkness-report',
   '/recaps',
 ];
 
