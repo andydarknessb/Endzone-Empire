@@ -4,6 +4,7 @@ import { currentReport, getArticle } from './index';
 
 // The jump grid and slate board link to each game card by `#g-<id>`, so every link
 // needs a rendered card with that id, and every card needs a link to it.
+// shortcut: the expected ids come from the rendered links, so a game missing from GAMES itself passes; assert the slate's game count if that ever escapes.
 /* eslint-disable testing-library/no-container, testing-library/no-node-access -- anchors are matched by href and id prefix, which no role or text query expresses */
 describe('start/sit article game anchors', () => {
   it('links every game card and renders every linked card', async () => {
