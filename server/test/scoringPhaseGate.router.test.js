@@ -248,7 +248,7 @@ test('advance-week: a forced advance of a week that has not kicked off is refuse
   // The real settleWeek runs here (not spied): its kickoff gate is what refuses the force.
   const fake = routerPool(league({ draft_status: 'complete' }), [
     ...gateMatchups(t, ['scheduled']),
-    [/^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead" FROM "nfl_games"/, () => ({ rows: [{ ahead: true }] })],
+    [/^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead", MAX\("kickoff_at"\) > now\(\) AS "open" FROM "nfl_games"/, () => ({ rows: [{ ahead: true, open: true }] })],
   ]).install(t);
   const scored = spy(t, scoring, 'scoreMatchupsInTransaction');
 

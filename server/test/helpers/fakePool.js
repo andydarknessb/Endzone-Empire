@@ -57,7 +57,7 @@ const IDENTITY_READ = /^WITH "target" AS \(/;
 // materializeLineup's Team row lock (#3291): answers the team id it was given.
 const TEAM_KEY_SHARE = /^SELECT "id" FROM "teams" WHERE "id" = \$1 FOR KEY SHARE$/;
 // settleWeek's kickoff gate (#3622). Its default is an unknown schedule, which passes.
-const WEEK_KICKOFF_READ = /^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2$/;
+const WEEK_KICKOFF_READ = /^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead", MAX\("kickoff_at"\) > now\(\) AS "open" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2$/;
 
 function createFakePool(handlers = []) {
   const calls = [];

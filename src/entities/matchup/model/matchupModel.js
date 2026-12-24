@@ -53,6 +53,8 @@ export function matchupFromListRow(row) {
     firstKickoffAt: r.first_kickoff_at ?? null,
     // The NFL week's first kickoff over every game of the week (#3625): the Advance gate's fact.
     weekFirstKickoffAt: r.week_first_kickoff_at ?? null,
+    // The NFL week's last kickoff (#3624): the forced Advance's gate fact.
+    weekLastKickoffAt: r.week_last_kickoff_at ?? null,
     syncedAt: r.synced_at ?? null,
     homeWinProbability: r.home_win_probability ?? null,
     // The stored preview Narrative (ADR 0063), or null.

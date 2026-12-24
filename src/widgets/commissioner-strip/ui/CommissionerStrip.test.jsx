@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
 import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
@@ -344,6 +345,44 @@ test('a week that has not kicked off disables Advance with its sentence, not the
   await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 6 has not kicked off yet. Advance it after its games are played.'));
   expect(advance).toBeDisabled();
   expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
+});
+
+// A week with a game still to kick off cannot advance (#3624): the strip names the sentence, not the games.
+test('a week with a game still to kick off disables Advance with its sentence (#3624)', async () => {
+  mockNamed({
+    '/api/league/42': leagueResponse({ league: IN_SEASON }),
+    [WEEK_SIX_LIST]: { data: [{
+      ...LAST_LIVE_GAME,
+      week_first_kickoff_at: new Date(Date.now() - 3600000).toISOString(),
+      week_last_kickoff_at: new Date(Date.now() + 3600000).toISOString(),
+    }] },
+  });
+  renderStrip();
+
+  const card = await screen.findByTestId('commissioner-strip');
+  const advance = within(card).getByRole('button', { name: /advance to week 7/i });
+  await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 6 still has games to kick off. Advance it after its games are played.'));
+  expect(advance).toBeDisabled();
+  expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
+  await userEvent.click(advance);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('every game of a week with a kickoff still ahead played leaves Advance enabled (#3624)', async () => {
+  mockNamed({
+    '/api/league/42': leagueResponse({ league: IN_SEASON }),
+    [WEEK_SIX_LIST]: { data: [{
+      ...LAST_LIVE_GAME,
+      status: 'played',
+      week_first_kickoff_at: new Date(Date.now() - 3600000).toISOString(),
+      week_last_kickoff_at: new Date(Date.now() + 3600000).toISOString(),
+    }] },
+  });
+  renderStrip();
+
+  const card = await screen.findByTestId('commissioner-strip');
+  const advance = within(card).getByRole('button', { name: /advance to week 7/i });
+  await waitFor(() => expect(advance).toBeEnabled());
 });
 
 // --- the title block ---------------------------------------------------------
