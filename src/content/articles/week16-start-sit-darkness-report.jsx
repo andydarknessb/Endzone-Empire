@@ -305,7 +305,7 @@ const GAMES = [
     total: 52.5,
     weather: '54F, wind 2, partly sunny',
     rain: false,
-    read: 'Buffalo is a 3-point favorite over Denver on Friday in a 52.5 total, implied for 27.75, and Denver for 24.75. Josh Allen (QB1) is a start with 35.1 and 32.5 his last two games, though Denver allows the 15th-fewest QB points. James Cook III (RB4) is a start with 20 carries on 64% of the snaps last week, and Denver allows the 12th-most RB points. Khalil Shakir (WR15) is a start with 20.0, 21.3 and 25.0 his last three games, though he played 57% of the snaps last week. DJ Moore (WR22) is a flex with 20.0 and 29.3 his last two games, though he played 56% of the snaps last week. Pat Bryant (WR14) is a start with 31.5, 17.9 and 21.4 his last three games, and Buffalo allows the 14th-most WR points. Jonah Coleman (RB13) is a flex with 18.2 last week, and Buffalo allows the 11th-most RB points, though he played 46% of the snaps in each of his last two games.',
+    read: 'Buffalo is a 3-point favorite over Denver on Friday in a 52.5 total, implied for 27.75, and Denver for 24.75. Josh Allen (QB1) is a start with 35.1 and 32.5 his last two games, though Denver allows the 15th-fewest QB points. James Cook III (RB4) is a start with 20 carries on 64% of the snaps last week, and Denver allows the 12th-most RB points. Khalil Shakir (WR15) is a start with 20.0, 21.3 and 25.0 his last three games, though he played 57% of the snaps last week and Denver allows the 4th-fewest WR points. DJ Moore (WR22) is a flex with 20.0 and 29.3 his last two games, though he played 56% of the snaps last week and Denver allows the 4th-fewest WR points. Pat Bryant (WR14) is a start with 31.5, 17.9 and 21.4 his last three games, and Buffalo allows the 14th-most WR points. Jonah Coleman (RB13) is a flex with 18.2 last week, and Buffalo allows the 11th-most RB points, though he played 46% of the snaps in each of his last two games.',
     fpa: 'BUF offense vs DEN D: QB 18, RB 12, WR 29, TE 4 · DEN offense vs BUF D: QB 20, RB 11, WR 14, TE 18',
     start: [
       ['Josh Allen', 'QB', '35.1 and 32.5 his last two games, 23.4 a game on 7.0 carries; Buffalo is implied for 27.75 on Friday in a 52.5 total, though Denver allows the 15th-fewest QB points.', 'QB1', 'C1'],
@@ -343,7 +343,7 @@ const GAMES = [
     total: 40.5,
     weather: '45F, wind 7, partly sunny',
     rain: false,
-    read: 'Seattle is a 3.5-point favorite over the Rams on Friday night in a 40.5 total, implied for 22.0, and the Rams for 18.5. Blake Corum (RB18) is a flex with 27 carries on 81% of the snaps for 23.4 last week, though Seattle allows the 4th-fewest RB points. Puka Nacua is out. He is on IR (knee and toe), and the engine still projects 20.4. Davante Adams is out. He is on IR and ruled out for Friday (hamstring), and the engine still projects 13.4. Emanuel Wilson (RB23) is a flex. He is in line to lead Seattle\'s backfield Friday, with Jadarian Price on IR and Zach Charbonnet unlikely to play Friday, per ESPN. Jaxon Smith-Njigba (WR1) is a start with 25.4 a game on a 37% target share, and 8 targets for 17.5 last week, though the Rams allow the 5th-fewest WR points. The Seattle Seahawks (DST3) defense is a start with 12.1 a game, though 7 last week.',
+    read: 'Seattle is a 3.5-point favorite over the Rams on Friday night in a 40.5 total, implied for 22.0, and the Rams for 18.5. Blake Corum (RB18) is a flex with 27 carries on 81% of the snaps for 23.4 last week, though Seattle allows the 4th-fewest RB points. Puka Nacua is out. He is on IR (knee and toe), and the engine still projects 20.4. Davante Adams is out. He is on IR and ruled out for Friday (hamstring), and the engine still projects 13.4. Emanuel Wilson (RB23) is a flex. He is in line to lead Seattle\'s backfield Friday, with Jadarian Price on IR and Zach Charbonnet unlikely to play Friday, per ESPN, though the Rams allow the 2nd-fewest RB points. Jaxon Smith-Njigba (WR1) is a start with 25.4 a game on a 37% target share, and 8 targets for 17.5 last week, though the Rams allow the 5th-fewest WR points. The Seattle Seahawks (DST3) defense is a start with 12.1 a game, though 7 last week.',
     fpa: 'LAR offense vs SEA D: QB 29, RB 29, WR 31, TE 22 · SEA offense vs LAR D: QB 24, RB 31, WR 28, TE 31',
     start: [
       ['Jaxon Smith-Njigba', 'WR', '25.4 a game on a 37% target share, with 8 targets for 17.5 last week; Seattle is implied for 22.0 on Friday, though the Rams allow the 5th-fewest WR points.', 'WR1', 'C79'],
@@ -457,7 +457,7 @@ const GAMES = [
     total: 44.5,
     weather: 'Dome',
     rain: false,
-    read: 'New Orleans is a 6.5-point favorite over Arizona on Sunday in a 44.5 total, implied for 25.5, and Arizona for 19.0. Tyler Allgeier (RB24) is a flex with 21, 29 and 14 carries his last three games, though for 6.4 last week. New Orleans allows the most RB points. James Conner is out. He is on IR (foot), and the engine still projects 12.0. Harrison Wallace III (WR26) is a flex with 21.4 and 19.4 his last two games. Michael Wilson is out. He is on IR (neck), and the engine still projects 13.0. Trey McBride (TE1) is a start with 11 targets on 93% of the snaps last week. New Orleans allows the 10th-most TE points, though Carson Beck starts at quarterback. Tyler Shough is out. His coach said Monday he is ruled out (shoulder), and the engine still projects 17.8. Travis Etienne Jr. (RB20) is a flex with 14.4 last week, though on 43% of the snaps. Chris Olave (WR5) is a start with 1.9, 27.6 and 19.4 in Spencer Rattler\'s three starts. Juwan Johnson (TE10) is a start, and Arizona allows the 3rd-most TE points.',
+    read: 'New Orleans is a 6.5-point favorite over Arizona on Sunday in a 44.5 total, implied for 25.5, and Arizona for 19.0. Tyler Allgeier (RB24) is a flex with 21, 29 and 14 carries his last three games, though for 6.4 last week. New Orleans allows the most RB points. James Conner is out. He is on IR (foot), and the engine still projects 12.0. Harrison Wallace III (WR26) is a flex with 10 targets in each of his last two games, for 21.4 and 19.4, though New Orleans allows the 9th-fewest WR points and Carson Beck starts at quarterback. Michael Wilson is out. He is on IR (neck), and the engine still projects 13.0. Trey McBride (TE1) is a start with 11 targets on 93% of the snaps last week. New Orleans allows the 10th-most TE points, though Carson Beck starts at quarterback. Tyler Shough is out. His coach said Monday he is ruled out (shoulder), and the engine still projects 17.8. Travis Etienne Jr. (RB20) is a flex with 14.4 last week, though on 43% of the snaps. Chris Olave (WR5) is a start with 1.9, 27.6 and 19.4 in Spencer Rattler\'s three starts. Juwan Johnson (TE10) is a start, and Arizona allows the 3rd-most TE points.',
     fpa: 'ARI offense vs NO D: QB 16, RB 1, WR 24, TE 10 · NO offense vs ARI D: QB 6, RB 9, WR 19, TE 3',
     start: [
       ['Chris Olave', 'WR', '1.9, 27.6 and 19.4 in Spencer Rattler\'s three starts, 28% target share; New Orleans is implied for 25.5, though Arizona allows the 14th-fewest WR points.', 'WR5', 'C83'],
@@ -537,7 +537,7 @@ const GAMES = [
     total: 41.5,
     weather: '47F, wind 5, 18% light rain',
     rain: false,
-    read: 'Baltimore is a 3-point favorite over Cleveland in a 41.5 total, implied for 22.25, and Cleveland for 19.25. Harold Fannin Jr. (TE4) is a start with 7 targets in each of his last two games, for 16.5 and 18.4, and Baltimore allows the 9th-most TE points. Derrick Henry (RB19) is a flex at 15.1 a game on 17.4 carries, though Cleveland allows the 12th-fewest RB points. He had 10 carries on 52% of the snaps for 13.4 last week. Zay Flowers (WR16) is a flex with a 29% target share, though Cleveland allows the 8th-fewest WR points. He had 10 targets on 89% of the snaps for 10.4 last week. The Baltimore Ravens (DST5) defense is a start, with 6.6 a game. It had 13 last week. Deshaun Watson is out. He is on IR after knee surgery, and the engine still projects 16.8. Lamar Jackson is out. He is on IR (thumb), and the engine still projects 13.0. Shedeur Sanders is a sit, with 4.5 on 8 carries last week, though Baltimore allows the 8th-most QB points.',
+    read: 'Baltimore is a 3-point favorite over Cleveland in a 41.5 total, implied for 22.25, and Cleveland for 19.25. Harold Fannin Jr. (TE4) is a start with 7 targets in each of his last two games, for 16.5 and 18.4, and Baltimore allows the 9th-most TE points. Derrick Henry (RB19) is a flex at 15.1 a game on 17.4 carries, though Cleveland allows the 12th-fewest RB points. He had 10 carries on 52% of the snaps for 13.4 last week. Zay Flowers (WR16) is a flex with a 29% target share, though Cleveland allows the 8th-fewest WR points. He had 10 targets on 89% of the snaps for 10.4 last week. The Baltimore Ravens (DST5) defense is a start with 13 last week, though 6.6 a game. Deshaun Watson is out. He is on IR after knee surgery, and the engine still projects 16.8. Lamar Jackson is out. He is on IR (thumb), and the engine still projects 13.0. Shedeur Sanders is a sit, with 4.5 on 8 carries last week, though Baltimore allows the 8th-most QB points.',
     fpa: 'CLE offense vs BAL D: QB 8, RB 25, WR 11, TE 9 · BAL offense vs CLE D: QB 27, RB 21, WR 25, TE 16',
     start: [
       ['Harold Fannin Jr.', 'TE', '7 targets in each of his last two games, for 16.5 and 18.4; Baltimore allows the 9th-most TE points.', 'TE4', 'C136'],
@@ -577,7 +577,7 @@ const GAMES = [
     total: 41.5,
     weather: '78F, wind 6, 62% showers and thunderstorms',
     rain: true,
-    read: 'The Chargers are a 4.5-point favorite over Miami in a 41.5 total, implied for 23, and Miami for 18.5. Justin Herbert (QB12) is a start with 32.6 on 9 carries and 22.4 his last two games, and Miami allows the 14th-most QB points, though showers and thunderstorms are likely. Omarion Hampton (RB21) is a flex, and Miami allows the 7th-most RB points. He had 12 carries and 5 targets on 80% of the snaps last week, though for 8.6. Ladd McConkey (WR29) is a flex with 17.2 and 18.0 before last week. He had 4 targets for 4.3 last week on 86% of the snaps, though Miami allows the 10th-fewest WR points. The Los Angeles Chargers (DST6) defense is a start, with 5.9 a game. It had 12 last week. De\'Von Achane is out. He is on IR (knee), and the engine still projects 14.7. Malik Washington is out. He is on IR (knee), and the engine still projects 8.3.',
+    read: 'The Chargers are a 4.5-point favorite over Miami in a 41.5 total, implied for 23.0, and Miami for 18.5. Justin Herbert (QB12) is a start with 32.6 on 9 carries and 22.4 his last two games, and Miami allows the 14th-most QB points, though showers and thunderstorms are likely. Omarion Hampton (RB21) is a flex, and Miami allows the 7th-most RB points. He had 12 carries and 5 targets on 80% of the snaps last week, though for 8.6. Ladd McConkey (WR29) is a flex with 17.2 and 18.0 before last week. He had 4 targets for 4.3 last week on 86% of the snaps, though Miami allows the 10th-fewest WR points. The Los Angeles Chargers (DST6) defense is a start with 12 last week, though 5.9 a game. De\'Von Achane is out. He is on IR (knee), and the engine still projects 14.7. Malik Washington is out. He is on IR (knee), and the engine still projects 8.3.',
     fpa: 'LAC offense vs MIA D: QB 14, RB 7, WR 23, TE 14 · MIA offense vs LAC D: QB 19, RB 5, WR 17, TE 20',
     start: [
       ['Justin Herbert', 'QB', '32.6 on 9 carries and 22.4 his last two games; Miami allows the 14th-most QB points and the Chargers are implied for 23.0, though showers and thunderstorms are likely; QB12.', 'QB12', 'C12'],
@@ -663,7 +663,7 @@ const GAMES = [
     total: 42.5,
     weather: 'Retractable roof; 46F, wind 10 and a 26% chance of rain showers outside',
     rain: false,
-    read: 'Tampa Bay is a 3-point favorite over Atlanta in a 42.5 total, implied for 22.75, and Atlanta for 19.75. Bijan Robinson (RB9) is a start if active, with 18.9 a game on a 16% target share, though Tampa Bay allows the 9th-fewest RB points. He did not practice Wednesday (knee) and is day-to-day. Sean Tucker (RB15) is a flex, and Atlanta allows the 4th-most RB points. He had 21 carries for 21.3 last week. Drake London (WR23) is a flex if active, with 22.8 and 26.6 the two games before last week, though Tampa Bay allows the 11th-fewest WR points. He was limited Wednesday and is in the concussion protocol. Kyle Pitts Sr. (TE9) is a start. He had 8 targets for 17.7 last week, and Tampa Bay allows the 7th-most TE points, though he was limited Wednesday (foot). The Tampa Bay Buccaneers (DST4) defense is a start, with 9.9 a game. It had 6 last week. Kenny Gainwell is out. He is on IR (shoulder), and the engine still projects 10.0. Michael Penix Jr. is out. He is on IR with a shoulder sprain, and the engine still projects 10.4.',
+    read: 'Tampa Bay is a 3-point favorite over Atlanta in a 42.5 total, implied for 22.75, and Atlanta for 19.75. Bijan Robinson (RB9) is a start if active, with 18.9 a game on a 16% target share, though Tampa Bay allows the 9th-fewest RB points. He did not practice Wednesday (knee) and is day-to-day. Sean Tucker (RB15) is a flex, and Atlanta allows the 4th-most RB points. He had 21 carries for 21.3 last week. Drake London (WR23) is a flex if active, with 22.8 and 26.6 the two games before last week, though Tampa Bay allows the 11th-fewest WR points. He was limited Wednesday and is in the concussion protocol. Kyle Pitts Sr. (TE9) is a start. He had 8 targets for 17.7 last week, and Tampa Bay allows the 7th-most TE points, though he was limited Wednesday (foot). The Tampa Bay Buccaneers (DST4) defense is a start with 9.9 a game, though 6 last week. Kenny Gainwell is out. He is on IR (shoulder), and the engine still projects 10.0. Michael Penix Jr. is out. He is on IR with a shoulder sprain, and the engine still projects 10.4.',
     fpa: 'TB offense vs ATL D: QB 13, RB 4, WR 10, TE 19 · ATL offense vs TB D: QB 28, RB 24, WR 22, TE 7',
     start: [
       ['Kyle Pitts Sr.', 'TE', '8 targets for 17.7 last week and Tampa Bay allows the 7th-most TE points, though he was limited Wednesday (foot), played 60% of the snaps, and Daniel Jones makes his first start for Atlanta.', 'TE9', 'C141'],
@@ -706,7 +706,7 @@ const GAMES = [
     total: 51.5,
     weather: 'Dome',
     rain: false,
-    read: 'Las Vegas is a 3-point favorite over Tennessee in a 51.5 total, implied for 27.25, and Tennessee for 24.25. Carnell Tate (WR24) is a flex if active. He did not practice Wednesday (ankle). Cam Ward (QB7) is a start with 24.4, 26.1, 21.5 and 18.8 his last four games, and the Raiders are tied for the 2nd-most QB points allowed. Gunnar Helm (TE12) is a start with 14.3 and 15.6 his last two games, and the Raiders allow the 6th-most TE points. Tony Pollard (RB6) is a start, and the Raiders allow the 8th-most RB points. Wan\'Dale Robinson is out. He is on IR (ankle), and the engine still projects 11.2. Fernando Mendoza (QB9) is a start with 28.0 last week. Ashton Jeanty (RB7) is a start, and Tennessee allows the 13th-most RB points. He had 22.5 last week. Tre Tucker (WR30) is a flex, and Tennessee allows the most WR points. Brock Bowers (TE2) is a start, though he was limited Wednesday (ankle).',
+    read: 'Las Vegas is a 3-point favorite over Tennessee in a 51.5 total, implied for 27.25, and Tennessee for 24.25. Carnell Tate (WR24) is a flex if active. He did not practice Wednesday (ankle). Cam Ward (QB7) is a start with 24.4, 26.1, 21.5 and 18.8 his last four games, and the Raiders are tied for the 2nd-most QB points allowed. Gunnar Helm (TE12) is a start with 14.3 and 15.6 his last two games, and the Raiders allow the 6th-most TE points. Tony Pollard (RB6) is a start, and the Raiders allow the 8th-most RB points. Wan\'Dale Robinson is out. He is on IR (ankle), and the engine still projects 11.2. Fernando Mendoza (QB9) is a start with 28.0 last week, though 10.3 on 79% of the snaps the game before. Ashton Jeanty (RB7) is a start, and Tennessee allows the 13th-most RB points. He had 22.5 last week. Tre Tucker (WR30) is a flex, and Tennessee allows the most WR points, though he had 2 targets on 57% of the snaps last week. Brock Bowers (TE2) is a start, though he was limited Wednesday (ankle).',
     fpa: 'TEN offense vs LV D: QB 2, RB 8, WR 5, TE 6 · LV offense vs TEN D: QB 1, RB 13, WR 1, TE 21',
     start: [
       ['Cam Ward', 'QB', '24.4, 26.1, 21.5 and 18.8 his last four games; the Raiders are tied for the 2nd-most QB points allowed, and Tennessee is implied for 24.25, though Carnell Tate did not practice Wednesday (ankle).', 'QB7', 'C7'],
@@ -782,7 +782,7 @@ const GAMES = [
     total: 54.5,
     weather: 'Retractable roof; 52F and mostly clear outside',
     rain: false,
-    read: 'Jacksonville is a 3.5-point favorite over Dallas in a 54.5 total, implied for 29, and Dallas for 25.5. This is the Sunday night game. Trevor Lawrence (QB8) is a start if active. He had a full practice Wednesday but is still in the concussion protocol, his coach said. Bhayshul Tuten (RB10) is a start, though he was limited Wednesday (ankle). He had 20 and 21 carries his last two games, for 13.9 each. Parker Washington (WR19) is a flex, and Dallas allows the 4th-most WR points. Jakobi Meyers (WR25) is a flex. He had 5 targets for 0.0 last week. Dak Prescott (QB6) is a start with 21.4 a game, and Dallas is implied for 25.5, though Jacksonville allows the 8th-fewest QB points. Javonte Williams (RB14) is a flex with 17.3 a game on 17.6 carries. CeeDee Lamb (WR4) is a start with 21.3 a game on a 32% target share. He had 4 targets for 4.1 last week. George Pickens (WR11) is a start with 15.6 a game. Jake Ferguson is out. He was placed on IR Wednesday (knee), and the engine still projects 6.5.',
+    read: 'Jacksonville is a 3.5-point favorite over Dallas in a 54.5 total, implied for 29.0, and Dallas for 25.5. This is the Sunday night game. Trevor Lawrence (QB8) is a start if active. He had a full practice Wednesday but is still in the concussion protocol, his coach said. Bhayshul Tuten (RB10) is a start, though he was limited Wednesday (ankle). He had 20 and 21 carries his last two games, for 13.9 each. Parker Washington (WR19) is a flex, and Dallas allows the 4th-most WR points. Jakobi Meyers (WR25) is a flex with 15 and 12 targets for 17.3 and 23.8 in Weeks 13 and 14 with Parker Washington out, though he had 5 targets for 0.0 last week with Washington back and Quinn Ewers at quarterback. Dak Prescott (QB6) is a start with 21.4 a game, and Dallas is implied for 25.5, though Jacksonville allows the 8th-fewest QB points. Javonte Williams (RB14) is a flex with 17.3 a game on 17.6 carries, though he scored 9.8 last week and Jacksonville allows the fewest RB points. CeeDee Lamb (WR4) is a start with 21.3 a game on a 32% target share, though he had 4 targets for 4.1 last week. George Pickens (WR11) is a start with 15.6 a game. Jake Ferguson is out. He was placed on IR Wednesday (knee), and the engine still projects 6.5.',
     fpa: 'JAX offense vs DAL D: QB 4, RB 2, WR 4, TE 17 · DAL offense vs JAX D: QB 25, RB 32, WR 9, TE 32',
     start: [
       ['Dak Prescott', 'QB', '28.0 on 7 carries last week, 21.4 a game; Dallas is implied for 25.5 in a 54.5 total, the highest total on the slate, though Jacksonville allows the 8th-fewest QB points.', 'QB6', 'C6'],
@@ -820,7 +820,7 @@ const GAMES = [
     total: 50.5,
     weather: 'Dome',
     rain: false,
-    read: 'Detroit is a 6-point favorite over the Giants in a 50.5 total, implied for 28.25, and the Giants for 22.25. This is the Monday night game. Malik Nabers (WR10) is a start, and Detroit allows the 6th-most WR points. He had 8 targets for 21.4 last week. Isaiah Likely (TE7) is a start, and Detroit allows the most TE points. He had 5 targets for 4.0 last week. Jared Goff (QB11) is a start, and the Giants allow the 7th-most QB points. He had 25.8 two games ago, though 6.6 last week. Jahmyr Gibbs (RB1) is a start. He has 29.5 a game on 22.0 carries, though the Giants allow the 11th-fewest RB points. Amon-Ra St. Brown (WR7) is a start if active. His coach said Tuesday his availability for Monday is uncertain (ribs). Jameson Williams (WR20) is a flex. He had 8 targets on 79% of the snaps for 13.8 last week. Jaxson Dart is out. He is on IR (knee), and the engine still projects 16.9.',
+    read: 'Detroit is a 6-point favorite over the Giants in a 50.5 total, implied for 28.25, and the Giants for 22.25. This is the Monday night game. Malik Nabers (WR10) is a start, and Detroit allows the 6th-most WR points. He had 8 targets for 21.4 last week. Isaiah Likely (TE7) is a start, and Detroit allows the most TE points. He had 11 and 12 targets for 18.7 and 19.6 before 5 targets for 4.0 last week. Jared Goff (QB11) is a start, and the Giants allow the 7th-most QB points. He had 25.8 two games ago, though 6.6 last week. Jahmyr Gibbs (RB1) is a start. He has 29.5 a game on 22.0 carries, though the Giants allow the 11th-fewest RB points. Amon-Ra St. Brown (WR7) is a start if active. His coach said Tuesday his availability for Monday is uncertain (ribs). Jameson Williams (WR20) is a flex. He had 8 targets on 79% of the snaps for 13.8 last week. Jaxson Dart is out. He is on IR (knee), and the engine still projects 16.9.',
     fpa: 'NYG offense vs DET D: QB 2, RB 20, WR 6, TE 1 · DET offense vs NYG D: QB 7, RB 22, WR 20, TE 13',
     start: [
       ['Jared Goff', 'QB', 'Detroit is implied for 28.25 on Monday and the Giants allow the 7th-most QB points; 25.8 two games ago, though 6.6 last week, and Amon-Ra St. Brown\'s status is uncertain (ribs); QB11.', 'QB11', 'C11'],
@@ -2105,6 +2105,7 @@ const INJ_THU = [
 
 const INJ_INTL = [
   ['Chase Brown', 'RB', 'CIN', 'Limited on the week\'s first practice report (ankle) and questionable in our data; he said he has a good shot at playing Saturday, though NFL Network reported Tuesday that his status is in real doubt; Cincinnati is implied for 30.5, the highest on the slate, and he had 13 carries on 71% of the snaps for 11.1 last week.', 'Samaje Perine (SIT). Carry a back who kicks off Sunday or later.', 'gtd', 'C58'],
+  ['Treylon Burks', 'WR', 'WAS', 'Doubtful in our data and not at Wednesday\'s practice (quadriceps).', 'Stefon Diggs (SIT) and Antonio Williams (SIT). Carry a receiver who kicks off Sunday or later.', 'sit', 'C114'],
 ];
 
 const INJ_ONE = [
@@ -2275,10 +2276,10 @@ const SLOT = (slot) => GAMES.filter((g) => g.slot === slot).map((g) => <GameCard
 const DAY = (day) => GAMES.filter((g) => g.slot === 'thu' && g.kick.startsWith(day)).map((g) => <GameCard key={g.id} g={g} />);
 
 const QB_NEXT = 'Sits and unranked: Kirk Cousins, Spencer Rattler, C.J. Stroud, Patrick Mahomes, Baker Mayfield, Sam Darnold, Jayden Daniels, Matthew Stafford, J.J. McCarthy, Geno Smith, Jacoby Brissett, Shedeur Sanders, Malik Willis, Tommy DeVito, Tanner McKee, Carson Beck, Will Howard, Daniel Jones, and the backups Quinn Ewers, Kyle McCord and Andy Dalton. Out: Drake Maye (17.9), Tyler Shough (17.8), Jaxson Dart (16.9), Deshaun Watson (16.8), Jalen Hurts (15.1), Lamar Jackson (13.0), Joe Milton III (11.4), Michael Penix Jr. (10.4) and Mason Rudolph (8.7). Bo Nix (QB13) and Anthony Richardson Sr. (QB14) are ranked with sit rulings.';
-const RB_NEXT = 'Sits: Zach Charbonnet, Quinshon Judkins, Jacory Croskey-Merritt, Woody Marks, Tank Bigsby, Ollie Gordon II, and the backups Isiah Pacheco, Emmett Johnson, Brian Robinson Jr., J.K. Dobbins, Chris Brooks, Kyle Monangai, RJ Harvey, Bucky Irving, Samaje Perine, Kyren Williams, Justice Hill, Audric Estime, Alvin Kamara, Kimani Vidal, Breece Hall, Jeremiyah Love, Tyrone Tracy Jr., Jordan Mason, Rico Dowdle, Raheim Sanders, Dylan Sampson, AJ Dillon, Jaylen Wright and Kaytron Allen. Out: De\'Von Achane (14.7), James Conner (12.0), Saquon Barkley (10.5), Kenny Gainwell (10.0) and David Montgomery (9.6). Cam Skattebo (RB25), Aaron Jones Sr. (RB26) and Jaylen Warren (RB27) are ranked with sit rulings.';
+const RB_NEXT = 'Sits: Bucky Irving, Zach Charbonnet, Quinshon Judkins, Jacory Croskey-Merritt, Woody Marks, Tank Bigsby, Ollie Gordon II, and the backups Isiah Pacheco, Emmett Johnson, Brian Robinson Jr., J.K. Dobbins, Chris Brooks, Kyle Monangai, RJ Harvey, Samaje Perine, Kyren Williams, Justice Hill, Audric Estime, Alvin Kamara, Kimani Vidal, Breece Hall, Jeremiyah Love, Tyrone Tracy Jr., Jordan Mason, Rico Dowdle, Raheim Sanders, Dylan Sampson, AJ Dillon, Jaylen Wright and Kaytron Allen. Out: De\'Von Achane (14.7), James Conner (12.0), Saquon Barkley (10.5), Kenny Gainwell (10.0) and David Montgomery (9.6). Cam Skattebo (RB25), Aaron Jones Sr. (RB26) and Jaylen Warren (RB27) are ranked with sit rulings.';
 const WR_NEXT = 'Sits: Jordyn Tyson, Devaughn Vele, Adonai Mitchell, Omar Cooper Jr., Jaylen Waddle, Courtland Sutton, Troy Franklin, Jahan Dotson, Zachariah Branch, Elic Ayomanor, Xavier Restrepo, Reggie Virgil, Quentin Johnston, Derius Davis, Makai Lemon, Ted Hurst III, Deebo Samuel Sr., Mike Evans, Keenan Allen, Stefon Diggs, Antonio Williams, Treylon Burks, Marvin Harrison Jr., Xavier Hutchinson, Tank Dell, Rashee Rice, Josh Downs, Xavier Worthy, Jalen Coker, John Metchie III, Konata Mumpfield, Cooper Kupp, Caleb Douglas, Kevin Coleman Jr., Mack Hollins, Malachi Fields, Tre\' Harris and Jerry Jeudy. Out: Puka Nacua (20.4), Davante Adams (13.4), Michael Wilson (13.0), Wan\'Dale Robinson (11.2), A.J. Brown (9.4), Alec Pierce (9.2), Terry McLaurin (8.6) and Malik Washington (8.3). DeVonta Smith (WR31), KC Concepcion (WR32) and Emeka Egbuka (WR33) are ranked with sit rulings.';
 const TE_NEXT = 'Sits: Michael Mayer, Darren Waller, Hunter Henry, Eli Raridon, Cade Otton, Colby Parkinson, Tyler Higbee, Pat Freiermuth, Dalton Schultz, Mason Taylor, Kenyon Sadiq, Mark Andrews, Chig Okonkwo, Mike Gesicki, Evan Engram, AJ Barner, Greg Dulcich, Brenton Strange, David Njoku, Charlie Kolar, Dallas Goedert, Colston Loveland and Jonnu Smith. Out: Tucker Kraft (7.7) and Jake Ferguson (6.5). Sam LaPorta (TE13) and Dalton Kincaid (TE14) are ranked with sit rulings.';
-const DST_TIER_NEXT = 'Every D/ST in the top eight has a ruling. Pittsburgh faces Carolina at 22.75 and has 11.0 a game, the next one up if yours is gone.';
+const DST_TIER_NEXT = 'Every D/ST in the top eight has a ruling. Among the unranked, Pittsburgh has the highest season average at 11.0 a game and faces Carolina at 22.75.';
 
 const ALREADY_OUT = ['Gardner Minshew II (ARI QB, IR)', 'Trey Benson (ARI RB, IR)', 'Kendrick Bourne (ARI WR, IR)', 'Tyler Huntley (BAL QB, IR)', 'Rashod Bateman (BAL WR, out in our data)', 'Joshua Palmer (BUF WR, IR)', 'Xavier Legette (CAR WR, IR)', 'Cole Kmet (CHI TE, IR)', 'Erick All Jr. (CIN TE, IR)', 'Jayden Reed (GB WR, IR)', 'Jaylin Noel (HOU WR, IR)', 'Jayden Higgins (HOU WR, IR)', 'Marlin Klein (HOU TE, out)', 'Tyquan Thornton (KC WR, IR)', 'Jalen Royals (KC WR, IR)', 'Trey Lance (LAC QB, IR)', 'Davis Allen (LAR TE, IR)', 'Terrance Ferguson (LAR TE, IR)', 'Gavin Bartholomew (MIN TE, IR)', 'TreVeyon Henderson (NE RB, IR)', 'Dontayvion Wicks (PHI WR, IR)', 'Will Shipley (PHI RB, out)', 'Darius Cooper (PHI WR, out)', 'Drew Lock (SEA QB, IR)', 'Jadarian Price (SEA RB, IR)', 'Ricky Pearsall (SF WR, IR)', 'Christian Kirk (SF WR, IR)', 'Tyjae Spears (TEN RB, IR)', 'Chimere Dike (TEN WR, IR)', 'Luke McCaffrey (WAS WR, IR)', 'Jeremy McNichols (WAS RB, IR)'];
 
@@ -2288,7 +2289,7 @@ const HANDCUFFS = [
   ['TB', 'Bucky Irving: doubtful in our data and not at Wednesday\'s practice (ankle and a personal matter).', 'Sean Tucker', 'FLEX, RB15. 21 carries on 59% of the snaps for 21.3 last week with Bucky Irving out, and Irving is doubtful in our data; Atlanta allows the 4th-most RB points.'],
   ['ATL', 'Bijan Robinson: did not practice Wednesday (knee).', 'Brian Robinson Jr.', 'SIT. 11 carries on 27% of the snaps last week; a flex only if Bijan Robinson sits.'],
   ['SEA', 'Zach Charbonnet: unlikely to play, per ESPN, after no practice Wednesday (concussion protocol).', 'Emanuel Wilson', 'FLEX, RB23. In line to lead Seattle\'s backfield Friday with Charbonnet unlikely to play and Jadarian Price on IR; 9 carries and 4 targets on 45% of the snaps for 11.6 last week, though the Rams allow the 2nd-fewest RB points.'],
-  ['CIN', 'Chase Brown: limited Wednesday (ankle).', 'Samaje Perine', 'SIT. 3 carries on 30% of the snaps last week; limited on the week\'s first practice report (hip).'],
+  ['CIN', 'Chase Brown: limited on the week\'s first practice report (ankle).', 'Samaje Perine', 'SIT. 3 carries on 30% of the snaps last week; limited on the week\'s first practice report (hip).'],
   ['CLE', 'Quinshon Judkins: full practice Wednesday (concussion), has not played since Week 13.', 'Raheim Sanders', 'SIT. 11 carries on 45% of the snaps for 12.2 last week with Judkins out.'],
   ['MIA', 'Ollie Gordon II: limited Wednesday (ankle), has not played since Week 13.', 'Jaylen Wright', 'SIT. 11 carries on 41% of the snaps for 3.6 last week with Gordon out; limited Wednesday (shoulder).'],
   ['ARI', 'Tyler Allgeier: 64% of the snaps last week.', 'Jeremiyah Love', 'SIT. Limited Wednesday (ankle) and still on IR, though his coach expects him to be activated Thursday; he has not played since Week 8.'],
@@ -2310,10 +2311,10 @@ const HANDCUFFS = [
 const IDP_TABLE = [
   ['Blake Cashman', 'MIN', 'LB', 'vs WAS (Saturday night)', '11.2 a game, 13.0 and 9.0 his last two'],
   ['Nakobe Dean', 'LV', 'LB', 'vs TEN', '10.7 a game, 9.5, 9.0 and 8.0 his last three'],
-  ['Arvell Reese', 'NYG', 'LB', 'at DET (Monday night)', '10.4 a game, 9.5, 9.0 and 13.0 the last three'],
-  ['Josiah Trotter', 'TB', 'LB', 'at ATL', '10.3 a game, 9.0, 10.5 and 13.5 the last three'],
-  ['Jacob Rodriguez', 'MIA', 'LB', 'vs LAC', '10.1 a game, 9.0, 12.0 and 14.0 the last three'],
-  ['Sonny Styles', 'WAS', 'LB', 'at MIN (Saturday night)', '9.8 a game, 11.0, 14.0 and 24.0 the last three'],
+  ['Arvell Reese', 'NYG', 'LB', 'at DET (Monday night)', '10.4 a game, 9.5, 9.0 and 13.0 his last three'],
+  ['Josiah Trotter', 'TB', 'LB', 'at ATL', '10.3 a game, 9.0, 10.5 and 13.5 his last three'],
+  ['Jacob Rodriguez', 'MIA', 'LB', 'vs LAC', '10.1 a game, 9.0, 12.0 and 14.0 his last three'],
+  ['Sonny Styles', 'WAS', 'LB', 'at MIN (Saturday night)', '9.8 a game, 11.0, 14.0 and 24.0 his last three'],
 ];
 
 const IDP_AVOID = 'Carson Schwesinger (fibula, tibia), Zack Baun (back) and Tremaine Edmunds (chest) are on IR. Devin Lloyd is doubtful in our data with a groin strain. Alex Singleton did not practice (ankle) and is questionable in our data, as are Greg Rousseau (knee) and David Bailey (hamstring), who were limited, so check each before you start him.';
@@ -2323,15 +2324,15 @@ const SLEEPERS = [
   ['Sean Tucker', 'FLEX, RB15. 21 carries on 59% of the snaps for 21.3 last week with Bucky Irving out, and Irving is doubtful in our data; Atlanta allows the 4th-most RB points.', 'RB'],
   ['Braelon Allen', 'FLEX, RB22. 24 carries on 61% of the snaps for 20.6 last week, and 16 carries to Breece Hall\'s 11 the game before; New England allows the 14th-most RB points.', 'RB'],
   ['Harrison Wallace III', 'FLEX, WR26. 10 targets in each of his last two games, for 21.4 and 19.4, with Michael Wilson on IR, though New Orleans allows the 9th-fewest WR points and Carson Beck starts at quarterback.', 'WR'],
-  ['Gunnar Helm', 'START, TE12. 10 and 7 targets his last two games, for 14.3 and 15.6; the Raiders allow the 6th-most TE points, and Tennessee is implied for 24.25; TE12.', 'TE'],
+  ['Juwan Johnson', 'START, TE10. Arizona allows the 3rd-most TE points and New Orleans is implied for 25.5; 8 and 10 targets his last two games, for 13.0 and 11.5.', 'TE'],
 ];
 
 const FADES = [
   ['Patrick Mahomes', 'SIT. 7.2, 13.2, 13.9 and 6.5 his last four games; full practice Wednesday (knee), and San Francisco allows the 12th-fewest QB points.', 'QB'],
-  ['Jaylen Warren', 'SIT, RB27. Carolina allows the 3rd-most RB points, but 5.6, 11.7, 9.4 and 4.9 his last four games, and Will Howard makes his first NFL start; RB27.', 'RB'],
-  ['DeVonta Smith', 'SIT, WR31. 7 targets on 95% of the snaps for 19.9 last week, 34% target share, but Tanner McKee starts Thursday with Joe Milton III on IR, and Philadelphia is implied for 14.25, the lowest on the slate; WR31.', 'WR'],
-  ['Emeka Egbuka', 'SIT, WR33. 20.4, 10.7, 8.9 and 4.1 his last four games, with 3 targets last week; WR33.', 'WR'],
-  ['Sam LaPorta', 'SIT, TE13. 8 targets on 96% of the snaps last week and Detroit is implied for 28.25, but 5.3, 5.8 and 6.3 his last three games; TE13.', 'TE'],
+  ['Breece Hall', 'SIT. 13 carries on 39% of the snaps for 5.9 last week.', 'RB'],
+  ['Stefon Diggs', 'SIT. 6 targets on 52% of the snaps for 12.4 last week; limited Wednesday (knee), and Minnesota allows the 3rd-fewest WR points.', 'WR'],
+  ['Rashee Rice', 'SIT. 4 targets for 2.7 last week, and 3.9, 9.2 and 5.5 the three games before.', 'WR'],
+  ['Cade Otton', 'SIT. 2 targets on 97% of the snaps for 5.2 last week after 9 targets for 21.5; Atlanta allows the 14th-fewest TE points.', 'TE'],
 ];
 
 const PIVOTS = [
@@ -2380,6 +2381,7 @@ const CHECK_FRI = [
 
 const CHECK_SAT = [
   ['Chase Brown (CIN RB).', 'Active: FLEX. Out: Samaje Perine (SIT). Carry a back who kicks off Sunday or later.'],
+  ['Sits either way.', 'Treylon Burks.'],
 ];
 
 const CHECK_ONE = [
@@ -2423,7 +2425,7 @@ const Body = () => (
         <li>Minnesota (Saturday): T.J. Hockenson practiced in full Wednesday (chest).</li>
         <li>Atlanta: Daniel Jones starts at quarterback, the team&apos;s fourth starter this season. Bijan Robinson did not practice Wednesday (knee) and is day-to-day, his coach said. Drake London is in the concussion protocol and was limited, and Kyle Pitts Sr. was limited (foot).</li>
         <li>Pittsburgh: Will Howard makes his first NFL start with Mason Rudolph out (hamstring).</li>
-        <li>Arizona: Carson Beck starts at quarterback with Kedon Slovis day-to-day (abdomen). Jeremiyah Love was limited Wednesday (ankle), and his coach expects him back from IR.</li>
+        <li>Arizona: Carson Beck starts at quarterback, a decision his coach said is not injury-related, and Kedon Slovis is day-to-day (abdomen). Jeremiyah Love was limited Wednesday (ankle), and his coach expects him back from IR.</li>
         <li>Miami: Malik Willis is confirmed as the starter. Ollie Gordon II was limited Wednesday (ankle) and has not played since Week 13.</li>
         <li>Tampa Bay: Bucky Irving is doubtful in our data and was not at Wednesday&apos;s practice (ankle and a personal matter). Sean Tucker had 21 carries last week.</li>
         <li>New England: Drake Maye is out for Sunday (fibula), and Tommy DeVito was limited Wednesday (chest) and is questionable in our data.</li>
@@ -2463,7 +2465,7 @@ const Body = () => (
 
     <H2>The Lock Board</H2>
     <P>
-      Five days of games means five lock times. Each row is a day, the games on it and the top-ranked starts who play that day: the top 6 quarterbacks, 8 running backs, 8 wide receivers and 4 tight ends in the Position Tiers. Six of the 16 games are locked before Sunday, and Thursday&apos;s game has none of those 26 names. The count on the right is the number of games locked by the end of that day.
+      Games on five days means lineup spots lock on five days. Each row is a day, the games on it with their kickoff times, and the top-ranked starts who play that day: the top 6 quarterbacks, 8 running backs, 8 wide receivers and 4 tight ends in the Position Tiers. A player locks at his own game&apos;s kickoff, and a name is listed whatever his status, so check the Injury Board for the if-active calls. Six of the 16 games are locked before Sunday, and Thursday&apos;s game has none of those 26 names. The running count on each row is the number of games locked by the end of that day.
     </P>
     <LockBoard label="Week 16 lock board" windows={LOCK_WINDOWS} />
 
@@ -2492,7 +2494,7 @@ const Body = () => (
       color="var(--warning)"
       items={[
         ['"If active" calls', 'are void if the player does not appear. A call that turns on a practice report carries that injury on its card.'],
-        ['Engine placeholders', 'Maye, Shough, Dart, Watson, Hurts, Lamar Jackson, Milton, Penix, Rudolph, Achane, Conner, Barkley, Gainwell, Montgomery, Nacua, Adams, Michael Wilson, Wan\'Dale Robinson, A.J. Brown, Pierce, McLaurin, Malik Washington, Kraft and Ferguson carry a projection. Each is ruled out, so the projection is a placeholder.'],
+        ['Engine placeholders', 'Maye, Shough, Dart, Deshaun Watson, Hurts, Lamar Jackson, Milton, Penix, Rudolph, Achane, Conner, Barkley, Gainwell, Montgomery, Nacua, Adams, Michael Wilson, Wan\'Dale Robinson, A.J. Brown, Pierce, McLaurin, Malik Washington, Kraft and Ferguson carry a projection. Each is ruled out, so the projection is a placeholder.'],
         ['Byes', 'No team has a bye, so all 32 teams play.'],
       ]}
     />
@@ -2522,13 +2524,13 @@ const Body = () => (
     <P>
       Houston at Philadelphia kicks off at 8:15p ET, outdoors at Lincoln Financial Field, with light rain forecast at 57F. Inactives drop about 6:45p ET Thursday. The 35.5 total is the lowest on the slate.
     </P>
-    {DAY('Thursday')}
+    {DAY('Thu')}
 
     <H2>Christmas Day</H2>
     <P>
       Three games on Friday. Green Bay at Chicago kicks off at 1:00p ET, outdoors at Soldier Field, where it is 30F with 20 mph wind. Buffalo at Denver kicks off at 4:30p ET, outdoors at Empower Field at Mile High, at 54F. The Rams at Seattle kick off at 8:15p ET, outdoors at Lumen Field, at 45F. Inactives drop about 11:30a, 3:00p and 6:45p ET Friday. None of the six teams had posted a final game-status report at writing. The Rams have ruled out Davante Adams, and ESPN reports Zach Charbonnet is unlikely to play.
     </P>
-    {DAY('Friday')}
+    {DAY('Fri')}
 
     <H2>Saturday</H2>
     <P>
@@ -2573,7 +2575,7 @@ const Body = () => (
 
     <H2>The Cut Line</H2>
     <P>
-      The closest calls on the board. At each position this is the last name I rank inside the start-or-flex line and the first name outside it (quarterback and tight end 12 and 13, running back 24 and 25, wide receiver 30 and 31), with each player&apos;s last three games. The filled dot is Week 15. A wide bar is a player whose scores swing, and a short one is a player who lands in the same place.
+      The closest calls on the board. At each position this is the last name I rank inside the start-or-flex line and the first name outside it (quarterback and tight end 12 and 13, running back 24 and 25, wide receiver 30 and 31), with each player&apos;s last three games. The filled dot is Week 15. Each pair is in rank order, with the name inside the line first. A wide bar is a player whose scores swing, and a short one is a player who lands in the same place.
     </P>
     <ScoreSpread label="Week 16 cut line" latestLabel="Week 15" rows={CUT_LINE} />
 
@@ -2615,7 +2617,7 @@ const Body = () => (
 
     <H2>IDP Streamers</H2>
     <P>
-      Each streamer comes with the numbers behind the call. Check your own wire before you add one.
+      Each streamer comes with the numbers behind the call. Check availability before you add one.
     </P>
     <Table aria-label="Week 16 IDP streamers">
       <THead>
@@ -2633,7 +2635,7 @@ const Body = () => (
 
     <H2>Sleepers, Fades and Pivots</H2>
     <H3>Sleepers</H3>
-    <P>Lower-profile names. Check your own wire before you add one.</P>
+    <P>Lower-profile names. Check availability before you add one.</P>
     <RailList color="var(--success)" items={SLEEPERS} />
     <H3>Busts and fades</H3>
     <RailList color="var(--danger)" items={FADES} />
@@ -2646,7 +2648,7 @@ const Body = () => (
 
     <H2>The Darkness Rulings</H2>
     <P>
-      One hundred and seventy-three rulings, C1 to C173, and 223 calls inside them. Each one is here with
+      One hundred and seventy-three rulings, C1 to C173, and 232 calls inside them. Each one is here with
       its reason.
     </P>
     {RULINGS.map((r) => <RulingCard key={r[0]} r={r} />)}
@@ -2664,7 +2666,7 @@ const Body = () => (
     <WindowChecklist title="Monday night inactives" time="about 6:45p ET Monday" rows={CHECK_MNF} />
 
     <Quote>
-      Six games are done before Sunday&apos;s first kickoff, so set your Thursday, Christmas Day and Saturday calls first and keep a later-window pivot for every if-active name. The reports still to come may change any of it.
+      Six games are done before Sunday&apos;s first kickoff, so set your Thursday, Christmas Day and Saturday calls first, and know the pivot for each if-active name before his window opens. The reports still to come may change any of it.
     </Quote>
   </>
 );
