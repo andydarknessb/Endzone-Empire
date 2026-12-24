@@ -119,6 +119,9 @@ export const colorTokens = {
     'ps-medal-gold': '#8a5a00',
     'ps-medal-silver': '#6e7781',
     'ps-medal-bronze': '#a0602a',
+    // Playoff look (#3621): the snow drift's fill, and the trophy gold on the Play field and the Board, fixed in both themes like them.
+    'ps-snow': '#ffffff',
+    'ps-trophy': '#f0b429',
   },
   dark: {
     'bg-page': '#0f1419',
@@ -227,6 +230,8 @@ export const colorTokens = {
     'ps-medal-gold': '#f0b429',
     'ps-medal-silver': '#b8c0c9',
     'ps-medal-bronze': '#c98a54',
+    'ps-snow': '#f4f4f8',
+    'ps-trophy': '#f0b429',
   },
 };
 

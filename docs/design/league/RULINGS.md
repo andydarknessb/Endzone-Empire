@@ -363,6 +363,10 @@ Canvas v27 with the 12 wave 3 boards (Lineup, LineupLive, LineupPhone, LineupSta
 - Supersedes the #3268 server ruling's "Only the League's Commissioner can force it" for a week that has not kicked off. That line stays as written and holds once the week has kicked off.
 - Console and strip: unchanged. The confirm still names the games not final, and the refusal shows as the server's own sentence.
 
+## Advance week first kickoff ruling (#3625, 2026-12-24), binding, supersedes earlier text where it differs
+- Console and strip: before the week's first kickoff the control is disabled with the sentence "Week {n} has not kicked off yet. Advance it after its games are played." beside it, and opens no confirm. The fact is the earliest kickoff of the NFL week over every game of the schedule (`week_first_kickoff_at` on the list row), not the Matchup's own first kickoff, which keeps its meaning. No Try again control and no timer: a page left open across the kickoff reads it on its next render. A week whose figures have not landed keeps the control as it is, and the server still refuses. A week with no schedule rows keeps the control as it is, and the server does not refuse it either, as the #3622 entry says.
+- Supersedes "Console and strip: unchanged" on the #3622 entry and the #3268 line "The button is disabled only while that check is in flight ... or has failed". Both lines stay as written.
+
 ## Bracket screen rulings (spec #3417, owner grilling 2026-12-15), binding
 - Read-only. The screen reads the stored Playoff seeds, Consolation seeds and playoff Matchups. Seeding, re-seeding, byes, advancement and the settings that control them are untouched. Interactive means navigation: a game box opens its Matchup page, a Team's path lights up, a switch moves between the two brackets. No what-if picks and no Commissioner edits.
 - Re-seeded rounds are drawn as they are. Rounds are columns; a connector joins a Team's game in one round to its game in the next only when both exist; a round not yet created shows empty slots reading "Set after Week {n}". No "Winner of game X" placeholder appears anywhere.

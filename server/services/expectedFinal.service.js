@@ -218,6 +218,8 @@ async function expectedFinalsForWeek({ league, season, week, teamIds, db = pool,
     }
   }
   const kickoffByTeam = new Map(scheduleRows.rows.map((r) => [normalizeNflTeam(r.nfl_team), r.kickoff_at]));
+  // The week's first kickoff over every game in the schedule, not the starters' (#3625).
+  const weekFirstKickoffAt = earliestKickoff(scheduleRows.rows.map((r) => ({ kickoffAt: r.kickoff_at })));
 
   const byTeam = new Map();
   const benchByTeam = new Map();
@@ -352,6 +354,7 @@ async function expectedFinalsForWeek({ league, season, week, teamIds, db = pool,
       // null when none is scheduled (#892); the matchup's is the earlier side.
       firstKickoffAt: earliestKickoff(starters),
       syncedAt: syncedAt ? syncedAt.toISOString() : null,
+      weekFirstKickoffAt,
       starters: starters.map(stripRaw),
       bench: (benchByTeam.get(teamId) || []).map(stripRaw),
     });
@@ -491,6 +494,8 @@ async function decorateMatchups(matchups, { league, db = pool, now = new Date() 
     // The matchup's first kickoff is the earlier of its two sides' (#892).
     const kickoffs = [home && home.firstKickoffAt, away && away.firstKickoffAt].filter(Boolean).map((k) => new Date(k));
     const firstKickoffAt = kickoffs.length ? new Date(Math.min(...kickoffs.map((k) => k.getTime()))).toISOString() : null;
+    // The NFL week's first kickoff (#3625): either side carries it, null where the row is not decorated.
+    const weekFirstKickoffAt = (home && home.weekFirstKickoffAt) || (away && away.weekFirstKickoffAt) || null;
     const status = statusForMatchup({ settled: !!matchup.final, home, away, computed, unreliable });
     return {
       status,
@@ -504,6 +509,7 @@ async function decorateMatchups(matchups, { league, db = pool, now = new Date() 
       awayYetToPlay: away ? away.yetToPlay : null,
       firstKickoffAt,
       syncedAt: (home && home.syncedAt) || (away && away.syncedAt) || null,
+      weekFirstKickoffAt,
       home,
       away,
     };
@@ -532,6 +538,8 @@ async function attachExpectedFinals(rows, { league, db = pool, now = new Date() 
     // score pass last touched the week (#892); both ISO or null.
     first_kickoff_at: decorations[index].firstKickoffAt,
     synced_at: decorations[index].syncedAt,
+    // The NFL week's first kickoff (#3625): the gate's fact, null where the row is final or unread.
+    week_first_kickoff_at: decorations[index].weekFirstKickoffAt,
   }));
 }
 

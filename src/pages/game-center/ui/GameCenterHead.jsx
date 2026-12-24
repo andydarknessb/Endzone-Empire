@@ -78,7 +78,7 @@ export default function GameCenterHead({
   leagueId, leagueName, compact, live, syncLine, pending, weeks, week, onWeek,
 }) {
   return (
-    <Box component="section" aria-labelledby="game-center-h1" sx={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+    <Box component="section" aria-labelledby="game-center-h1" className="po-clear" sx={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
       <Breadcrumb leagueId={leagueId} leagueName={leagueName} compact={compact} />
       <Box
         data-testid="game-center-header"
