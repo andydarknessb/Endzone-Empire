@@ -1,0 +1,61 @@
+<div class="wrap">
+  <header class="top">
+    <h1>Playoff snow game</h1>
+    <p>Game Center and Matchup in a playoff week. Switch the page, round, theme and size, then press Score.</p>
+  </header>
+
+  <div class="controls" id="controls">
+    <div class="grp"><span class="lab" id="l-page">Page</span><div class="seg" role="group" aria-labelledby="l-page"><button type="button" id="c-page-gc" data-k="page" data-v="gc">Game Center</button><button type="button" id="c-page-matchup" data-k="page" data-v="matchup">Matchup</button></div></div>
+    <div class="grp"><span class="lab" id="l-round">Round</span><div class="seg" role="group" aria-labelledby="l-round"><button type="button" id="c-round-semis" data-k="round" data-v="semis">Semifinals</button><button type="button" id="c-round-final" data-k="round" data-v="final">Final</button></div></div>
+    <div class="grp"><span class="lab" id="l-theme">Theme</span><div class="seg" role="group" aria-labelledby="l-theme"><button type="button" id="c-theme-dark" data-k="theme" data-v="dark">Dark</button><button type="button" id="c-theme-light" data-k="theme" data-v="light">Light</button></div></div>
+    <div class="grp"><span class="lab" id="l-size">Size</span><div class="seg" role="group" aria-labelledby="l-size"><button type="button" id="c-size-phone" data-k="size" data-v="phone">Phone</button><button type="button" id="c-size-desktop" data-k="size" data-v="desktop">Desktop</button></div></div>
+    <div class="grp"><span class="lab" id="l-motion">Motion</span><div class="seg" role="group" aria-labelledby="l-motion"><button type="button" id="c-motion-full" data-k="motion" data-v="full">Full</button><button type="button" id="c-motion-reduce" data-k="motion" data-v="reduce">Reduced</button></div></div>
+    <button type="button" class="act" id="score">Score a touchdown</button>
+  </div>
+
+  <div class="stage" id="stage" data-theme="dark" data-round="semis" data-size="desktop" data-motion="full" data-snow="on">
+    <div class="fit" id="fit">
+      <div class="device" id="device">
+        <div class="snow" aria-hidden="true"><i class="l far"></i><i class="l mid"></i><i class="l near"></i><i class="l gold"></i><i class="fw f1"></i><i class="fw f2"></i><i class="fw f3"></i></div>
+        <div class="scroll" id="scroll"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="notes" aria-label="Design notes">
+    <div>
+      <h2>What is new on the page</h2>
+      <ul>
+        <li><b>Round sign.</b> A Play-field band opens both pages: the round, what is at stake, chase lights, snow inside it, and the Snow switch.</li>
+        <li><b>Snow on the ground.</b> Three layers of square flakes step down the page behind every panel.</li>
+        <li><b>Drifts.</b> Snow builds on the top edge of the scoreboard and the frames in six steps.</li>
+        <li><b>A score knocks it off.</b> The scoreboard flashes as it does today, its drift falls, then builds back.</li>
+        <li><b>The Final.</b> Gold lights, the Trophy, gold among the flakes, a gold rule on the scoreboard, and three stepped fireworks when the page opens and on a score.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What it keeps</h2>
+      <ul>
+        <li>Stepped motion only, square pixels, no shadows, no green or red decoration.</li>
+        <li>Scores, starters and every number sit on panels the snow never crosses.</li>
+        <li>Snow: Off stops all of it. Reduced motion shows a still: flakes and drifts in place, nothing moving.</li>
+        <li>Consolation matchups and regular-season weeks look as they do today.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Yours to rule</h2>
+      <ul>
+        <li>Light theme: the flakes are blue and periwinkle, since white snow does not show on the pale ground.</li>
+        <li>The Final: fireworks on every score by your team, or only when the page opens?</li>
+        <li>The stakes lines: "Winners reach the Final" and "For the champion Trophy".</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Mock data</h2>
+      <ul>
+        <li>Both pages are the league canvas boards (the Week 7 fixture, relabelled Week 16). Teams, scores and plays are examples.</li>
+        <li>The build adds two tokens: a snow white and a trophy gold.</li>
+      </ul>
+    </div>
+  </section>
+</div>

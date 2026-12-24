@@ -28,7 +28,7 @@ import { matchupCardView } from '../model/matchupCardView';
  *
  * Props: `matchups` (entity models), `leagueId`, `records` (a Team id lookup), `viewerTeamId` (the viewer's Team: its own card names it first; every other card stays home first), `more` (the head's
  * "{n} more" count, when the hero already shows the viewer's own), `empty` (the line to show when there
- * are no matchups; without it an empty list renders nothing). Paints only `ps-*` tokens.
+ * are no matchups; without it an empty list renders nothing), `className` (a class for the outer frame; the playoff look's drift uses it). Paints only `ps-*` tokens.
  */
 export default function MatchupGrid({
   matchups,
@@ -38,6 +38,7 @@ export default function MatchupGrid({
   more,
   empty,
   'data-testid': testId = 'matchup-grid',
+  className,
 }) {
   const theme = useTheme();
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
@@ -64,6 +65,7 @@ export default function MatchupGrid({
     <Frame
       tier="rule"
       labelledBy={headingId}
+      className={className}
       head={(
         <FrameHead>
           <PixelHeading id={headingId} size={16}>League matchups</PixelHeading>

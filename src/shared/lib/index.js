@@ -145,3 +145,5 @@ export { chipsForRosterSlots } from './positionChips';
 export { createChiptune, MAX_MASTER_GAIN } from './chiptune';
 // The focus hand-off (CONTEXT.md, Focus hand-off; #2897, #2906): the Lineup page hands focus over through it.
 export { useFocusHandOff } from './focusHandOff';
+// The playoff round name (#3621): the Bracket screen and the playoff look both name rounds from it.
+export { roundName } from './playoffRound';
