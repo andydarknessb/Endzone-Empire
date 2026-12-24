@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
 import { mockGetByUrl } from '../../../test-utils/mockGetByUrl';
@@ -363,6 +364,8 @@ test('a week with a game still to kick off disables Advance with its sentence (#
   await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 6 still has games to kick off. Advance it after its games are played.'));
   expect(advance).toBeDisabled();
   expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
+  await userEvent.click(advance);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 test('every game of a week with a kickoff still ahead played leaves Advance enabled (#3624)', async () => {
