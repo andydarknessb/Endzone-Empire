@@ -71,6 +71,8 @@ const setup = ({
   roster = [],
   cards = {},
   cardGate = null,
+  teams = [],
+  viewerTeamId,
 } = {}) => {
   apiClient.get.mockImplementation((url) => {
     const cardMatch = /^\/api\/players\/(\d+)\/card/.exec(url);
@@ -87,7 +89,7 @@ const setup = ({
     if (url.startsWith('/api/waivers')) return Promise.resolve({ data: waivers });
     if (url.startsWith('/api/team/roster')) return Promise.resolve({ data: roster });
     if (url.startsWith('/api/team/lineup')) return Promise.resolve({ data: lineup });
-    if (url.startsWith('/api/league/')) return Promise.resolve({ data: { league, teams: [] } });
+    if (url.startsWith('/api/league/')) return Promise.resolve({ data: { league, teams, viewerTeamId } });
     return Promise.reject(new Error(`unexpected url ${url}`));
   });
 };
@@ -1313,6 +1315,22 @@ test('a locked League disables a row Claim with the lock copy as its description
   await userEvent.click(claim);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+// #3569: the viewer's own Team locked (the League open) disables the row Claim with the Team's sentence.
+const TEAM_LOCK_COPY = 'Transactions locked for your team by your commissioner';
+
+test('a locked Team disables a row Claim with the Team copy as its description, and banners it (#3569)', async () => {
+  setup({ league: FAAB_LEAGUE, teams: [{ teamId: 3, locked: true }], viewerTeamId: 3, players: [cardsPlayer()], roster: SHEET_ROSTER });
+  apiClient.post.mockResolvedValue({ data: {} });
+  renderPage();
+  const claim = await screen.findByRole('button', { name: 'Claim Breece Hall' });
+  expect(claim).toBeDisabled();
+  expect(claim).toHaveAccessibleDescription(TEAM_LOCK_COPY);
+  await userEvent.click(claim);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(apiClient.post).not.toHaveBeenCalled();
+  expect((await screen.findByTestId('transactions-locked-banner')).textContent).toBe(TEAM_LOCK_COPY);
 });
 
 test('the lock wins over the pending-claim line on a row with a pending claim', async () => {

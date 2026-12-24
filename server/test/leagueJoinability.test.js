@@ -99,7 +99,7 @@ test('joinPublicLeague refuses a completed public pick\'em-only league with 409 
     () => joinPublicLeague({ leagueId: 7, userId: 5, username: 'eve', teamName: null }),
     (error) => {
       assert.equal(error.statusCode, 409);
-      assert.equal(error.reason, 'season-complete');
+      assert.equal(error.extras.reason, 'season-complete');
       assert.match(error.message, /season/i);
       return true;
     }
@@ -117,7 +117,7 @@ test('joinPublicLeague refuses a fantasy league past pre-draft with 409 draft-st
     () => joinPublicLeague({ leagueId: 8, userId: 5, username: 'eve' }),
     (error) => {
       assert.equal(error.statusCode, 409);
-      assert.equal(error.reason, 'draft-started');
+      assert.equal(error.extras.reason, 'draft-started');
       assert.equal(error.message, 'league draft already started');
       return true;
     }
@@ -157,7 +157,7 @@ test('approving a pending join request into a completed pick\'em-only league is 
     () => decideJoinRequest({ leagueId: 7, ownerId: 100, requestId: 3, approve: true }),
     (error) => {
       assert.equal(error.statusCode, 409);
-      assert.equal(error.reason, 'season-complete');
+      assert.equal(error.extras.reason, 'season-complete');
       return true;
     }
   );

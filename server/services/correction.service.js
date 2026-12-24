@@ -92,7 +92,10 @@ function assertManualCorrectionWindow({
  * Returns one entry per matchup whose score moved:
  *   { matchupId, week, final, isPlayoff, before: {home, away},
  *     after: {home, away}, winnerFlipped }
- * winnerFlipped covers win<->loss in either direction and tie<->win/loss.
+ * A regular-season winnerFlipped is a change in the sign of the margin: win<->loss
+ * in either direction and tie<->win/loss. A playoff winnerFlipped is a change in
+ * the Team that advances; a level score advances the home Team (bracketAdvancing),
+ * so a level score moving to a home lead is not a flip.
  */
 function diffMatchupScores(before, after) {
   const afterById = new Map(after.map((m) => [m.id, m]));
@@ -103,14 +106,17 @@ function diffMatchupScores(before, after) {
     const b = { home: Number(prev.home_score), away: Number(prev.away_score) };
     const a = { home: Number(next.home_score), away: Number(next.away_score) };
     if (b.home === a.home && b.away === a.away) continue;
+    const isPlayoff = Boolean(prev.is_playoff);
     changes.push({
       matchupId: prev.id,
       week: prev.week,
       final: Boolean(prev.final),
-      isPlayoff: Boolean(prev.is_playoff),
+      isPlayoff,
       before: b,
       after: a,
-      winnerFlipped: Math.sign(b.home - b.away) !== Math.sign(a.home - a.away),
+      winnerFlipped: isPlayoff
+        ? (b.home >= b.away) !== (a.home >= a.away)
+        : Math.sign(b.home - b.away) !== Math.sign(a.home - a.away),
     });
   }
   return changes;

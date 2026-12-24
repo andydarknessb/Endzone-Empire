@@ -138,13 +138,15 @@ function mockCardServices(t, {
 test('view=cards without leagueId is a 400', async (t) => {
   const res = await request(app).get('/api/players?view=cards').set('Authorization', TOKEN());
   assert.equal(res.status, 400);
-  assert.match(res.body.error, /view=cards and sort=upgrade require leagueId/);
+  assert.equal(res.body.code, 'VIEW_OR_SORT_REQUIRES_LEAGUE');
+  assert.match(res.body.message, /view=cards and sort=upgrade require leagueId/);
 });
 
 test('sort=upgrade without leagueId is a 400', async (t) => {
   const res = await request(app).get('/api/players?sort=upgrade').set('Authorization', TOKEN());
   assert.equal(res.status, 400);
-  assert.match(res.body.error, /view=cards and sort=upgrade require leagueId/);
+  assert.equal(res.body.code, 'VIEW_OR_SORT_REQUIRES_LEAGUE');
+  assert.match(res.body.message, /view=cards and sort=upgrade require leagueId/);
 });
 
 test('view=cards: a rostered row carries availability.teamId and teamName', async (t) => {

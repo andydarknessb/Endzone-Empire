@@ -14,9 +14,12 @@ const parser = require('@babel/parser');
 
 const {
   ALLOWLIST,
+  CATCH_ALLOWLIST,
   SHAPES,
   classifyObject,
   compare,
+  compareCatches,
+  countResponseCatches,
   enumerateEmitters,
   runGuard,
   DEFAULT_ROOT,
@@ -178,4 +181,57 @@ test('the migrated commissioner, scoring and team routers no longer appear', () 
     false,
     'a migrated router is still on the allowlist'
   );
+});
+
+// ADR 0032 amendment: a router's catch blocks that write a response are counted, shrink-only.
+test('catches: a catch that calls a method of res, or passes res to a function, counts', () => {
+  assert.equal(
+    countResponseCatches(`
+      router.post('/a', async (req, res) => { try { await x(); } catch (error) { res.status(409).json({ error: 'x' }); } });
+      router.post('/b', async (req, res) => { try { await x(); } catch (error) { handle(res, error); } });
+    `),
+    2
+  );
+});
+
+test('catches: a catch that writes no response is not counted', () => {
+  assert.equal(
+    countResponseCatches(`
+      router.post('/a', async (req, res) => { try { await x(); } catch (error) { next(error); } });
+      router.post('/b', async (req, res) => { try { await x(); } catch (error) { throw error; } });
+    `),
+    0
+  );
+});
+
+const ONE_CATCH = [{ file: 'server/routes/a.router.js', count: 1, reason: 'x' }];
+
+test('catches: the allowed count passes', () => {
+  const result = compareCatches(new Map([['server/routes/a.router.js', 1]]), ONE_CATCH);
+  assert.equal(result.ok, true, result.messages.join('\n'));
+});
+
+test('catches: one more response-writing catch in a listed router fails as GREW', () => {
+  const result = compareCatches(new Map([['server/routes/a.router.js', 2]]), ONE_CATCH);
+  assert.equal(result.ok, false);
+  assert.match(result.messages.join('\n'), /GREW: server\/routes\/a\.router\.js .* allowed 1 but has 2/);
+});
+
+test('catches: one fewer without lowering the count fails as STALE', () => {
+  const twoCatches = [{ file: 'server/routes/a.router.js', count: 2, reason: 'x' }];
+  const result = compareCatches(new Map([['server/routes/a.router.js', 1]]), twoCatches);
+  assert.equal(result.ok, false);
+  assert.match(result.messages.join('\n'), /STALE allowlist entry: server\/routes\/a\.router\.js/);
+});
+
+test('catches: a response-writing catch in an unlisted router fails as NEW', () => {
+  const result = compareCatches(new Map([['server/routes/b.router.js', 1]]), ONE_CATCH);
+  assert.equal(result.ok, false);
+  assert.match(result.messages.join('\n'), /NEW .*server\/routes\/b\.router\.js/);
+});
+
+test('catches: the real routers match CATCH_ALLOWLIST exactly', () => {
+  const result = runGuard(DEFAULT_ROOT);
+  assert.ok(CATCH_ALLOWLIST.length > 0, 'the allowlist names the routers that still write responses in catch');
+  assert.equal(result.ok, true, result.messages.join('\n'));
 });

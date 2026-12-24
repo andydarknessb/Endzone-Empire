@@ -3,10 +3,14 @@
 //
 // The convergence this guards: a refusal carries its machine code in a `code`
 // field of its own and the sentence a manager reads in `message`. The reader
-// `src/lib/httpFailure.js` currently TOLERATES four envelopes because the
-// server emits four; that tolerance exists to be removed, and a tolerance with
-// nothing counting its remaining users becomes permanent by default. This
-// script counts them.
+// `src/lib/httpFailure.js` once tolerated four envelopes because the server
+// emitted four. This script counted the non-conforming emitters down to zero,
+// and the reader now reads only the two conforming shapes (#3580): an emitter
+// that regrows a retired shape would reach a manager as a wrong or missing
+// sentence. This script fails on one written as a `.json(...)` object literal.
+// It cannot see the error responder's body, which is built from the thrown
+// error (server/modules/errorHandler.js); server/test/refusalResponder.test.js
+// pins that one.
 //
 // It is a guard over the emitters, not over the reader: it parses every
 // `res.json(...)` / `res.status(...).json(...)` object literal under server/
@@ -25,8 +29,8 @@
 //       literal form off the literal itself, so neither is a guess about the
 //       text of an arbitrary sentence.
 //   code-beside-error            { code: <code>, error: <sentence> }  (no `message`)
-//       The code has its own key already but the sentence rides in `error`, so
-//       the reader still needs its `error`-fallback arm.
+//       The code has its own key already but the sentence rides in `error`,
+//       where the reader no longer looks for it.
 //
 // Everything else conforms: `{ code, message }` (the target) and the large
 // codeless `{ error: <sentence> }` population, which carries no code at all and
@@ -41,6 +45,8 @@
 //     stale entry would let the tolerance silently regrow to its old size.
 // It also fails when it enumerates zero emitters at all, so a broken walk
 // cannot pass vacuously (the rule ADR 0014 set for the harness guard).
+// A second shrink-only count sits beside the emitters (ADR 0032 amendment, #3573):
+// the catch blocks under server/routes that write a response, per router file (CATCH_ALLOWLIST).
 const fs = require('node:fs');
 const path = require('node:path');
 const parser = require('@babel/parser');
@@ -59,37 +65,19 @@ const SHAPES = {
 };
 
 // The emitters that still do not carry the code in its own field beside a
-// `message` sentence. Shrink these numbers as they migrate; never raise one.
-const ALLOWLIST = [
-  {
-    file: 'server/routes/draft.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 3,
-    reason:
-      'Two INVALID_REQUEST argument refusals on the pick routes plus the isDraftRefusal branch on pick correction. Out of #973 scope: the Draft room reads these through its own refusal path (#808), and moving the sentence out of `error` there is a Draft-island change, not a commissioner one.',
-  },
-  {
-    file: 'server/routes/league.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 2,
-    reason:
-      'LeagueSettingsError and the start-draft refusal, both `{ error: <sentence>, ...(error.code ? { code } : {}) }`. The conditional spread means the same route emits with and without a code, so converging it is a copy change across the league routes that #973 deliberately left alone.',
-  },
-  {
-    file: 'server/routes/pickem.router.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 2,
-    reason:
-      "The pick'em fail() helper and the PICKEM_DISABLED refusal. fail() also spreads `error.details` into the same envelope, so converging it needs the details contract pinned first.",
-  },
-  {
-    file: 'server/services/leagueType.js',
-    shape: SHAPES.CODE_BESIDE_ERROR,
-    count: 1,
-    reason:
-      'The PickemOnlyLeagueError middleware refusal. It is mounted across several routers, so it converges with them rather than on its own.',
-  },
-];
+// `message` sentence. Empty: every coded refusal answers { code, message }.
+const ALLOWLIST = [];
+
+// ADR 0032 amendment: a router's catch block that writes a response is a site the
+// error responder takes over. Counted per router file under server/routes, shrink-only.
+const CATCH_ALLOWLIST = [
+  ['server/routes/auth.router.js', 1],
+  ['server/routes/draft.router.js', 2],
+  ['server/routes/player.router.js', 1],
+  ['server/routes/public.router.js', 1],
+  ['server/routes/scoring.router.js', 1],
+  ['server/routes/user.router.js', 2],
+].map(([file, count]) => ({ file, count, reason: 'converted to the error responder by a spec #3561 router ticket' }));
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
@@ -297,10 +285,73 @@ function compare(enumeration, allowlist) {
   return { ok: messages.length === 0, messages };
 }
 
+/** The catch blocks in one source that write a response: a call on `res`, or `res` passed to a call. */
+function countResponseCatches(source) {
+  const ast = parser.parse(source, { sourceType: 'script' });
+  let count = 0;
+  traverse(ast, {
+    CatchClause(catchPath) {
+      let writes = false;
+      catchPath.traverse({
+        CallExpression(callPath) {
+          const { callee, arguments: args } = callPath.node;
+          if (callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && callee.object.name === 'res') {
+            writes = true;
+          }
+          if (args.some((arg) => arg.type === 'Identifier' && arg.name === 'res')) writes = true;
+        },
+      });
+      if (writes) count += 1;
+    },
+  });
+  return count;
+}
+
+/** Per router file under server/routes, the number of response-writing catch blocks (files with none are absent). */
+function scanResponseCatches(rootDir) {
+  const counts = new Map();
+  const dir = path.resolve(rootDir, 'server/routes');
+  if (!fs.existsSync(dir)) return counts;
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!isSourceFile(name)) continue;
+    const count = countResponseCatches(fs.readFileSync(path.join(dir, name), 'utf8'));
+    if (count > 0) counts.set(toPosix(path.join('server/routes', name)), count);
+  }
+  return counts;
+}
+
+/** Compares the per-router catch counts against CATCH_ALLOWLIST, shrink-only in both directions. */
+function compareCatches(counts, allowlist) {
+  const allowed = new Map(allowlist.map((entry) => [entry.file, entry]));
+  const messages = [];
+  for (const [file, count] of [...counts.entries()].sort()) {
+    const entry = allowed.get(file);
+    if (!entry) {
+      messages.push(`NEW response-writing catch: ${file} has ${count} and is not on CATCH_ALLOWLIST`);
+    } else if (count > entry.count) {
+      messages.push(`GREW: ${file} is allowed ${entry.count} but has ${count}`);
+    } else if (count < entry.count) {
+      messages.push(
+        `STALE allowlist entry: ${file} is allowed ${entry.count} but ${count} remain; lower the count in CATCH_ALLOWLIST`
+      );
+    }
+  }
+  for (const entry of allowlist) {
+    if (counts.has(entry.file)) continue;
+    messages.push(`STALE allowlist entry: ${entry.file} is allowed ${entry.count} but none remain; delete it from CATCH_ALLOWLIST`);
+  }
+  return { ok: messages.length === 0, messages };
+}
+
 function runGuard(rootDir, allowlist = ALLOWLIST, scanDirs = SCAN_DIRS) {
   const enumeration = enumerateEmitters(rootDir, scanDirs);
   const result = compare(enumeration, allowlist);
-  return { ...result, ...enumeration };
+  const catches = compareCatches(scanResponseCatches(rootDir), CATCH_ALLOWLIST);
+  return {
+    ...enumeration,
+    ok: result.ok && catches.ok,
+    messages: [...result.messages, ...catches.messages],
+  };
 }
 
 function main() {
@@ -319,7 +370,8 @@ function main() {
   for (const line of result.messages) console.error(`  - ${line}`);
   console.error(
     '\nFix: emit { code, message } (the code in its own field, the sentence in message), ' +
-      'or, when an emitter genuinely cannot converge yet, shrink the allowlist rather than grow it.'
+      'or, when an emitter genuinely cannot converge yet, shrink the allowlist rather than grow it. ' +
+      'A GREW or NEW catch is a response-writing catch in a router: throw to the error responder instead of answering in the catch, and do not raise CATCH_ALLOWLIST.'
   );
   return 1;
 }
@@ -330,6 +382,7 @@ if (require.main === module) {
 
 module.exports = {
   ALLOWLIST,
+  CATCH_ALLOWLIST,
   SHAPES,
   SCAN_DIRS,
   DEFAULT_ROOT,
@@ -338,5 +391,8 @@ module.exports = {
   keyNames,
   enumerateEmitters,
   compare,
+  countResponseCatches,
+  scanResponseCatches,
+  compareCatches,
   runGuard,
 };

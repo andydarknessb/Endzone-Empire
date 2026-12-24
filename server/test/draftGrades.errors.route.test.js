@@ -85,6 +85,6 @@ test('GET draft grades answers 500 when grading throws', async (t) => {
     .set('Authorization', authed());
 
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to fetch draft grades' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   assert.equal(grade.mock.callCount(), 1, 'the 500 came from the grading call, not from before it');
 });

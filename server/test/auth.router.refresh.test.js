@@ -74,7 +74,7 @@ test('POST /api/auth/refresh with no cookie and no flag keeps the legacy 400', a
   const response = await request(app).post('/api/auth/refresh');
 
   assert.equal(response.status, 400);
-  assert.deepEqual(response.body, { error: 'refreshToken is required' });
+  assert.deepEqual(response.body, { code: 'INVALID_REFRESH_TOKEN', message: 'refreshToken is required' });
 });
 
 test('POST /api/auth/refresh with no cookie and any flag value but 1 keeps the legacy 400', async () => {
@@ -116,6 +116,19 @@ test('POST /api/auth/refresh with an invalid cookie is still 401 and leaves the 
   }
 });
 
+// The coded refusal (a TokenError) answers the responder's { code, message }, not { error }.
+test('POST /api/auth/refresh whose rotation throws a TokenError answers 401 { code, message } and sets and clears no cookie', async (t) => {
+  t.mock.method(tokens, 'rotateRefreshToken', async () => {
+    throw new tokens.TokenError(401, 'invalid refresh token');
+  });
+
+  const response = await request(app).post('/api/auth/refresh').set('Cookie', 'endzone_refresh=revoked-or-expired');
+
+  assert.equal(response.status, 401);
+  assert.deepEqual(response.body, { code: 'INVALID_REFRESH_TOKEN', message: 'invalid refresh token' });
+  assert.equal(response.headers['set-cookie'], undefined);
+});
+
 // A refusal that lands after a newer login must not delete the cookie that login set (#2835).
 test('POST /api/auth/refresh whose rotated user row is gone is 401 and leaves the cookie alone', async (t) => {
   t.mock.method(tokens, 'rotateRefreshToken', async () => ({
@@ -144,6 +157,6 @@ test('POST /api/auth/refresh that fails on a database error is 500 and leaves th
   const response = await request(app).post('/api/auth/refresh').set('Cookie', 'endzone_refresh=some-old-refresh-token');
 
   assert.equal(response.status, 500);
-  assert.deepEqual(response.body, { error: 'token refresh failed' });
+  assert.deepEqual(response.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   assert.equal(response.headers['set-cookie'], undefined);
 });

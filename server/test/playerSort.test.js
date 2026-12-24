@@ -198,7 +198,8 @@ test('every LEAGUE_SCOPED_SORT_FIELDS value is accepted but 400s without leagueI
     t.mock.restoreAll();
 
     assert.equal(response.status, 400, `?sort=${field} with no leagueId answers 400`);
-    assert.match(response.body.error, /view=cards and sort=upgrade require leagueId/);
+    assert.equal(response.body.code, 'VIEW_OR_SORT_REQUIRES_LEAGUE');
+    assert.match(response.body.message, /view=cards and sort=upgrade require leagueId/);
   }
 });
 

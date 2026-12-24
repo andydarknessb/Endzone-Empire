@@ -314,7 +314,7 @@ test('computeLeagueOdds reads the stored bracket, not the live standings: stored
   assert.equal(odds.get(4).playoffOdds, 0, 'standings seed 4 is not in the stored bracket');
 });
 
-test('computeLeagueOdds falls back to live standings when no playoff_seeds rows exist', async (t) => {
+test('computeLeagueOdds in the playoffs refuses a League with no stored seeds, naming the League and the season', async (t) => {
   const league = {
     id: 1, season_status: 'playoffs', draft_status: 'complete', pickem_only: false,
     current_season: 2026, current_week: 3, regular_season_weeks: 1, playoff_teams: 4,
@@ -328,12 +328,8 @@ test('computeLeagueOdds falls back to live standings when no playoff_seeds rows 
     [/^/, () => ({ rows: [] })], // projections, rosters and the analytics write: nothing to model
   ]);
   fake.install(t);
-  const data = await computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 });
-  const odds = new Map(data.rankings.map((r) => [r.teamId, r]));
-  // No Matchups: the standings tie breaks by team id, so Teams 1-4 seed.
-  for (const id of [1, 2, 3, 4]) assert.equal(odds.get(id).playoffOdds, 1, `Team ${id} seeds from standings`);
-  assert.equal(odds.get(5).playoffOdds, 0, 'Team 5 is out');
-  assert.equal(data.runs, 200, 'a playoffs season still runs its bracket simulation');
+  await assert.rejects(computeLeagueOdds({ leagueId: 1, runs: 200, seed: 7 }), /League 1 season 2026/);
+  assert.equal(fake.matching(/^INSERT INTO "league_analytics"/).length, 0, 'no odds are written');
 });
 
 test('#3271 computeLeagueOdds on a complete season names the final winner champion, without simulating', async (t) => {

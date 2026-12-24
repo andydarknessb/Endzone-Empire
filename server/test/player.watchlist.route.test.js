@@ -97,6 +97,21 @@ test('PUT /:id/watch refuses a non-member with 403', async (t) => {
   assert.equal(res.status, 403);
 });
 
+// The route's own 23503 translation: a player_id foreign-key violation names no such player.
+test('PUT /:id/watch for an unknown player answers 404 player not found', async (t) => {
+  const world = watchlistWorld(new Map([[7, TEAM_A]]));
+  createFakePool([
+    [/^INSERT INTO "player_watchlist"/, () => {
+      throw Object.assign(new Error('insert violates foreign key constraint'), { code: '23503' });
+    }],
+    ...world.handlers,
+  ]).install(t);
+
+  const res = await request(app).put('/api/players/999999/watch?leagueId=1').set('Authorization', tokenFor(7));
+  assert.equal(res.status, 404);
+  assert.deepEqual(res.body, { error: 'player not found' });
+});
+
 test('PUT/DELETE /:id/watch reject a non-integer player id or a missing leagueId', async (t) => {
   createFakePool(watchlistWorld(new Map([[7, TEAM_A]])).handlers).install(t);
 

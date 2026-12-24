@@ -69,6 +69,7 @@ test('rosterActionForPhase answers a commissioner Roster lock after the phase an
     label: 'Transactions locked',
     disabled: true,
     helper: 'Transactions locked by your commissioner',
+    code: 'TRANSACTIONS_LOCKED',
   });
   expect(rosterActionForPhase({ ...inSeason, transactions_locked: false })).toMatchObject({ label: 'Add free agent', disabled: false });
   expect(rosterActionForPhase(inSeason)).toMatchObject({ label: 'Add free agent', disabled: false });
@@ -76,6 +77,24 @@ test('rosterActionForPhase answers a commissioner Roster lock after the phase an
   expect(rosterActionForPhase({ draft_status: 'active', transactions_locked: true })).toMatchObject({ label: 'Draft in progress' });
   expect(rosterActionForPhase({ draft_status: 'complete', season_status: 'complete', transactions_locked: true })).toMatchObject({ label: 'Season complete' });
   expect(rosterActionForPhase({ pickem_only: true, draft_status: 'pending', transactions_locked: true })).toMatchObject({ label: 'No rosters' });
+});
+
+// #3569: a locked Team answers the roster action after the phase and the League's lock, with its own sentence and code.
+test('rosterActionForPhase answers a locked Team beside the League lock, the phase first and the League lock before the Team', () => {
+  const inSeason = { draft_status: 'complete', season_status: 'regular' };
+  expect(rosterActionForPhase(inSeason, { locked: true })).toEqual({
+    label: 'Transactions locked',
+    disabled: true,
+    helper: 'Transactions locked for your team by your commissioner',
+    code: 'TEAM_LOCKED',
+  });
+  expect(rosterActionForPhase({ ...inSeason, transactions_locked: true }, { locked: true })).toMatchObject({
+    helper: 'Transactions locked by your commissioner',
+    code: 'TRANSACTIONS_LOCKED',
+  });
+  expect(rosterActionForPhase({ draft_status: 'pending' }, { locked: true })).toMatchObject({ label: 'Draft not started', code: null });
+  expect(rosterActionForPhase(inSeason, { locked: false })).toMatchObject({ label: 'Add free agent', disabled: false, code: null });
+  expect(rosterActionForPhase(inSeason)).toMatchObject({ label: 'Add free agent', disabled: false, code: null });
 });
 
 // A pick'em-only league has no draft, so its phase ignores draft_status:
@@ -94,6 +113,7 @@ test("rosterActionForPhase is disabled for a pick'em-only league because it has 
     label: 'No rosters',
     disabled: true,
     helper: "This is a pick'em league. There are no rosters.",
+    code: null,
   });
 });
 

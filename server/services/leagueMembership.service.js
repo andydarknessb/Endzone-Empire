@@ -33,9 +33,9 @@
  * and removals leave gaps.
  *
  * `MembershipError` is the coded error for this module and the roles built
- * on top of it (leagueRole.service.js: commissioner, owner). It carries an
- * optional `reason` in the same shape as DiscoveryError, so a route can
- * ship a joinability refusal through `serviceErrorBody`.
+ * on top of it (leagueRole.service.js: commissioner, owner). A joinability
+ * refusal carries its `reason` as `extras`, which the error responder writes
+ * beside the sentence.
  *
  * The inverse write, a commissioner removing a Team, lives in
  * commissioner.service.js for now.
@@ -49,7 +49,7 @@ class MembershipError extends Error {
   constructor(statusCode, message, { reason } = {}) {
     super(message);
     this.statusCode = statusCode;
-    if (reason) this.reason = reason;
+    if (reason) this.extras = { reason };
   }
 }
 

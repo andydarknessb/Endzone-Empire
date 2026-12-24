@@ -7,30 +7,18 @@ const httpError = (status, data) => ({ isAxiosError: true, response: { status, d
 const bare = (message) => Object.assign(new Error(message), { code: 'ERR_NETWORK' });
 
 // One table proves totality: the reader returns { message, code, status } for
-// every row and throws on none. The four server envelopes were enumerated by
-// grepping origin/integration for `.json({ error`, `.json({ code`,
-// `error: error.code` and `code: error.code`; the four distinct shapes that
-// search surfaces are the first four rows.
+// every row and throws on none. The first two rows are the two envelopes the
+// server emits (ADR 0032): a codeless refusal and a code beside its sentence.
 const rows = [
   {
-    name: 'envelope: copy in the first field (error holds a sentence)',
+    name: 'envelope: a codeless refusal ({ error } holds the sentence)',
     input: httpError(423, { error: 'This team is locked.' }),
     expected: { message: 'This team is locked.', code: undefined, status: 423 },
   },
   {
-    name: 'envelope: a code in the first field beside a message',
-    input: httpError(423, { error: 'TEAM_LOCKED', message: 'This team is locked.' }),
-    expected: { message: 'This team is locked.', code: 'TEAM_LOCKED', status: 423 },
-  },
-  {
-    name: 'envelope: the fourth (code, message, requestId; no first field)',
+    name: 'envelope: a code beside its sentence ({ code, message }, a requestId riding along)',
     input: httpError(429, { code: 'RATE_LIMITED', message: 'Too many requests', requestId: 'r-1' }),
     expected: { message: 'Too many requests', code: 'RATE_LIMITED', status: 429 },
-  },
-  {
-    name: 'envelope: a sentence in the first field beside a separate code key',
-    input: httpError(404, { error: 'That draft has no market.', code: 'DRAFT_NO_MARKET' }),
-    expected: { message: 'That draft has no market.', code: 'DRAFT_NO_MARKET', status: 404 },
   },
   {
     name: 'no response at all (cancelled or network-level failure)',
@@ -86,5 +74,16 @@ describe('readHttpFailure', () => {
   it('never invents a fallback sentence: an absent message stays absent', () => {
     expect(readHttpFailure(httpError(500, {})).message).toBeUndefined();
     expect(readHttpFailure(bare('x')).message).toBeUndefined();
+  });
+
+  // ADR 0032, #3580: the two retired envelopes get no special reading.
+  it('no longer reads a code out of `error` beside a message (retired { error: <code>, message })', () => {
+    const result = readHttpFailure(httpError(423, { error: 'TEAM_LOCKED', message: 'This team is locked.' }));
+    expect(result.code).toBeUndefined();
+  });
+
+  it('no longer reads the sentence out of `error` beside a code (retired { error: <sentence>, code })', () => {
+    const result = readHttpFailure(httpError(404, { error: 'That draft has no market.', code: 'DRAFT_NO_MARKET' }));
+    expect(result.message).toBeUndefined();
   });
 });

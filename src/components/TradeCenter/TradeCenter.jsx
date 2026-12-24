@@ -9,7 +9,7 @@ import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
 import { useLeague } from '../../hooks/useLeague';
 import { isLeagueCreator } from '../../shared/lib/teamIdentity';
 import { formatInstant } from '../../shared/lib/instantFormat';
-import { TRANSACTIONS_LOCKED_COPY } from '../../shared/lib/leaguePhase';
+import { rosterLockCopy } from '../../shared/lib/leaguePhase';
 import PlayerDecisionCard, { myTeam, rostered } from '../../widgets/player-decision-card';
 import { toDecisionCardEntry } from '../../entities/player';
 import '../../shared/ui/playselect/playselect.css';
@@ -105,7 +105,7 @@ function TradeCenter() {
   const [myTeamId, setMyTeamId] = useState(null);
   const [rosters, setRosters] = useState([]);
   const {
-    league, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
+    league, teams, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
   } = useLeague(leagueId);
 
   const [loading, setLoading] = useState(true);
@@ -433,7 +433,9 @@ function TradeCenter() {
   // The creator's Team against the reader's own, both from league detail
   // (#113): the same question as before, with no account id in the client.
   const isCommissioner = !!(league && (league.is_commissioner || isLeagueCreator(league, viewerTeamId)));
-  const transactionsLocked = !!league?.transactions_locked;
+  // The League's Roster lock (#3295) and the viewer's Team's (#3569) stop the trade actions; Force Approve follows the League's lock alone.
+  const lockCopy = rosterLockCopy(league, teams.find((t) => t.teamId === viewerTeamId));
+  const leagueLockCopy = rosterLockCopy(league);
 
   const pendingTrades = (trades || []).filter((t) => ACTIVE_STATUSES.has(t.status));
   const completedTrades = (trades || []).filter((t) => !ACTIVE_STATUSES.has(t.status));
@@ -491,8 +493,8 @@ function TradeCenter() {
         key: 'accept',
         label: 'Accept Trade',
         onClick: () => handleAccept(trade),
-        disabled: transactionsLocked,
-        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+        disabled: !!lockCopy,
+        helper: lockCopy || undefined,
       });
       actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
       // #3349: the server freezes a counter's replacement offer, so Counter is gated like Accept.
@@ -500,8 +502,8 @@ function TradeCenter() {
         key: 'counter',
         label: 'Counter',
         onClick: () => handleOpenCounter(trade),
-        disabled: transactionsLocked,
-        helper: transactionsLocked ? TRANSACTIONS_LOCKED_COPY : undefined,
+        disabled: !!lockCopy,
+        helper: lockCopy || undefined,
       });
     }
     if (isProposingTeam && trade.status === 'pending') {
@@ -520,8 +522,8 @@ function TradeCenter() {
           key: 'force-approve',
           label: 'Force Approve',
           onClick: () => handleForceApprove(trade),
-          disabled: transactionsLocked,
-          helper: transactionsLocked ? FORCE_APPROVE_LOCKED_COPY : undefined,
+          disabled: !!leagueLockCopy,
+          helper: leagueLockCopy ? FORCE_APPROVE_LOCKED_COPY : undefined,
         },
         { key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade) },
       ]
@@ -577,13 +579,13 @@ function TradeCenter() {
           <PsButton
             variant="ghost"
             onClick={handleOpenDialog}
-            disabled={transactionsLocked}
-            describedBy={transactionsLocked ? LOCK_BANNER_ID : undefined}
+            disabled={!!lockCopy}
+            describedBy={lockCopy ? LOCK_BANNER_ID : undefined}
           >
             Propose Trade
           </PsButton>
         </Box>
-        {transactionsLocked && (
+        {lockCopy && (
           <Box
             component="p"
             id={LOCK_BANNER_ID}
@@ -591,7 +593,7 @@ function TradeCenter() {
             data-testid="transactions-locked-banner"
             sx={{ m: 0, p: '8px 12px', border: '2px solid currentColor', fontSize: { xs: '16px', sm: '17px' } }}
           >
-            {TRANSACTIONS_LOCKED_COPY}
+            {lockCopy}
           </Box>
         )}
       </Box>
@@ -644,7 +646,7 @@ function TradeCenter() {
           onSend={handleSendOffer}
           sendError={sendError}
           sending={sending}
-          locked={transactionsLocked}
+          lockCopy={lockCopy}
           onOpenPlayer={setDecisionCardPlayerId}
           compact={compact}
         />

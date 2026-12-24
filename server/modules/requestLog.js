@@ -36,12 +36,24 @@ function formatLine(info, status, ms) {
 }
 
 /**
+ * The presenter share token is the only credential in a URL (#3566). This one
+ * rule serves the request log and the Sentry hooks, so the two cannot drift.
+ * Unanchored and case-insensitive: Express routes /API/DRAFT/BOARD/x to the same handler.
+ */
+const PRESENTER_TOKEN_IN_PATH = /(\/api\/draft\/board\/)[^/?#"\\\s]+/gi;
+
+/** Any text (a path, a full URL, a serialized Sentry payload) with the token replaced by `:token`. */
+function redactPresenterToken(text) {
+  return String(text).replace(PRESENTER_TOKEN_IN_PATH, '$1:token');
+}
+
+/**
  * The path a log line names. Read from req.originalUrl: a mounted router trims
  * req.path, so on finish it has lost /api. The query string is dropped, and the
- * presenter share token (the only credential in a URL) is replaced.
+ * presenter share token is replaced.
  */
 function loggedPath(originalUrl) {
-  return (originalUrl || '').split('?')[0].replace(/^(\/api\/draft\/board\/)[^/]+/i, '$1:token');
+  return redactPresenterToken((originalUrl || '').split('?')[0]);
 }
 
 /** Express middleware: logs one JSON line per /api request on finish. */
@@ -66,4 +78,4 @@ function requestLogMiddleware(req, res, next) {
   next();
 }
 
-module.exports = { requestLogMiddleware, formatLine, shouldLog };
+module.exports = { requestLogMiddleware, formatLine, shouldLog, loggedPath, redactPresenterToken };

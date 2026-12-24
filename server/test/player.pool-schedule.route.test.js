@@ -235,5 +235,6 @@ test('GET players refuses a league-scoped availability read to a non-member', as
   const res = await request(app).get('/api/players?leagueId=1').set('Authorization', authHeader);
 
   assert.equal(res.status, 403);
-  assert.equal(res.body.error, 'not a member of this league');
+  assert.equal(res.body.code, 'NOT_A_MEMBER');
+  assert.equal(res.body.message, 'not a member of this league');
 });

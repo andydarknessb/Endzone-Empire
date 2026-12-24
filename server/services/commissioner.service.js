@@ -39,7 +39,7 @@ class CommissionerError extends Error {
     super(message);
     this.statusCode = statusCode;
     if (code) this.code = code;
-    Object.assign(this, details);
+    this.extras = details;
   }
 }
 

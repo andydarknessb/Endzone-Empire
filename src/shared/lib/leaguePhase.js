@@ -148,25 +148,47 @@ export const LEAGUE_PHASE_META = Object.freeze({
   [LEAGUE_PHASE.COMPLETE]: { label: 'Complete', color: 'default' },
 });
 
-// The commissioner's Roster lock reason, on every roster control it disables (#3295).
+// The commissioner's Roster lock reasons, on every roster control they disable (#3295, #3569).
 export const TRANSACTIONS_LOCKED_COPY = 'Transactions locked by your commissioner';
+export const TEAM_LOCKED_COPY = 'Transactions locked for your team by your commissioner';
 
-export function rosterActionForPhase(league) {
+// The roster gate's refusal codes for the two locks; null on every other answer.
+export const ROSTER_LOCK_CODE = Object.freeze({ LEAGUE: 'TRANSACTIONS_LOCKED', TEAM: 'TEAM_LOCKED' });
+
+/**
+ * The roster action for a league and the viewer's own Team (`{ locked }`; none
+ * reads as not locked). The phase answers first, then the League's lock, then
+ * the Team's. `code` names the lock that answered, null for every other answer.
+ */
+export function rosterActionForPhase(league, team) {
   if (isPickemOnly(league)) {
-    return { label: 'No rosters', disabled: true, helper: "This is a pick'em league. There are no rosters." };
+    return { label: 'No rosters', disabled: true, helper: "This is a pick'em league. There are no rosters.", code: null };
   }
   const phase = deriveLeaguePhase(league);
   if (phase === LEAGUE_PHASE.PRE_DRAFT) {
-    return { label: 'Draft not started', disabled: true, helper: 'Players are added through the Draft Room.' };
+    return { label: 'Draft not started', disabled: true, helper: 'Players are added through the Draft Room.', code: null };
   }
   if (phase === LEAGUE_PHASE.DRAFTING) {
-    return { label: 'Draft in progress', disabled: true, helper: 'Draft picks must be made in the Draft Room.' };
+    return { label: 'Draft in progress', disabled: true, helper: 'Draft picks must be made in the Draft Room.', code: null };
   }
   if (phase === LEAGUE_PHASE.COMPLETE) {
-    return { label: 'Season complete', disabled: true, helper: 'Roster moves are closed for this season.' };
+    return { label: 'Season complete', disabled: true, helper: 'Roster moves are closed for this season.', code: null };
   }
   if (league?.transactions_locked) {
-    return { label: 'Transactions locked', disabled: true, helper: TRANSACTIONS_LOCKED_COPY };
+    return { label: 'Transactions locked', disabled: true, helper: TRANSACTIONS_LOCKED_COPY, code: ROSTER_LOCK_CODE.LEAGUE };
   }
-  return { label: 'Add free agent', disabled: false, helper: 'Add this available player immediately.' };
+  if (team?.locked) {
+    return { label: 'Transactions locked', disabled: true, helper: TEAM_LOCKED_COPY, code: ROSTER_LOCK_CODE.TEAM };
+  }
+  return { label: 'Add free agent', disabled: false, helper: 'Add this available player immediately.', code: null };
+}
+
+/**
+ * The lock sentence a roster control shows, or null when no lock answers. Phase
+ * reasons are not a lock: they keep their own copy and do not block a screen
+ * that only reads the commissioner's lock.
+ */
+export function rosterLockCopy(league, team) {
+  const action = rosterActionForPhase(league, team);
+  return action.code ? action.helper : null;
 }

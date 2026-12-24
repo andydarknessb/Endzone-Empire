@@ -184,15 +184,26 @@ async function settleWeek({ leagueId, expectedWeek, forced }) {
          WHERE "league_id" = $1 AND "season" = $2 ORDER BY "seed"`,
         [leagueId, season]
       );
-      // shortcut: a League already in its playoffs before playoff_seeds shipped has
-      // no rows and derives seeds from live standings, drop when those seasons end.
-      const seedOf = storedSeeds.rows.length > 0
-        ? new Map(storedSeeds.rows.map((r) => [r.team_id, r.seed]))
-        : new Map(
-          seasonSvc.computeStandings(teams, allMatchups.rows)
-            .slice(0, league.playoff_teams)
-            .map((s, i) => [s.teamId, i + 1])
-        );
+      // Consolation games, when the week has any, need stored Consolation seeds the same way (#2744).
+      const consolationGames = league.playoff_consolation
+        ? weekMatchups.rows.filter((m) => m.is_consolation)
+        : [];
+      const storedConsolation = consolationGames.length > 0
+        ? await client.query(
+          `SELECT "team_id", "seed" FROM "consolation_seeds"
+           WHERE "league_id" = $1 AND "season" = $2 ORDER BY "seed"`,
+          [leagueId, season]
+        )
+        : { rows: [] };
+      // Seeds are fixed at bracket creation (#2547), so a bracket with no stored seeds is
+      // corrupt data: refuse the week before any Matchup or League row moves.
+      if (storedSeeds.rows.length === 0) {
+        throw new Error(`League ${leagueId} season ${season}: no playoff seeds are stored`);
+      }
+      if (consolationGames.length > 0 && storedConsolation.rows.length === 0) {
+        throw new Error(`League ${leagueId} season ${season}: no Consolation seeds are stored`);
+      }
+      const seedOf = new Map(storedSeeds.rows.map((r) => [r.team_id, r.seed]));
       const { winners, advancing } = bracketAdvancing({
         games: thisRound, seedOf, matchups: allMatchups.rows, week, consolation: false,
       });
@@ -231,22 +242,12 @@ async function settleWeek({ leagueId, expectedWeek, forced }) {
       // The Consolation bracket plays its own rounds beside the championship and never
       // decides it. Its field is capped at the championship's rounds (buildOpeningBrackets),
       // so its final is never after the championship final: the season still completes above.
-      const consolationGames = league.playoff_consolation
-        ? weekMatchups.rows.filter((m) => m.is_consolation)
-        : [];
       if (consolationGames.length > 0) {
-        const storedConsolation = await client.query(
-          `SELECT "team_id", "seed" FROM "consolation_seeds"
-           WHERE "league_id" = $1 AND "season" = $2 ORDER BY "seed"`,
-          [leagueId, season]
-        );
         const consolationSeedOf = new Map(storedConsolation.rows.map((r) => [r.team_id, r.seed]));
-        // shortcut: a League already in its playoffs before consolation_seeds shipped has no
-        // rows and plays no consolation round past the first, drop when those seasons end.
         const consolation = bracketAdvancing({
           games: consolationGames, seedOf: consolationSeedOf, matchups: allMatchups.rows, week, consolation: true,
         });
-        if (consolationSeedOf.size > 0 && consolation.advancing.length > 1) {
+        if (consolation.advancing.length > 1) {
           const consolationRound = consolationGames[0].playoff_round + 1;
           const entrants = consolation.advancing.map((teamId) => ({ teamId, seed: consolationSeedOf.get(teamId) }));
           for (const game of seasonSvc.pairBySeed(entrants).games) {
@@ -361,8 +362,7 @@ async function correctWeek({ leagueId, season, week }) {
             data: { season, week, matchupIds: playoffFlips.map((c) => c.matchupId) },
           });
         }
-        // Only a bracket with stored seeds is locked; a League already in its
-        // playoffs before seeds were stored still derives them from standings.
+        // Only a bracket with stored seeds is locked: before the bracket exists there are no rows.
         const locked = league && league.season_status === 'playoffs' && seededChanges.length > 0 &&
           (await client.query(
             `SELECT 1 FROM "playoff_seeds" WHERE "league_id" = $1 AND "season" = $2 LIMIT 1`,

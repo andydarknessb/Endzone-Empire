@@ -112,3 +112,40 @@ test('a playoff-flipping stat correction alerts every commissioner, not the crea
   );
   fake.assertClean();
 });
+
+test('a final playoff matchup corrected from a level score to a home lead sends no flipped-result notice', async (t) => {
+  const fake = createFakePool([
+    // The before/after snapshots: a level final playoff matchup whose home Team advanced.
+    [/SELECT "id", "week", "final", "is_playoff", "home_score", "away_score"/, () => ({
+      rows: [{ id: 1, week: 15, final: true, is_playoff: true, home_score: 100, away_score: 100 }],
+    })],
+    [/SELECT "id", "home_score", "away_score" FROM "matchups"/, () => ({
+      rows: [{ id: 1, home_score: 101, away_score: 100 }],
+    })],
+    [/INSERT INTO "transactions"|INSERT INTO "activity"/, () => ({ rows: [] })],
+    [/SELECT DISTINCT "owner_id" FROM "teams"/, () => ({ rows: [] })],
+    [/FOR NO KEY UPDATE|"board_version" = "board_version" \+ 1/, () => ({ rows: [{ id: 7 }] }), 'client'],
+    [/SELECT "owner_id", "season_status" FROM "leagues"/, () => ({
+      rows: [{ owner_id: OWNER_ID, season_status: 'playoffs' }],
+    })],
+    [/FROM "league_commissioners"/, () => ({
+      rows: [{ user_id: CO_COMMISSIONER_ID, username: 'deputy', teamId: 42, teamName: 'Deputy FC' }],
+    })],
+    [/INSERT INTO "notifications"/, () => ({ rows: [] })],
+  ]);
+  fake.install(t);
+
+  const scoring = require('../services/matchupScoring.service');
+  t.mock.method(scoring, 'scoreMatchupsInTransaction', async () => ({
+    league: null, scored: [], openMatchups: [],
+  }));
+  t.mock.method(scoring, 'announceScored', async () => {});
+
+  const { correctWeek } = require('../services/settle.service');
+  await correctWeek({ leagueId: 7, season: 2025, week: 15 });
+
+  // The home Team advanced before and after, so no commissioner is told the bracket moved.
+  const bracketAlerts = notified(fake).filter((a) => /commissioner tools/.test(a.message));
+  assert.deepEqual(bracketAlerts, []);
+  fake.assertClean();
+});

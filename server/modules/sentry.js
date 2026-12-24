@@ -1,4 +1,8 @@
 const { logger } = require('./logger');
+const { redactPresenterToken } = require('./requestLog');
+
+// One pass over the serialized payload, so no field (URL, transaction, breadcrumb, span attribute) can miss the token (#3566).
+const redactPayload = (payload) => JSON.parse(redactPresenterToken(JSON.stringify(payload)));
 
 let sentry = null;
 let errorCount = 0;
@@ -25,21 +29,28 @@ function initSentry(injectedClient) {
       dsn: process.env.SENTRY_DSN,
       environment: process.env.NODE_ENV,
       release: process.env.RENDER_GIT_COMMIT || process.env.APP_RELEASE,
-      sendDefaultPii: false,
-      // @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
-      dataCollection: { genAI: { inputs: false, outputs: false } },
+      // The SDK's default Express capture gates on >= 500 and would report a LeagueBusyError; the responder's captureError is the one report (ADR 0032, #3573).
+      integrations: [require('@sentry/node').expressIntegration({ shouldHandleError: false })],
+      // Every dataCollection default is on (#3558): bodies, cookies, headers, query values and the client IP all ship unless turned off here.
+      // No key covers URL paths or the user agent on spans; the presenter token in a path is redacted by the hooks below (#3566).
+      // genAI: @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: false,
+        httpBodies: [],
+        urlQueryParams: false,
+        genAI: { inputs: false, outputs: false },
+      },
+      // Streamed spans (the default lifecycle) take beforeSendSpan; beforeSendTransaction never runs.
+      beforeSend: redactPayload,
+      beforeSendSpan: redactPayload,
       tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.05),
     });
   } catch (error) {
     logger.error({ err: error }, 'sentry initialization failed');
     sentry = null;
     if (process.env.NODE_ENV === 'production') throw error;
-  }
-}
-
-function setupSentryErrorHandler(app) {
-  if (sentry && app && typeof sentry.setupExpressErrorHandler === 'function') {
-    sentry.setupExpressErrorHandler(app);
   }
 }
 
@@ -99,5 +110,4 @@ module.exports = {
   flushSentry,
   getErrorStats,
   initSentry,
-  setupSentryErrorHandler,
 };

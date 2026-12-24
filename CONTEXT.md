@@ -244,7 +244,7 @@ A league setting that can no longer change once the draft starts, because the
 draft was run under it: roster shape, scoring rules, season and playoff
 structure, size limits and every draft setup setting. League phase owns when
 the freeze applies, so a pick'em-only league, which has no draft, never freezes
-anything. Managers see the refusal as "locked once the draft starts". Unrelated
+anything. Managers see the refusal as "locked once the draft starts". The one change after that is the app's own, made as the draft starts: a playoff Teams setting above the Team count is lowered to it (see Playoff bracket). Unrelated
 to the evaluation apparatus's freeze.
 _Avoid_: locked setting (lock already names lineup, roster and keeper locks),
 frozen (unqualified, in evaluation contexts)
@@ -316,6 +316,17 @@ _Avoid_: league status card
 A real NFL athlete. Team defenses are carried as players too, so this word
 covers both.
 _Avoid_: athlete, asset
+
+**Identity set**:
+Every record the app holds for one Player. The player sync knows a Player by
+the id his feed gives him, so a feed that issues one athlete a second id leaves
+two records for the same Player: same name, same position, same NFL team. A
+question about a Player in a League (is he Rostered, is a claim pending on him)
+is asked of his whole Identity set, so a second record does not let a Player be
+Rostered twice in one League. A Trade is the exception: it moves the record the
+giving Team already holds, and its receiving check reads that record alone.
+_Avoid_: twin (a projection arm is a stored-history twin), duplicate, two-id
+Player
 
 **DEF**:
 A team's defense and special teams, rostered and started as a single player.
@@ -823,7 +834,8 @@ expired; a firing whose clock has since been re-armed (by a Pick, an undo, a
 resume or an Autodraft toggle) does nothing. A position the League cannot roster
 (no starting slot takes it) comes after every rosterable player, null-team
 players included. The team's queue is not bounded by the candidate limit: a
-cap-blocked queue entry does not use up the board's.
+cap-blocked queue entry does not use up the board's. A Player whose Identity
+set is already Rostered in the League is never offered.
 _Avoid_: autodraft (that is the standing mode, not the act)
 
 **Best available**:
@@ -1525,7 +1537,7 @@ bracket exists.
 _Avoid_: rank (a standings position, which can still move), playoff rank
 
 **Playoff bracket**:
-The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score.
+The single-elimination bracket that decides a League's champion, played by the Teams holding a Playoff seed, one round per playoff week. It is re-seeded every round: the best remaining seed plays the worst, so a Team's next opponent is not known until the round before it is settled. The Bracket screen shows it beside the Consolation bracket, and marks as a game's winner the Team that advanced, never the higher score. It never seats more Teams than the League has. When a League's draft starts with fewer Teams than its playoff Teams setting, the setting is lowered to the Team count. A round is named from the end of its own bracket, in two vocabularies for the same round: a screen says Final, Semifinals and, before those, Round 1, Round 2; a Narrative says championship, semifinal, quarterfinal and opening round, and prefixes a Consolation bracket's rounds with "consolation", its last being the consolation final.
 _Avoid_: championship bracket, winners bracket, playoff tree (re-seeding means there is no fixed tree)
 
 **Consolation bracket**:

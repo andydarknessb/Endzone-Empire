@@ -138,6 +138,94 @@ test('POST /register refusals publish exactly an error', async (t) => {
   taken.assertClean();
 });
 
+test('POST /register answers the 409 sentence for a name already taken', async (t) => {
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "users"/, () => ({ rows: [{ '?column?': 1 }] })],
+    [/^INSERT INTO "users"/, () => ({ rows: [wideUserRow()] })],
+  ]).install(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  const res = await request(app).post('/api/auth/register').send(registerBody);
+
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, { error: 'username or email already in use' });
+  assert.equal(fake.matching(insert('users')).length, 0, 'no account was created');
+  fake.assertClean();
+});
+
+test('POST /register answers the same 409 sentence when the unique index refuses a racing insert', async (t) => {
+  const fake = createFakePool([
+    [/^SELECT 1 FROM "users"/, () => ({ rows: [] })],
+    [/^INSERT INTO "users"/, () => {
+      throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+    }],
+  ]).install(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  const res = await request(app).post('/api/auth/register').send(registerBody);
+
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, { error: 'username or email already in use' });
+  fake.assertClean();
+});
+
+// #3559: a register email is one mailbox or the route refuses it before any write.
+// Every shape here reached the INSERT with a 201 before the route checked its shape.
+const NOT_ONE_MAILBOX = [
+  'a@b.com,c@d.com',
+  'a,b@example.com',
+  'a@example.com;b@example.com',
+  'a;b@example.com',
+  'user@evil.com @company.com',
+  'a@example.com b@example.com',
+  'user(x)name@example.com',
+  'a@b@c.com',
+  '<a@example.com>',
+  'Bob <a@example.com>',
+  '.user@example.com',
+  'user.@example.com',
+  'notanemail',
+  '@example.com',
+  'user@',
+  'victim:attacker@evil.com',
+  '"victim@example.com',
+  'a\\b@example.com',
+  'a\u0000b@x.com',
+];
+const ONE_MAILBOX = ['Bob+Tag@Example.com', 'user@münchen.de', 'user@xn--mnchen-3ya.de'];
+
+test('POST /register refuses every email that is not exactly one mailbox, before any write', async (t) => {
+  const fake = registerPool().install(t);
+  const issued = t.mock.method(tokens, 'issueRefreshToken', async () => 'raw-refresh-token');
+  t.mock.method(tokens, 'revokeRefreshToken', async () => ({ ok: true }));
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  for (const email of NOT_ONE_MAILBOX) {
+    const res = await request(app).post('/api/auth/register').send({ ...registerBody, email });
+    assert.equal(res.status, 400, `${email}: ${JSON.stringify(res.body)}`);
+    assert.deepEqual(Object.keys(res.body), ['error'], email);
+    assert.equal(fake.matching(insert('users')).length, 0, `${email}: no account was created`);
+    assert.equal(issued.mock.callCount(), 0, `${email}: no refresh token was issued`);
+  }
+  fake.assertClean();
+});
+
+test('POST /register accepts plus tags and unicode or IDN domains, and stores the address lowercased', async (t) => {
+  const fake = registerPool().install(t);
+  stubTokens(t);
+  t.mock.method(encryptLib, 'encryptPassword', async () => HASH);
+
+  for (const email of ONE_MAILBOX) {
+    const res = await request(app).post('/api/auth/register').send({ ...registerBody, email });
+    assert.equal(res.status, 201, `${email}: ${JSON.stringify(res.body)}`);
+  }
+  assert.deepEqual(
+    fake.matching(insert('users')).map((call) => call.params[1]),
+    ['bob+tag@example.com', 'user@münchen.de', 'user@xn--mnchen-3ya.de']
+  );
+  fake.assertClean();
+});
+
 // #2837: a registration replaces the cookie the browser holds, so it revokes
 // the family that cookie presents. The revoke sits after the commit.
 test('POST /register revokes the presented refresh family after the commit and before the new cookie', async (t) => {
@@ -510,4 +598,17 @@ test('POST /reset-password publishes exactly an acknowledgement, and its refusal
   const done = await request(app).post('/api/auth/reset-password').send({ token: 't', password: 'correct horse' });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.deepEqual(Object.keys(done.body), ['ok']);
+});
+
+// An email-delivery outage is an upstream fault (503), so it takes the responder's
+// { code, message } envelope with its status and sentence kept.
+test('POST /forgot-password answers a delivery outage 503 with its sentence in the { code, message } envelope', async (t) => {
+  t.mock.method(account, 'requestPasswordReset', async () => {
+    throw new account.AccountError(503, 'email delivery is temporarily unavailable');
+  });
+
+  const res = await request(app).post('/api/auth/forgot-password').send({ email: 'alice@example.com' });
+
+  assert.equal(res.status, 503);
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'email delivery is temporarily unavailable' });
 });

@@ -832,9 +832,8 @@ test("never sends view=cards without a selected league", async () => {
 });
 
 // #970: player management reads its failures through readHttpFailure. The
-// envelope is shape (b): the machine CODE in `error`, the sentence for the
-// manager in `message`. The old hand-rolled `err.response?.data?.error` read
-// the code, so the browser's error Alert showed PLAYER_INDEX_UNAVAILABLE.
+// envelope carries the machine CODE in `code` and the sentence for the manager
+// in `message`. The error Alert shows the sentence and never the code.
 test("a load refusal carrying a code beside a message renders the message, not the code", async () => {
   apiClient.get.mockImplementation((url) => (
     url === "/api/players"
@@ -842,7 +841,7 @@ test("a load refusal carrying a code beside a message renders the message, not t
           response: {
             status: 503,
             data: {
-              error: "PLAYER_INDEX_UNAVAILABLE",
+              code: "PLAYER_INDEX_UNAVAILABLE",
               message: "The player index is rebuilding. Try again in a moment.",
             },
           },
@@ -2111,6 +2110,23 @@ describe("commissioner Roster lock on the Players rows (#3295)", () => {
 
     expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     expect(screen.queryByTestId("transactions-locked-banner")).not.toBeInTheDocument();
+  });
+});
+
+// #3569: a locked Team disables its Manager's roster moves with the Team's own sentence, while the League stays open.
+describe("Team Roster lock on the Players rows (#3569)", () => {
+  const teamLockCopy = "Transactions locked for your team by your commissioner";
+
+  test("on an unlocked League whose Team is locked, a free agent's Add is disabled and described by the Team sentence, and Add posts nothing", async () => {
+    mockBrowser({ leagues: [{ ...league, transactions_locked: false, my_team_locked: true }], players: [player({ id: 8, name: "Free Agent" })] });
+    renderWithProviders(<PlayerManagement />);
+
+    const add = await screen.findByRole("button", { name: "Transactions locked" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(teamLockCopy);
+
+    await userEvent.click(add);
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 });
 

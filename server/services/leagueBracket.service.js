@@ -22,8 +22,7 @@ function buildBracket({ seedMap, teamNames, matchups, regularWeeks, size, winner
     .sort(([, a], [, b]) => a - b)
     .map(([teamId, seed]) => ({ teamId, seed, teamName: teamNames.get(teamId) ?? null }));
   const seededIds = seeds.map((s) => s.teamId);
-  // A legacy Consolation bracket has Matchups but no seed rows (size 0): keep its rounds.
-  const count = Math.max(playoffRounds(size), ...matchups.map((m) => m.playoff_round));
+  const count = playoffRounds(size);
   const teamsIn = (rows) => new Set(rows.flatMap((m) => [m.home_team_id, m.away_team_id]));
 
   const rounds = [];

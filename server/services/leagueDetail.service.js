@@ -19,10 +19,7 @@ const irPolicy = require('./irPolicy.service');
  *
  * A refusal is a `LeagueDetailError` carrying `statusCode` and a stable
  * `code` (ADR 0032's discriminator convention) alongside its `message`. The
- * route keeps emitting exactly what it always has - `{ error: <message> }`,
- * no `code` on the wire - so responses stay byte-equal; this route is not
- * one of ADR 0032's thirteen envelope conversions, and nothing about its
- * wire shape changes here.
+ * error responder answers it as `{ code, message }` (#3576).
  */
 class LeagueDetailError extends Error {
   constructor(statusCode, code, message) {

@@ -13,7 +13,7 @@ const { createSocketHarness } = require('./helpers/socketHarness');
  * is LeagueBusyError (503, LEAGUE_BUSY) out of the real leagueWrite. The settings
  * save, the draft room's REST routes, the offline-picks body and the draft
  * socket's acks each answer it with the sentence; a lock failure that is not a
- * busy wait keeps its route's own generic 500, and a non-commissioner keeps the
+ * busy wait answers the responder's generic 500, and a non-commissioner keeps the
  * refusal it already had.
  */
 
@@ -62,23 +62,23 @@ test('PUT /api/league/:id: a refused League write answers 503 with the sentence 
   const fake = settingsPool(t, busy());
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 503, JSON.stringify(res.body));
-  assert.deepEqual(res.body, { error: SENTENCE, code: 'LEAGUE_BUSY' });
+  assert.deepEqual(res.body, { code: 'LEAGUE_BUSY', message: SENTENCE });
   fake.assertClean();
 });
 
-test('PUT /api/league/:id: a plain lock error keeps the settings route generic 500', async (t) => {
+test('PUT /api/league/:id: a plain lock error answers the responder 500', async (t) => {
   const fake = settingsPool(t, new Error('connection reset'));
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to update league' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 
-test('PUT /api/league/:id: a serialization failure keeps the settings route generic 500', async (t) => {
+test('PUT /api/league/:id: a serialization failure answers the responder 500', async (t) => {
   const fake = settingsPool(t, Object.assign(new Error('could not serialize access'), { code: '40001' }));
   const res = await request(settingsApp).put(`/api/league/${LEAGUE_ID}`).set('Authorization', authed(COMMISSIONER)).send({ maxTeams: 12 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to update league' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 
@@ -110,14 +110,14 @@ test('POST /api/draft/league/:id/clock: a refused League write answers 503 with 
   fake.assertClean();
 });
 
-test('POST /api/draft/league/:id/clock: a plain lock error keeps the route generic 500', async (t) => {
+test('POST /api/draft/league/:id/clock: a plain lock error answers the responder 500', async (t) => {
   const fake = clockPool(t, new Error('connection reset'));
   const res = await request(draftApp)
     .post(`/api/draft/league/${LEAGUE_ID}/clock`)
     .set('Authorization', authed(9))
     .send({ pickTimeSeconds: 90 });
   assert.equal(res.status, 500);
-  assert.deepEqual(res.body, { error: 'failed to set the pick clock' });
+  assert.deepEqual(res.body, { code: 'INTERNAL_ERROR', message: 'Something went wrong. Try again.' });
   fake.assertClean();
 });
 

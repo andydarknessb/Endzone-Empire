@@ -397,15 +397,16 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   //
   // WHY THIS LIST IS EXACT RATHER THAN FILTERED, since #241 made it reach into
   // routers and a reader meeting a hardcoded list deserves the reason. There
-  // are 35 terminal middlewares in this tree and 15 of them sit at router
-  // level; every one of the 15 is a guard or a rate limiter, and a harmful
-  // mount would look like them in every respect a filter can read - same
-  // `use(...)` call, same layer shape, and a name it chooses for itself. So
-  // there is no pattern that excludes the benign 15 and is guaranteed to keep
-  // the harmful 16th. What separates them is not a name but a POSITION: these
-  // are the mounts that own a path.
+  // are 41 terminal middlewares in this tree and 21 of them sit at router
+  // level: 15 guards and rate limiters, and six error responders that specs
+  // #3574, #3575, #3576 and #3577 mount last on the trades, waivers, team, scoring,
+  // league and draft routers (ADR 0032 amendment). A harmful mount would look like any of
+  // them in every respect a filter can read - same `use(...)` call, same layer
+  // shape, and a name it chooses for itself. So there is no pattern that
+  // excludes the benign 21 and is guaranteed to keep the harmful 22nd. What separates them is not a
+  // name but a POSITION: these are the mounts that own a path.
   //
-  // That splits the 15 rather than excluding them. THIRTEEN are root-mounted
+  // That splits the 21 rather than excluding them. NINETEEN are root-mounted
   // and drop out by the rule this assertion already used at app level -
   // root-mounted middleware runs for everything below it and owns no path of
   // its own. The other TWO own a path, so they are here, on the two lines
@@ -416,8 +417,13 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   //
   // This list is therefore EXPECTED to change when the app legitimately adds a
   // path-mounted middleware. Adding the new line is the decision; the failure
-  // is the prompt to make it deliberately. (The counts last moved in #2767,
-  // which deleted the news router and its root-mounted requireAuth, 36 to 35;
+  // is the prompt to make it deliberately. (The counts last moved in #3579, which
+  // mounts the error responder on the six converted routers, 43 to 49; before that #3577,
+  // which mounts the error responder on the draft router, 40 to 41; before
+  // that #3576 mounted it on the league router, 39 to 40; before
+  // that #3575 mounted it on the scoring router, 38 to 39; before that #3574
+  // mounted it at three routers, 35 to 38; before that
+  // #2767 deleted the news router and its root-mounted requireAuth, 36 to 35;
   // before that #2551 added the credential limiters, and #884 deleted the games
   // router and its root-mounted requireAuth.)
   const { app } = require('../server');
@@ -433,9 +439,9 @@ test('no middleware anywhere in the tree is mounted at a path without a decision
   // forces at what was added.
   const layers = terminalMiddleware(app);
   const routerLevel = layers.filter((row) => row.level === 'router');
-  assert.equal(layers.length, 35, 'terminal middlewares in the whole tree');
-  assert.equal(routerLevel.length, 15, 'of which sit inside a router');
-  assert.equal(routerLevel.filter((row) => row.rooted).length, 13, 'of which own no path');
+  assert.equal(layers.length, 49, 'terminal middlewares in the whole tree');
+  assert.equal(routerLevel.length, 29, 'of which sit inside a router');
+  assert.equal(routerLevel.filter((row) => row.rooted).length, 27, 'of which own no path');
 
   assert.deepEqual(pathMounts(app), [
     '<anonymous> /api',                       // Cache-Control: private, no-store
@@ -461,16 +467,16 @@ test('only one middleware in the tree answers a request rather than passing it o
   // where the path pin will not look.
   //
   // "Answers" is read as "does not declare a `next` parameter, so it cannot
-  // call one" - see canContinue. That is one-directional: the 34 layers not
+  // call one" - see canContinue. That is one-directional: the 38 layers not
   // listed here all COULD hand the request on, which is not the same as
   // proving they do. `requireAuth` is itself an example of one that answers
   // sometimes, and that is the residue this pin does not cover: a
   // three-argument middleware that responds anyway is invisible to it.
   //
   // That residue has one net, and it is a weak one: the three pins here name 12
-  // of the tree's 35 terminal layers between them (the API 404 shows in both
+  // of the tree's 41 terminal layers between them (the API 404 shows in both
   // the path pin and this one), and the count pinned in the assertion above is
-  // all that stands under the other 23. It says "something was added", never
+  // all that stands under the other 29. It says "something was added", never
   // "something is wrong" - which is the honest limit of what a mounted stack
   // can be asked about a function's behaviour.
   const { app } = require('../server');

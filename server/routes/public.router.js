@@ -31,6 +31,10 @@ const {
   buildSitemapXml,
 } = require('../services/publicSitemap.service');
 
+// Loaded before the Router is created: it wires express-async-errors, so a rejected
+// async handler reaches the responder mounted last below (ADR 0032 amendment).
+const { handleUnhandledError } = require('../modules/errorHandler');
+
 const router = express.Router();
 
 // Public-only limiter: generous (public pages fan out several reads) but its
@@ -120,20 +124,15 @@ router.get('/rankings', async (req, res) => {
     return res.json(cached);
   }
 
-  try {
-    const payload = await getRankings({
-      position,
-      season: season.value,
-      week: week.value,
-      limit: limit.value,
-    });
-    rankingsCacheSet(cacheKey, payload);
-    res.set('Cache-Control', LIST_CACHE);
-    res.json(payload);
-  } catch (error) {
-    console.error('GET /api/public/rankings failed', error);
-    res.status(500).json({ error: 'failed to fetch rankings' });
-  }
+  const payload = await getRankings({
+    position,
+    season: season.value,
+    week: week.value,
+    limit: limit.value,
+  });
+  rankingsCacheSet(cacheKey, payload);
+  res.set('Cache-Control', LIST_CACHE);
+  res.json(payload);
 });
 
 // GET /api/public/waiver-targets: the waiver week's editorial board, gated by
@@ -146,15 +145,10 @@ router.get('/waiver-targets', async (_req, res) => {
     res.set('Cache-Control', LIST_CACHE);
     return res.json(waiverTargetsCache.value);
   }
-  try {
-    const payload = await getWaiverTargets();
-    waiverTargetsCache = { value: payload, expires: Date.now() + WAIVER_TARGETS_TTL_MS };
-    res.set('Cache-Control', LIST_CACHE);
-    res.json(payload);
-  } catch (error) {
-    console.error('GET /api/public/waiver-targets failed', error);
-    res.status(500).json({ error: 'failed to fetch waiver targets' });
-  }
+  const payload = await getWaiverTargets();
+  waiverTargetsCache = { value: payload, expires: Date.now() + WAIVER_TARGETS_TTL_MS };
+  res.set('Cache-Control', LIST_CACHE);
+  res.json(payload);
 });
 
 // GET /api/public/draft-pool?idp=1 — bulk player pool for the client-side
@@ -176,15 +170,10 @@ router.get('/draft-pool', async (req, res) => {
     return res.json(cached);
   }
 
-  try {
-    const payload = await getDraftPool({ includeIdp });
-    draftPoolCacheSet(cacheKey, payload);
-    res.set('Cache-Control', DETAIL_CACHE);
-    res.json(payload);
-  } catch (error) {
-    console.error('GET /api/public/draft-pool failed', error);
-    res.status(500).json({ error: 'failed to fetch the draft pool' });
-  }
+  const payload = await getDraftPool({ includeIdp });
+  draftPoolCacheSet(cacheKey, payload);
+  res.set('Cache-Control', DETAIL_CACHE);
+  res.json(payload);
 });
 
 // GET /api/public/players/:id
@@ -195,15 +184,10 @@ router.get('/players/:id', async (req, res) => {
   }
   const season = optionalInt(req.query.season);
   if (!season.ok) return res.status(400).json({ error: 'season must be a positive integer' });
-  try {
-    const profile = await getPlayerProfile(playerId.value, { season: season.value });
-    if (!profile) return res.status(404).json({ error: 'player not found' });
-    res.set('Cache-Control', DETAIL_CACHE);
-    res.json(profile);
-  } catch (error) {
-    console.error('GET /api/public/players/:id failed', error);
-    res.status(500).json({ error: 'failed to fetch player' });
-  }
+  const profile = await getPlayerProfile(playerId.value, { season: season.value });
+  if (!profile) return res.status(404).json({ error: 'player not found' });
+  res.set('Cache-Control', DETAIL_CACHE);
+  res.json(profile);
 });
 
 // GET /api/public/recaps?season=&week=&limit=
@@ -215,14 +199,9 @@ router.get('/recaps', async (req, res) => {
   const limit = optionalInt(req.query.limit);
   if (!limit.ok) return res.status(400).json({ error: 'limit must be a positive integer' });
 
-  try {
-    const recaps = await listRecaps({ season: season.value, week: week.value, limit: limit.value });
-    res.set('Cache-Control', LIST_CACHE);
-    res.json({ recaps });
-  } catch (error) {
-    console.error('GET /api/public/recaps failed', error);
-    res.status(500).json({ error: 'failed to fetch recaps' });
-  }
+  const recaps = await listRecaps({ season: season.value, week: week.value, limit: limit.value });
+  res.set('Cache-Control', LIST_CACHE);
+  res.json({ recaps });
 });
 
 // Netlify proxies the apex /sitemap.xml path here before its SPA fallback.
@@ -248,15 +227,12 @@ router.get('/recaps/:gameId', async (req, res) => {
   if (!/^[A-Za-z0-9_@.-]{1,40}$/.test(req.params.gameId)) {
     return res.status(400).json({ error: 'invalid game id' });
   }
-  try {
-    const recap = await getRecap(req.params.gameId);
-    if (!recap) return res.status(404).json({ error: 'recap not found' });
-    res.set('Cache-Control', DETAIL_CACHE);
-    res.json(recap);
-  } catch (error) {
-    console.error('GET /api/public/recaps/:gameId failed', error);
-    res.status(500).json({ error: 'failed to fetch recap' });
-  }
+  const recap = await getRecap(req.params.gameId);
+  if (!recap) return res.status(404).json({ error: 'recap not found' });
+  res.set('Cache-Control', DETAIL_CACHE);
+  res.json(recap);
 });
+
+router.use(handleUnhandledError);
 
 module.exports = router;

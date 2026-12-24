@@ -87,7 +87,8 @@ test("a pick'em-only league still refuses fantasy-only keys by league type, not 
   const res = await request(app).put('/api/league/1').set('Authorization', authed()).send({ pickTimeSeconds: 90 });
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(res.body.code, 'PICKEM_ONLY_LEAGUE');
-  assert.doesNotMatch(res.body.error, /locked once the draft starts/);
+  assert.equal(res.body.error, undefined, 'the converged refusal carries message, not error');
+  assert.doesNotMatch(res.body.message, /locked once the draft starts/);
   assert.ok(!calls.some((c) => c.text.startsWith('UPDATE "leagues"')), 'no UPDATE ran');
 });
 

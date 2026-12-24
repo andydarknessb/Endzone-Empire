@@ -7,8 +7,8 @@ const { leagueWrite } = require('../modules/leagueWrite');
 const { handleUnhandledError } = require('../modules/errorHandler');
 
 // Issue 3273: a League-row wait that outlives LEAGUE_LOCK_TIMEOUT_MS reaches the
-// client through the real global error handler as 503 LEAGUE_BUSY, with the request id.
-test('a League-row wait that times out reaches the client as 503 LEAGUE_BUSY with the request id', async () => {
+// client through the real global error handler as 503 LEAGUE_BUSY, a refusal with no request id.
+test('a League-row wait that times out reaches the client as 503 LEAGUE_BUSY, a refusal with no request id', async () => {
   const fake = createFakePool([
     [/^SET LOCAL lock_timeout = /, () => ({ rows: [] }), 'client'],
     [
@@ -48,7 +48,6 @@ test('a League-row wait that times out reaches the client as 503 LEAGUE_BUSY wit
   assert.deepEqual(res.body, {
     code: 'LEAGUE_BUSY',
     message: 'This League is busy. Try again in a moment.',
-    requestId: 'req-league-busy',
   });
   fake.assertClean();
 });

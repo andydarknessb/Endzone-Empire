@@ -22,6 +22,7 @@ const {
 const { isMember, requireMember } = require('../services/leagueMembership.service');
 const { requireFantasyLeague } = require('../services/leagueType');
 const { createRateLimiter } = require('../modules/rateLimit');
+const { handleUnhandledError } = require('../modules/errorHandler');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -58,15 +59,9 @@ function validSeasonWeek(req, res) {
 router.post('/sync', requirePlatformAdmin, async (req, res) => {
   const sw = validSeasonWeek(req, res);
   if (!sw) return;
-  try {
-    const result = await feedSyncRuns.syncWeekStats(sw);
-    // The plays' stat lines are server-internal (boxScoreApply wirePlays).
-    res.json({ ...result, plays: wirePlays(result.plays) });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Stat sync failed:', error);
-    res.status(500).json({ error: 'stat sync failed' });
-  }
+  const result = await feedSyncRuns.syncWeekStats(sw);
+  // The plays' stat lines are server-internal (boxScoreApply wirePlays).
+  res.json({ ...result, plays: wirePlays(result.plays) });
 });
 
 // POST /api/scoring/league/:id/matchups — generate this week's pairings (owner only)
@@ -77,18 +72,9 @@ router.post('/league/:id/matchups', async (req, res) => {
   const sw = validSeasonWeek(req, res);
   if (!sw) return;
   const leagueId = Number(req.params.id);
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    const result = await matchupScoring.generateMatchups({ leagueId, ...sw });
-    res.status(201).json(result);
-  } catch (error) {
-    // The phase refusal (#194) is a 409; map it like the sibling handlers do
-    // rather than flattening every failure here into a 500.
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Matchup generation failed:', error);
-    res.status(500).json({ error: 'matchup generation failed' });
-  }
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  const result = await matchupScoring.generateMatchups({ leagueId, ...sw });
+  res.status(201).json(result);
 });
 
 // POST /api/scoring/league/:id/score — compute head-to-head scores for the week
@@ -99,19 +85,12 @@ router.post('/league/:id/score', async (req, res) => {
   const sw = validSeasonWeek(req, res);
   if (!sw) return;
   const leagueId = Number(req.params.id);
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    // A final week's Score of record moves only through a stat correction or a
-    // manual correction (CONTEXT.md, Score of record): settle refuses it under the
-    // League lock (rescoreLive), never on an unlocked read here.
-    const result = await settleSvc.rescoreLive({ leagueId, season: sw.season, week: sw.week });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Matchup scoring failed:', error);
-    res.status(500).json({ error: 'matchup scoring failed' });
-  }
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  // A final week's Score of record moves only through a stat correction or a
+  // manual correction (CONTEXT.md, Score of record): settle refuses it under the
+  // League lock (rescoreLive), never on an unlocked read here.
+  const result = await settleSvc.rescoreLive({ leagueId, season: sw.season, week: sw.week });
+  res.json(result);
 });
 
 // POST /api/scoring/league/:id/correct-week — owner re-syncs a past week's
@@ -168,21 +147,14 @@ router.post('/league/:id/correct-week', async (req, res) => {
     const result = await withDatabaseRetry(() => settleSvc.correctWeek(correctionRequest));
     res.json(result);
   } catch (error) {
-    if (error instanceof correction.CorrectionWindowError) {
-      return res.status(403).json({ code: error.code, message: error.message });
-    }
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    if (isTransientDatabaseError(error)) {
-      const attempts = error.databaseAttempts || 1;
-      res.set('Retry-After', '1');
-      return res.status(500).json({
-        code: 'DATABASE_TEMPORARILY_UNAVAILABLE',
-        message: `Score correction could not complete after ${attempts} database attempt${attempts === 1 ? '' : 's'}.`,
-      });
-    }
-    console.error('Stat correction failed:', error);
-    res.status(500).json({ error: 'stat correction failed' });
+    // Only a transient database error is answered here, with Retry-After; every other error is the responder's.
+    if (!isTransientDatabaseError(error)) throw error;
+    const attempts = error.databaseAttempts || 1;
+    res.set('Retry-After', '1');
+    return res.status(500).json({
+      code: 'DATABASE_TEMPORARILY_UNAVAILABLE',
+      message: `Score correction could not complete after ${attempts} database attempt${attempts === 1 ? '' : 's'}.`,
+    });
   }
 });
 
@@ -206,16 +178,10 @@ router.post('/sync-schedule', requirePlatformAdmin, async (req, res) => {
   if (!['tank01', 'nflverse'].includes(source)) {
     return res.status(400).json({ error: "source must be 'tank01' or 'nflverse'" });
   }
-  try {
-    const result = source === 'nflverse'
-      ? await nflverseSync.syncScheduleFromNflverse({ season: seasonYear })
-      : await feedSyncRuns.syncSchedule({ season: seasonYear });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Schedule sync failed:', error);
-    res.status(500).json({ error: 'schedule sync failed' });
-  }
+  const result = source === 'nflverse'
+    ? await nflverseSync.syncScheduleFromNflverse({ season: seasonYear })
+    : await feedSyncRuns.syncSchedule({ season: seasonYear });
+  res.json(result);
 });
 
 // POST /api/scoring/sync-players — discover/refresh the NFL player pool
@@ -224,27 +190,15 @@ router.post('/sync-players', requirePlatformAdmin, async (req, res) => {
   if (!Number.isInteger(seasonYear) || seasonYear < 2000 || seasonYear > 2100) {
     return res.status(400).json({ error: 'season (integer year) is required' });
   }
-  try {
-    const result = await feedSyncRuns.syncPlayers({ season: seasonYear });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Player sync failed:', error);
-    res.status(500).json({ error: 'player sync failed' });
-  }
+  const result = await feedSyncRuns.syncPlayers({ season: seasonYear });
+  res.json(result);
 });
 
 // POST /api/scoring/sync-photos — enrich the player pool with headshots and
 // jersey numbers from TheSportsDB (matched by name). Safe to re-run.
 router.post('/sync-photos', requirePlatformAdmin, async (req, res) => {
-  try {
-    const result = await sportsdb.syncPlayerPhotos();
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Photo sync failed:', error);
-    res.status(500).json({ error: 'photo sync failed' });
-  }
+  const result = await sportsdb.syncPlayerPhotos();
+  res.json(result);
 });
 
 // POST /api/scoring/sync-season-stats — fill player_season_stats with real
@@ -255,14 +209,8 @@ router.post('/sync-season-stats', requirePlatformAdmin, async (req, res) => {
   if (Array.isArray(body.seasons) && body.seasons.length) {
     opts.seasons = body.seasons.map(Number).filter((y) => Number.isInteger(y) && y >= 2000 && y <= 2100);
   }
-  try {
-    const result = await sleeper.syncSeasonStats(opts);
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Season-stats sync failed:', error);
-    res.status(500).json({ error: 'season-stats sync failed' });
-  }
+  const result = await sleeper.syncSeasonStats(opts);
+  res.json(result);
 });
 
 // POST /api/scoring/sync-adp — refresh players.adp from the free FFC ADP feed.
@@ -273,14 +221,8 @@ router.post('/sync-adp', requirePlatformAdmin, async (req, res) => {
   if (body.format) opts.format = String(body.format);
   if (body.teams) opts.teams = Number(body.teams);
   if (body.year) opts.year = Number(body.year);
-  try {
-    const result = await adp.syncAdp(opts);
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('ADP sync failed:', error);
-    res.status(500).json({ error: 'adp sync failed' });
-  }
+  const result = await adp.syncAdp(opts);
+  res.json(result);
 });
 
 // POST /api/scoring/backfill-seasons — roll up completed prior seasons'
@@ -296,26 +238,14 @@ router.post('/backfill-seasons', requirePlatformAdmin, async (req, res) => {
       return res.status(400).json({ error: 'currentSeason must be an integer year' });
     }
   }
-  try {
-    const result = await feedSyncRuns.syncPlayerSeasonStats({ currentSeason });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Season backfill failed:', error);
-    res.status(500).json({ error: 'season backfill failed' });
-  }
+  const result = await feedSyncRuns.syncPlayerSeasonStats({ currentSeason });
+  res.json(result);
 });
 
 // POST /api/scoring/sync-injuries — refresh player injury designations
 router.post('/sync-injuries', requirePlatformAdmin, async (req, res) => {
-  try {
-    const result = await feedSyncRuns.syncInjuries();
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Injury sync failed:', error);
-    res.status(500).json({ error: 'injury sync failed' });
-  }
+  const result = await feedSyncRuns.syncInjuries();
+  res.json(result);
 });
 
 // GET /api/scoring/league/:id/standings — record, PF/PA, streak, ranks
@@ -324,32 +254,26 @@ router.get('/league/:id/standings', async (req, res) => {
     return res.status(400).json({ error: 'league id must be a positive integer' });
   }
   const leagueId = Number(req.params.id);
-  try {
-    await requireMember(pool, { leagueId, userId: req.user.id });
-    const leagueResult = await pool.query(
-      `SELECT "playoff_teams", "regular_season_weeks", "season_status", "current_week"
-       FROM "leagues" WHERE "id" = $1`,
-      [leagueId]
-    );
-    if (!leagueResult.rows[0]) return res.status(404).json({ error: 'league not found' });
-    const standings = await season.getStandings({ leagueId });
-    const playoffTeams = leagueResult.rows[0].playoff_teams;
-    // Once the bracket exists its seeds are fixed (#2547); until then the seed
-    // is the live rank.
-    const seeds = await season.getPlayoffSeeds({ leagueId });
-    const playoffSeed = (s) => {
-      if (seeds.size > 0) return seeds.get(s.teamId) ?? null;
-      return s.rank <= playoffTeams ? s.rank : null;
-    };
-    res.json({
-      league: leagueResult.rows[0],
-      standings: standings.map((s) => ({ ...s, playoffSeed: playoffSeed(s) })),
-    });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Error fetching standings', error);
-    res.status(500).json({ error: 'failed to fetch standings' });
-  }
+  await requireMember(pool, { leagueId, userId: req.user.id });
+  const leagueResult = await pool.query(
+    `SELECT "playoff_teams", "regular_season_weeks", "season_status", "current_week"
+     FROM "leagues" WHERE "id" = $1`,
+    [leagueId]
+  );
+  if (!leagueResult.rows[0]) return res.status(404).json({ error: 'league not found' });
+  const standings = await season.getStandings({ leagueId });
+  const playoffTeams = leagueResult.rows[0].playoff_teams;
+  // Once the bracket exists its seeds are fixed (#2547); until then the seed
+  // is the live rank.
+  const seeds = await season.getPlayoffSeeds({ leagueId });
+  const playoffSeed = (s) => {
+    if (seeds.size > 0) return seeds.get(s.teamId) ?? null;
+    return s.rank <= playoffTeams ? s.rank : null;
+  };
+  res.json({
+    league: leagueResult.rows[0],
+    standings: standings.map((s) => ({ ...s, playoffSeed: playoffSeed(s) })),
+  });
 });
 
 // GET /api/scoring/league/:id/power-rankings — latest Monte Carlo run:
@@ -359,30 +283,24 @@ router.get('/league/:id/power-rankings', async (req, res) => {
     return res.status(400).json({ error: 'league id must be a positive integer' });
   }
   const leagueId = Number(req.params.id);
-  try {
-    const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
-    const latest = await montecarlo.getLatestPowerRankings({ leagueId });
-    if (!latest) return res.status(404).json({ error: 'no power rankings computed yet' });
-    // Avatars are overlaid from the live teams table rather than baked into
-    // the stored run (league_analytics.data) — same reasoning as league
-    // history's champion avatar: a frozen snapshot shouldn't need updating
-    // every time someone changes their avatar.
-    const avatarsResult = await pool.query(
-      `SELECT "id", "avatar_url", "avatar_static_url" FROM "teams" WHERE "league_id" = $1`,
-      [leagueId]
-    );
-    const avatarsByTeam = new Map(avatarsResult.rows.map((t) => [t.id, t]));
-    const rankings = latest.data.rankings.map((r) => ({
-      ...r,
-      avatarUrl: avatarsByTeam.get(r.teamId)?.avatar_url ?? null,
-      avatarStaticUrl: avatarsByTeam.get(r.teamId)?.avatar_static_url ?? null,
-    }));
-    res.json({ ...latest, data: { ...latest.data, rankings }, viewerTeamId: viewerTeam.id });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Power rankings fetch failed:', error);
-    res.status(500).json({ error: 'failed to fetch power rankings' });
-  }
+  const viewerTeam = await requireMember(pool, { leagueId, userId: req.user.id });
+  const latest = await montecarlo.getLatestPowerRankings({ leagueId });
+  if (!latest) return res.status(404).json({ error: 'no power rankings computed yet' });
+  // Avatars are overlaid from the live teams table rather than baked into
+  // the stored run (league_analytics.data) — same reasoning as league
+  // history's champion avatar: a frozen snapshot shouldn't need updating
+  // every time someone changes their avatar.
+  const avatarsResult = await pool.query(
+    `SELECT "id", "avatar_url", "avatar_static_url" FROM "teams" WHERE "league_id" = $1`,
+    [leagueId]
+  );
+  const avatarsByTeam = new Map(avatarsResult.rows.map((t) => [t.id, t]));
+  const rankings = latest.data.rankings.map((r) => ({
+    ...r,
+    avatarUrl: avatarsByTeam.get(r.teamId)?.avatar_url ?? null,
+    avatarStaticUrl: avatarsByTeam.get(r.teamId)?.avatar_static_url ?? null,
+  }));
+  res.json({ ...latest, data: { ...latest.data, rankings }, viewerTeamId: viewerTeam.id });
 });
 
 // GET /api/scoring/league/:id/recap — latest stored weekly recap (member only)
@@ -391,18 +309,13 @@ router.get('/league/:id/recap', async (req, res) => {
     return res.status(400).json({ error: 'league id must be a positive integer' });
   }
   const leagueId = Number(req.params.id);
-  try {
-    if (!(await isMember(pool, leagueId, req.user.id))) {
-      return res.status(403).json({ error: 'not a member of this league' });
-    }
-    const recap = require('../services/recap.service');
-    const latest = await recap.getLatestRecap({ leagueId });
-    if (!latest) return res.status(404).json({ error: 'no recap generated yet' });
-    res.json(latest);
-  } catch (error) {
-    console.error('Recap fetch failed:', error);
-    res.status(500).json({ error: 'failed to fetch recap' });
+  if (!(await isMember(pool, leagueId, req.user.id))) {
+    return res.status(403).json({ error: 'not a member of this league' });
   }
+  const recap = require('../services/recap.service');
+  const latest = await recap.getLatestRecap({ leagueId });
+  if (!latest) return res.status(404).json({ error: 'no recap generated yet' });
+  res.json(latest);
 });
 
 // Each rebuild is a paid Claude call, so the budget is per League. It counts
@@ -446,30 +359,24 @@ router.post('/league/:id/recap', async (req, res) => {
   if (requestedSeason !== null && (!Number.isInteger(requestedSeason) || requestedSeason < 2000 || requestedSeason > 2100)) {
     return res.status(400).json({ error: 'season must be an integer year' });
   }
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    let admitted = false;
-    // A Redis error in production calls next(error): rethrow it so the catch below answers 500, never a rebuild.
-    await recapRebuildLimiter(req, res, (error) => { if (error) throw error; admitted = true; });
-    if (!admitted) return;
-    const leagueResult = await pool.query(
-      `SELECT "current_season" FROM "leagues" WHERE "id" = $1`,
-      [leagueId]
-    );
-    if (!leagueResult.rows[0]) return res.status(404).json({ error: 'league not found' });
-    const { current_season: season } = leagueResult.rows[0];
-    if (requestedSeason !== null && requestedSeason !== season) {
-      return res.status(409).json({ error: 'that recap is not from the current season' });
-    }
-    const recap = require('../services/recap.service');
-    const data = await recap.computeAndStoreWeeklyRecap({ leagueId, season, week });
-    if (!data) return res.status(409).json({ error: 'week is not finalized' });
-    res.json({ season, week, data });
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Recap rebuild failed:', error);
-    res.status(500).json({ error: 'failed to rebuild recap' });
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  let admitted = false;
+  // A Redis error in production calls next(error): rethrow it so the responder answers 500, never a rebuild.
+  await recapRebuildLimiter(req, res, (error) => { if (error) throw error; admitted = true; });
+  if (!admitted) return;
+  const leagueResult = await pool.query(
+    `SELECT "current_season" FROM "leagues" WHERE "id" = $1`,
+    [leagueId]
+  );
+  if (!leagueResult.rows[0]) return res.status(404).json({ error: 'league not found' });
+  const { current_season: season } = leagueResult.rows[0];
+  if (requestedSeason !== null && requestedSeason !== season) {
+    return res.status(409).json({ error: 'that recap is not from the current season' });
   }
+  const recap = require('../services/recap.service');
+  const data = await recap.computeAndStoreWeeklyRecap({ leagueId, season, week });
+  if (!data) return res.status(409).json({ error: 'week is not finalized' });
+  res.json({ season, week, data });
 });
 
 // POST /api/scoring/league/:id/power-rankings — owner recomputes on demand
@@ -479,15 +386,10 @@ router.post('/league/:id/power-rankings', powerRankingsLimiter, async (req, res)
     return res.status(400).json({ error: 'league id must be a positive integer' });
   }
   const leagueId = Number(req.params.id);
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    const data = await montecarlo.computeLeagueOdds({ leagueId });
-    if (!data) return res.status(409).json({ error: 'league is not ready for simulations' });
-    res.json(data);
-  } catch (error) {
-    console.error('Power rankings compute failed:', error);
-    res.status(500).json({ error: 'failed to compute power rankings' });
-  }
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  const data = await montecarlo.computeLeagueOdds({ leagueId });
+  if (!data) return res.status(409).json({ error: 'league is not ready for simulations' });
+  res.json(data);
 });
 
 // POST /api/scoring/league/:id/schedule — owner generates the full regular season
@@ -496,16 +398,9 @@ router.post('/league/:id/schedule', async (req, res) => {
     return res.status(400).json({ error: 'league id must be a positive integer' });
   }
   const leagueId = Number(req.params.id);
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    const result = await season.generateRegularSeason({ leagueId });
-    res.status(201).json(result);
-  } catch (error) {
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Season scheduling failed:', error);
-    res.status(500).json({ error: 'season scheduling failed' });
-  }
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  const result = await season.generateRegularSeason({ leagueId });
+  res.status(201).json(result);
 });
 
 // POST /api/scoring/league/:id/advance-week — owner closes out the current
@@ -521,33 +416,28 @@ router.post('/league/:id/advance-week', async (req, res) => {
   if (!(bodyWeek === undefined || (Number.isInteger(bodyWeek) && bodyWeek >= 1))) {
     return res.status(400).json({ error: 'week must be a positive integer' });
   }
-  try {
-    if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
-    // An older bundle sends no week: the week the League showed before the lock is the
-    // expected week, so a replay that read the same week is refused under the lock.
-    const expectedWeek = bodyWeek === undefined
-      ? (await pool.query(`SELECT "current_week" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0]?.current_week
-      : bodyWeek;
-    // The Commissioner's override (#3268) is read only after the commissioner check above.
-    const force = req.body && req.body.force;
-    if (force !== undefined && typeof force !== 'boolean') {
-      return res.status(400).json({ error: 'force must be a boolean' });
-    }
-    const notFinal = await settleSvc.unsettledMatchupCount({ leagueId, week: expectedWeek }, pool);
-    if (notFinal > 0 && force !== true) {
-      return res.status(409).json({ error: `Week ${expectedWeek} has ${notFinal} games not final` });
-    }
-    const forced = force === true && notFinal > 0 ? { notFinal } : undefined;
-    const { scored, advance } = await settleSvc.settleWeek(
-      forced ? { leagueId, expectedWeek, forced } : { leagueId, expectedWeek }
-    );
-    res.json({ scored, ...advance });
-  } catch (error) {
-    if (error.statusCode && error.code) return res.status(error.statusCode).json({ code: error.code, message: error.message });
-    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
-    console.error('Advance week failed:', error);
-    res.status(500).json({ error: 'failed to advance week' });
+  if (!(await requireLeagueCommissioner(req, res, leagueId))) return;
+  // An older bundle sends no week: the week the League showed before the lock is the
+  // expected week, so a replay that read the same week is refused under the lock.
+  const expectedWeek = bodyWeek === undefined
+    ? (await pool.query(`SELECT "current_week" FROM "leagues" WHERE "id" = $1`, [leagueId])).rows[0]?.current_week
+    : bodyWeek;
+  // The Commissioner's override (#3268) is read only after the commissioner check above.
+  const force = req.body && req.body.force;
+  if (force !== undefined && typeof force !== 'boolean') {
+    return res.status(400).json({ error: 'force must be a boolean' });
   }
+  const notFinal = await settleSvc.unsettledMatchupCount({ leagueId, week: expectedWeek }, pool);
+  if (notFinal > 0 && force !== true) {
+    return res.status(409).json({ error: `Week ${expectedWeek} has ${notFinal} games not final` });
+  }
+  const forced = force === true && notFinal > 0 ? { notFinal } : undefined;
+  const { scored, advance } = await settleSvc.settleWeek(
+    forced ? { leagueId, expectedWeek, forced } : { leagueId, expectedWeek }
+  );
+  res.json({ scored, ...advance });
 });
+
+router.use(handleUnhandledError);
 
 module.exports = router;
