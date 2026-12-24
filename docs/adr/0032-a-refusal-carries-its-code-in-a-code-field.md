@@ -208,3 +208,10 @@ a code from a 5xx. The diagnostic stays in the error log and the Sentry event.
 
 The rest of the 2026-12-22 amendment stands: a refusal is neither logged nor
 reported, and the codeless refusal keeps `{ error }`. No line above is edited.
+
+## Amendment (2026-12-24, #3613): the reader's tolerance arm is deleted
+
+1. The arm is deleted. `readHttpFailure` reads `{ code, message }` and `{ error }`. The branch that read `error` as the code beside a `message` sibling is gone, and so is the fallback that read `error` as the sentence beside a `code` (#3580, PR #3612, merged to `integration` as c25edef7).
+2. The fixtures that hand-wrote a retired envelope were rewritten, and the correction lock's retired row is gone. `src/lib/httpFailure.test.js` keeps one negative case per retired shape: `{ error: <code>, message }` is not read as a code, and `{ error: <sentence>, code }` is not read as a message.
+3. What stood behind condition 1. The guard's zero covers object literals at a `.json(...)` call under `server/`. The error responder (`handleUnhandledError` in `server/modules/errorHandler.js`) builds its body from the thrown error, which the guard cannot classify. `server/test/refusalResponder.test.js` pins that body.
+4. How condition 3 was met: it was not, in the order this section requires. The first commit on `main` containing 62f57974 and e98c25a1 (the merges of #3578 and #3579) is 672c4e83, the release catch-up #3614. The first commit containing #3612's merge commit c25edef7 is the same commit, 672c4e83. The guard reached zero and the arm left the reader in one release, so the arm shipped beside the last conversions.
