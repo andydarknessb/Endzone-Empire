@@ -358,6 +358,11 @@ Canvas v27 with the 12 wave 3 boards (Lineup, LineupLive, LineupPhone, LineupSta
 - Console and strip: both read one gate (`useAdvanceGate`). The button stays enabled, and its confirm names each game not final and says scores, trophies and, in the last regular week, playoff seeds lock as they stand. While any game is not final, the sentence beside the button reads "{K} game(s) of Week {n} is/are not final.", which replaces line 83's reason. The button is disabled only while that check is in flight ("Checking Week {n} games") or has failed ("Couldn't check Week {n} games", with Try again).
 - Supersedes line 83's disabled button and its reason "Opens when every Week 7 game is final"; line 83 stays as written, and the design boards that draw the old reason are not redrawn.
 
+## Advance week kickoff ruling (#3622, 2026-12-24), binding, supersedes earlier text where it differs
+- Server: a week whose first kickoff is still to come cannot be advanced. A forced Advance is refused with a 409: "Week {n} has not kicked off yet. Advance it after its games are played." An unforced one for a week with Matchups is stopped first by the games-not-final gate, with that gate's own sentence. A week with no schedule rows is not refused.
+- Supersedes the #3268 server ruling's "Only the League's Commissioner can force it" for a week that has not kicked off. That line stays as written and holds once the week has kicked off.
+- Console and strip: unchanged. The confirm still names the games not final, and the refusal shows as the server's own sentence.
+
 ## Bracket screen rulings (spec #3417, owner grilling 2026-12-15), binding
 - Read-only. The screen reads the stored Playoff seeds, Consolation seeds and playoff Matchups. Seeding, re-seeding, byes, advancement and the settings that control them are untouched. Interactive means navigation: a game box opens its Matchup page, a Team's path lights up, a switch moves between the two brackets. No what-if picks and no Commissioner edits.
 - Re-seeded rounds are drawn as they are. Rounds are columns; a connector joins a Team's game in one round to its game in the next only when both exist; a round not yet created shows empty slots reading "Set after Week {n}". No "Winner of game X" placeholder appears anywhere.
