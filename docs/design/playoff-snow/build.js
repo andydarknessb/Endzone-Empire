@@ -47,7 +47,7 @@ const css = fs.readFileSync(path.join(__dirname, 'page.css'), 'utf8')
   .replace('/*DARK*/', vars('dark')).replace('/*LIGHT*/', vars('light'))
   .replace(/TILE\((\w+)\)/g, (_, n) => TILE[n]).replace('CAP(fill)', CAP.fill).replace('CAP(edge)', CAP.edge);
 const js = fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8')
-  .replace('/*PICTO*/', JSON.stringify({ bracket: picto('bracket'), trophy: picto('trophy') }));
+  .replace('{/*PICTO*/}', JSON.stringify({ bracket: picto('bracket'), trophy: picto('trophy') }));
 const body = fs.readFileSync(path.join(__dirname, 'page.body.html'), 'utf8');
 
 const out = `<title>Playoff Snow Game</title>

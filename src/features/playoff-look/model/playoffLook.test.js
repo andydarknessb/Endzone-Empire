@@ -118,27 +118,33 @@ describe('lookRootProps', () => {
 });
 
 describe('capClass', () => {
-  const look = { round: { title: 'Semifinals', stakes: null, final: false }, snowOn: true, bump: 0 };
+  const look = {
+    round: { title: 'Semifinals', stakes: null, final: false }, snowOn: true, bump: 0, knock: null,
+  };
 
   test('is undefined when the look is off', () => {
     expect(capClass(null, 'board')).toBeUndefined();
   });
 
-  test('gives each kind its base class at bump 0', () => {
+  test('gives each kind its base class with no knock', () => {
     expect(capClass(look, 'board')).toBe('po-cap po-board');
     expect(capClass(look, 'frame')).toBe('po-cap');
     expect(capClass(look, 'rule')).toBe('po-cap po-cap-2');
     expect(capClass(look)).toBe('po-cap');
   });
 
-  test('alternates the knock class on the board by bump parity', () => {
-    expect(capClass({ ...look, bump: 1 }, 'board')).toBe('po-cap po-board po-knock-a');
-    expect(capClass({ ...look, bump: 2 }, 'board')).toBe('po-cap po-board po-knock-b');
-    expect(capClass({ ...look, bump: 3 }, 'board')).toBe('po-cap po-board po-knock-a');
+  test('the board knocks a or b while its rise plays, then holds still', () => {
+    expect(capClass({ ...look, knock: 'a' }, 'board')).toBe('po-cap po-board po-knock-a');
+    expect(capClass({ ...look, knock: 'b' }, 'board')).toBe('po-cap po-board po-knock-b');
+    expect(capClass({ ...look, knock: 'still' }, 'board')).toBe('po-cap po-board po-cap-still');
   });
 
-  test('does not knock the frame or the rule', () => {
-    expect(capClass({ ...look, bump: 2 }, 'frame')).toBe('po-cap');
-    expect(capClass({ ...look, bump: 2 }, 'rule')).toBe('po-cap po-cap-2');
+  test('the frame and the rule ignore the knock', () => {
+    expect(capClass({ ...look, knock: 'a' }, 'frame')).toBe('po-cap');
+    expect(capClass({ ...look, knock: 'a' }, 'rule')).toBe('po-cap po-cap-2');
+  });
+
+  test('a count alone never knocks', () => {
+    expect(capClass({ ...look, bump: 3, knock: null }, 'board')).toBe('po-cap po-board');
   });
 });

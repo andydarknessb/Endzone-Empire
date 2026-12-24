@@ -299,7 +299,7 @@ export default function MatchupPage() {
             />
           ) : (
             <>
-              <ScoreboardStrip matchup={matchup} viewerTeamId={viewerTeamId} records={records} sticky className={capClass(look, 'board')} />
+              <ScoreboardStrip matchup={matchup} viewerTeamId={viewerTeamId} records={records} sticky className={capClass(look, started ? 'board' : 'frame')} />
               {isLive && games.length > 0 && <NflGameStrip games={games} />}
               {noteCard}
               <SlotComparison

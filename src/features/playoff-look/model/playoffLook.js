@@ -3,6 +3,8 @@ import { roundName } from '../../../shared/lib';
 const FALLBACK = { title: 'Playoffs', stakes: null, final: false };
 const STAKES = { Final: 'For the champion Trophy', Semifinals: 'Winners reach the Final' };
 const CAP_CLASS = { board: 'po-cap po-board', rule: 'po-cap po-cap-2' };
+// a and b alternate so a second rise restarts the CSS knock without remounting the scoreboard.
+const KNOCK_CLASS = { a: ' po-knock-a', b: ' po-knock-b', still: ' po-cap-still' };
 
 /**
  * The round a playoff week names, from the League row. Falls back to
@@ -45,12 +47,11 @@ export function lookRootProps(look) {
 
 /**
  * The drift class for a frame: undefined when the look is off. kind is 'board',
- * 'frame' or 'rule'.
+ * 'frame' or 'rule'. Only the board takes the knock the hook sets for its current
+ * rise (a, b, or still once it has played); a count alone never knocks.
  */
 export function capClass(look, kind = 'frame') {
   if (!look) return undefined;
   const base = CAP_CLASS[kind] ?? 'po-cap';
-  if (kind !== 'board' || !(look.bump > 0)) return base;
-  // Alternating a and b restarts the CSS knock without remounting the scoreboard.
-  return `${base} ${look.bump % 2 ? 'po-knock-a' : 'po-knock-b'}`;
+  return kind === 'board' ? base + (KNOCK_CLASS[look.knock] ?? '') : base;
 }

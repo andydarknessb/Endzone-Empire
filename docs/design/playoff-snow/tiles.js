@@ -50,6 +50,8 @@ const TILE = {
   far: flakes(100, 400, 14, 2, 11), mid: flakes(180, 720, 26, 4, 23), near: flakes(240, 960, 16, 'plus', 37), gold: flakes(200, 800, 12, 4, 53),
   bFar: flakes(80, 160, 14, 2, 61), bMid: flakes(120, 240, 14, 4, 67), bNear: flakes(160, 320, 9, 'plus', 71), bGold: flakes(120, 240, 7, 4, 79),
   puff: flakes(96, 12, 10, 4, 83), burst: burst(),
+  // From md up the ground is wide enough to show a tile repeating, so it draws wider tiles at the same density.
+  farWide: flakes(260, 400, 36, 2, 12), midWide: flakes(380, 720, 55, 4, 24), nearWide: flakes(500, 960, 33, 'plus', 38), goldWide: flakes(440, 800, 26, 4, 54),
 };
 const CAP = drift(192, 12, 97);
 

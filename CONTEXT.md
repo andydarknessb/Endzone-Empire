@@ -1553,7 +1553,8 @@ The temporary dress Game Center and the Matchup page wear for a playoff Matchup
 that is not consolation: a round sign naming the round in a screen's vocabulary
 (Round 1, Semifinals, Final), stepped pixel snow behind the panels, drifts on the
 frames, and a gold tier for the Final. Game Center wears it for a week that holds
-such a Matchup, never under "All weeks". A Manager turns the snow off per device
+such a Matchup, never under "All weeks", and neither page wears it once the
+League's season is complete. A Manager turns the snow off per device
 with the Snow switch. It decorates: it states no fact a Matchup does not already
 carry, and it follows the bracket, not the calendar.
 _Avoid_: holiday theme, Christmas theme, snow mode

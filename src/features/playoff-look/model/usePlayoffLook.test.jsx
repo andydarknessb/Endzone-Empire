@@ -96,3 +96,96 @@ test('a Matchup in the Final is marked final', () => {
   const { result } = renderHook(() => usePlayoffLook(props(10, { matchup: { ...semi, week: 16 } })));
   expect(result.current.round.final).toBe(true);
 });
+
+describe('the League row', () => {
+  test.each([null, undefined])('a League of %s turns the look off', (league) => {
+    const { result } = renderHook(() => usePlayoffLook(props(10, { league })));
+    expect(result.current).toBeNull();
+  });
+
+  test('a complete season turns the look off', () => {
+    const { result } = renderHook(() => usePlayoffLook(props(10, { league: { ...L4, season_status: 'complete' } })));
+    expect(result.current).toBeNull();
+  });
+
+  test.each(['playoffs', 'regular'])('a %s season shows the look', (season_status) => {
+    const { result } = renderHook(() => usePlayoffLook(props(10, { league: { ...L4, season_status } })));
+    expect(result.current.round.title).toBe('Semifinals');
+  });
+
+  test('a League with no season_status shows the look', () => {
+    const { result } = renderHook(() => usePlayoffLook(props(10)));
+    expect(result.current.round.title).toBe('Semifinals');
+  });
+
+  test('a League row without the settings shows the fallback round', () => {
+    const { result } = renderHook(() => usePlayoffLook(props(10, { league: {} })));
+    expect(result.current.round).toEqual({ title: 'Playoffs', stakes: null, final: false });
+  });
+});
+
+describe('the knock', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('is null on the first render', () => {
+    const { result } = renderHook(() => usePlayoffLook(props(10)));
+    expect(result.current.knock).toBeNull();
+  });
+
+  test('a rise knocks a, the next rise knocks b', () => {
+    const { result, rerender } = renderHook(usePlayoffLook, { initialProps: props(10) });
+    rerender(props(16));
+    expect(result.current.knock).toBe('a');
+    rerender(props(18));
+    expect(result.current.knock).toBe('b');
+  });
+
+  test('holds still after 7 seconds, and the next rise knocks a again', () => {
+    const { result, rerender } = renderHook(usePlayoffLook, { initialProps: props(10) });
+    rerender(props(16));
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(result.current.knock).toBe('still');
+    rerender(props(18));
+    expect(result.current.knock).toBe('a');
+  });
+
+  test('a change of Matchup clears the knock and its timer', () => {
+    const { result, rerender } = renderHook(usePlayoffLook, { initialProps: props(10) });
+    rerender(props(16));
+    expect(result.current.knock).toBe('a');
+    rerender(props(16, { viewerMatchup: { ...semi, id: 10, home: { teamId: 5, score: 16 } } }));
+    expect(result.current.knock).toBeNull();
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(result.current.knock).toBeNull();
+  });
+
+  test('a second rise restarts the seven seconds', () => {
+    const { result, rerender } = renderHook(usePlayoffLook, { initialProps: props(10) });
+    rerender(props(16));
+    act(() => { jest.advanceTimersByTime(6999); });
+    expect(result.current.knock).toBe('a');
+    rerender(props(18));
+    expect(result.current.knock).toBe('b');
+    act(() => { jest.advanceTimersByTime(6999); });
+    expect(result.current.knock).toBe('b');
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(result.current.knock).toBe('still');
+  });
+
+  test('unmounting mid-knock leaves no timer and no console error', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { result, rerender, unmount } = renderHook(usePlayoffLook, { initialProps: props(10) });
+    rerender(props(16));
+    expect(result.current.knock).toBe('a');
+    unmount();
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});

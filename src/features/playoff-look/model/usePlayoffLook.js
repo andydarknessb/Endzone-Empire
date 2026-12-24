@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { playoffRound, viewerPlayoffScore } from './playoffLook';
 import { readPlayoffSnowOn, writePlayoffSnowOn } from './snowPreference';
 
+const KNOCK_MS = 7000; // the CSS knock runs 7s (playoffLook.css, po-cap-knock-a)
+
 /**
- * The playoff look for a page: null when the look is off, else { round, snowOn,
- * toggleSnow, bump }. bump counts how many times the viewer's Team has scored in
- * its own non-consolation playoff Matchup since this page mounted.
+ * The playoff look for a page: null when the look is off (no Matchup, no League row,
+ * or a complete season), else { round, snowOn, toggleSnow, bump, knock }. bump counts
+ * how many times the viewer's Team has scored in its own non-consolation playoff
+ * Matchup since this page mounted. knock is the board's knock for the latest rise on
+ * that Matchup: 'a' or 'b' while it plays, 'still' after, null before any rise there.
  *
  * @param {object} input
  * @param {object|null} input.matchup        the playoff Matchup that turns the look on, or null for off
@@ -16,26 +20,30 @@ import { readPlayoffSnowOn, writePlayoffSnowOn } from './snowPreference';
 export function usePlayoffLook({ matchup, league, viewerMatchup, viewerTeamId }) {
   const [snowOn, setSnowOn] = useState(readPlayoffSnowOn);
   const [bump, setBump] = useState(0);
+  const [knock, setKnock] = useState(null);
+  const timer = useRef(null);
   const last = useRef({ id: null, score: null });
   const id = viewerMatchup?.id ?? null;
   const score = viewerPlayoffScore(viewerMatchup, viewerTeamId);
 
-  // A rise counts only on the same Matchup, from a known score to a higher one.
+  // A rise counts only on the same Matchup, from a known score to a higher one. The knock
+  // belongs to the Matchup it was counted on, so a change of Matchup clears it.
   useEffect(() => {
     const prev = last.current;
     last.current = { id, score };
+    if (prev.id !== id) {
+      clearTimeout(timer.current);
+      setKnock(null);
+    }
     if (id != null && prev.id === id && prev.score != null && score != null && score > prev.score) {
       setBump((n) => n + 1);
+      setKnock((k) => (k === 'a' ? 'b' : 'a'));
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setKnock('still'), KNOCK_MS);
     }
   }, [id, score]);
 
-  const week = matchup?.week;
-  const regular = league?.regular_season_weeks;
-  const teams = league?.playoff_teams;
-  const round = useMemo(
-    () => playoffRound(week, { regular_season_weeks: regular, playoff_teams: teams }),
-    [week, regular, teams],
-  );
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const toggleSnow = () => {
     const next = !snowOn;
@@ -43,8 +51,9 @@ export function usePlayoffLook({ matchup, league, viewerMatchup, viewerTeamId })
     setSnowOn(next);
   };
 
-  if (!matchup) return null;
+  // No League row, or a finished season, means no look: a Final must not replay on every visit.
+  if (!matchup || !league || league.season_status === 'complete') return null;
   return {
-    round, snowOn, toggleSnow, bump,
+    round: playoffRound(matchup.week, league), snowOn, toggleSnow, bump, knock,
   };
 }

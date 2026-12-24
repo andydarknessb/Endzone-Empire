@@ -1510,8 +1510,9 @@ test('a playoff week wears the round sign, the snow and the drifts', async () =>
   expect(pageRoot()).toHaveClass('po-look');
   expect(pageRoot()).not.toHaveAttribute('data-po-final');
   expect(screen.getByTestId('matchup-hero')).toHaveClass('po-cap', 'po-board');
-  expect(screen.getByTestId('scoring-feed')).toHaveClass('po-cap');
-  expect(screen.getByTestId('week-glance')).toHaveClass('po-cap');
+  expect(screen.getByTestId('matchup-grid').closest('section')).toHaveClass('po-cap', 'po-cap-2');
+  expect(screen.getByTestId('scoring-feed')).toHaveClass('po-cap', 'po-cap-2');
+  expect(screen.getByTestId('week-glance')).toHaveClass('po-cap', 'po-cap-2');
   expect(document.getElementById('game-center-h1').closest('section')).toHaveClass('po-clear');
 });
 
@@ -1628,4 +1629,93 @@ test('the Snow switch turns the flakes off and remembers it', async () => {
   expect(pageRoot()).toHaveAttribute('data-po-snow', 'off');
   expect(window.localStorage.getItem('endzone_playoff_snow')).toBe('0');
   expect(screen.getByTestId('playoff-round-sign')).toBeInTheDocument();
+});
+
+test('the finalist\'s own Matchup alone turns the look on', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true, is_consolation: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  expect(await screen.findByTestId('playoff-round-sign')).toHaveTextContent('Final');
+});
+
+test('an away viewer\'s score knocks, the home side\'s does not', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [viewerRow({ week: 15, is_playoff: true }), otherRow({ week: 15, is_playoff: true })],
+    viewerTeamId: 20,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  // The viewer is the away side, 20.0 before these; only the home side moves.
+  emitScores({ leagueId: 1, week: 15, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 20, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-b');
+
+  emitScores({ leagueId: 1, week: 15, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 31, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+});
+
+test('before kickoff the scoreboard wears the plain drift', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: PLAYOFF_LEAGUE,
+    matchups: [
+      viewerRow({ week: 15, is_playoff: true, status: 'scheduled' }),
+      otherRow({ week: 15, is_playoff: true, status: 'scheduled' }),
+    ],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-cap');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-board');
+});
+
+test('a knock stays with the Matchup that earned it', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [
+      viewerRow({ id: 1, week: 16, is_playoff: true }),
+      otherRow({ id: 2, week: 16, is_playoff: true }),
+      viewerRow({ id: 3, week: 15, is_playoff: true, is_consolation: true }),
+      otherRow({ id: 4, week: 15, is_playoff: true }),
+    ],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 44.5, awayScore: 20, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Wk 15' }));
+  const hero = screen.getByTestId('matchup-hero');
+  expect(hero).toHaveClass('po-cap');
+  expect(hero).not.toHaveClass('po-knock-a');
+  expect(hero).not.toHaveClass('po-knock-b');
+  expect(hero).not.toHaveClass('po-cap-still');
+});
+
+test('a complete season wears none of it', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: { ...FINAL_LEAGUE, season_status: 'complete' },
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+
+  await screen.findByTestId('matchup-hero');
+  expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(pageRoot()).not.toHaveClass('po-look');
 });

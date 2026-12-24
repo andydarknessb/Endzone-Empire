@@ -186,7 +186,7 @@ export default function GameCenterPage() {
                   <HeroSection
                     hero={hero}
                     heroProps={{
-                      viewerTeamId, records, ranks, leagueId, gamesInProgress, nextKickoffAt, className: capClass(look, 'board'),
+                      viewerTeamId, records, ranks, leagueId, gamesInProgress, nextKickoffAt, className: capClass(look, heroStarted ? 'board' : 'frame'),
                     }}
                     heroRef={setHeroEl}
                     noteEligible={noteEligible}

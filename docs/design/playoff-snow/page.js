@@ -1,5 +1,5 @@
 (function () {
-  var PICTO = /*PICTO*/;
+  var PICTO = {/*PICTO*/};
   var ROUND = {
     semis: { title: 'Semifinals', sub: 'Winners reach the Final', picto: 'bracket' },
     final: { title: 'Final', sub: 'For the champion Trophy', picto: 'trophy' },

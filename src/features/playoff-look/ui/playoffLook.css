@@ -7,12 +7,17 @@
  * flakes and drifts in place as a still.
  */
 
-/* The root becomes a stacking context so the ground can sit at z-index -1: over the Field, under everything
-   else. A fixed layer would paint over the Nav, which is a static AppBar. */
+/* The ground sits behind the column with no stacking context: it is positioned with no z-index, and every other
+   child of the root is positioned after it, so the column paints over it in tree order. A stacking context on
+   the root would trap the touchdown cutscene and the toasts under a dialog. The clip keeps the ground inside a
+   root shorter than the viewport, and is vertical only, so a real horizontal overflow still shows. A fixed layer
+   would paint over the Nav, which is a static AppBar. */
 .ps-root.po-look {
+  overflow-y: clip;
+}
+
+.ps-root.po-look > :not(.po-ground) {
   position: relative;
-  z-index: 0;
-  overflow: clip;
 }
 
 /* A page head sits straight on the Field: it keeps a Field backing, so no flake passes behind a sentence. */
@@ -26,7 +31,6 @@
 .po-look .po-ground {
   position: sticky;
   top: 0;
-  z-index: -1;
   height: 100vh;
   margin-bottom: -100vh;
   overflow: hidden;
@@ -96,6 +100,87 @@
 @keyframes po-fall-trophy {
   to {
     transform: translate3d(200px, 800px, 0);
+  }
+}
+
+/* From md up the ground is wide enough to show a tile repeating, so it draws wider tiles. The fall keeps its
+   height and speed on `transform`; the sideways drift runs on `translate` with a loop of its own, one tile
+   width long, so the lean is the same and a tile's width no longer has to match its height. */
+@media (min-width: 900px) {
+  .po-look .po-ground .po-far {
+    left: -260px;
+    -webkit-mask: var(--po-tile-far-wide) 0 0 / 260px 400px repeat;
+    mask: var(--po-tile-far-wide) 0 0 / 260px 400px repeat;
+    animation: po-fall-wide-far 20s steps(100) infinite, po-drift-far 52s steps(260) infinite;
+  }
+
+  .po-look .po-ground .po-mid {
+    left: -380px;
+    -webkit-mask: var(--po-tile-mid-wide) 0 0 / 380px 720px repeat;
+    mask: var(--po-tile-mid-wide) 0 0 / 380px 720px repeat;
+    animation: po-fall-wide-mid 18s steps(180) infinite, po-drift-mid 38s steps(380) infinite;
+  }
+
+  .po-look .po-ground .po-near {
+    left: -500px;
+    -webkit-mask: var(--po-tile-near-wide) 0 0 / 500px 960px repeat;
+    mask: var(--po-tile-near-wide) 0 0 / 500px 960px repeat;
+    animation: po-fall-wide-near 12s steps(120) infinite, po-drift-near 25s steps(250) infinite;
+  }
+
+  .po-look .po-ground .po-trophy {
+    left: -440px;
+    -webkit-mask: var(--po-tile-trophy-wide) 0 0 / 440px 800px repeat;
+    mask: var(--po-tile-trophy-wide) 0 0 / 440px 800px repeat;
+    animation: po-fall-wide-trophy 12.5s steps(100) infinite, po-drift-trophy 27.5s steps(220) infinite;
+  }
+}
+
+@keyframes po-fall-wide-far {
+  to {
+    transform: translate3d(0, 400px, 0);
+  }
+}
+
+@keyframes po-fall-wide-mid {
+  to {
+    transform: translate3d(0, 720px, 0);
+  }
+}
+
+@keyframes po-fall-wide-near {
+  to {
+    transform: translate3d(0, 960px, 0);
+  }
+}
+
+@keyframes po-fall-wide-trophy {
+  to {
+    transform: translate3d(0, 800px, 0);
+  }
+}
+
+@keyframes po-drift-far {
+  to {
+    translate: 260px 0;
+  }
+}
+
+@keyframes po-drift-mid {
+  to {
+    translate: 380px 0;
+  }
+}
+
+@keyframes po-drift-near {
+  to {
+    translate: 500px 0;
+  }
+}
+
+@keyframes po-drift-trophy {
+  to {
+    translate: 440px 0;
   }
 }
 
@@ -224,8 +309,11 @@
   min-width: 0;
 }
 
+/* The title and the stakes line keep a Play-field backing, so no flake passes behind a letter. */
 .po-look .po-title {
+  width: fit-content;
   margin: 0;
+  background-color: var(--ps-play-field);
   font-family: 'Press Start 2P', 'Press Start 2P Fallback', 'Press Start 2P Fallback Mono', ui-monospace, monospace;
   font-size: 24px;
   font-weight: 400;
@@ -233,7 +321,6 @@
   text-transform: uppercase;
 }
 
-/* The stakes line is a sentence: it keeps a Play-field backing so no flake passes behind it. */
 .po-look .po-stakes {
   width: fit-content;
   margin: 4px 0 0;
@@ -256,10 +343,17 @@
   white-space: nowrap;
 }
 
+/* On a phone the words never shrink under the round's name: the switch wraps onto its own row instead of
+   covering it (360px and narrower). */
 @media (max-width: 599.95px) {
   .po-look .po-body {
+    flex-wrap: wrap;
     gap: 10px;
     padding: 22px 12px;
+  }
+
+  .po-look .po-words {
+    min-width: min-content;
   }
 
   .po-look .po-picto {
@@ -277,6 +371,7 @@
   }
 
   .po-look .po-toggle {
+    margin-left: auto;
     padding: 0 10px;
   }
 }
@@ -509,6 +604,13 @@
   animation: po-cap-knock-b 7s steps(1) 1 both;
 }
 
+/* Once a knock has played the drift rests with no animation, so a scoreboard that remounts (a view or week
+   switch) neither knocks again nor builds again. */
+.po-look .po-cap-still::before,
+.po-look .po-cap-still::after {
+  animation: none;
+}
+
 @keyframes po-cap-knock-a {
   0% {
     clip-path: inset(0);
@@ -593,11 +695,14 @@
   }
 }
 
-/* ---- Snow: Off stills the lights and the glint (the components already drop the flakes and fireworks) ---- */
+/* ---- Snow: Off: nothing moves. The components drop the flakes and fireworks; this stills the lights, the
+   glint and the drifts (no build, no knock), which then simply rest in place. ---- */
 
 .po-look[data-po-snow="off"] .po-lights::before,
 .po-look[data-po-snow="off"] .po-lights::after,
-.po-look[data-po-snow="off"] .po-picto::after {
+.po-look[data-po-snow="off"] .po-picto::after,
+.po-look[data-po-snow="off"] .po-cap::before,
+.po-look[data-po-snow="off"] .po-cap::after {
   animation: none;
 }
 

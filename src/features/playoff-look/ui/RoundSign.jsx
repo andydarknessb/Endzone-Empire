@@ -29,7 +29,7 @@ export default function RoundSign({ look }) {
           </p>
           {round.stakes && <p className="po-stakes">{round.stakes}</p>}
         </div>
-        <button type="button" className="po-toggle" aria-pressed={snowOn} onClick={toggleSnow}>
+        <button type="button" className="po-toggle" onClick={toggleSnow}>
           {`Snow: ${snowOn ? 'On' : 'Off'}`}
         </button>
       </div>

@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RoundSign from './RoundSign';
+import { PICTO } from '../../../shared/ui/playselect/Icons';
 
 const look = {
   round: { title: 'Semifinals', stakes: 'Winners reach the Final', final: false },
@@ -26,7 +27,7 @@ test('names the round and its stakes, with the Playoffs prefix read out', () => 
 test('the Snow button reads On and calls toggleSnow once when clicked', async () => {
   render(<RoundSign look={look} />);
   const button = screen.getByRole('button', { name: 'Snow: On' });
-  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(button).not.toHaveAttribute('aria-pressed');
   await userEvent.click(button);
   expect(look.toggleSnow).toHaveBeenCalledTimes(1);
 });
@@ -34,7 +35,7 @@ test('the Snow button reads On and calls toggleSnow once when clicked', async ()
 test('with snow off the button reads Off and the sky is gone', () => {
   render(<RoundSign look={{ ...look, snowOn: false }} />);
   const button = screen.getByRole('button', { name: 'Snow: Off' });
-  expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(button).not.toHaveAttribute('aria-pressed');
   expect(screen.queryByTestId('playoff-sign-sky')).toBeNull();
 });
 
@@ -60,4 +61,24 @@ test('the Final draws three fireworks in the sky', () => {
 test('the sign holds no heading, so the page heading order is unchanged', () => {
   render(<RoundSign look={look} />);
   expect(screen.queryAllByRole('heading')).toHaveLength(0);
+});
+
+test('both light rows are hidden from assistive tech', () => {
+  const { container } = render(<RoundSign look={look} />);
+  expect(container.querySelector('.po-top')).toHaveAttribute('aria-hidden', 'true');
+  expect(container.querySelector('.po-bot')).toHaveAttribute('aria-hidden', 'true');
+});
+
+// The pictogram's colour is asserted in tests/e2e/playoff-look.spec.ts, because jsdom drops a var() colour from an inline style.
+test('the Final draws the Trophy', () => {
+  const final = { ...look, round: { title: 'Final', stakes: 'For the champion Trophy', final: true } };
+  const { container } = render(<RoundSign look={final} />);
+  const svg = container.querySelector('.po-picto svg');
+  expect(svg.querySelector('path')).toHaveAttribute('d', PICTO.trophy);
+});
+
+test('a round that is not the Final draws the bracket', () => {
+  const { container } = render(<RoundSign look={look} />);
+  const svg = container.querySelector('.po-picto svg');
+  expect(svg.querySelector('path')).toHaveAttribute('d', PICTO.bracket);
 });

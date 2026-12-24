@@ -2244,3 +2244,80 @@ test('the Scoreboard view keeps the sign and the ground', async () => {
   expect(screen.getByTestId('playoff-round-sign')).toBeInTheDocument();
   expect(screen.getByTestId('playoff-snow-ground')).toBeInTheDocument();
 });
+
+test('the phone Set lineup link keeps a Field backing', async () => {
+  window.localStorage.clear();
+  mobile = true;
+  useLeague.mockReturnValue({ league: SEMIS_LEAGUE, viewerTeamId: 1, loading: false, error: null });
+  mockApi({ matchup: matchupResponse({ matchup: { is_playoff: true } }) });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  expect(screen.getByTestId('set-lineup')).toHaveClass('po-clear');
+});
+
+test('the Snow switch drops the ground', async () => {
+  window.localStorage.clear();
+  useLeague.mockReturnValue({ league: SEMIS_LEAGUE, viewerTeamId: 1, loading: false, error: null });
+  mockApi({ matchup: matchupResponse({ matchup: { is_playoff: true } }) });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  await userEvent.click(screen.getByRole('button', { name: 'Snow: On' }));
+  expect(screen.getByRole('button', { name: 'Snow: Off' })).toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-sign-sky')).not.toBeInTheDocument();
+  expect(pageRoot()).toHaveAttribute('data-po-snow', 'off');
+});
+
+test('before kickoff the scoreboard wears the plain drift', async () => {
+  window.localStorage.clear();
+  useLeague.mockReturnValue({ league: FINAL_LEAGUE, viewerTeamId: 1, loading: false, error: null });
+  mockApi({ matchup: matchupResponse({ matchup: { is_playoff: true, status: 'scheduled' } }) });
+  renderPage();
+
+  await screen.findByTestId('playoff-round-sign');
+  expect(strip()).toHaveClass('po-cap');
+  expect(strip()).not.toHaveClass('po-board');
+});
+
+test('a knock plays once, then rests through a view switch', async () => {
+  window.localStorage.clear();
+  useLeague.mockReturnValue({ league: FINAL_LEAGUE, viewerTeamId: 1, loading: false, error: null });
+  mockApi({ matchup: matchupResponse({ matchup: { is_playoff: true } }) });
+  renderPage();
+
+  await screen.findByTestId('scoreboard-strip');
+  jest.useFakeTimers();
+  try {
+    emitScores({ scored: [{ matchupId: 9, homeScore: 110, awayScore: 88 }] });
+    expect(strip()).toHaveClass('po-knock-a');
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(strip()).toHaveClass('po-cap-still');
+    expect(strip()).not.toHaveClass('po-knock-a');
+  } finally {
+    jest.useRealTimers();
+  }
+  await toScoreboard();
+  await toStandard();
+  expect(strip()).toHaveClass('po-cap-still');
+  expect(strip()).not.toHaveClass('po-knock-a');
+  expect(strip()).not.toHaveClass('po-knock-b');
+});
+
+test('a complete season wears none of it', async () => {
+  window.localStorage.clear();
+  useLeague.mockReturnValue({
+    league: { ...LEAGUE, regular_season_weeks: 1, playoff_teams: 4, season_status: 'complete' },
+    viewerTeamId: 1,
+    loading: false,
+    error: null,
+  });
+  mockApi({ matchup: matchupResponse({ matchup: { is_playoff: true } }) });
+  renderPage();
+
+  await screen.findByTestId('scoreboard-strip');
+  expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
+  expect(pageRoot()).not.toHaveClass('po-look');
+});
