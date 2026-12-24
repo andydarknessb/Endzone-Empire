@@ -1625,9 +1625,10 @@ season has no next one, so it tells the judging the season is complete and it
 settles every shot at once. The action is refused while any Matchup of the
 week is not yet played (its Matchup status is scheduled, live or unknown)
 unless the League's Commissioner forces it, and a forced Advance is written to
-the League's activity log. A week is ready to advance once every Matchup of it
-is played. Only a Commissioner advances a fantasy League's week: the app never
-does it on its own, it tells every Commissioner the week is ready (the
+the League's activity log. A week whose first kickoff is still to come is
+refused outright, forced or not. A week is ready to advance once every Matchup
+of it is played. Only a Commissioner advances a fantasy League's week: the app
+never does it on its own, it tells every Commissioner the week is ready (the
 `advance_week` Action item and the Advance reminder).
 
 **Settle follow-up**:

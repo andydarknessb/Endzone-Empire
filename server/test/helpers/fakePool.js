@@ -25,6 +25,8 @@
  * `rosteredTwinId`: no twin) once no suite handler has taken it. The Team row
  * lock materializeLineup takes before its re-read (#3291) answers the Team as
  * present, the default every suite that reaches it assumes.
+ * settleWeek's kickoff read (#3622) answers no rows, an unknown schedule, which
+ * passes the gate.
  * Transactions are enforced either way (COMMIT/ROLLBACK without BEGIN and a
  * double release throw; `assertClean()` proves every client was released and
  * no transaction was left open). Every statement lands in `calls` as
@@ -54,6 +56,8 @@ const ROSTERED_TWIN_READ = /^WITH "roster_identity" AS \(/;
 const IDENTITY_READ = /^WITH "target" AS \(/;
 // materializeLineup's Team row lock (#3291): answers the team id it was given.
 const TEAM_KEY_SHARE = /^SELECT "id" FROM "teams" WHERE "id" = \$1 FOR KEY SHARE$/;
+// settleWeek's kickoff gate (#3622). Its default is an unknown schedule, which passes.
+const WEEK_KICKOFF_READ = /^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead" FROM "nfl_games" WHERE "season" = \$1 AND "week" = \$2$/;
 
 function createFakePool(handlers = []) {
   const calls = [];
@@ -83,6 +87,8 @@ function createFakePool(handlers = []) {
       result = { rows: [] };
     } else if (TEAM_KEY_SHARE.test(text)) {
       result = { rows: [{ id: params[0] }] };
+    } else if (WEEK_KICKOFF_READ.test(text)) {
+      result = { rows: [] };
     } else {
       throw new Error(`unexpected query: ${text}`);
     }

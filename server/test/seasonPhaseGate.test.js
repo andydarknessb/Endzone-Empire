@@ -15,6 +15,7 @@ const {
   SeasonError,
 } = require('../services/season.service');
 const { settleWeek } = require('../services/settle.service');
+const matchupScoring = require('../services/matchupScoring.service');
 const { SEASON_BEFORE_DRAFT_MESSAGE } = require('../services/leaguePhase');
 
 const league = (over = {}) => ({
@@ -250,3 +251,83 @@ test('settleWeek: a replay for a week already advanced is refused 409, writing n
   assert.equal(fake.matching(update('leagues')).filter((c) => !c.text.includes('"board_version"')).length, 0, 'current_week unchanged');
   fake.assertClean();
 });
+
+const KICKOFF_READ = /^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead" FROM "nfl_games"/;
+const NOT_KICKED_OFF = 'Week 1 has not kicked off yet. Advance it after its games are played.';
+const weekMatchup = [select('matchups'), () => ({ rows: [{ id: 1, week: 1, final: false }] })];
+
+test('settleWeek: a week that has not kicked off is refused 409, writing nothing (#3622)', async (t) => {
+  const fake = seasonPool(league(), [[KICKOFF_READ, () => ({ rows: [{ ahead: true }] })], weekMatchup]).install(t);
+
+  await assert.rejects(
+    () => settleWeek({ leagueId: 1, expectedWeek: 1 }),
+    (error) => {
+      assert.ok(error instanceof SeasonError);
+      assert.equal(error.statusCode, 409);
+      assert.equal(error.message, NOT_KICKED_OFF);
+      return true;
+    }
+  );
+  assert.equal(fake.matching(update('matchups')).length, 0, 'no matchup marked final');
+  assert.equal(fake.matching(update('leagues')).filter((c) => !c.text.includes('"board_version"')).length, 0, 'current_week / season_status unchanged');
+  assert.equal(fake.matching(/^COMMIT$/).length, 0);
+  assert.equal(fake.matching(/^ROLLBACK$/).length, 1);
+  assert.equal(fake.matching(KICKOFF_READ).length, 1);
+  assert.deepEqual(fake.matching(KICKOFF_READ)[0].params, [2026, 1]);
+  fake.assertClean();
+});
+
+test('settleWeek: a forced advance of a week that has not kicked off is refused the same way, and logs nothing (#3622)', async (t) => {
+  const fake = seasonPool(league(), [[KICKOFF_READ, () => ({ rows: [{ ahead: true }] })], weekMatchup]).install(t);
+
+  await assert.rejects(
+    () => settleWeek({ leagueId: 1, expectedWeek: 1, forced: { notFinal: 1 } }),
+    (error) => error instanceof SeasonError && error.statusCode === 409 && error.message === NOT_KICKED_OFF
+  );
+  assert.equal(fake.matching(insert('transactions')).length, 0, 'the forced advance is not logged');
+  assert.equal(fake.matching(update('matchups')).length, 0, 'no matchup marked final');
+  fake.assertClean();
+});
+
+// Runs settleWeek past the kickoff gate and stops at the finalize with a sentinel:
+// the rest of settleWeek needs far more of the database than this suite fakes.
+async function reachesFinalize(t, kickoffHandlers) {
+  t.mock.method(matchupScoring, 'scoreMatchupsInTransaction', async () => null);
+  const fake = seasonPool(league(), [
+    ...kickoffHandlers,
+    [update('matchups'), () => { throw new Error('reached the finalize'); }],
+    weekMatchup,
+  ]).install(t);
+
+  await assert.rejects(() => settleWeek({ leagueId: 1, expectedWeek: 1 }), /reached the finalize/);
+  assert.equal(fake.matching(update('matchups')).length, 1);
+  assert.equal(fake.matching(KICKOFF_READ).length, 1, 'the kickoff read was sent once');
+  fake.assertClean();
+}
+
+test('settleWeek: a week whose first kickoff has passed gets past the kickoff gate (#3622)', (t) =>
+  reachesFinalize(t, [[KICKOFF_READ, () => ({ rows: [{ ahead: false }] })]]));
+
+test('settleWeek: a week with no schedule rows is not refused (#3622)', (t) =>
+  reachesFinalize(t, []));
+
+test('settleWeek: a null first kickoff is not refused (#3622)', (t) =>
+  reachesFinalize(t, [[KICKOFF_READ, () => ({ rows: [{ ahead: null }] })]]));
+
+// Ruling 1 of #3622: the earlier refusals answer first, and the kickoff read is never sent for them.
+for (const [label, row, message] of [
+  ['a League whose draft has not finished', league({ draft_status: 'pending' }), SEASON_BEFORE_DRAFT_MESSAGE],
+  ['a complete season', league({ season_status: 'complete' }), 'season is complete'],
+  ['a replay', league({ current_week: 2 }), 'week 1 was already advanced'],
+]) {
+  test(`settleWeek: ${label} keeps its own refusal ahead of the kickoff gate (#3622)`, async (t) => {
+    const fake = seasonPool(row, [[KICKOFF_READ, () => ({ rows: [{ ahead: true }] })], weekMatchup]).install(t);
+
+    await assert.rejects(
+      () => settleWeek({ leagueId: 1, expectedWeek: 1 }),
+      (error) => error instanceof SeasonError && error.statusCode === 409 && error.message === message
+    );
+    assert.equal(fake.matching(KICKOFF_READ).length, 0, 'the kickoff read was never sent');
+    fake.assertClean();
+  });
+}
