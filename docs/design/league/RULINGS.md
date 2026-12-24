@@ -359,7 +359,7 @@ Canvas v27 with the 12 wave 3 boards (Lineup, LineupLive, LineupPhone, LineupSta
 - Supersedes line 83's disabled button and its reason "Opens when every Week 7 game is final"; line 83 stays as written, and the design boards that draw the old reason are not redrawn.
 
 ## Advance week kickoff ruling (#3622, 2026-12-24), binding, supersedes earlier text where it differs
-- Server: a week whose first kickoff is still to come cannot be advanced. A forced Advance is refused with a 409: "Week {n} has not kicked off yet. Advance it after its games are played." An unforced one is stopped first by the games-not-final gate, with that gate's own sentence. A week with no schedule rows is not refused.
+- Server: a week whose first kickoff is still to come cannot be advanced. A forced Advance is refused with a 409: "Week {n} has not kicked off yet. Advance it after its games are played." An unforced one for a week with Matchups is stopped first by the games-not-final gate, with that gate's own sentence. A week with no schedule rows is not refused.
 - Supersedes the #3268 server ruling's "Only the League's Commissioner can force it" for a week that has not kicked off. That line stays as written and holds once the week has kicked off.
 - Console and strip: unchanged. The confirm still names the games not final, and the refusal shows as the server's own sentence.
 

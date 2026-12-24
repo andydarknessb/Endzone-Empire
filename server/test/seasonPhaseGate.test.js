@@ -313,3 +313,21 @@ test('settleWeek: a week with no schedule rows is not refused (#3622)', (t) =>
 
 test('settleWeek: a null first kickoff is not refused (#3622)', (t) =>
   reachesFinalize(t, [[KICKOFF_READ, () => ({ rows: [{ ahead: null }] })]]));
+
+// Ruling 1 of #3622: the earlier refusals answer first, and the kickoff read is never sent for them.
+for (const [label, row, message] of [
+  ['a League whose draft has not finished', league({ draft_status: 'pending' }), SEASON_BEFORE_DRAFT_MESSAGE],
+  ['a complete season', league({ season_status: 'complete' }), 'season is complete'],
+  ['a replay', league({ current_week: 2 }), 'week 1 was already advanced'],
+]) {
+  test(`settleWeek: ${label} keeps its own refusal ahead of the kickoff gate (#3622)`, async (t) => {
+    const fake = seasonPool(row, [[KICKOFF_READ, () => ({ rows: [{ ahead: true }] })], weekMatchup]).install(t);
+
+    await assert.rejects(
+      () => settleWeek({ leagueId: 1, expectedWeek: 1 }),
+      (error) => error instanceof SeasonError && error.statusCode === 409 && error.message === message
+    );
+    assert.equal(fake.matching(KICKOFF_READ).length, 0, 'the kickoff read was never sent');
+    fake.assertClean();
+  });
+}
