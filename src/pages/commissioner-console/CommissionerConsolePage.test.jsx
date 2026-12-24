@@ -336,6 +336,45 @@ test('a game of the week still live keeps Advance open, names it, and Confirm fo
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/42/advance-week', { week: 3, force: true }));
 });
 
+// The week's first kickoff (#3625): the gate reads week_first_kickoff_at, never the Matchups' own first_kickoff_at.
+const HOUR = 60 * 60 * 1000;
+const scheduledWeek = ({ weekKickoffAt, firstKickoffAt }) => ({
+  data: [1, 2].map((id) => ({
+    id, week: 3, season: 2026, home_team_id: 1, away_team_id: 2, final: false, status: 'scheduled',
+    week_first_kickoff_at: weekKickoffAt, first_kickoff_at: firstKickoffAt,
+  })),
+});
+
+test('a week that has not kicked off disables Advance and says so, with no confirm (#3625)', async () => {
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': scheduledWeek({ weekKickoffAt: new Date(Date.now() + 8 * HOUR).toISOString(), firstKickoffAt: null }),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 3 has not kicked off yet. Advance it after its games are played.'));
+  expect(advance).toBeDisabled();
+  expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
+  await userEvent.click(advance);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a week whose first kickoff has passed opens Advance beside the games not final, whatever the Matchups first kickoff says (#3625)', async () => {
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': scheduledWeek({
+      weekKickoffAt: new Date(Date.now() - HOUR).toISOString(),
+      firstKickoffAt: new Date(Date.now() + 48 * HOUR).toISOString(),
+    }),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toBeEnabled());
+  expect(screen.getByText('2 games of Week 3 are not final.')).toBeInTheDocument();
+});
+
 test('every game of the week played posts the week alone', async () => {
   apiClient.post.mockResolvedValue({ data: {} });
   mockGetByUrl({

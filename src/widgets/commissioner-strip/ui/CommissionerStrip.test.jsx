@@ -331,6 +331,21 @@ test('a final score event that lands while the week list is loading still opens 
   expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
 });
 
+// A week whose first kickoff is still to come cannot advance (#3625): the strip names the reason, not the games.
+test('a week that has not kicked off disables Advance with its sentence, not the games not final (#3625)', async () => {
+  mockNamed({
+    '/api/league/42': leagueResponse({ league: IN_SEASON }),
+    [WEEK_SIX_LIST]: { data: [{ ...LAST_LIVE_GAME, status: 'scheduled', week_first_kickoff_at: new Date(Date.now() + 3600000).toISOString() }] },
+  });
+  renderStrip();
+
+  const card = await screen.findByTestId('commissioner-strip');
+  const advance = within(card).getByRole('button', { name: /advance to week 7/i });
+  await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 6 has not kicked off yet. Advance it after its games are played.'));
+  expect(advance).toBeDisabled();
+  expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
+});
+
 // --- the title block ---------------------------------------------------------
 
 // Red-tell (#1979 L14): restoring a count (`Commissioners only · N`) turns this case red. The title
