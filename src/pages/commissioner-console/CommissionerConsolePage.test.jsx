@@ -375,6 +375,41 @@ test('a week whose first kickoff has passed opens Advance beside the games not f
   expect(screen.getByText('2 games of Week 3 are not final.')).toBeInTheDocument();
 });
 
+// The week's last kickoff (#3624): a forced Advance waits for every game of the week to kick off.
+const lastKickoffWeek = (statuses) => ({
+  data: statuses.map((status, i) => ({
+    id: i + 1, week: 3, season: 2026, home_team_id: 1, away_team_id: 2, final: false, status,
+    week_first_kickoff_at: new Date(Date.now() - HOUR).toISOString(),
+    week_last_kickoff_at: new Date(Date.now() + 8 * HOUR).toISOString(),
+  })),
+});
+
+test('a week with a game still to kick off disables Advance with its sentence, not the games not final (#3624)', async () => {
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': lastKickoffWeek(['live', 'played']),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toHaveAccessibleDescription('Week 3 still has games to kick off. Advance it after its games are played.'));
+  expect(advance).toBeDisabled();
+  expect(screen.queryByText(/not final\./)).not.toBeInTheDocument();
+  await userEvent.click(advance);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('every game of the week played, with a kickoff still ahead, leaves Advance enabled (#3624)', async () => {
+  mockGetByUrl({
+    '/api/league/42': leagueResponse(),
+    '/api/league/42/matchups?week=3': lastKickoffWeek(['played', 'played']),
+  });
+  renderPage();
+
+  const advance = await screen.findByRole('button', { name: 'Advance to Week 4' });
+  await waitFor(() => expect(advance).toBeEnabled());
+});
+
 test('every game of the week played posts the week alone', async () => {
   apiClient.post.mockResolvedValue({ data: {} });
   mockGetByUrl({
