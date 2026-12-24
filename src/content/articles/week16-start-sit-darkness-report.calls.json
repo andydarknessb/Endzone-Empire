@@ -232,33 +232,33 @@
       },
       {
         "rank": 23,
+        "name": "Emanuel Wilson",
+        "team": "SEA",
+        "playerId": 363
+      },
+      {
+        "rank": 24,
         "name": "Tyler Allgeier",
         "team": "ARI",
         "playerId": 1379
       },
       {
-        "rank": 24,
+        "rank": 25,
         "name": "Cam Skattebo",
         "team": "NYG",
         "playerId": 492
       },
       {
-        "rank": 25,
+        "rank": 26,
         "name": "Aaron Jones Sr.",
         "team": "MIN",
         "playerId": 1445
       },
       {
-        "rank": 26,
+        "rank": 27,
         "name": "Jaylen Warren",
         "team": "PIT",
         "playerId": 793
-      },
-      {
-        "rank": 27,
-        "name": "Kyle Monangai",
-        "team": "CHI",
-        "playerId": 580
       }
     ],
     "WR": [
@@ -1131,6 +1131,15 @@
       "injury": false
     },
     {
+      "id": "C52",
+      "name": "Chris Brooks",
+      "position": "RB",
+      "playerId": 1143,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C53",
       "name": "D'Andre Swift",
       "position": "RB",
@@ -1342,7 +1351,7 @@
       "name": "Cam Skattebo",
       "position": "RB",
       "playerId": 492,
-      "verdict": "FLEX",
+      "verdict": "SIT",
       "condition": null,
       "injury": false
     },
@@ -1405,7 +1414,7 @@
       "name": "Emanuel Wilson",
       "position": "RB",
       "playerId": 363,
-      "verdict": "SIT",
+      "verdict": "FLEX",
       "condition": null,
       "injury": true
     },
@@ -1452,7 +1461,7 @@
       "playerId": 1436,
       "verdict": "SIT",
       "condition": null,
-      "injury": false
+      "injury": true
     },
     {
       "id": "C72",
@@ -1725,6 +1734,15 @@
       "injury": false
     },
     {
+      "id": "C92",
+      "name": "Troy Franklin",
+      "position": "WR",
+      "playerId": 261,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C93",
       "name": "Khalil Shakir",
       "position": "WR",
@@ -1815,6 +1833,15 @@
       "injury": true
     },
     {
+      "id": "C101",
+      "name": "Zachariah Branch",
+      "position": "WR",
+      "playerId": 223,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": true
+    },
+    {
       "id": "C102",
       "name": "Carnell Tate",
       "position": "WR",
@@ -1848,7 +1875,7 @@
       "playerId": 487,
       "verdict": "FLEX",
       "condition": null,
-      "injury": false
+      "injury": true
     },
     {
       "id": "C104",
@@ -1900,6 +1927,15 @@
       "name": "Quentin Johnston",
       "position": "WR",
       "playerId": 940,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C107",
+      "name": "Derius Davis",
+      "position": "WR",
+      "playerId": 262,
       "verdict": "SIT",
       "condition": null,
       "injury": false
@@ -2004,6 +2040,15 @@
       "injury": false
     },
     {
+      "id": "C114",
+      "name": "Treylon Burks",
+      "position": "WR",
+      "playerId": 188,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C115",
       "name": "Marvin Harrison Jr.",
       "position": "WR",
@@ -2067,6 +2112,15 @@
       "injury": false
     },
     {
+      "id": "C117",
+      "name": "John Metchie III",
+      "position": "WR",
+      "playerId": 655,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C118",
       "name": "Konata Mumpfield",
       "position": "WR",
@@ -2089,6 +2143,15 @@
       "name": "Caleb Douglas",
       "position": "WR",
       "playerId": 1190,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C120",
+      "name": "Kevin Coleman Jr.",
+      "position": "WR",
+      "playerId": 1323,
       "verdict": "SIT",
       "condition": null,
       "injury": false
@@ -2418,6 +2481,15 @@
       "injury": false
     },
     {
+      "id": "C152",
+      "name": "Kenyon Sadiq",
+      "position": "TE",
+      "playerId": 202,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C153",
       "name": "Mark Andrews",
       "position": "TE",
@@ -2485,6 +2557,15 @@
       "name": "David Njoku",
       "position": "TE",
       "playerId": 718,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C160",
+      "name": "Charlie Kolar",
+      "position": "TE",
+      "playerId": 321,
       "verdict": "SIT",
       "condition": null,
       "injury": false
