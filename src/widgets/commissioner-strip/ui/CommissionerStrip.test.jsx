@@ -365,6 +365,23 @@ test('a week with a game still to kick off disables Advance with its sentence (#
   expect(within(card).queryByText(/not final\./)).not.toBeInTheDocument();
 });
 
+test('every game of a week with a kickoff still ahead played leaves Advance enabled (#3624)', async () => {
+  mockNamed({
+    '/api/league/42': leagueResponse({ league: IN_SEASON }),
+    [WEEK_SIX_LIST]: { data: [{
+      ...LAST_LIVE_GAME,
+      status: 'played',
+      week_first_kickoff_at: new Date(Date.now() - 3600000).toISOString(),
+      week_last_kickoff_at: new Date(Date.now() + 3600000).toISOString(),
+    }] },
+  });
+  renderStrip();
+
+  const card = await screen.findByTestId('commissioner-strip');
+  const advance = within(card).getByRole('button', { name: /advance to week 7/i });
+  await waitFor(() => expect(advance).toBeEnabled());
+});
+
 // --- the title block ---------------------------------------------------------
 
 // Red-tell (#1979 L14): restoring a count (`Commissioners only · N`) turns this case red. The title
