@@ -244,6 +244,24 @@ test('advance-week: a week with no Matchups passes the gate to settleWeek', asyn
   fake.assertClean();
 });
 
+test('advance-week: a forced advance of a week that has not kicked off is refused 409 and settles nothing (#3622)', async (t) => {
+  // The real settleWeek runs here (not spied): its kickoff gate is what refuses the force.
+  const fake = routerPool(league({ draft_status: 'complete' }), [
+    ...gateMatchups(t, ['scheduled']),
+    [/^SELECT MIN\("kickoff_at"\) > now\(\) AS "ahead" FROM "nfl_games"/, () => ({ rows: [{ ahead: true }] })],
+  ]).install(t);
+  const scored = spy(t, scoring, 'scoreMatchupsInTransaction');
+
+  const res = await request(app).post('/api/scoring/league/1/advance-week').set('Authorization', authed).send({ week: 1, force: true });
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error, 'Week 1 has not kicked off yet. Advance it after its games are played.');
+  assert.equal(scored.length, 0, 'the settle pass never ran');
+  assert.equal(fake.matching(update('matchups')).length, 0);
+  assert.equal(fake.matching(insert('transactions')).length, 0);
+  fake.assertClean();
+});
+
 /* ------------------------------------------------------------------ *
  * POST /league/:id/schedule                                           *
  * ------------------------------------------------------------------ */

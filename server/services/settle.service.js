@@ -59,7 +59,8 @@ async function unsettledMatchupCount({ leagueId, week }, db) {
  * Advance week's Settle pass. Returns `{ scored, advance, followUp }`; `followUp` is
  * never awaited here (display data, never worth failing the advance over). `forced`
  * ({ notFinal }) is the Commissioner's override of unfinished games: it is logged to
- * the League's activity inside the same write.
+ * the League's activity inside the same write. A week whose first kickoff is still to
+ * come is refused before anything is scored, forced or not (#3622).
  */
 async function settleWeek({ leagueId, expectedWeek, forced }) {
   let followUp;
@@ -71,6 +72,14 @@ async function settleWeek({ leagueId, expectedWeek, forced }) {
     // The caller scored expectedWeek; a replay arrives after the league has moved on.
     if (expectedWeek != null && Number(expectedWeek) !== Number(week)) {
       throw new seasonSvc.SeasonError(409, `week ${expectedWeek} was already advanced`);
+    }
+    // #3622: a week whose first kickoff is still to come has nothing to settle, so it is refused, forced or not.
+    const kickoff = (await client.query(
+      `SELECT MIN("kickoff_at") > now() AS "ahead" FROM "nfl_games" WHERE "season" = $1 AND "week" = $2`,
+      [season, week]
+    )).rows[0];
+    if (kickoff && kickoff.ahead === true) {
+      throw new seasonSvc.SeasonError(409, `Week ${week} has not kicked off yet. Advance it after its games are played.`);
     }
 
     // Before the matchups are read: the playoff winners below come from these scores.
