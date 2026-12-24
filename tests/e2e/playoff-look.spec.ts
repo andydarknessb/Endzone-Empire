@@ -71,25 +71,139 @@ for (const { name, url, column } of PAGES) {
   }
 }
 
-test('Game Center @ 1280: the Final wears the gold tier and its six fireworks', async ({ page }) => {
-  await open(page, GAME_CENTER_URL, 1280, 'final');
-  await expect(page.getByTestId('playoff-round-sign')).toContainText('Final');
-  await expect(page.locator('.ps-root')).toHaveAttribute('data-po-final', '');
-  await expect(page.locator('.po-fw')).toHaveCount(6);
+for (const { name, url, column } of PAGES) {
+  test(`${name} @ 1280: a layer inside the column still paints over one on the body`, async ({ page }) => {
+    await open(page, url, 1280, 'semis');
+    const probe = await page.evaluate((columnSelector: string) => {
+      const col = document.querySelector(columnSelector) as HTMLElement;
+      const inside = document.createElement('div');
+      inside.id = 'probe-in';
+      inside.setAttribute('style', 'position:fixed;inset:0;z-index:20000');
+      col.appendChild(inside);
+      const outside = document.createElement('div');
+      outside.id = 'probe-out';
+      outside.setAttribute('style', 'position:fixed;inset:0;z-index:1300');
+      document.body.appendChild(outside);
+      const rootStyle = getComputedStyle(document.querySelector('.ps-root') as Element);
+      return {
+        hit: document.elementFromPoint(100, 100)?.id,
+        columnZ: getComputedStyle(col).zIndex,
+        rootOverflowX: rootStyle.overflowX,
+        rootIsolation: rootStyle.isolation,
+      };
+    }, column);
+    // This is the touchdown cutscene over a dialog: a stacking context on the root or the column would put probe-out on top.
+    expect(probe.hit, 'a layer in the column paints over one on the body').toBe('probe-in');
+    expect(probe.columnZ).toBe('auto');
+    expect(probe.rootOverflowX).toBe('visible');
+    expect(probe.rootIsolation).toBe('auto');
+  });
+}
+
+test('Game Center @ 1280: the knock rules apply to the board', async ({ page }) => {
+  await open(page, GAME_CENTER_URL, 1280, 'semis');
+  const states = await page.locator('[data-testid="matchup-hero"]').evaluate((el) => {
+    const animation = () => getComputedStyle(el, '::after').animationName;
+    el.classList.add('po-knock-a');
+    const a = animation();
+    el.classList.replace('po-knock-a', 'po-knock-b');
+    const b = animation();
+    el.classList.replace('po-knock-b', 'po-cap-still');
+    const still = animation();
+    el.classList.remove('po-cap-still');
+    const grow = animation();
+    return {
+      a, b, still, grow,
+    };
+  });
+  expect(states.a, 'po-knock-a plays the a knock').toBe('po-cap-knock-a');
+  expect(states.b, 'po-knock-b plays the b knock').toBe('po-cap-knock-b');
+  expect(states.still, 'po-cap-still stops the knock').toBe('none');
+  expect(states.grow, 'the board rests on its grow animation').toBe('po-cap-grow');
 });
 
-test('Game Center @ 1280 under reduced motion: the snow stands still and the fireworks are gone', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, GAME_CENTER_URL, 1280, 'final');
-  const durations = await page.locator('.po-l').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationDuration));
-  expect(durations.length, 'the snow layers are drawn').toBeGreaterThan(0);
-  expect(durations).toEqual(durations.map(() => '0s'));
-  const display = await page.locator('.po-fw').evaluateAll((els) => els.map((el) => getComputedStyle(el).display));
-  expect(display).toEqual(Array(6).fill('none'));
+test('Game Center @ 1280 on a page shorter than the viewport: the ground adds no height', async ({ page }) => {
+  await open(page, GAME_CENTER_URL, 1280, 'semis', 2600);
+  // The root's vertical clip is what keeps the viewport-tall ground from spilling under a short root.
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.getByRole('button', { name: 'Snow: On' }).click();
+  await expect(page.getByRole('button', { name: 'Snow: Off' })).toBeVisible();
+  const after = await page.evaluate(() => document.documentElement.scrollHeight);
+  expect(Math.abs(after - before), 'the ground adds no height to a short page').toBeLessThanOrEqual(1);
 });
 
-// The control for the reduced-motion case above: with motion allowed, the flakes animate, the fireworks show and the
-// two knock keyframes exist in the page's stylesheets.
+for (const width of [1280, 390]) {
+  test(`Game Center @ ${width}: every snow tile loops without a seam`, async ({ page }) => {
+    await open(page, GAME_CENTER_URL, width, 'semis');
+    const layers = ['far', 'mid', 'near'];
+    const tiles = await page.evaluate((names: string[]) => names.map((x) => {
+      const style = getComputedStyle(document.querySelector(`.po-ground .po-${x}`) as Element);
+      const size = (style.getPropertyValue('mask-size') || style.getPropertyValue('-webkit-mask-size')).split(' ').map((v) => parseFloat(v));
+      return {
+        x,
+        left: style.left,
+        top: style.top,
+        w: size[0],
+        h: size[1],
+        animationName: style.animationName,
+      };
+    }), layers);
+    const keyNames = width === 1280
+      ? layers.flatMap((x) => [`po-drift-${x}`, `po-fall-wide-${x}`])
+      : layers.map((x) => `po-fall-${x}`);
+    const keyframes = await page.evaluate((names: string[]) => {
+      const find = (name: string) => {
+        let found: CSSKeyframesRule | null = null;
+        const walk = (rules: CSSRuleList) => {
+          Array.from(rules).forEach((rule) => {
+            if (found) return;
+            if (rule instanceof CSSKeyframesRule && rule.name === name) found = rule;
+            else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+          });
+        };
+        Array.from(document.styleSheets).forEach((sheet) => {
+          try { walk(sheet.cssRules); } catch { /* a sheet the browser will not read */ }
+        });
+        return found;
+      };
+      return Object.fromEntries(names.map((name) => {
+        const rule = find(name);
+        if (!rule) return [name, null];
+        const frames = Array.from(rule.cssRules) as CSSKeyframeRule[];
+        const last = frames[frames.length - 1].style;
+        return [name, { translate: last.getPropertyValue('translate'), transform: last.getPropertyValue('transform') }];
+      }));
+    }, keyNames) as Record<string, { translate: string; transform: string } | null>;
+
+    for (const t of tiles) {
+      expect(-parseFloat(t.left), `${t.x} starts one tile off the left edge`).toBe(t.w);
+      expect(-parseFloat(t.top), `${t.x} starts one tile above`).toBe(t.h);
+      if (width === 1280) {
+        expect(t.animationName).toBe(`po-fall-wide-${t.x}, po-drift-${t.x}`);
+        const drift = keyframes[`po-drift-${t.x}`];
+        const fall = keyframes[`po-fall-wide-${t.x}`];
+        expect((drift?.translate ?? '').startsWith(`${t.w}px`), `po-drift-${t.x} steps one tile across`).toBe(true);
+        expect((fall?.transform ?? '').includes(`${t.h}px`), `po-fall-wide-${t.x} steps one tile down`).toBe(true);
+      } else {
+        expect(t.animationName).toBe(`po-fall-${t.x}`);
+        const fall = keyframes[`po-fall-${t.x}`];
+        expect((fall?.transform ?? '').includes(`${t.w}px`), `po-fall-${t.x} steps one tile across`).toBe(true);
+        expect((fall?.transform ?? '').includes(`${t.h}px`), `po-fall-${t.x} steps one tile down`).toBe(true);
+      }
+    }
+
+    const readTransforms = () => page.evaluate(() => ['far', 'mid', 'near'].map((x) => (
+      getComputedStyle(document.querySelector(`.po-ground .po-${x}`) as Element).transform
+    )));
+    const first = await readTransforms();
+    await page.waitForTimeout(1200);
+    const second = await readTransforms();
+    first.forEach((transform, i) => {
+      expect(second[i], `${layers[i]} tile is moving`).not.toBe(transform);
+    });
+  });
+}
+
 test('Game Center @ 1280: the flakes move, the fireworks show and both knock keyframes are in the page', async ({ page }) => {
   await open(page, GAME_CENTER_URL, 1280, 'final');
   const names = await page.locator('.po-l').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationName));
@@ -115,6 +229,23 @@ test('Game Center @ 1280: the flakes move, the fireworks show and both knock key
   });
   expect(keyframes).toContain('po-cap-knock-a');
   expect(keyframes).toContain('po-cap-knock-b');
+});
+
+test('Game Center @ 1280 under reduced motion: the snow stands still and the fireworks are gone', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, GAME_CENTER_URL, 1280, 'final');
+  const durations = await page.locator('.po-l').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationDuration));
+  expect(durations.length, 'the snow layers are drawn').toBeGreaterThan(0);
+  expect(durations).toEqual(durations.map(() => '0s'));
+  const display = await page.locator('.po-fw').evaluateAll((els) => els.map((el) => getComputedStyle(el).display));
+  expect(display).toEqual(Array(6).fill('none'));
+});
+
+test('Game Center @ 1280: the Final wears the gold tier and its six fireworks', async ({ page }) => {
+  await open(page, GAME_CENTER_URL, 1280, 'final');
+  await expect(page.getByTestId('playoff-round-sign')).toContainText('Final');
+  await expect(page.locator('.ps-root')).toHaveAttribute('data-po-final', '');
+  await expect(page.locator('.po-fw')).toHaveCount(6);
 });
 
 for (const { name, url, board } of PAGES) {
@@ -181,19 +312,39 @@ test('Game Center @ 390: the compact bar pins once the hero scrolls away', async
 });
 
 for (const { name, url } of PAGES) {
-  for (const width of [320, 360]) {
-    test(`${name} @ ${width}: the Snow switch clears the sign's title and the page stays inside the width`, async ({ page }) => {
+  for (const width of [320, 360, 375, 390]) {
+    test(`${name} @ ${width}: the sign stays one row on a phone`, async ({ page }) => {
       await open(page, url, width, 'semis');
+      const sign = page.getByTestId('playoff-round-sign');
+      await expect(sign).toContainText('Semifinals');
       const sides = await page.evaluate(() => ({
         scroll: document.documentElement.scrollWidth,
         client: document.documentElement.clientWidth,
       }));
       expect(sides.scroll, 'the document must not scroll sideways').toBeLessThanOrEqual(sides.client);
-      const snow = await page.getByRole('button', { name: 'Snow: On' }).boundingBox();
-      const title = await page.locator('[data-testid="playoff-round-sign"] .po-title').boundingBox();
-      expect(snow, 'the Snow switch is drawn').not.toBeNull();
-      expect(title, 'the sign title is drawn').not.toBeNull();
-      expect(intersects(snow, title), 'the Snow switch does not sit on the title').toBe(false);
+
+      const signBox = await sign.boundingBox();
+      expect(signBox, 'the sign is drawn').not.toBeNull();
+      expect(signBox?.height ?? Infinity, 'the sign is one row, at most 100px tall').toBeLessThanOrEqual(100);
+      const titleBox = await page.locator('[data-testid="playoff-round-sign"] .po-title').boundingBox();
+      expect(titleBox, 'the sign title is drawn').not.toBeNull();
+      expect(titleBox?.height ?? Infinity, 'the title is one line').toBeLessThanOrEqual(30);
+      const snowBox = await page.getByRole('button', { name: 'Snow: On' }).boundingBox();
+      expect(snowBox, 'the Snow switch is drawn').not.toBeNull();
+      expect(intersects(snowBox, titleBox), 'the Snow switch does not sit on the title').toBe(false);
+
+      const picto = await page.locator('[data-testid="playoff-round-sign"] .po-picto').evaluate((el) => getComputedStyle(el).display);
+      if (width < 375) expect(picto, 'the pictogram drops below 375px').toBe('none');
+      else expect(picto, 'the pictogram stays from 375px').not.toBe('none');
+
+      const beforeSign = await sign.boundingBox();
+      const beforeSnow = await page.getByRole('button', { name: 'Snow: On' }).boundingBox();
+      await page.getByRole('button', { name: 'Snow: On' }).click();
+      await expect(page.getByRole('button', { name: 'Snow: Off' })).toBeVisible();
+      const afterSign = await sign.boundingBox();
+      const afterSnow = await page.getByRole('button', { name: 'Snow: Off' }).boundingBox();
+      expect(Math.abs((afterSign?.height ?? NaN) - (beforeSign?.height ?? NaN)), 'the sign keeps its height on Snow Off').toBeLessThanOrEqual(1);
+      expect(Math.abs((afterSnow?.width ?? NaN) - (beforeSnow?.width ?? NaN)), 'the Snow switch keeps its width on Snow Off').toBeLessThanOrEqual(1);
     });
   }
 }

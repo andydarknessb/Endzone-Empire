@@ -184,6 +184,7 @@ describe('the knock', () => {
     rerender(props(16));
     expect(result.current.knock).toBe('a');
     unmount();
+    expect(jest.getTimerCount()).toBe(0);
     act(() => { jest.advanceTimersByTime(7000); });
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();

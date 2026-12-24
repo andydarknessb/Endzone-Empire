@@ -329,8 +329,10 @@
   font-size: 15px;
 }
 
+/* One width for "Snow: On" and "Snow: Off", so pressing the switch never reflows the sign. */
 .po-look .po-toggle {
   flex: none;
+  min-width: 100px;
   min-height: 44px;
   padding: 0 14px;
   border: 2px solid var(--ps-play-ink);
@@ -343,13 +345,13 @@
   white-space: nowrap;
 }
 
-/* On a phone the words never shrink under the round's name: the switch wraps onto its own row instead of
-   covering it (360px and narrower). */
+/* On a phone the round's name never breaks or shrinks. Under 375px the pictogram steps aside (below) so the name
+   and the switch still share one row; the wrap is only the last resort for a narrower screen than any phone. */
 @media (max-width: 599.95px) {
   .po-look .po-body {
     flex-wrap: wrap;
-    gap: 10px;
-    padding: 22px 12px;
+    gap: 8px;
+    padding: 22px 10px;
   }
 
   .po-look .po-words {
@@ -363,6 +365,7 @@
   .po-look .po-title {
     font-size: 16px;
     line-height: 1.5;
+    white-space: nowrap;
   }
 
   .po-look .po-stakes {
@@ -371,8 +374,15 @@
   }
 
   .po-look .po-toggle {
+    min-width: 88px;
     margin-left: auto;
-    padding: 0 10px;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 374.95px) {
+  .po-look .po-picto {
+    display: none;
   }
 }
 

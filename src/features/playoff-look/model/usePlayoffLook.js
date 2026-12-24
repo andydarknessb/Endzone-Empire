@@ -39,6 +39,8 @@ export function usePlayoffLook({ matchup, league, viewerMatchup, viewerTeamId })
       setBump((n) => n + 1);
       setKnock((k) => (k === 'a' ? 'b' : 'a'));
       clearTimeout(timer.current);
+      // shortcut: a scoreboard that remounts inside these 7 seconds replays the knock from its start and snaps to rest
+      // when the timer ends; give the knock a start time if a view switch mid-knock ever matters.
       timer.current = setTimeout(() => setKnock('still'), KNOCK_MS);
     }
   }, [id, score]);
