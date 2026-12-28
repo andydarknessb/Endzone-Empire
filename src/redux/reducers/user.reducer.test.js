@@ -1,6 +1,6 @@
 import userReducer from './user.reducer';
 import { claimDevice, releaseDevice } from '../../lib/deviceCopy';
-import { setSessionHint } from '../../lib/sessionHint';
+import { sessionMark, setSessionHint } from '../../lib/sessionHint';
 
 test('returns an empty object as the default state', () => {
   expect(userReducer(undefined, { type: '@@INIT' })).toEqual({});
@@ -76,7 +76,8 @@ describe('a hinted hard load starts from the viewer on the device (ADR 0074)', (
   test('U4 with the session hint and a viewer copy that has no id, the initial state is an empty object', () => {
     setSessionHint(true);
     claimDevice({ id: 7, username: 'ada' });
-    localStorage.setItem(viewerKey(), JSON.stringify({ data: { username: 'ada' }, savedAt: Date.now() }));
+    // Bound to the hint's mark, so the copy's missing id is the only thing wrong with it.
+    localStorage.setItem(viewerKey(), JSON.stringify({ data: { username: 'ada' }, savedAt: Date.now(), mark: sessionMark() }));
 
     expect(freshReducer()(undefined, { type: '@@INIT' })).toEqual({});
   });

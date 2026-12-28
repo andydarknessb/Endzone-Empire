@@ -86,6 +86,9 @@ const deviceCopy = (page: Page, parts: string) =>
 
 const sessionHint = (page: Page) => page.evaluate(() => localStorage.getItem('endzone_session_hint'));
 
+// The mark the app writes on login: any non-empty value but an older bundle's '1'.
+const isSessionMark = (hint: string | null) => hint != null && hint !== '' && hint !== '1';
+
 const isRefresh = (s: Seen) => s.method === 'POST' && s.pathname === REFRESH;
 
 test('a reload paints the last visit before any API response, then takes the new figures', async ({ page }) => {
@@ -115,7 +118,8 @@ test('a reload paints the last visit before any API response, then takes the new
   const [build] = builds;
   expect(build, 'the build segment is not the dev-server placeholder').not.toBe('dev');
   expect(build, 'the build segment is a hex hash').toMatch(/^[0-9a-f]{8,}$/);
-  await expect.poll(() => sessionHint(page)).toBe('1');
+  await expect.poll(async () => isSessionMark(await sessionHint(page))).toBe(true);
+  const mark = await sessionHint(page);
 
   // Hold every API response on the reload, and answer the rankings with a renamed viewer.
   const renamed = structuredClone(firstBody);
@@ -151,6 +155,7 @@ test('a reload paints the last visit before any API response, then takes the new
     expect(gets.map((s) => s.authorization), `GETs of ${path} and their Authorization`).toEqual([`Bearer ${TOKEN}`]);
   }
   expect(state.seen.filter((s) => !isRefresh(s) && s.authorization === null), 'requests sent without Authorization').toEqual([]);
+  expect(await sessionHint(page), 'the refresh keeps the session mark').toBe(mark);
 });
 
 test('a refused session on reload ends at the login screen and leaves no device copy', async ({ page }) => {
@@ -195,4 +200,33 @@ test('a page that has not opted in does not paint from the device', async ({ pag
   state.held = false;
   state.release();
   await expect(page.getByTestId('dashboard-main')).toBeVisible();
+});
+
+test("an older bundle's logout and login leave nothing to paint from", async ({ page }) => {
+  const state = await openWithSession(page);
+  await page.goto(POWER_RANKINGS_URL);
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
+  await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining(['viewer', '["power-rankings","4200"]']));
+
+  // An older bundle's logout removes the hint and its login writes '1': stand in for both, then reload with every response held.
+  await page.evaluate(() => {
+    localStorage.removeItem('endzone_session_hint');
+    localStorage.setItem('endzone_session_hint', '1');
+  });
+  state.gate = new Promise<void>((resolve) => { state.release = () => resolve(); });
+  state.held = true;
+  state.seen = [];
+  await page.reload();
+  await expect.poll(() => state.seen.some(isRefresh)).toBe(true);
+  // While held nothing paints from the device. Without a usable viewer copy the route gate waits on the session, so the login notice is what shows.
+  // The notice is the settled held state: wait for it before the absence checks, since a count of 0 passes before the page has rendered.
+  await expect(page.getByText('Log in to continue to this page.'), 'held: the login notice is on screen, not a device paint').toBeVisible();
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Power Rankings' })).toHaveCount(0);
+
+  state.held = false;
+  state.release();
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
+  await expect.poll(async () => isSessionMark(await sessionHint(page))).toBe(true);
+  await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining(['viewer', '["power-rankings","4200"]']));
 });

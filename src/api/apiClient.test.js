@@ -37,7 +37,10 @@ describe('public-tree session hint', () => {
     expect(hasSessionHint()).toBe(false);
     setToken('abc123');
     expect(hasSessionHint()).toBe(true);
-    expect(localStorage.getItem('endzone_session_hint')).toBe('1');
+    const mark = localStorage.getItem('endzone_session_hint');
+    expect(typeof mark).toBe('string');
+    expect(mark).not.toBe('');
+    expect(mark).not.toBe('abc123');
     clearToken();
     expect(hasSessionHint()).toBe(false);
   });
@@ -573,7 +576,7 @@ describe('a request sent before a hinted session is restored (ADR 0074)', () => 
 
     const outcome = await request;
     expect(isStaleSessionRefusal(outcome)).toBe(true);
-    expect(outcome.message).toBe('Your session has ended. Log in to continue.');
+    expect(outcome.message).toBe('That request was not sent because the session changed.');
     expect(apiMock.history.get).toHaveLength(0);
     expect(getToken()).toBeNull();
   });
@@ -596,6 +599,7 @@ describe('a request sent before a hinted session is restored (ADR 0074)', () => 
 
     const outcome = await request;
     expect(isStaleSessionRefusal(outcome)).toBe(true);
+    expect(outcome.message).toBe('That request was not sent because the session changed.');
     expect(apiMock.history.post).toHaveLength(0);
     expect(getToken()).toBe('other');
   });

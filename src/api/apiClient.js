@@ -56,6 +56,8 @@ const apiClient = axios.create({
 const NO_SESSION = 'NO_SESSION';
 // The sentence a person sees when a request could not be sent because its session ended (the app has no other wording for it).
 const SESSION_ENDED_MESSAGE = 'Your session has ended. Log in to continue.';
+// A request dropped because the session changed under it (a logout or a new login): not a refusal of the session now in place.
+const SESSION_CHANGED_MESSAGE = 'That request was not sent because the session changed.';
 
 apiClient.interceptors.request.use(async (config) => {
   // A hinted hard load paints from the device copy before the session is restored (ADR 0074). A request sent
@@ -82,7 +84,7 @@ apiClient.interceptors.request.use(async (config) => {
     }
     // A logout or a new login while it waited: this request was made under a session that has ended.
     if (sessionGeneration !== session) {
-      const ended = new Error(SESSION_ENDED_MESSAGE);
+      const ended = new Error(SESSION_CHANGED_MESSAGE);
       ended.staleSession = true;
       throw ended;
     }

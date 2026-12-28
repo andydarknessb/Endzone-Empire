@@ -7,8 +7,9 @@ import {
   removeDeviceCopies,
   removeDeviceCopy,
   saveDeviceCopy,
+  startDeviceSession,
 } from './deviceCopy';
-import { SESSION_HINT_KEY } from './sessionHint';
+import { SESSION_HINT_KEY, sessionMark, setSessionHint } from './sessionHint';
 
 // Under Jest no webpack hash is defined, so the module's build is 'dev'.
 const keyOf = (parts) => `ee:device:dev:${JSON.stringify(parts)}`;
@@ -52,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
-  releaseDevice();
+  startDeviceSession(); // a reset between tests, so a bar set by one test does not reach the next
   localStorage.clear();
   storageListeners.splice(0).forEach((listener) => window.removeEventListener('storage', listener));
   jest.useRealTimers();
@@ -354,16 +355,31 @@ describe('another tab ends the session', () => {
     expect(localStorage.getItem(viewerKey)).toBeNull();
   });
 
-  test('B3 after its own release, a barred tab starts a new session: its claim takes the device and its saves are kept', () => {
+  test('B3 a barred tab stays barred through a release, and only its own session lifts the bar', () => {
     const tab = loadAsHolding(undefined);
     endSessionElsewhere();
 
     tab.releaseDevice();
     tab.claimDevice({ id: 9 });
+    expect(localStorage.getItem(viewerKey)).toBeNull();
+
+    tab.startDeviceSession();
+    tab.claimDevice({ id: 9 });
     tab.saveDeviceCopy(['k'], 'nine');
 
     expect(JSON.parse(localStorage.getItem(viewerKey)).data.id).toBe(9);
     expect(tab.readDeviceCopy(['k'])?.data).toBe('nine');
+  });
+
+  test("B6 starting a session removes another viewer's copies of every build, as a release does", () => {
+    saveDeviceCopy(['k'], 'seven');
+    localStorage.setItem('ee:device:zz:["k"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
+    localStorage.setItem('ee:device:zz:viewer', JSON.stringify({ data: { id: 3 }, savedAt: Date.now() }));
+    localStorage.setItem('endzone_session_hint', '1');
+
+    startDeviceSession();
+
+    expect(storedKeys()).toEqual(['endzone_session_hint']);
   });
 
   test('B4 a storage event for another key, or the hint being set, leaves the tab holding the device', () => {
@@ -385,5 +401,85 @@ describe('another tab ends the session', () => {
 
     expect(tab.readDeviceCopy(['k'])).toBeUndefined();
     expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe(1);
+  });
+});
+
+describe('the viewer copy is bound to the session mark', () => {
+  // A session that set the hint, claimed the device, and saved one data copy.
+  const sessionWithCopy = () => {
+    startDeviceSession(); // a login in this tab
+    setSessionHint(true);
+    claimDevice({ id: 7, username: 'ada' });
+    saveDeviceCopy(['k'], 'v');
+  };
+
+  test('K1 a claim stores the session mark in the viewer copy, and data copies can be saved and read', () => {
+    sessionWithCopy();
+
+    expect(sessionMark()).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem(viewerKey)).mark).toBe(sessionMark());
+    expect(readDeviceCopy(['k'])?.data).toBe('v');
+  });
+
+  test("K2 an old bundle's logout, which removes the hint, leaves nothing readable or writable on the device", () => {
+    sessionWithCopy();
+    localStorage.removeItem(SESSION_HINT_KEY);
+
+    expect(readDeviceCopy(['k'])).toBeUndefined();
+    saveDeviceCopy(['k'], 'w');
+    expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe('v');
+    expect(loadAs(undefined).deviceViewer()).toBeUndefined();
+  });
+
+  test("K3 an old bundle's login, which writes the literal hint, leaves nothing readable or writable on the device", () => {
+    sessionWithCopy();
+    localStorage.setItem(SESSION_HINT_KEY, '1');
+
+    expect(readDeviceCopy(['k'])).toBeUndefined();
+    saveDeviceCopy(['k'], 'w');
+    expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe('v');
+    expect(loadAs(undefined).deviceViewer()).toBeUndefined();
+  });
+
+  test("K4 a new session's mark leaves the earlier session's viewer copy unusable", () => {
+    sessionWithCopy();
+    setSessionHint(false);
+    setSessionHint(true);
+
+    expect(loadAs(undefined).deviceViewer()).toBeUndefined();
+  });
+
+  test("K5 after an old bundle's logout, a claim starts clean: the new viewer owns the device and the earlier viewer's copies are gone", () => {
+    sessionWithCopy();
+    localStorage.removeItem(SESSION_HINT_KEY);
+    setSessionHint(true);
+
+    claimDevice({ id: 9 });
+
+    expect(JSON.parse(localStorage.getItem(viewerKey)).data.id).toBe(9);
+    expect(JSON.parse(localStorage.getItem(viewerKey)).mark).toBe(sessionMark());
+    expect(localStorage.getItem(keyOf(['k']))).toBeNull();
+  });
+
+  test('K6 with no hint at all, a claim, a save and a read still work, with no mark on either', () => {
+    releaseDevice();
+    expect(sessionMark()).toBeNull();
+
+    claimDevice({ id: 7 });
+    saveDeviceCopy(['k'], 'v');
+
+    expect(JSON.parse(localStorage.getItem(viewerKey)).mark).toBeNull();
+    expect(readDeviceCopy(['k'])?.data).toBe('v');
+  });
+
+  test("K7 a claim made while the hint is an older bundle's literal '1' writes no viewer copy, and no data copy can be saved", () => {
+    releaseDevice();
+    localStorage.setItem(SESSION_HINT_KEY, '1');
+
+    claimDevice({ id: 7 });
+    saveDeviceCopy(['k'], 'v');
+
+    expect(localStorage.getItem(viewerKey)).toBeNull();
+    expect(localStorage.getItem(keyOf(['k']))).toBeNull();
   });
 });

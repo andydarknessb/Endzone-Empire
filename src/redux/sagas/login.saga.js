@@ -3,7 +3,7 @@ import apiClient, {
   startSession,
   clearToken,
 } from '../../api/apiClient';
-import { releaseDevice } from '../../lib/deviceCopy';
+import { startDeviceSession } from '../../lib/deviceCopy';
 import { dropSessionCaches } from '../../sessionCaches';
 
 // worker Saga: fired on "LOGIN" actions
@@ -22,7 +22,8 @@ export function* loginUser(action) {
     // token silently renews it when it expires (~15 min)
     startSession(response.data.token);
     // Another tab still finishing a load for the previous account may have taken the device while the login was out.
-    releaseDevice();
+    // A tab another tab had barred is this session's again from here.
+    startDeviceSession();
 
     yield put({ type: 'SET_USER', payload: response.data.user });
   } catch (error) {
@@ -47,6 +48,11 @@ export function* logoutUser() {
   } catch (error) {
     // Best effort: the in-memory access token is already gone.
   }
+  // A tab that began loading while the logout was out restored the session from the cookie, set the hint again and
+  // took the device. The server has now answered: end it here once more, which removes that hint (the other tab
+  // sees it go and keeps nothing from then on) and whatever it saved.
+  clearToken();
+  dropSessionCaches();
   yield put({ type: 'UNSET_USER' });
 }
 

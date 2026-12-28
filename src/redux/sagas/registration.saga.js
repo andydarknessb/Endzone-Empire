@@ -1,5 +1,6 @@
 import { put, takeLatest } from 'redux-saga/effects';
 import apiClient, { startSession } from '../../api/apiClient';
+import { startDeviceSession } from '../../lib/deviceCopy';
 import { dropSessionCaches } from '../../sessionCaches';
 
 // worker Saga: fired on "REGISTER" actions
@@ -16,6 +17,8 @@ export function* registerUser(action) {
     // account's rows.
     dropSessionCaches();
 
+    // A registration in this tab starts the session the device belongs to (ADR 0074), also in a tab another tab had barred.
+    startDeviceSession();
     yield put({ type: 'SET_USER', payload: response.data.user });
     yield put({ type: 'SET_TO_LOGIN_MODE' });
   } catch (error) {

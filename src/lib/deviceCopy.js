@@ -1,6 +1,6 @@
 /* global __webpack_hash__ */
 
-import { SESSION_HINT_KEY } from './sessionHint';
+import { SESSION_HINT_KEY, hasSessionHint, sessionMark } from './sessionHint';
 
 // A copy belongs to the build that saved it. A later build may read a response differently, and a copy it cannot
 // render would fail the first paint before the request that replaces it is ever sent (ADR 0074).
@@ -14,7 +14,7 @@ export const DEVICE_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 let owner = null; // this tab's viewer id once it holds the device
 // Set when another tab ends the session (its logout removes the session hint): this tab may still be signed in from
-// memory, but it keeps nothing on the device until it starts a session itself (ADR 0074).
+// memory, but it keeps nothing on the device until it starts a session itself. Only startDeviceSession() lifts it (ADR 0074).
 let barred = false;
 
 const keyFor = (parts) => PREFIX + JSON.stringify(parts);
@@ -51,7 +51,7 @@ function removeKey(key) {
   }
 }
 
-// The stored { data, savedAt } at key when it is usable now, else undefined. An unusable copy is removed.
+// The stored { data, savedAt, ... } at key when it is usable now (usable sees the whole copy), else undefined. An unusable copy is removed.
 function storedCopy(key, usable) {
   let raw;
   try {
@@ -68,14 +68,15 @@ function storedCopy(key, usable) {
   }
   // A copy dated in the future is as unusable as one past its age.
   const age = typeof copy?.savedAt === 'number' ? Date.now() - copy.savedAt : NaN;
-  if (age >= 0 && age <= DEVICE_COPY_MAX_AGE_MS && usable(copy.data)) return copy;
+  if (age >= 0 && age <= DEVICE_COPY_MAX_AGE_MS && usable(copy)) return copy;
   removeKey(key);
   return undefined;
 }
 
 // The viewer copy's data when it is usable, else undefined.
 function readViewer() {
-  return storedCopy(VIEWER_KEY, (data) => data?.id != null)?.data;
+  // Bound to the session that claimed it: a tab from before ADR 0074 removes or overwrites the hint when it ends or starts a session, and the copies saved under the old mark are then nobody's.
+  return storedCopy(VIEWER_KEY, (copy) => copy.data?.id != null && copy.mark === sessionMark())?.data;
 }
 
 // A copy is read or written only while the viewer copy on the device names this tab's viewer: a tab left signed in as someone else can neither paint nor leave data here (ADR 0074).
@@ -98,6 +99,11 @@ export function claimDevice(viewer) {
       owner = null;
       return;
     }
+    // The hint is an older bundle's: this tab's own token would have replaced it with a mark, so there is no session of ours to bind to.
+    if (hasSessionHint() && sessionMark() === null) {
+      owner = null;
+      return;
+    }
     const held = readViewer();
     if (held !== undefined && held.id !== viewer.id) {
       owner = null;
@@ -105,7 +111,7 @@ export function claimDevice(viewer) {
     }
     // Data copies with no viewer copy beside them belong to nobody this tab can vouch for.
     if (held === undefined) removeDeviceCopies([]);
-    localStorage.setItem(VIEWER_KEY, JSON.stringify({ data: viewer, savedAt: Date.now() }));
+    localStorage.setItem(VIEWER_KEY, JSON.stringify({ data: viewer, savedAt: Date.now(), mark: sessionMark() }));
     owner = viewer.id;
   } catch {
     owner = null;
@@ -115,8 +121,13 @@ export function claimDevice(viewer) {
 // Leaves the device: every copy of every build goes, the viewer copy with them.
 export function releaseDevice() {
   owner = null;
-  barred = false;
   rootKeys().forEach(removeKey);
+}
+
+// A login or registration in this tab: whatever another tab did to the device before, it is this session's from here.
+export function startDeviceSession() {
+  barred = false;
+  releaseDevice();
 }
 
 export function saveDeviceCopy(parts, data) {
@@ -137,7 +148,7 @@ export function saveDeviceCopy(parts, data) {
 
 export function readDeviceCopy(parts) {
   if (!holdsDevice()) return undefined;
-  const copy = storedCopy(keyFor(parts), (data) => data !== undefined);
+  const copy = storedCopy(keyFor(parts), (stored) => stored.data !== undefined);
   return copy && { data: copy.data, savedAt: copy.savedAt };
 }
 

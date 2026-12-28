@@ -8,7 +8,7 @@ import { useLeague } from '../../hooks/useLeague';
 import { setResource } from '../../lib/resourceCache';
 import { claimDevice, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import apiClient, { setToken, getToken, clearToken, startSession } from '../../api/apiClient';
-import { hasSessionHint, setSessionHint } from '../../lib/sessionHint';
+import { SESSION_HINT_KEY, hasSessionHint, sessionMark, setSessionHint } from '../../lib/sessionHint';
 
 // Warm the shared league entry the way a visited page would.
 const primeLeagueForTest = (leagueId, league) =>
@@ -275,6 +275,7 @@ describe('keepViewer and the device (ADR 0074)', () => {
   };
 
   beforeEach(() => {
+    clearToken();
     releaseDevice();
     localStorage.clear();
   });
@@ -284,7 +285,9 @@ describe('keepViewer and the device (ADR 0074)', () => {
     localStorage.clear();
   });
 
+  // The app's order: the session (and so the hint's mark) comes first, then the viewer claims the device.
   test('S1 SET_USER keeps the viewer on the device, without the email', () => {
+    setToken('a-jwt');
     keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada', email: 'a@b.c' } });
 
     expect(freshDevice().deviceViewer()).toEqual({ id: 7, username: 'ada' });
@@ -301,6 +304,7 @@ describe('keepViewer and the device (ADR 0074)', () => {
   });
 
   test('S3 while the device names viewer 7, a SET_USER for viewer 8 leaves the viewer copy naming 7', () => {
+    setToken('a-jwt');
     jest.isolateModules(() => {
       require('../../lib/deviceCopy').claimDevice({ id: 7, username: 'ada' });
     });
@@ -312,6 +316,7 @@ describe('keepViewer and the device (ADR 0074)', () => {
 
   // The real dropSessionCaches (not mocked in this file) removes every device copy when a refused session ends.
   test('S4 a refused session leaves no ee:device: key behind, the viewer copy and the data copies included', async () => {
+    setToken('a-jwt');
     keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada' } });
     saveDeviceCopy(['league', '7'], { a: 1 });
     expect(deviceKeys()).toHaveLength(2);
@@ -426,7 +431,6 @@ describe('fetchUser and the viewer this load painted as (ADR 0074)', () => {
   // Drives a hard load by hand: the GET answers `viewer`, the select is fed the painted id, and the SET_USER it yields
   // goes through keepViewer the way the watcher would send it.
   const loadAs = (viewer, painted) => {
-    setToken('a-jwt');
     const gen = fetchUser();
     gen.next(); // apiClient.get('/api/user')
     gen.next({ data: viewer }); // select: the viewer this load painted as
@@ -435,9 +439,11 @@ describe('fetchUser and the viewer this load painted as (ADR 0074)', () => {
     keepViewer(step.value.payload.action);
   };
 
+  // The app's order: the session (and so the hint's mark) comes first, then a viewer claims the device.
   beforeEach(() => {
     releaseDevice();
     localStorage.clear();
+    setToken('a-jwt');
   });
 
   afterEach(() => {
@@ -483,5 +489,54 @@ describe('fetchUser and the viewer this load painted as (ADR 0074)', () => {
     const viewer = anotherTab().deviceViewer();
     expect(viewer).toEqual({ id: 41, username: 'ada' });
     expect(typeof viewer.id).toBe('number');
+  });
+});
+
+// A viewer copy is bound to the session mark (ADR 0074): an older bundle's logout removes the hint, and its login writes
+// '1', so neither leaves a copy usable, while a token refresh keeps the mark and the copy with it.
+describe('the device binding to the session mark (ADR 0074)', () => {
+  // A new page load: a fresh module instance reads the device the way a new page does.
+  const freshModule = (path) => {
+    let loaded;
+    jest.isolateModules(() => {
+      loaded = require(path);
+    });
+    return loaded;
+  };
+
+  beforeEach(() => {
+    clearToken();
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    clearToken();
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  test('J1 an older bundle\'s logout (the hint removed) leaves the viewer copy unusable, even when its login writes \'1\'', () => {
+    setToken('a-jwt');
+    keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada' } });
+    saveDeviceCopy(['league', '7'], { a: 1 });
+
+    localStorage.removeItem(SESSION_HINT_KEY); // the older bundle's logout
+
+    expect(freshModule('../../lib/deviceCopy').deviceViewer()).toBeUndefined();
+    localStorage.setItem(SESSION_HINT_KEY, '1'); // the older bundle's login
+    expect(freshModule('../reducers/user.reducer').default(undefined, { type: '@@INIT' })).toEqual({});
+  });
+
+  test('J2 a token refresh keeps the mark, so a fresh page still reads viewer 7', () => {
+    setToken('a-jwt');
+    keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada' } });
+    const mark = sessionMark();
+
+    setToken('another-access-token'); // a token refresh
+
+    expect(mark).toEqual(expect.any(String));
+    expect(sessionMark()).toBe(mark);
+    expect(freshModule('../../lib/deviceCopy').deviceViewer()).toEqual({ id: 7, username: 'ada' });
   });
 });

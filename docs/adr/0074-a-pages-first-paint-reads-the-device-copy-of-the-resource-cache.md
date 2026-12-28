@@ -33,6 +33,9 @@ its first commit while the request goes out as before. The rules:
   while the viewer copy names this tab's viewer, and a tab never replaces a
   viewer copy that names someone else. A tab left signed in as another
   account can therefore neither paint from the device nor leave data on it.
+  The viewer copy is bound to the session that claimed it: the session hint
+  now holds a mark for its session, kept across token refreshes, and a viewer
+  copy whose mark is not the hint's is unusable.
 - **Every session change releases the device.** `dropSessionCaches` (login,
   logout, registration, expiry) removes every copy of every build, the viewer
   copy included. A response in flight when its key is invalidated is not
@@ -113,14 +116,20 @@ served without a request.
   for every page.
 - A refetch invalidates its key, so a retry that fails again leaves no copy
   for the next load.
-- A tab learns of a logout in another tab from the removal of the session
-  hint, and keeps nothing on the device from then until it starts a session
-  itself. A login takes the device again just before it claims it.
+- A tab learns that another tab ended or replaced the session (a logout, a
+  login, a registration) from the removal of the session hint, and keeps
+  nothing on the device from then until it logs in or registers itself. With
+  one account in two tabs, a login in one costs the other its early paint
+  until it reloads. A login takes the device again just before it claims it,
+  and a logout ends the session a second time once the server has answered
+  it, so a tab that began loading while the logout was out keeps nothing
+  either.
 - A load that was painted as one viewer and answered by the server as another
   releases the device before the right viewer claims it, so a device out of
-  step with the cookie costs one wrong paint and not one on every load. One
-  route to that state is known: a tab still running a bundle from before this
-  decision, in which one account logs out and another signs in. It exists
-  only around the release that ships this.
+  step with the cookie costs one wrong paint and not one on every load. No
+  route to that state is known. A tab still running a bundle from before this
+  decision removes the session hint when it logs out and writes `1` over it
+  when it logs in or refreshes, which breaks the mark, so copies saved before
+  that stop counting. While such tabs are open the early paint comes and goes.
 - Pending Lineup moves (`['team-lineup-pending', leagueId]`, ADR 0004's
   amendment) are not a response and are never copied.
