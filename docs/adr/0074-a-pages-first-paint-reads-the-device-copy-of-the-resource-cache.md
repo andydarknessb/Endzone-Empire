@@ -123,7 +123,9 @@ served without a request.
   until it reloads. A login takes the device again just before it claims it,
   and a logout ends the session a second time once the server has answered
   it, so a tab that began loading while the logout was out keeps nothing
-  either.
+  either. That second end cannot tell such a tab from a new sign-in made in
+  another tab while the logout was out, which then loses its early paint
+  until it reloads.
 - A load that was painted as one viewer and answered by the server as another
   releases the device before the right viewer claims it, so a device out of
   step with the cookie costs one wrong paint and not one on every load. No
