@@ -259,7 +259,7 @@ function App() {
           <Route path="/league/:leagueId/power-rankings" element={<ProtectedRoute><FantasyOnly persist><PowerRankings /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/history" element={<ProtectedRoute><LeagueHistoryPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/trophies" element={<ProtectedRoute><LeagueTrophiesPage /></ProtectedRoute>} />
-          <Route path="/league/:leagueId/bracket" element={<ProtectedRoute><FantasyOnly><LeagueBracketPage /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/bracket" element={<ProtectedRoute><FantasyOnly persist><LeagueBracketPage /></FantasyOnly></ProtectedRoute>} />
           <Route path="/draft-sim" element={<ProtectedRoute><DraftSimScreen /></ProtectedRoute>} />
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationPrefs /></ProtectedRoute>} />
           <Route path="/players/:playerId" element={<ProtectedRoute><AuthenticatedPlayerProfilePage /></ProtectedRoute>} />

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { invalidate } from '../../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../../lib/deviceCopy';
 import { clearWeekMatchupsCache, useWeekMatchups } from './useWeekMatchups';
 
 jest.mock('../../../api/apiClient', () => ({
@@ -261,5 +262,52 @@ describe('the League score feed', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.matchups[0].home.score).toBe('1.0');
+  });
+});
+
+describe('a device copy of the week (ADR 0074)', () => {
+  const COPY = ['league-matchups', '7', '4'];
+
+  beforeEach(() => {
+    releaseDevice();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  afterEach(() => releaseDevice());
+
+  test('a mount with persist saves the week as a device copy', async () => {
+    apiClient.get.mockResolvedValue({ data: [row()] });
+    const { result } = renderHook(() => useWeekMatchups(7, 4, { persist: true }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(readDeviceCopy(COPY)?.data).toEqual([row()]);
+  });
+
+  test('a mount with persist paints the copy while its request is out, with no read time', () => {
+    saveDeviceCopy(COPY, [row()]);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useWeekMatchups(7, 4, { persist: true }));
+
+    expect(result.current.hasData).toBe(true);
+    expect(result.current.matchups).toHaveLength(1);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.readAt).toBeNull();
+  });
+
+  test('a mount without persist paints no copy of its own week and saves none', async () => {
+    const WEEK_FIVE = ['league-matchups', '7', '5'];
+    saveDeviceCopy(WEEK_FIVE, [row({ id: 99, week: 5 })]);
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWeekMatchups(7, 5));
+
+    // Pending: the copy of this very week is on the device, and it is not painted.
+    expect(result.current.hasData).toBe(false);
+    expect(result.current.matchups).toEqual([]);
+    await act(async () => answer({ data: [row({ id: 12, week: 5 })] }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    // The answer is not saved either: the copy still holds the row it was saved with.
+    expect(readDeviceCopy(WEEK_FIVE)?.data).toEqual([row({ id: 99, week: 5 })]);
   });
 });
