@@ -369,6 +369,8 @@ describe('LeagueRules device copy', () => {
         : pending()
     ));
     renderPage();
+    // The copy is on screen before the request is refused.
+    expect(screen.getByRole('table', { name: 'Passing scoring' })).toBeInTheDocument();
 
     expect(await screen.findByText('We could not load the scoring rules.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Passing scoring' })).not.toBeInTheDocument();
