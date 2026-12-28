@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useId } from 'react';
 import { useParams } from 'react-router-dom';
 import { Box } from '@mui/material';
-import apiClient from '../../api/apiClient';
-import { readHttpFailure } from '../../lib/httpFailure';
 import { useLeague } from '../../hooks/useLeague';
+import { useResource } from '../../hooks/useResource';
 import { isPickemOnly } from '../../shared/lib/leagueType';
 import { activityFromRow } from '../../entities/activity';
 import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
@@ -70,21 +69,27 @@ function dayLabel(dateLike) {
 // text part, so a name is a link because it IS one, never because it matched
 // the flat sentence. The segment carries `playerId` and `name` (the whole
 // entry the card needs, ADR 0040 ruling d) and a `position` that draws a PosTag.
+// `onOpenPlayer` is null until both reads have landed: a name is plain text then.
 function renderSegments(segments, onOpenPlayer) {
   return segments.map((seg, i) => (seg.type === 'player' ? (
     <React.Fragment key={`${seg.playerId}-${i}`}>
-    <PlayerNameLink
-      name={seg.name}
-      playerId={seg.playerId}
-      onOpen={() => onOpenPlayer({ playerId: seg.playerId, name: seg.name })}
-      sx={{
-        color: 'var(--ps-ink)', textDecoration: 'underline', textUnderlineOffset: '4px', fontWeight: 600, minHeight: 44,
-        // The link brings its own ring; the kit's replaces it.
-        '&:focus-visible, &.MuiLink-focusVisible': {
-          outline: '3px solid var(--ps-focus)', outlineOffset: 0, boxShadow: '0 0 0 7px var(--ps-halo)', borderRadius: 0,
-        },
-      }}
-    />
+    {onOpenPlayer ? (
+      <PlayerNameLink
+        name={seg.name}
+        playerId={seg.playerId}
+        onOpen={() => onOpenPlayer({ playerId: seg.playerId, name: seg.name })}
+        sx={{
+          color: 'var(--ps-ink)', textDecoration: 'underline', textUnderlineOffset: '4px', fontWeight: 600, minHeight: 44,
+          // The link brings its own ring; the kit's replaces it.
+          '&:focus-visible, &.MuiLink-focusVisible': {
+            outline: '3px solid var(--ps-focus)', outlineOffset: 0, boxShadow: '0 0 0 7px var(--ps-halo)', borderRadius: 0,
+          },
+        }}
+      />
+    ) : (
+      // The link's 44px box, so the rows do not grow when the reads land.
+      <Box component="span" sx={{ color: 'var(--ps-ink)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{seg.name}</Box>
+    )}
     {seg.position && <Box component="span" sx={{ ml: '6px' }}><PosTag position={seg.position} /></Box>}
     </React.Fragment>
   ) : (
@@ -209,12 +214,18 @@ function TransactionLog() {
   // as FantasyOnly does, so a pick'em league never flashes the roster-move
   // toggles; if the row cannot be loaded at all the page keeps its fantasy
   // shape, which is also what an older cached row without the flag gets.
-  const { league, loading: leagueLoading } = useLeague(leagueId);
+  // persist: the row paints from the device on a refresh (ADR 0074).
+  const { league, loading: leagueLoading } = useLeague(leagueId, { persist: true });
   const pickemOnly = isPickemOnly(league);
   const filterOptions = FILTER_OPTIONS.filter((opt) => !opt.fantasyOnly || !pickemOnly);
-  const [transactions, setTransactions] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // The feed paints its device copy while the read is out (ADR 0074). No TTL: it is read on every mount.
+  const { data: transactions, loading: feedLoading, error } = useResource(
+    ['league-transactions', leagueId],
+    `/api/league/${leagueId}/transactions`,
+    { persist: true }
+  );
+  // A name is a link only once both reads have landed: before that it opens nothing and requests nothing.
+  const namesReady = !leagueLoading && !feedLoading;
   const [selectedType, setSelectedType] = useState('all');
   // A toggle picked before the league row resolved as pick'em would vanish
   // while still filtering; the effective filter is always a visible option.
@@ -224,34 +235,16 @@ function TransactionLog() {
   const [decisionCardEntry, setDecisionCardEntry] = useState(null);
 
   useEffect(() => {
-    // Filters and rows are per league: an in-place league switch (hash edit
-    // between two leagues keeps this element mounted) starts clean.
-    setTransactions(null);
+    // Filters are per league: an in-place league switch (hash edit between two leagues keeps this element mounted) starts clean.
     setSelectedType('all');
     setTeamFilter('all');
-    fetchTransactions();
-    // fetchTransactions closes over leagueId, which is the explicit trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leagueId]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
   }, [typeFilter, teamFilter]);
 
-  const fetchTransactions = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiClient.get(`/api/league/${leagueId}/transactions`);
-      setTransactions(res.data);
-    } catch (err) {
-      setError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if ((loading && !transactions) || (!league && leagueLoading)) {
+  if ((feedLoading && !transactions) || (!league && leagueLoading)) {
     return (
       <Shell data-testid="page-skeleton">
         <Skel width={220} height={48} />
@@ -261,6 +254,8 @@ function TransactionLog() {
     );
   }
 
+  // An error shows alone, even over rows the store still holds from a last visit (as Power Rankings does).
+  const showRows = transactions && !error;
   const teamNames = transactions
     ? Array.from(new Set(transactions.map((t) => t.team_name).filter(Boolean))).sort()
     : [];
@@ -299,7 +294,7 @@ function TransactionLog() {
         />
       )}
 
-      {transactions && (
+      {showRows && (
         <>
           <Box
             sx={{
@@ -349,7 +344,7 @@ function TransactionLog() {
                       <ActivityRow
                         key={txn.id}
                         txn={txn}
-                        onOpenPlayer={setDecisionCardEntry}
+                        onOpenPlayer={namesReady ? setDecisionCardEntry : null}
                         last={i === group.items.length - 1}
                       />
                     ))}
