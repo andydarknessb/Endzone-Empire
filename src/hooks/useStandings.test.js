@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
+import { claimDevice, readDeviceCopy, releaseDevice } from '../lib/deviceCopy';
 import { invalidate } from '../lib/resourceCache';
 import { clearStandingsCache, useStandings } from './useStandings';
 
@@ -21,7 +22,10 @@ const standingsResponse = (overrides = {}) => ({
 });
 
 beforeEach(() => {
+  releaseDevice();
   invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
   apiClient.get.mockReset();
 });
 
@@ -108,4 +112,40 @@ test('clearStandingsCache(id) drops every week of that league and leaves other l
   const { result: otherLeague } = renderHook(() => useStandings(8, 3));
   expect(otherLeague.current.loading).toBe(false);
   expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
+test('a caller that passes persist keeps its standings on the device, under the key it read', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result: byWeek } = renderHook(() => useStandings(7, 16, { persist: true }));
+  const { result: weekless } = renderHook(() => useStandings(7, undefined, { persist: true }));
+  await waitFor(() => expect(byWeek.current.loading).toBe(false));
+  await waitFor(() => expect(weekless.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['standings', '7', '16']).data).toEqual(standingsResponse().data);
+  expect(readDeviceCopy(['standings', '7']).data).toEqual(standingsResponse().data);
+});
+
+test('a caller that does not pass persist keeps nothing on the device', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result } = renderHook(() => useStandings(7, 16));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['standings', '7', '16'])).toBeUndefined();
+});
+
+test('a caller that passes ttl 0 reads on every mount, while the default ttl serves a mount inside the window', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result: firstRead, unmount: unmountFirst } = renderHook(() => useStandings(7, 16, { ttl: 0 }));
+  await waitFor(() => expect(firstRead.current.loading).toBe(false));
+  unmountFirst();
+
+  const { result: secondRead, unmount: unmountSecond } = renderHook(() => useStandings(7, 16, { ttl: 0 }));
+  await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(secondRead.current.loading).toBe(false));
+  unmountSecond();
+
+  // Same key and no ttl given: the answer read a moment ago still stands, so no request goes out.
+  const { result: thirdRead } = renderHook(() => useStandings(7, 16));
+  expect(thirdRead.current.loading).toBe(false);
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
 });

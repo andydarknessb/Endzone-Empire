@@ -3,12 +3,18 @@
  * binding lives in src/hooks/useResource.js; sessionCaches.js talks to this
  * module directly, because dropping a session must not depend on React.
  *
- * Admission rule: a GET is cached through this module only when it is on the
+ * Admission rule: a GET is cached through this module when it is on the
  * ADR 0059's list of read-only, viewer-safe GETs AND more than one
- * mount reads it in a typical navigation. Everything else stays a plain fetch
+ * mount reads it in a typical navigation, or by the ADR 0074 rule below.
+ * Everything else stays a plain fetch
  * in the component that needs it. The transaction log is the deliberate
  * exception: one consumer, not on that list, and every roster mutation
  * would be an invalidation site.
+ *
+ * ADR 0074 adds a second way in: a read a page needs for its first paint may be read with `persist: true`, whether or
+ * not a second mount reads it. Its response is kept on the device (lib/deviceCopy.js) and the next page load's mount
+ * shows that copy while its request is out. A device copy never enters this store and is never fresh: only a mount
+ * that passes `persist` sees it, and only until its own request settles.
  *
  * Not every entry is a response. The Lineup resource's pending moves sit under ['team-lineup-pending', leagueId]
  * (#3189): the Lineup resource writes them, nothing fetches them, and a session drop clears them with the rest.
@@ -23,6 +29,8 @@
  * running startsWith over the joined string, and ['pickem-standings', 7] can
  * never sweep away league 70.
  */
+
+import { readDeviceCopy, removeDeviceCopies, removeDeviceCopy, saveDeviceCopy } from './deviceCopy';
 
 const SEPARATOR = '\u0000';
 
@@ -78,7 +86,7 @@ function notify(serialized, event) {
   Array.from(subscribers).forEach((listener) => listener(event));
 }
 
-/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight. */
+/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight and `persist` once the key opts in to a device copy. */
 export function read(key) {
   return entries.get(serializeKey(key));
 }
@@ -96,10 +104,14 @@ export function isFresh(entry, ttl) {
  * settles for the caller, even when the result is refused by the store: the
  * mount that asked gets its answer, the store just does not keep it.
  */
-export function load(key, fetcher) {
+export function load(key, fetcher, { persist = false } = {}) {
   const serialized = serializeKey(key);
   const existing = entries.get(serialized);
-  if (existing?.promise) return existing.promise;
+  if (existing?.promise) {
+    // A persist caller that joins a load already out still gets its copy when that load lands.
+    if (persist && !existing.persist) entries.set(serialized, { ...existing, persist: true });
+    return existing.promise;
+  }
 
   const generation = generationOf(serialized);
   const promise = fetcher();
@@ -108,7 +120,7 @@ export function load(key, fetcher) {
   // the new one lands. A reload that invalidate() started has nothing to keep,
   // because invalidate deletes the entry before it notifies; the mounts that
   // were already on screen hold their own copy either way.
-  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null });
+  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null, persist: persist || existing?.persist === true });
   promise.then(
     (response) => {
       if (generationOf(serialized) !== generation) return;
@@ -122,13 +134,20 @@ export function load(key, fetcher) {
           return rows;
         }
       }, response);
-      entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
+      // Read at settle time: a persist caller that joined while the request was out counts.
+      const keep = entries.get(serialized)?.persist === true;
+      entries.set(serialized, { data, promise: null, fetchedAt: Date.now(), persist: keep });
+      if (keep) saveDeviceCopy(keyParts(serialized), data);
       // A mount holding the raw response would set it over the patched copy when its own load settles; the set event keeps its patched data.
       if (queued.length) notify(serialized, { type: 'set', data });
     },
-    () => {
+    (error) => {
       // Failures are never cached: the next mount must be free to try again.
-      if (generationOf(serialized) === generation) entries.delete(serialized);
+      if (generationOf(serialized) !== generation) return;
+      entries.delete(serialized);
+      // A 4xx refusal (say, a row the viewer may no longer see) ends the copy; a 5xx, a network failure or a rate limit (429) keeps it.
+      const status = error?.response?.status;
+      if (status >= 400 && status < 500 && status !== 429) removeDeviceCopy(keyParts(serialized));
     }
   );
   return promise;
@@ -137,11 +156,19 @@ export function load(key, fetcher) {
 /**
  * Write-through: stores `data` as a fresh response and pushes it to every
  * mount on that exact key, with no network. The generation bump is what stops
- * a request that started before the write from landing on top of it.
+ * a request that started before the write from landing on top of it. `persist`
+ * opts the key into a device copy; a key already persisted stays so.
  */
-export function setResource(key, data) {
+export function setResource(key, data, { persist } = {}) {
   const serialized = serializeKey(key);
-  entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
+  const keep = persist ?? entries.get(serialized)?.persist ?? false;
+  entries.set(serialized, { data, promise: null, fetchedAt: Date.now(), persist: keep });
+  if (keep) {
+    saveDeviceCopy(keyParts(serialized), data);
+  } else {
+    // A write-through this page did not opt in still outdates whatever copy the device holds.
+    removeDeviceCopy(keyParts(serialized));
+  }
   bumpGeneration(serialized);
   notify(serialized, { type: 'set', data });
 }
@@ -166,6 +193,12 @@ export function patchResource(key, transform, { queue = false } = {}) {
   if (entry.data === undefined) return;
   const data = transform(entry.data);
   entries.set(serialized, { ...entry, data });
+  if (entry.persist) {
+    saveDeviceCopy(keyParts(serialized), data);
+  } else {
+    // The patched figures outdate whatever copy the device holds for a key that did not opt in.
+    removeDeviceCopy(keyParts(serialized));
+  }
   notify(serialized, { type: 'set', data });
 }
 
@@ -198,7 +231,23 @@ export function invalidate(keyPrefix, { reload = true } = {}) {
     entries.delete(serialized);
     bumpGeneration(serialized);
   });
+  // Copies outlive the page, so they go with the entries whether or not anyone reloads.
+  removeDeviceCopies(prefix);
   if (reload) matched.forEach((serialized) => notify(serialized, { type: 'invalidate' }));
+}
+
+/** The device copy for a key ({ data, savedAt }) or undefined. Only a mount that opted in reads it (ADR 0074). */
+export function deviceCopyOf(key) {
+  return readDeviceCopy(keyParts(key));
+}
+
+/** Opts an existing entry in to a device copy: a settled one is saved now, a pending one when it lands. */
+export function persistKey(key) {
+  const serialized = serializeKey(key);
+  const entry = entries.get(serialized);
+  if (!entry || entry.persist) return;
+  entries.set(serialized, { ...entry, persist: true });
+  if (!entry.promise && entry.data !== undefined) saveDeviceCopy(keyParts(serialized), entry.data);
 }
 
 /** Subscribes to one exact key. Returns the unsubscribe function. */

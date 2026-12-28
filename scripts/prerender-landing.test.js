@@ -46,6 +46,16 @@ test('a session hint hides it: App shows the spinner, then /user, never the land
   assert.deepEqual(seen, { classes: [], theme: null, styles: [] });
 });
 
+test('a session mark hides it too: any non-empty hint is a session, as hasSessionHint() reads it', () => {
+  const seen = visit('https://endzoneempire.gg/#/home', { storage: { endzone_session_hint: 'sabc123xyz' } });
+  assert.deepEqual(seen, { classes: [], theme: null, styles: [] });
+});
+
+test('an empty hint is not a session, so the copy shows, as hasSessionHint() reads it', () => {
+  const seen = visit('https://endzoneempire.gg/#/home', { storage: { endzone_session_hint: '' } });
+  assert.deepEqual(seen, { classes: ['ee-pr-light'], theme: 'light', styles: ['light'] });
+});
+
 test('every other route the shell answers hides it and drops its styles', () => {
   for (const url of [
     'https://endzoneempire.gg/#/user',
@@ -111,7 +121,7 @@ test('the gate reads the same storage keys the app writes', () => {
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8');
   const hintKey = /SESSION_HINT_KEY = '([^']+)'/.exec(read('lib/sessionHint.js'))[1];
   const themeKey = /THEME_KEY = '([^']+)'/.exec(read('theme/AppThemeProvider.jsx'))[1];
-  assert.ok(GATE_SCRIPT.includes(`localStorage.getItem("${hintKey}")==="1"`), hintKey);
+  assert.ok(GATE_SCRIPT.includes(`!!localStorage.getItem("${hintKey}")`), hintKey);
   assert.ok(GATE_SCRIPT.includes(`localStorage.getItem("${themeKey}")`), themeKey);
 });
 

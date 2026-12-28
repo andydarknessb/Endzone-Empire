@@ -7,6 +7,8 @@ import { hasSessionHint } from '../../lib/sessionHint';
 import { renderHook } from '@testing-library/react';
 import { useLeague, clearLeagueCache } from '../../hooks/useLeague';
 import { setResource } from '../../lib/resourceCache';
+import { startDeviceSession } from '../../lib/deviceCopy';
+import { keepViewer } from './user.saga';
 
 // Warm the shared league entry the way a visited page would.
 const primeLeagueForTest = (leagueId, league) =>
@@ -125,5 +127,40 @@ describe('registerUser drops the previous session caches', () => {
     // key (#35): take this hook instance down first so that reload doesn't
     // outlive the test.
     unmount();
+  });
+});
+
+// A new account on this device starts its device session, so a tab another tab had barred still claims its viewer (ADR 0074).
+describe('registerUser and the device (ADR 0074)', () => {
+  // A new page: a fresh module instance reads the device the way a new page does.
+  const freshDevice = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    return device;
+  };
+
+  beforeEach(() => {
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    clearToken();
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  test('R1 a barred tab that registers claims the device for the account it created', () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'endzone_session_hint', newValue: null, oldValue: 'x' }));
+    const gen = registerUser({ type: 'REGISTER', payload: { username: 'bob', email: 'bob@test.local', password: 'pw123456' } });
+    gen.next(); // CLEAR_REGISTRATION_ERROR
+    gen.next(); // the registration request
+
+    const setUser = gen.next({ data: { token: 'jwt-new', user: { id: 9, username: 'bob' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(freshDevice().deviceViewer()).toEqual({ id: 9, username: 'bob' });
   });
 });

@@ -3,6 +3,7 @@ import axios from 'axios';
 import { io } from 'socket.io-client';
 import { createDraftSocket, onReconnect } from './socket';
 import { setToken, getToken, clearToken, refreshTokens } from './apiClient';
+import { setSessionHint } from '../lib/sessionHint';
 
 jest.mock('socket.io-client', () => ({
   io: jest.fn(),
@@ -528,5 +529,67 @@ describe('onReconnect', () => {
     off();
 
     expect(socket.io.off).toHaveBeenCalledWith('reconnect', handler);
+  });
+});
+
+describe('the handshake auth on a hinted session that is still restoring (ADR 0074)', () => {
+  beforeEach(() => {
+    io.mockImplementation(() => ({ on: jest.fn(), emit: jest.fn(), disconnect: jest.fn() }));
+  });
+
+  afterEach(() => {
+    clearToken();
+    io.mockClear();
+    jest.restoreAllMocks();
+  });
+
+  const authOf = () => {
+    createDraftSocket();
+    return io.mock.calls[io.mock.calls.length - 1][1].auth;
+  };
+
+  test('K1 with the session hint and no token, the callback waits for the refresh and is then called once with its token', async () => {
+    setSessionHint(true);
+    jest.spyOn(axios, 'post').mockResolvedValue({ data: { token: 'fresh-jwt', user: { id: 1 } } });
+    const cb = jest.fn();
+
+    authOf()(cb);
+    expect(cb).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(cb).toHaveBeenCalledTimes(1));
+    expect(cb).toHaveBeenCalledWith({ token: 'fresh-jwt' });
+  });
+
+  test('K2 with a token set, the callback is called at once with it and no refresh starts', () => {
+    setToken('t');
+    const post = jest.spyOn(axios, 'post');
+    const cb = jest.fn();
+
+    authOf()(cb);
+
+    expect(cb).toHaveBeenCalledWith({ token: 't' });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('K3 with no session hint and no token, the callback is called at once with a null token and no refresh starts', () => {
+    clearToken();
+    const post = jest.spyOn(axios, 'post');
+    const cb = jest.fn();
+
+    authOf()(cb);
+
+    expect(cb).toHaveBeenCalledWith({ token: null });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('K4 with the session hint and no token, a refresh that rejects still calls the callback once with a null token', async () => {
+    setSessionHint(true);
+    jest.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401 } });
+    const cb = jest.fn();
+
+    expect(() => authOf()(cb)).not.toThrow();
+
+    await waitFor(() => expect(cb).toHaveBeenCalledTimes(1));
+    expect(cb).toHaveBeenCalledWith({ token: null });
   });
 });

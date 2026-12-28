@@ -46,7 +46,7 @@ export function clearStandingsCache(leagueId) {
  * and, since #641, is read by more than one mount per dashboard navigation, so
  * it is admitted to the shared cache: both readers dedupe onto one request, and
  * the table for a league or week the hook has moved away from never lands as the
- * current one. A null leagueId never fetches.
+ * current one. A null leagueId never fetches. A caller may pass `ttl: 0` to read on every mount.
  *
  * PRECONDITION of the dedupe: the week is the CALLER'S to supply, and keyFor
  * uses whatever week is passed. A consumer that mounts BEFORE its league has
@@ -63,9 +63,10 @@ export function clearStandingsCache(leagueId) {
  * the signature and both current call sites, so it is a deliberate follow-up,
  * not bolted on here.)
  */
-export function useStandings(leagueId, week) {
+export function useStandings(leagueId, week, { persist, ttl = TTL_MS } = {}) {
   const key = leagueId != null ? keyFor(leagueId, week) : null;
-  return useResource(key, urlFor(leagueId), { ttl: TTL_MS });
+  // persist: the caller's page paints this row from the device on a refresh (ADR 0074). A caller that does not pass it is unchanged.
+  return useResource(key, urlFor(leagueId), { ttl, persist });
 }
 
 export default useStandings;

@@ -3,11 +3,13 @@ import {
   isFresh,
   load,
   patchResource,
+  persistKey,
   read,
   serializeKey,
   setResource,
   subscribe,
 } from './resourceCache';
+import { claimDevice, deviceViewer, readDeviceCopy, releaseDevice, saveDeviceCopy } from './deviceCopy';
 
 const deferred = () => {
   let resolve;
@@ -350,4 +352,164 @@ test('a queued patch dies with a rejected request, and the next load stores the 
 
   await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]));
   expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'a' }]);
+});
+
+// --- device copy (ADR 0074): a persisted read's response survives a page reload ---
+
+// A page reload: a fresh store over the same localStorage, and the boot path that adopts the device's viewer.
+const reloadPage = () => {
+  jest.resetModules();
+  const store = require('./resourceCache');
+  require('./deviceCopy').deviceViewer();
+  return store;
+};
+
+describe('device copy', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    claimDevice({ id: 7 });
+  });
+
+  afterEach(() => {
+    releaseDevice();
+    invalidate(undefined, { reload: false });
+  });
+
+  test('a load that asks for persist saves its response, and a plain load saves nothing', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [1] });
+
+    await load(['plain', 1], () => Promise.resolve({ rows: [1] }));
+    expect(readDeviceCopy(['plain', '1'])).toBeUndefined();
+  });
+
+  test('the store never holds device data: after a reload a key reads as empty, while a mount that asks can read its copy', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+
+    const page = reloadPage();
+
+    expect(page.read(['k', 1])).toBeUndefined();
+    expect(page.deviceCopyOf(['k', 1])).toEqual({ data: { rows: [1] }, savedAt: Date.now() });
+  });
+
+  test('a persist load that joins a load already in flight saves the copy when that load lands', async () => {
+    const pending = deferred();
+    const first = load(['k', 1], () => pending.promise);
+    const fetcher = jest.fn();
+
+    expect(load(['k', 1], fetcher, { persist: true })).toBe(first);
+    expect(fetcher).not.toHaveBeenCalled();
+    pending.resolve({ rows: [1] });
+    await first;
+
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [1] });
+  });
+
+  test('persistKey saves a settled entry now, saves a pending one when it lands, and does nothing for a key with no entry', async () => {
+    await load(['settled', 1], () => Promise.resolve({ rows: [1] }));
+    persistKey(['settled', 1]);
+    expect(readDeviceCopy(['settled', '1'])?.data).toEqual({ rows: [1] });
+
+    const pending = deferred();
+    const promise = load(['pending', 1], () => pending.promise);
+    persistKey(['pending', 1]);
+    expect(readDeviceCopy(['pending', '1'])).toBeUndefined();
+    pending.resolve({ rows: [2] });
+    await promise;
+    expect(readDeviceCopy(['pending', '1'])?.data).toEqual({ rows: [2] });
+
+    persistKey(['nothing', 1]);
+    expect(readDeviceCopy(['nothing', '1'])).toBeUndefined();
+  });
+
+  test('setResource keeps the copy of a persist entry current, saves one for a new persist key, and removes the copy of a key that did not opt in', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+    setResource(['k', 1], { rows: [2] });
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [2] });
+
+    setResource(['v'], { id: 1 }, { persist: true });
+    expect(readDeviceCopy(['v']).data).toEqual({ id: 1 });
+
+    setResource(['plain'], { x: 1 });
+    expect(readDeviceCopy(['plain'])).toBeUndefined();
+
+    const page = reloadPage();
+    await page.load(['k', 1], () => Promise.resolve({ rows: [3] }));
+    page.setResource(['k', 1], { rows: [4] });
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+  });
+
+  test('patchResource keeps the copy of a settled persist entry current, and a patch queued during a persist load lands in the copy', async () => {
+    await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]), { persist: true });
+    patchResource(['k', 1], setV('b'));
+    expect(readDeviceCopy(['k', '1']).data).toEqual([{ id: 1, v: 'b' }]);
+
+    const pending = deferred();
+    const promise = load(['k', 1], () => pending.promise, { persist: true });
+    patchResource(['k', 1], setV('x'), { queue: true });
+    pending.resolve([{ id: 1, v: 'a' }]);
+    await promise;
+
+    expect(readDeviceCopy(['k', '1']).data).toEqual([{ id: 1, v: 'x' }]);
+  });
+
+  test('patchResource on a settled entry that did not opt in removes its copy', async () => {
+    await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]), { persist: true });
+
+    const page = reloadPage();
+    await page.load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]));
+    page.patchResource(['k', 1], setV('b'));
+
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+  });
+
+  test('invalidate removes the copies it covers; with no prefix every copy goes, with or without reload, and the viewer copy stays', async () => {
+    await load(['k', 1], () => Promise.resolve('one'), { persist: true });
+    await load(['k', 2], () => Promise.resolve('two'), { persist: true });
+
+    invalidate(['k', 1]);
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+    expect(readDeviceCopy(['k', '2']).data).toBe('two');
+
+    invalidate();
+    expect(readDeviceCopy(['k', '2'])).toBeUndefined();
+    expect(deviceViewer()).toEqual({ id: 7 });
+
+    await load(['k', 3], () => Promise.resolve('three'), { persist: true });
+    invalidate(undefined, { reload: false });
+    expect(readDeviceCopy(['k', '3'])).toBeUndefined();
+  });
+
+  test('a persist load still in flight when its key is invalidated saves no copy', async () => {
+    const pending = deferred();
+    const promise = load(['k', 1], () => pending.promise, { persist: true });
+
+    invalidate(['k', 1]);
+    pending.resolve({ rows: [1] });
+    await promise;
+
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+  });
+
+  test('a reload refused with a 4xx drops the copy; a 5xx, a rate limit or a network failure keeps it', async () => {
+    const copyAfterReloadFailing = async (failure) => {
+      saveDeviceCopy(['k', '1'], { rows: [1] });
+      const promise = reloadPage().load(['k', 1], () => Promise.reject(failure), { persist: true });
+      await expect(promise).rejects.toBe(failure);
+      return readDeviceCopy(['k', '1'])?.data;
+    };
+
+    expect(await copyAfterReloadFailing({ response: { status: 403 } })).toBeUndefined();
+    expect(await copyAfterReloadFailing({ response: { status: 503 } })).toEqual({ rows: [1] });
+    expect(await copyAfterReloadFailing({ response: { status: 429 } })).toEqual({ rows: [1] });
+    expect(await copyAfterReloadFailing(new Error('Network Error'))).toEqual({ rows: [1] });
+  });
+
+  test('with no claim on the device a persist load writes nothing', async () => {
+    releaseDevice();
+
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+
+    expect(localStorage.length).toBe(0);
+  });
 });

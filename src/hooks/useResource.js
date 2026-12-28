@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '../api/apiClient';
 import { readHttpFailure } from '../lib/httpFailure';
 import {
+  deviceCopyOf,
   invalidate,
   isFresh,
   load as loadResource,
+  persistKey,
   read,
   serializeKey,
   subscribe,
@@ -13,25 +15,38 @@ import {
 /**
  * Binds one mount to a cached GET (ADR 0004). `key` is an array such as
  * ['league', 7]; a null key never fetches. Returns { data, loading, error,
- * refetch, fetchedAt }.
+ * errorStatus, refetch, fetchedAt }. errorStatus is the HTTP status of a failed
+ * request, null when there was no response. `persist` keeps the response as a
+ * device copy for the next page load's first paint (ADR 0074). Only a mount
+ * that passes `persist` sees a device copy, and only while its request is out:
+ * a failure takes it off the screen, and a copy is never taken as fresh.
  *
  * The store handles what is shared between mounts (one entry per key, one
  * in-flight request, the generation guard). This hook handles what is per
  * mount: which key it is showing, which of its own loads is the newest, and
  * keeping data, error and loading consistent with them.
  */
-export function useResource(key, url, { ttl } = {}) {
+export function useResource(key, url, { ttl, persist } = {}) {
   const serialized = key == null ? null : serializeKey(key);
   const initial = serialized == null ? undefined : read(serialized);
+  // The device copy for this key, read once per key and only by a mount that opted in (ADR 0074).
+  const deviceRef = useRef({ key: undefined, copy: undefined });
+  if (deviceRef.current.key !== serialized) {
+    deviceRef.current = { key: serialized, copy: persist && serialized != null ? deviceCopyOf(serialized) : undefined };
+  }
+  const device = deviceRef.current.copy;
+  // Whether the data on screen is that device copy rather than a store entry's.
+  const deviceShown = useRef(initial?.data == null && device != null);
   // What a key shows in its first commit, on mount and on a key change alike:
   // never the previous key's data, but a stale entry for this key, which is at
   // least the right resource.
-  const initialData = initial?.data ?? null;
+  const initialData = initial?.data ?? device?.data ?? null;
   const initialLoading = serialized != null && !isFresh(initial, ttl);
 
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(initialLoading);
   const [error, setError] = useState(null);
+  const [errorStatus, setErrorStatus] = useState(null);
 
   // The key the state above describes. A new key resets it here, during render,
   // because a reader's effects run in the first commit on that key and must not
@@ -42,6 +57,8 @@ export function useResource(key, url, { ttl } = {}) {
     setData(initialData);
     setLoading(initialLoading);
     setError(null);
+    setErrorStatus(null);
+    deviceShown.current = initial?.data == null && device != null;
   }
 
   // The key this mount is currently showing. A response for a key the hook has
@@ -61,6 +78,11 @@ export function useResource(key, url, { ttl } = {}) {
   // without the key changing still hits the right endpoint.
   const urlRef = useRef(url);
   urlRef.current = url;
+  // Read at request time for the same reason as urlRef: persist is not a key.
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  // The last fetch time this mount showed, for fetchedAt below; the load's failure path clears it.
+  const seen = useRef({ key: null, at: null });
 
   const load = useCallback(() => {
     if (serialized == null) return Promise.resolve();
@@ -70,14 +92,26 @@ export function useResource(key, url, { ttl } = {}) {
     const stillCurrent = () => keyRef.current === requestKey && requestSeq.current === seq;
     setLoading(true);
     setError(null);
-    const shared = loadResource(requestKey, () => apiClient.get(urlRef.current).then((res) => res.data));
+    setErrorStatus(null);
+    const shared = loadResource(
+      requestKey,
+      () => apiClient.get(urlRef.current).then((res) => res.data),
+      { persist: persistRef.current }
+    );
     const promise = shared
       // data/error and loading settle in the same tick so a consumer sees one
       // render per outcome, not a trailing loading flip.
-      .then((next) => { if (stillCurrent()) { setData(next); setLoading(false); } })
+      .then((next) => { if (stillCurrent()) { setData(next); setLoading(false); deviceShown.current = false; } })
       .catch((err) => {
         if (stillCurrent()) {
           setError(readHttpFailure(err).message || err?.message || 'Request failed');
+          setErrorStatus(err?.response?.status ?? null);
+          // A copy is on screen only while its request is out: a failure leaves the page where a failed first load leaves it.
+          if (deviceShown.current) {
+            setData(null);
+            deviceShown.current = false;
+            seen.current = { key: null, at: null };
+          }
           setLoading(false);
         }
       });
@@ -91,18 +125,25 @@ export function useResource(key, url, { ttl } = {}) {
     // since then reached no subscription (the one below starts after this), so
     // the state catches up here.
     const entry = read(serialized);
-    setData(entry?.data ?? null);
+    setData(entry?.data ?? deviceRef.current.copy?.data ?? null);
+    deviceShown.current = entry?.data == null && deviceRef.current.copy != null;
     if (isFresh(entry, ttl)) {
       // A fresh entry answers the mount outright, and it supersedes a request
       // of this mount's still on the wire for this key.
       requestSeq.current += 1;
       setError(null);
+      setErrorStatus(null);
       setLoading(false);
       return;
     }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serialized]);
+
+  // Follows the option, not the mount: a route guard reused across sibling routes can gain persist without a new key.
+  useEffect(() => {
+    if (persist && serialized != null) persistKey(serialized);
+  }, [persist, serialized]);
 
   useEffect(() => {
     if (serialized == null) return undefined;
@@ -112,7 +153,9 @@ export function useResource(key, url, { ttl } = {}) {
         // bump the sequence so a response still on the wire cannot land after.
         requestSeq.current += 1;
         setData(event.data);
+        deviceShown.current = false;
         setError(null);
+        setErrorStatus(null);
         setLoading(false);
         return;
       }
@@ -141,12 +184,13 @@ export function useResource(key, url, { ttl } = {}) {
 
   // When the response this mount shows was fetched. The store has no time while a reload is in flight,
   // so the last known one for this key stands until the reload lands.
-  const seen = useRef({ key: null, at: null });
-  const live = serialized == null ? null : read(serialized)?.fetchedAt;
+  const entry = serialized == null ? undefined : read(serialized);
+  // A device copy on screen is as old as its save, until the request lands.
+  const live = entry?.fetchedAt ?? (deviceShown.current ? device?.savedAt : undefined);
   if (live != null) seen.current = { key: serialized, at: live };
   const fetchedAt = seen.current.key === serialized ? seen.current.at : null;
 
-  return { data, loading, error, refetch, fetchedAt };
+  return { data, loading, error, errorStatus, refetch, fetchedAt };
 }
 
 export default useResource;

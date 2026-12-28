@@ -2,6 +2,7 @@ import React from 'react';
 import { screen, within } from '@testing-library/react';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import { clearLeagueCache } from '../../hooks/useLeague';
+import { claimDevice, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import FantasyOnly from './FantasyOnly';
 import apiClient from '../../api/apiClient';
 
@@ -23,6 +24,9 @@ const renderGuarded = (league) => {
 beforeEach(() => {
   jest.clearAllMocks();
   clearLeagueCache();
+  releaseDevice();
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
 });
 
 test("a pick'em-only league gets the explanation and a way back, never the fantasy page", async () => {
@@ -108,4 +112,40 @@ test('without mainContentId, no skip-link id is attached (every other FantasyOnl
   await screen.findByText("This is a pick'em league. Drafts, rosters, and matchups are not part of it.");
   // eslint-disable-next-line testing-library/no-node-access
   expect(document.getElementById('draft-main-content')).toBeNull();
+});
+
+// --- persist (ADR 0074): a page that paints from the device passes it, so the guard reads the copy too. ---
+
+const renderPersisted = (props) => renderWithProviders(
+  <FantasyOnly {...props}>
+    <div>Fantasy page body</div>
+  </FantasyOnly>,
+  { route: '/league/7/lineup', path: '/league/:leagueId/lineup' }
+);
+
+test('without persist a league copy on the device does not stand in for the row: the guard waits', () => {
+  saveDeviceCopy(['league', '7'], { league: { id: 7, name: 'Sunday Ballers', pickem_only: false }, teams: [] });
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  renderPersisted({});
+
+  expect(screen.getByRole('status', { name: 'Loading league' })).toBeInTheDocument();
+  expect(screen.queryByText('Fantasy page body')).not.toBeInTheDocument();
+});
+
+test('with persist the league copy renders the wrapped page at once, with no loading status', () => {
+  saveDeviceCopy(['league', '7'], { league: { id: 7, name: 'Sunday Ballers', pickem_only: false }, teams: [] });
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  renderPersisted({ persist: true });
+
+  expect(screen.getByText('Fantasy page body')).toBeInTheDocument();
+  expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
+});
+
+test("with persist a pick'em-only copy shows the blocked view, not the page", () => {
+  saveDeviceCopy(['league', '7'], { league: { id: 7, name: 'Office Pool', pickem_only: true }, teams: [] });
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  renderPersisted({ persist: true });
+
+  expect(screen.getByText("This is a pick'em league. Drafts, rosters, and matchups are not part of it.")).toBeInTheDocument();
+  expect(screen.queryByText('Fantasy page body')).not.toBeInTheDocument();
 });

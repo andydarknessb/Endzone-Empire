@@ -256,7 +256,7 @@ function App() {
           <Route path="/league/:leagueId/waivers" element={<ProtectedRoute><FantasyOnly><WaiversPage /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/trades" element={<ProtectedRoute><FantasyOnly><TradeCenter /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/activity" element={<ProtectedRoute><TransactionLog /></ProtectedRoute>} />
-          <Route path="/league/:leagueId/power-rankings" element={<ProtectedRoute><FantasyOnly><PowerRankings /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/power-rankings" element={<ProtectedRoute><FantasyOnly persist><PowerRankings /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/history" element={<ProtectedRoute><LeagueHistoryPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/trophies" element={<ProtectedRoute><LeagueTrophiesPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/bracket" element={<ProtectedRoute><FantasyOnly><LeagueBracketPage /></FantasyOnly></ProtectedRoute>} />

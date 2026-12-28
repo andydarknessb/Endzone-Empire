@@ -1,16 +1,28 @@
-import { put, takeLatest } from 'redux-saga/effects';
+import { put, select, takeEvery, takeLatest } from 'redux-saga/effects';
 import apiClient, {
   clearToken,
+  currentSession,
   getToken,
   isSessionRefusal,
   isStaleSessionRefusal,
   refreshTokens,
 } from '../../api/apiClient';
+import { claimDevice, releaseDevice } from '../../lib/deviceCopy';
 import { dropSessionCaches } from '../../sessionCaches';
+
+// Every SET_USER (a restored session, a login, a registration) keeps the viewer for the next hard load's first paint (ADR 0074). A tab whose viewer is not the one the device names claims nothing.
+// Without the email: nothing painted before the session is restored reads it, so it does not stay on the device.
+export function keepViewer(action) {
+  if (!action.payload?.id) return;
+  const viewer = { ...action.payload };
+  delete viewer.email;
+  claimDevice(viewer);
+}
 
 // worker Saga: fired on "FETCH_USER" actions
 export function* fetchUser() {
   try {
+    const session = currentSession();
     // A hard load starts with no access token in memory. Restore the session
     // from the refresh cookie first: a bare GET would take a 401 and be sent
     // again after the interceptor's refresh, two /api/user requests per load.
@@ -26,7 +38,14 @@ export function* fetchUser() {
         if (isSessionRefusal(refreshError)) throw refreshError;
       }
     }
+    // A logout or a new login while this load was waiting: its answer is about a session no longer in place.
+    if (currentSession() !== session) return;
     const response = yield apiClient.get('/api/user');
+    if (currentSession() !== session) return;
+    // This load was painted as the viewer the device named, and the server says the session is someone else's:
+    // the device is out of step with the cookie, so it is released before this viewer claims it (ADR 0074).
+    const painted = yield select((store) => store.user?.id);
+    if (painted != null && painted !== response.data.id) releaseDevice();
     yield put({ type: 'SET_USER', payload: response.data });
   } catch (error) {
     if (isStaleSessionRefusal(error)) {
@@ -49,6 +68,7 @@ export function* fetchUser() {
 
 function* userSaga() {
   yield takeLatest('FETCH_USER', fetchUser);
+  yield takeEvery('SET_USER', keepViewer);
 }
 
 export default userSaga;

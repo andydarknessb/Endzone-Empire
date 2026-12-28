@@ -25,7 +25,7 @@ const path = require('path');
 
 const GATE_SCRIPT =
   '(function(){var d=document.documentElement,h=location.hash,s=false,m=null;' +
-  'try{s=localStorage.getItem("endzone_session_hint")==="1";m=localStorage.getItem("endzone_theme")}catch(e){}' +
+  'try{s=!!localStorage.getItem("endzone_session_hint");m=localStorage.getItem("endzone_theme")}catch(e){}' +
   'if(m!=="light"&&m!=="dark")m=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";' +
   'var show=!s&&location.pathname==="/"&&(h===""||h==="#/"||h==="#/home");' +
   'document.querySelectorAll("style[data-ee-prerender]").forEach(function(n){if(show&&n.getAttribute("data-ee-prerender")===m)n.media="all";else n.remove()});' +
