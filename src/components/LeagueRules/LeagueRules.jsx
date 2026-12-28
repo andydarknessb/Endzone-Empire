@@ -132,7 +132,7 @@ export default function LeagueRules() {
     setSearchParams(next, { replace: true });
   };
   // The scoring defaults wait for the league row: a pick'em-only league has no
-  // scoring rules, so the key stays null and nothing is requested rather than made and ignored.
+  // scoring rules, so the key stays null and nothing is requested.
   // (The dashboard reads the same useLeague entry, so the row is normally
   // already in hand when this page mounts and nothing is serialized.)
   const pickemOnly = isPickemOnly(league);
