@@ -634,4 +634,146 @@ describe('device copy', () => {
     expect(result.current.errorStatus).toBeNull();
     expect(result.current.data).toBe('found');
   });
+
+  test('F1: a persist mount with a device copy reports fromDevice true in its first render, while its request is out', () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const renders = [];
+    renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true });
+      renders.push(resource);
+      return resource;
+    });
+
+    expect(renders[0].data).toEqual({ name: 'copy' });
+    expect(renders[0].fromDevice).toBe(true);
+  });
+
+  test('F2: fromDevice changes with the data: no render pairs the answer with true or the copy with false', async () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    const inFlight = pending();
+    apiClient.get.mockReturnValue(inFlight.promise);
+    const renders = [];
+    renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true });
+      renders.push(resource);
+      return resource;
+    });
+    await act(async () => { inFlight.resolve({ data: { name: 'new' } }); });
+
+    expect(renders.some((render) => render.fromDevice)).toBe(true);
+    expect(renders.some((render) => render.data?.name === 'new' && render.fromDevice)).toBe(false);
+    expect(renders.some((render) => render.data?.name === 'copy' && !render.fromDevice)).toBe(false);
+    expect(renders.at(-1)).toMatchObject({ data: { name: 'new' }, fromDevice: false });
+  });
+
+  test('F3: a failed request takes the copy off the screen, and fromDevice goes false with it', async () => {
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.data).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+  });
+
+  test('F4: a mount that does not pass persist reports fromDevice false in every render, with a copy and its request pending', () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const renders = [];
+    renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL });
+      renders.push(resource);
+      return resource;
+    });
+
+    expect(renders.length).toBeGreaterThan(0);
+    expect(renders.every((render) => render.fromDevice === false)).toBe(true);
+  });
+
+  test('F5: after the answer lands, a refetch renders loading with fromDevice false, and no later render has it true', async () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockResolvedValueOnce({ data: { name: 'first' } });
+    const renders = [];
+    const { result } = renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true });
+      renders.push(resource);
+      return resource;
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const fromRefetch = renders.length;
+    apiClient.get.mockReturnValueOnce(new Promise(() => {}));
+    act(() => { result.current.refetch(); });
+    const reload = renders.slice(fromRefetch);
+
+    expect(reload.find((render) => render.loading)).toMatchObject({ loading: true, fromDevice: false });
+    expect(reload.some((render) => render.fromDevice)).toBe(false);
+  });
+
+  test('F6: a write-through while the copy is on screen shows the written data with fromDevice false', () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    expect(result.current.fromDevice).toBe(true);
+
+    const next = { name: 'next' };
+    act(() => { setResource(['thing', 1], next); });
+
+    expect(result.current.data).toEqual(next);
+    expect(result.current.fromDevice).toBe(false);
+  });
+
+  test('F7: a persist mount that moves from a key with a copy to one with none reports fromDevice false in its first commit on the new key', () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const commits = [];
+    const { rerender } = renderHook(
+      ({ id }) => {
+        const resource = useResource(['thing', id], `/api/thing/${id}`, { ttl: TTL, persist: true });
+        // Recorded on commit, as V8 does: a render that switches keys is redone before it commits.
+        useEffect(() => { commits.push({ id, ...resource }); });
+        return resource;
+      },
+      { initialProps: { id: 1 } }
+    );
+    expect(commits[0]).toMatchObject({ id: 1, fromDevice: true });
+
+    const toUncopied = commits.length;
+    rerender({ id: 2 });
+    expect(commits[toUncopied]).toMatchObject({ id: 2, data: null, fromDevice: false });
+  });
+
+  test('F8: a function in place of the url is the request: its response body is the data, a copy is saved, and refetch calls it again', async () => {
+    apiClient.get.mockResolvedValue({ data: { name: 'row' } });
+    const fetcher = () => apiClient.get('/api/thing', { params: { a: 1 } }).then((res) => res.data);
+    const { result } = renderHook(() => useResource(['thing', 1], fetcher, { persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    expect(apiClient.get).toHaveBeenCalledWith('/api/thing', { params: { a: 1 } });
+    expect(result.current.data).toEqual({ name: 'row' });
+    expect(readDeviceCopy(['thing', '1'])?.data).toEqual({ name: 'row' });
+
+    await act(async () => { await result.current.refetch(); });
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/thing', { params: { a: 1 } });
+  });
+
+  test('F9: the newest function is the one called: a re-render with a new function on the same key, then refetch, calls only the new one', async () => {
+    const first = jest.fn(() => Promise.resolve('one'));
+    const second = jest.fn(() => Promise.resolve('two'));
+    const { result, rerender } = renderHook(
+      ({ request }) => useResource(['thing', 1], request, { persist: true }),
+      { initialProps: { request: first } }
+    );
+    await waitFor(() => expect(result.current.data).toBe('one'));
+
+    rerender({ request: second });
+    await act(async () => { await result.current.refetch(); });
+
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toBe('two');
+  });
 });
