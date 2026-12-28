@@ -71,8 +71,8 @@ export default function LeagueBracketPage() {
     () => withLiveScores(read, [
       { week: currentWeek, matchups: live.matchups, listed },
       ...(keep ? [{ week: keep.week, matchups: keep.matchups, listed: true }] : []),
-    ]),
-    [read, live.matchups, currentWeek, listed, keep],
+    ], currentWeek, fromNetwork),
+    [read, live.matchups, currentWeek, listed, keep, fromNetwork],
   );
   const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek, comparable);
   // The bracket choice lives above the skeleton swap, so a League reload keeps the bracket on screen (#3470).
@@ -348,11 +348,13 @@ function stateOf(game, row, isCurrentWeek) {
 }
 
 // The games of each week in `weeks` (the League's current week, and a week a held bracket was read at, #3521) take their
-// scores and state from that week's Matchups (#3420, #3505), matched by Matchup id. Every other game keeps the scores the
-// bracket read returned, and so does a game the Matchups read holds no score for. Every game gets a state, with or without
-// a Matchup: a final game is final in any week. Until a week's Matchups are listed (a device copy counts, ADR 0074), a game
-// of it the bracket read does not have final is held (#3509): no score prints for it, and its link's name leaves out the points.
-function withLiveScores(bracket, weeks) {
+// scores and state from that week's Matchups (#3420, #3505), matched by Matchup id. A final game takes no Matchup row: its
+// figures are the bracket read's. Every other game keeps the scores the bracket read returned, and so does a game the
+// Matchups read holds no score for. Every game gets a state, with or without a Matchup: a final game is final in any week.
+// Until a week's Matchups are listed (a device copy counts, ADR 0074), a game of it the bracket read does not have final is
+// held (#3509): no score prints for it, and its link's name leaves out the points. A game in a round with no Matchups source
+// is held the same way when its week is after the League's current week, or the bracket on screen is a device copy (#3652).
+function withLiveScores(bracket, weeks, currentWeek, fromNetwork) {
   if (!bracket) return bracket;
   const byWeek = new Map(weeks.map((w) => [w.week, {
     listed: w.listed,
@@ -362,17 +364,19 @@ function withLiveScores(bracket, weeks) {
     ...section,
     rounds: section.rounds.map((round) => {
       const source = byWeek.get(round.week);
+      // With no current week (the League read failed) a sourceless round is held no more than it was before.
+      const unsourced = currentWeek != null && (round.week > currentWeek || !fromNetwork);
       return {
         ...round,
         games: round.games.map((game) => {
-          const row = source?.byId.get(String(game.matchupId));
+          const row = game.final ? undefined : source?.byId.get(String(game.matchupId));
           return {
             ...game,
             state: stateOf(game, row, source != null),
             kickoffAt: row?.firstKickoffAt ?? null,
             homeScore: liveFigure(row?.home.score, game.homeScore),
             awayScore: liveFigure(row?.away.score, game.awayScore),
-            held: source != null && !source.listed && !game.final,
+            held: !game.final && (source != null ? !source.listed : unsourced),
           };
         }),
       };
