@@ -10,6 +10,10 @@
  * exception: one consumer, not on that list, and every roster mutation
  * would be an invalidation site.
  *
+ * A read may also opt in to a device copy with `persist: true` (ADR 0074): its
+ * response is kept in localStorage for a refreshed page's first paint. A device
+ * copy is never fresh, so the request still goes out.
+ *
  * Not every entry is a response. The Lineup resource's pending moves sit under ['team-lineup-pending', leagueId]
  * (#3189): the Lineup resource writes them, nothing fetches them, and a session drop clears them with the rest.
  *
@@ -23,6 +27,8 @@
  * running startsWith over the joined string, and ['pickem-standings', 7] can
  * never sweep away league 70.
  */
+
+import { readDeviceCopy, removeDeviceCopies, removeDeviceCopy, saveDeviceCopy } from './deviceCopy';
 
 const SEPARATOR = '\u0000';
 
@@ -78,9 +84,20 @@ function notify(serialized, event) {
   Array.from(subscribers).forEach((listener) => listener(event));
 }
 
-/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight. */
+/**
+ * The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight.
+ * A key with no entry in memory falls back to its device copy: { data, promise: null, fetchedAt: null, deviceAt, persist: true },
+ * where deviceAt is when the copy was saved and persist marks the key as opted in.
+ */
 export function read(key) {
-  return entries.get(serializeKey(key));
+  const serialized = serializeKey(key);
+  const entry = entries.get(serialized);
+  if (entry) return entry;
+  const copy = readDeviceCopy(keyParts(key));
+  if (!copy) return undefined;
+  const fromDevice = { data: copy.data, promise: null, fetchedAt: null, deviceAt: copy.savedAt, persist: true };
+  entries.set(serialized, fromDevice);
+  return fromDevice;
 }
 
 /** An entry is fresh while it holds a settled response younger than the ttl. */
@@ -96,19 +113,21 @@ export function isFresh(entry, ttl) {
  * settles for the caller, even when the result is refused by the store: the
  * mount that asked gets its answer, the store just does not keep it.
  */
-export function load(key, fetcher) {
+export function load(key, fetcher, { persist = false } = {}) {
   const serialized = serializeKey(key);
-  const existing = entries.get(serialized);
+  const existing = read(serialized);
   if (existing?.promise) return existing.promise;
 
   const generation = generationOf(serialized);
   const promise = fetcher();
+  // Once a key is persisted it stays so: a reload from a caller that did not ask must not drop its copy.
+  const keep = persist || existing?.persist === true;
   // Keep whatever data was already there: a reload that no invalidation
   // preceded (a TTL expiry) serves the previous response to other mounts until
   // the new one lands. A reload that invalidate() started has nothing to keep,
   // because invalidate deletes the entry before it notifies; the mounts that
   // were already on screen hold their own copy either way.
-  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null });
+  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null, deviceAt: existing?.deviceAt, persist: keep });
   promise.then(
     (response) => {
       if (generationOf(serialized) !== generation) return;
@@ -122,13 +141,18 @@ export function load(key, fetcher) {
           return rows;
         }
       }, response);
-      entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
+      entries.set(serialized, { data, promise: null, fetchedAt: Date.now(), persist: keep });
+      if (keep) saveDeviceCopy(keyParts(serialized), data);
       // A mount holding the raw response would set it over the patched copy when its own load settles; the set event keeps its patched data.
       if (queued.length) notify(serialized, { type: 'set', data });
     },
-    () => {
+    (error) => {
       // Failures are never cached: the next mount must be free to try again.
-      if (generationOf(serialized) === generation) entries.delete(serialized);
+      if (generationOf(serialized) !== generation) return;
+      entries.delete(serialized);
+      // A 4xx refusal (say, a row the viewer may no longer see) ends the copy; a 5xx or a network failure keeps it.
+      const status = error?.response?.status;
+      if (status >= 400 && status < 500) removeDeviceCopy(keyParts(serialized));
     }
   );
   return promise;
@@ -137,11 +161,14 @@ export function load(key, fetcher) {
 /**
  * Write-through: stores `data` as a fresh response and pushes it to every
  * mount on that exact key, with no network. The generation bump is what stops
- * a request that started before the write from landing on top of it.
+ * a request that started before the write from landing on top of it. `persist`
+ * opts the key into a device copy; a key already persisted stays so.
  */
-export function setResource(key, data) {
+export function setResource(key, data, { persist } = {}) {
   const serialized = serializeKey(key);
-  entries.set(serialized, { data, promise: null, fetchedAt: Date.now() });
+  const keep = persist ?? read(serialized)?.persist ?? false;
+  entries.set(serialized, { data, promise: null, fetchedAt: Date.now(), persist: keep });
+  if (keep) saveDeviceCopy(keyParts(serialized), data);
   bumpGeneration(serialized);
   notify(serialized, { type: 'set', data });
 }
@@ -166,6 +193,7 @@ export function patchResource(key, transform, { queue = false } = {}) {
   if (entry.data === undefined) return;
   const data = transform(entry.data);
   entries.set(serialized, { ...entry, data });
+  if (entry.persist) saveDeviceCopy(keyParts(serialized), data);
   notify(serialized, { type: 'set', data });
 }
 
@@ -198,6 +226,8 @@ export function invalidate(keyPrefix, { reload = true } = {}) {
     entries.delete(serialized);
     bumpGeneration(serialized);
   });
+  // Copies outlive the page, so they go with the entries whether or not anyone reloads.
+  removeDeviceCopies(prefix);
   if (reload) matched.forEach((serialized) => notify(serialized, { type: 'invalidate' }));
 }
 

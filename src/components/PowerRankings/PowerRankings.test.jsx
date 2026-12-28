@@ -1,8 +1,10 @@
 import React from 'react';
-import { screen, within, fireEvent, act } from '@testing-library/react';
+import { screen, within, fireEvent, act, waitFor } from '@testing-library/react';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
+import { invalidate } from '../../lib/resourceCache';
+import { readDeviceCopy, saveDeviceCopy } from '../../lib/deviceCopy';
 import { recordsByTeamId } from '../../entities/standings';
 import PowerRankings from './PowerRankings';
 
@@ -22,6 +24,9 @@ const realRecordsByTeamId = jest.requireActual('../../entities/standings').recor
 
 let matchMediaMatches = false;
 beforeEach(() => {
+  // Each test starts with no cached response and no device copy from the one before.
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
   matchMediaMatches = false;
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: matchMediaMatches,
@@ -75,6 +80,18 @@ const powerRankingsResponse = (overrides = {}) => ({
   ...overrides,
 });
 
+const LEAGUE_BODY = { league: { id: 1, current_week: 5 }, teams: [], viewerTeamId: 1 };
+// The page reads three GETs: the league row, which this always answers, then the rankings
+// and the standings, which `reply` answers by URL.
+const routeGets = (reply) => apiClient.get.mockImplementation((url) => (
+  url === '/api/league/1' ? Promise.resolve({ data: LEAGUE_BODY }) : reply(url)
+));
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((res) => { resolve = res; });
+  return { promise, resolve };
+};
+
 afterEach(() => {
   jest.clearAllMocks();
 });
@@ -86,7 +103,7 @@ test('shows a loading skeleton before data arrives', () => {
 });
 
 test('renders the ranked table with win %, avg score, and odds columns', async () => {
-  apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+  routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
 
   renderScreen();
 
@@ -110,7 +127,7 @@ test('renders the ranked table with win %, avg score, and odds columns', async (
 });
 
 test('shows the computedAt caption and run count', async () => {
-  apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+  routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
 
   renderScreen();
 
@@ -124,7 +141,7 @@ test('shows the computedAt caption and run count', async () => {
 test('a season that was never simulated shows the computedAt caption without a run count', async () => {
   const response = powerRankingsResponse();
   response.data.runs = 0;
-  apiClient.get.mockResolvedValue({ data: response });
+  routeGets(() => Promise.resolve({ data: response }));
 
   renderScreen();
 
@@ -134,7 +151,7 @@ test('a season that was never simulated shows the computedAt caption without a r
 });
 
 test('shows an empty state when rankings have not been computed yet (404)', async () => {
-  apiClient.get.mockRejectedValue({ response: { status: 404 } });
+  routeGets(() => Promise.reject({ response: { status: 404 } }));
 
   renderScreen();
 
@@ -144,7 +161,7 @@ test('shows an empty state when rankings have not been computed yet (404)', asyn
 });
 
 test('shows a generic error alert on a non-404 failure', async () => {
-  apiClient.get.mockRejectedValue({ response: { data: { error: 'rankings unavailable' } } });
+  routeGets(() => Promise.reject({ response: { data: { error: 'rankings unavailable' } } }));
 
   renderScreen();
 
@@ -153,21 +170,21 @@ test('shows a generic error alert on a non-404 failure', async () => {
 
 describe('rank movement', () => {
   test('renders up movement with an up aria-label', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     const aliceRow = await screen.findByTestId('power-ranking-row-1');
     expect(within(aliceRow).getByLabelText('up 1')).toBeInTheDocument();
   });
 
   test('renders down movement with a down aria-label', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     const bobRow = await screen.findByTestId('power-ranking-row-2');
     expect(within(bobRow).getByLabelText('down 1')).toBeInTheDocument();
   });
 
   test('a team up 3 and a team down 2 each render an arrow and a signed number', async () => {
-    apiClient.get.mockResolvedValue({
+    routeGets(() => Promise.resolve({
       data: powerRankingsResponse({
         data: {
           rankings: [
@@ -176,7 +193,7 @@ describe('rank movement', () => {
           ],
         },
       }),
-    });
+    }));
     renderScreen();
     const upMove = within(await screen.findByTestId('power-ranking-row-1')).getByTestId('movement');
     const downMove = within(screen.getByTestId('power-ranking-row-2')).getByTestId('movement');
@@ -187,7 +204,7 @@ describe('rank movement', () => {
   });
 
   test('renders a muted dash for no change', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     const caraRow = await screen.findByTestId('power-ranking-row-3');
     expect(within(caraRow).getByLabelText('no change')).toBeInTheDocument();
@@ -195,7 +212,7 @@ describe('rank movement', () => {
   });
 
   test('renders a NEW chip when there is no prior week to compare against', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     const daveRow = await screen.findByTestId('power-ranking-row-4');
     expect(within(daveRow).getByTestId('movement-new')).toHaveTextContent('NEW');
@@ -203,7 +220,7 @@ describe('rank movement', () => {
 });
 
 test("highlights the viewer's own team row", async () => {
-  apiClient.get.mockResolvedValue({ data: powerRankingsResponse({ viewerTeamId: 2 }) });
+  routeGets(() => Promise.resolve({ data: powerRankingsResponse({ viewerTeamId: 2 }) }));
   renderScreen();
   const bobRow = await screen.findByTestId('power-ranking-row-2');
   expect(bobRow).toHaveAttribute('data-viewer-team', 'true');
@@ -227,7 +244,7 @@ const ruleOf = (el) => {
 
 describe('the viewer row paints its cells in the Play-blue inks', () => {
   const load = async (viewerTeamId) => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse({ viewerTeamId }) });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse({ viewerTeamId }) }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
   };
@@ -259,7 +276,7 @@ describe('the viewer row paints its cells in the Play-blue inks', () => {
 
 describe('sorting', () => {
   test('defaults to ascending rank order', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
     const rows = screen.getAllByTestId(/power-ranking-row-/);
@@ -272,7 +289,7 @@ describe('sorting', () => {
   });
 
   test('aria-sort marks only the active header and flips on a second click', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
     const header = (name) => screen.getByRole('columnheader', { name });
@@ -286,7 +303,7 @@ describe('sorting', () => {
   });
 
   test('clicking Win % sorts descending by win percentage', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
     fireEvent.click(screen.getByRole('button', { name: /Win %/i }));
@@ -309,7 +326,7 @@ describe('sorting', () => {
   });
 
   test('clicking Avg Score sorts descending by average score', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
     fireEvent.click(screen.getByRole('button', { name: /Avg Score/i }));
@@ -325,7 +342,7 @@ describe('sorting', () => {
 
 describe('highlight cards', () => {
   const mockBothEndpoints = () => {
-    apiClient.get.mockImplementation((url) =>
+    routeGets((url) =>
       url.includes('standings')
         ? Promise.resolve({ data: standingsResponse() })
         : Promise.resolve({ data: powerRankingsResponse() })
@@ -349,7 +366,7 @@ describe('highlight cards', () => {
   });
 
   test('omits highlight cards when no team has moved', async () => {
-    apiClient.get.mockResolvedValue({
+    routeGets(() => Promise.resolve({
       data: powerRankingsResponse({
         data: {
           rankings: [
@@ -358,7 +375,7 @@ describe('highlight cards', () => {
           ],
         },
       }),
-    });
+    }));
     renderScreen();
     await screen.findByTestId('power-ranking-row-1');
     expect(screen.queryByTestId('highlight-card-mover')).not.toBeInTheDocument();
@@ -367,7 +384,7 @@ describe('highlight cards', () => {
 });
 
 test('shows each team\'s real win-loss record fetched from the standings endpoint', async () => {
-  apiClient.get.mockImplementation((url) =>
+  routeGets((url) =>
     url.includes('standings')
       ? Promise.resolve({ data: standingsResponse() })
       : Promise.resolve({ data: powerRankingsResponse() })
@@ -375,11 +392,11 @@ test('shows each team\'s real win-loss record fetched from the standings endpoin
   renderScreen();
 
   const aliceRow = await screen.findByTestId('power-ranking-row-1');
-  expect(within(aliceRow).getByText('3-1')).toBeInTheDocument();
+  expect(await within(aliceRow).findByText('3-1')).toBeInTheDocument();
 });
 
 test('shows a tied team\'s record as three parts', async () => {
-  apiClient.get.mockImplementation((url) =>
+  routeGets((url) =>
     url.includes('standings')
       ? Promise.resolve({
         data: {
@@ -392,7 +409,7 @@ test('shows a tied team\'s record as three parts', async () => {
   renderScreen();
 
   const aliceRow = await screen.findByTestId('power-ranking-row-1');
-  expect(within(aliceRow).getByText('2-1-1')).toBeInTheDocument();
+  expect(await within(aliceRow).findByText('2-1-1')).toBeInTheDocument();
 });
 
 // #1044/#1054 red-tell: the standings entity is the ONE place the Record
@@ -404,7 +421,7 @@ test('shows a tied team\'s record as three parts', async () => {
 // entirely, and print "3-1" here, since Alice's raw counts are still
 // wins:3/losses:1/ties:0).
 test('reads each Record straight from the standings entity rather than recomputing it', async () => {
-  apiClient.get.mockImplementation((url) =>
+  routeGets((url) =>
     url.includes('standings')
       ? Promise.resolve({ data: standingsResponse() })
       : Promise.resolve({ data: powerRankingsResponse() })
@@ -423,7 +440,7 @@ test('reads each Record straight from the standings entity rather than recomputi
 });
 
 test('updates a mounted ranking immediately when Profile Settings publishes a team change', async () => {
-  apiClient.get.mockImplementation((url) =>
+  routeGets((url) =>
     url.includes('standings')
       ? Promise.resolve({ data: standingsResponse() })
       : Promise.resolve({ data: powerRankingsResponse() })
@@ -459,7 +476,7 @@ describe('mobile layout', () => {
   });
 
   test('renders card rows instead of the table below the sm breakpoint', async () => {
-    apiClient.get.mockResolvedValue({ data: powerRankingsResponse() });
+    routeGets(() => Promise.resolve({ data: powerRankingsResponse() }));
     renderScreen();
     const aliceRow = await screen.findByTestId('power-ranking-row-1');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -469,5 +486,109 @@ describe('mobile layout', () => {
     expect(within(aliceRow).getByText(/Avg 121.3/)).toBeInTheDocument();
     expect(within(aliceRow).getByText('Playoff')).toBeInTheDocument();
     expect(within(aliceRow).getByText('Title')).toBeInTheDocument();
+  });
+});
+
+describe('first paint from the device copy', () => {
+  test('paints the device copies before any response arrives', () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
+    saveDeviceCopy(['power-rankings', '1'], powerRankingsResponse());
+    saveDeviceCopy(['standings', '1', '5'], standingsResponse());
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderScreen();
+
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('power-ranking-row-1')).getByText("Alice's Team")).toBeInTheDocument();
+    expect(within(screen.getByTestId('power-ranking-row-4')).getByText("Dave's Team")).toBeInTheDocument();
+    expect(within(screen.getByTestId('power-ranking-row-1')).getByText('3-1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('power-ranking-row-4')).getByText('0-4')).toBeInTheDocument();
+  });
+
+  test('a response that lands on a device copy replaces it in place, without a remount', async () => {
+    const copy = powerRankingsResponse();
+    copy.data.rankings[0].name = 'Old Name';
+    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
+    saveDeviceCopy(['power-rankings', '1'], copy);
+    const rankings = deferred();
+    routeGets((url) => (url.endsWith('/power-rankings') ? rankings.promise : new Promise(() => {})));
+
+    renderScreen();
+    const row = screen.getByTestId('power-ranking-row-1');
+    expect(within(row).getByText('Old Name')).toBeInTheDocument();
+
+    const fresh = powerRankingsResponse();
+    fresh.data.rankings[0].name = 'New Name';
+    await act(async () => { rankings.resolve({ data: fresh }); });
+
+    expect(within(row).getByText('New Name')).toBeInTheDocument();
+    expect(screen.getByTestId('power-ranking-row-1')).toBe(row);
+    expect(screen.queryByText('Old Name')).not.toBeInTheDocument();
+  });
+
+  test('a 404 replaces the device copy with the empty state and drops the copy', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
+    saveDeviceCopy(['power-rankings', '1'], powerRankingsResponse());
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.reject({ response: { status: 404, data: {} } })
+      : new Promise(() => {})));
+
+    renderScreen();
+
+    expect(await screen.findByTestId('power-rankings-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('power-ranking-row-1')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['power-rankings', '1'])).toBeUndefined();
+  });
+
+  test('a non-404 failure with no device copy shows the error panel, not the empty state', async () => {
+    routeGets(() => Promise.reject({ response: { status: 500, data: { error: 'boom' } } }));
+
+    renderScreen();
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryByTestId('power-rankings-empty')).not.toBeInTheDocument();
+  });
+
+  test('the rankings and the standings are requested side by side once the league row is in', async () => {
+    const rankings = deferred();
+    const standings = deferred();
+    routeGets((url) => (url.endsWith('/power-rankings') ? rankings.promise : standings.promise));
+
+    renderScreen();
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/scoring/league/1/standings'));
+    expect(apiClient.get).toHaveBeenCalledWith('/api/scoring/league/1/power-rankings');
+  });
+
+  test('a team profile change patches the device copy of the rankings too', async () => {
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.resolve({ data: powerRankingsResponse() })
+      : Promise.resolve({ data: standingsResponse() })));
+    renderScreen();
+    const aliceRow = await screen.findByTestId('power-ranking-row-1');
+
+    act(() => publishTeamProfileUpdate({
+      leagueId: 1,
+      teamId: 1,
+      name: 'Bandits',
+      avatarUrl: 'https://cdn.example/bandits.png',
+      avatarStaticUrl: null,
+    }));
+
+    expect(within(aliceRow).getByText('Bandits')).toBeInTheDocument();
+    expect(readDeviceCopy(['power-rankings', '1']).data.data.rankings[0].name).toBe('Bandits');
+  });
+
+  test('a first visit leaves device copies of the league, the rankings and the standings', async () => {
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.resolve({ data: powerRankingsResponse() })
+      : Promise.resolve({ data: standingsResponse() })));
+
+    renderScreen();
+
+    await screen.findByTestId('power-ranking-row-1');
+    await waitFor(() => expect(readDeviceCopy(['standings', '1', '5'])).toBeDefined());
+    expect(readDeviceCopy(['league', '1'])).toBeDefined();
+    expect(readDeviceCopy(['power-rankings', '1'])).toBeDefined();
   });
 });

@@ -8,6 +8,7 @@ import {
   setResource,
   subscribe,
 } from './resourceCache';
+import { readDeviceCopy, saveDeviceCopy } from './deviceCopy';
 
 const deferred = () => {
   let resolve;
@@ -350,4 +351,120 @@ test('a queued patch dies with a rejected request, and the next load stores the 
 
   await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]));
   expect(read(['k', 1]).data).toEqual([{ id: 1, v: 'a' }]);
+});
+
+// --- device copy (ADR 0074): a persisted read's response survives a page reload ---
+
+// A page reload: a fresh store over the same localStorage.
+const reloadPage = () => {
+  jest.resetModules();
+  return require('./resourceCache');
+};
+
+describe('device copy', () => {
+  beforeEach(() => localStorage.clear());
+
+  test('a load that asks for persist saves its response, and a plain load saves nothing', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [1] });
+
+    await load(['plain', 1], () => Promise.resolve({ rows: [1] }));
+    expect(readDeviceCopy(['plain', '1'])).toBeUndefined();
+  });
+
+  test('after a reload a persisted key reads as its copy, with no fetch time, so it is never fresh', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+
+    const page = reloadPage();
+    const entry = page.read(['k', 1]);
+
+    expect(entry.data).toEqual({ rows: [1] });
+    expect(entry.fetchedAt).toBeNull();
+    expect(typeof entry.deviceAt).toBe('number');
+    expect(page.isFresh(entry, 60000)).toBe(false);
+  });
+
+  test('after a reload a load keeps the copy on screen while pending, then stores and saves the response', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+
+    const page = reloadPage();
+    const pending = deferred();
+    const promise = page.load(['k', 1], () => pending.promise);
+    expect(page.read(['k', 1]).data).toEqual({ rows: [1] });
+
+    pending.resolve({ rows: [2] });
+    await promise;
+    expect(page.read(['k', 1]).data).toEqual({ rows: [2] });
+    expect(typeof page.read(['k', 1]).fetchedAt).toBe('number');
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [2] });
+  });
+
+  test('invalidate removes the copies it covers, and with no prefix every copy, with or without reload', async () => {
+    await load(['k', 1], () => Promise.resolve('one'), { persist: true });
+    await load(['k', 2], () => Promise.resolve('two'), { persist: true });
+
+    invalidate(['k', 1]);
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+    expect(readDeviceCopy(['k', '2']).data).toBe('two');
+
+    invalidate();
+    expect(readDeviceCopy(['k', '2'])).toBeUndefined();
+
+    await load(['k', 3], () => Promise.resolve('three'), { persist: true });
+    invalidate(undefined, { reload: false });
+    expect(readDeviceCopy(['k', '3'])).toBeUndefined();
+  });
+
+  test('a persisted load still in flight when its key is invalidated saves no copy', async () => {
+    const pending = deferred();
+    const promise = load(['k', 1], () => pending.promise, { persist: true });
+
+    invalidate(['k', 1]);
+    pending.resolve({ rows: [1] });
+    await promise;
+
+    expect(readDeviceCopy(['k', '1'])).toBeUndefined();
+  });
+
+  test('a reload refused with a 4xx drops the copy; a 5xx or a network failure keeps it', async () => {
+    const copyAfterReloadFailing = async (failure) => {
+      saveDeviceCopy(['k', '1'], { rows: [1] });
+      const promise = reloadPage().load(['k', 1], () => Promise.reject(failure));
+      await expect(promise).rejects.toBe(failure);
+      return readDeviceCopy(['k', '1'])?.data;
+    };
+
+    expect(await copyAfterReloadFailing({ response: { status: 403 } })).toBeUndefined();
+    expect(await copyAfterReloadFailing({ response: { status: 503 } })).toEqual({ rows: [1] });
+    expect(await copyAfterReloadFailing(new Error('Network Error'))).toEqual({ rows: [1] });
+  });
+
+  test('setResource updates the copy of a persisted key, saves a copy only for a key asked to persist, and reaches a key found only on the device', async () => {
+    await load(['k', 1], () => Promise.resolve({ rows: [1] }), { persist: true });
+    setResource(['k', 1], { rows: [2] });
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [2] });
+
+    setResource(['v'], { id: 1 }, { persist: true });
+    expect(readDeviceCopy(['v']).data).toEqual({ id: 1 });
+
+    setResource(['plain'], { x: 1 });
+    expect(readDeviceCopy(['plain'])).toBeUndefined();
+
+    reloadPage().setResource(['k', 1], { rows: [9] });
+    expect(readDeviceCopy(['k', '1']).data).toEqual({ rows: [9] });
+  });
+
+  test('patchResource updates the copy of a settled persisted key, and a patch queued during a persisted load lands in the copy', async () => {
+    await load(['k', 1], () => Promise.resolve([{ id: 1, v: 'a' }]), { persist: true });
+    patchResource(['k', 1], setV('b'));
+    expect(readDeviceCopy(['k', '1']).data).toEqual([{ id: 1, v: 'b' }]);
+
+    const pending = deferred();
+    const promise = load(['k', 1], () => pending.promise, { persist: true });
+    patchResource(['k', 1], setV('x'), { queue: true });
+    pending.resolve([{ id: 1, v: 'a' }]);
+    await promise;
+
+    expect(readDeviceCopy(['k', '1']).data).toEqual([{ id: 1, v: 'x' }]);
+  });
 });

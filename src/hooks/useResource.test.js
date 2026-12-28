@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
+import { readDeviceCopy, saveDeviceCopy } from '../lib/deviceCopy';
 import { invalidate, read, setResource } from '../lib/resourceCache';
 import { useResource } from './useResource';
 
@@ -439,4 +440,99 @@ test('a fresh entry clears an error left over from the key the mount has left', 
   expect(result.current.error).toBeNull();
   expect(result.current.data).toBe('cached two');
   expect(result.current.loading).toBe(false);
+});
+
+// --- device copy (ADR 0074): the first paint of a refreshed page ---
+
+describe('device copy', () => {
+  beforeEach(() => localStorage.clear());
+
+  test('H1: a copy saved for the key is on screen in the first render while the request goes out', () => {
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const renders = [];
+    renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true });
+      renders.push(resource);
+      return resource;
+    });
+
+    expect(renders[0].data).toEqual({ name: 'copy' });
+    expect(renders[0].loading).toBe(true);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('H2: while the copy is on screen fetchedAt is when it was saved, and once the request lands it is the request time', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    const inFlight = pending();
+    apiClient.get.mockReturnValue(inFlight.promise);
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+
+    expect(result.current.fetchedAt).toBe(1000);
+
+    clock.mockReturnValue(5000);
+    await act(async () => { inFlight.resolve({ data: { name: 'new' } }); });
+
+    expect(result.current.data).toEqual({ name: 'new' });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.fetchedAt).toBe(5000);
+  });
+
+  test('H3: a copy is never fresh, so a mount with a ttl still sends the request', () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    clock.mockReturnValue(2000);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    expect(result.current.loading).toBe(true);
+  });
+
+  test('H4: a persisted read saves its response as the device copy, and a plain read saves none', async () => {
+    apiClient.get.mockResolvedValue({ data: 'row' });
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(readDeviceCopy(['thing', '1']).data).toBe('row');
+
+    const { result: plain } = renderThing(2);
+    await waitFor(() => expect(plain.current.loading).toBe(false));
+    expect(localStorage.length).toBe(1);
+  });
+
+  test('H5: a 4xx refusal reports its status and drops the copy; a network failure keeps the copy and reports no status', async () => {
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
+    const { result: refused, unmount } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(refused.current.loading).toBe(false));
+
+    expect(refused.current.errorStatus).toBe(404);
+    expect(refused.current.error.length).toBeGreaterThan(0);
+    expect(readDeviceCopy(['thing', '1'])).toBeUndefined();
+    unmount();
+
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce(new Error('Network Error'));
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.errorStatus).toBeNull();
+    expect(result.current.data).toBe('copy');
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('copy');
+  });
+
+  test('H6: a retry that succeeds clears the status a refusal left behind', async () => {
+    apiClient.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
+    const { result } = renderThing(1);
+    await waitFor(() => expect(result.current.errorStatus).toBe(404));
+
+    apiClient.get.mockResolvedValue({ data: 'found' });
+    await act(async () => { await result.current.refetch(); });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorStatus).toBeNull();
+    expect(result.current.data).toBe('found');
+  });
 });

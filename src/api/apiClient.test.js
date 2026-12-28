@@ -10,7 +10,7 @@ import apiClient, {
   setToken,
   startSession,
 } from './apiClient';
-import { hasSessionHint } from '../lib/sessionHint';
+import { hasSessionHint, setSessionHint } from '../lib/sessionHint';
 
 describe('in-memory access token', () => {
   afterEach(clearToken);
@@ -404,5 +404,99 @@ describe('cookie-backed refresh', () => {
 
     await Promise.all([apiClient.get('/api/a'), apiClient.get('/api/b')]);
     expect(axiosMock.history.post).toHaveLength(1);
+  });
+});
+
+describe('a request sent before a hinted session is restored (ADR 0074)', () => {
+  let apiMock;
+  let axiosMock;
+
+  beforeEach(() => {
+    apiMock = new MockAdapter(apiClient);
+    axiosMock = new MockAdapter(axios);
+    clearToken();
+  });
+
+  afterEach(() => {
+    apiMock.restore();
+    axiosMock.restore();
+    clearToken();
+  });
+
+  test('A1 with the session hint and no token, the refresh goes first and the GET goes out once with its token', async () => {
+    setSessionHint(true);
+    let postsSeenByGet;
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(200, { token: 'fresh-jwt', user: { id: 1 } });
+    apiMock.onGet('/api/league/7').reply((config) => {
+      postsSeenByGet = axiosMock.history.post.length;
+      return config.headers.Authorization === 'Bearer fresh-jwt' ? [200, { ok: true }] : [401];
+    });
+
+    await expect(apiClient.get('/api/league/7')).resolves.toMatchObject({ data: { ok: true } });
+
+    expect(postsSeenByGet).toBe(1);
+    expect(apiMock.history.get).toHaveLength(1);
+    expect(apiMock.history.get[0].headers.Authorization).toBe('Bearer fresh-jwt');
+  });
+
+  test('A2 three requests started in the same tick share one refresh and each goes out once with the token', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(200, { token: 'fresh-jwt', user: { id: 1 } });
+    apiMock.onGet('/api/a').reply(200, {}).onGet('/api/b').reply(200, {}).onGet('/api/c').reply(200, {});
+
+    await Promise.all([apiClient.get('/api/a'), apiClient.get('/api/b'), apiClient.get('/api/c')]);
+
+    expect(axiosMock.history.post).toHaveLength(1);
+    expect(apiMock.history.get).toHaveLength(3);
+    apiMock.history.get.forEach((request) => expect(request.headers.Authorization).toBe('Bearer fresh-jwt'));
+  });
+
+  // The refresh never answers: an anonymous GET that waited for it would hang and fail this test.
+  test('A3 an anonymous visitor (no hint, no token) sends the GET at once, bare, and makes no refresh', async () => {
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(() => new Promise(() => {}));
+    apiMock.onGet('/api/league/7').reply(200, {});
+
+    await apiClient.get('/api/league/7');
+
+    expect(axiosMock.history.post).toHaveLength(0);
+    expect(apiMock.history.get[0].headers.Authorization).toBeUndefined();
+  });
+
+  test('A4 with a token already set, the GET carries it and no refresh is made', async () => {
+    setToken('t');
+    apiMock.onGet('/api/league/7').reply(200, {});
+
+    await apiClient.get('/api/league/7');
+
+    expect(axiosMock.history.post).toHaveLength(0);
+    expect(apiMock.history.get[0].headers.Authorization).toBe('Bearer t');
+  });
+
+  test('A5 an /api/auth/ request is sent at once, with no refresh before it, even with the hint and no token', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(200, { token: 'fresh-jwt', user: { id: 1 } });
+    apiMock.onPost('/api/auth/login').reply(200, {});
+
+    await apiClient.post('/api/auth/login', {});
+
+    expect(axiosMock.history.post).toHaveLength(0);
+    expect(apiMock.history.post).toHaveLength(1);
+  });
+
+  // The GET waits for one refresh, which the server refuses (401 twice, the 75 ms retry included); the GET then goes
+  // out bare and takes its own 401. The 401 starts a second refresh, refused the same way: 4 refresh POSTs observed
+  // for one dead session (2 from the wait, 2 from the 401). Finite: the response interceptor does not retry again.
+  test('A6 a refused refresh sends the GET bare, returns its own 401, and stops after a finite number of refresh POSTs', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(401);
+    apiMock.onGet('/api/league/7').reply(401);
+
+    await expect(apiClient.get('/api/league/7')).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(apiMock.history.get).toHaveLength(1);
+    expect(apiMock.history.get[0].headers.Authorization).toBeUndefined();
+    expect(axiosMock.history.post).toHaveLength(4);
+    expect(getToken()).toBeNull();
+    expect(hasSessionHint()).toBe(false);
   });
 });

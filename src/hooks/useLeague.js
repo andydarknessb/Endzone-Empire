@@ -33,7 +33,8 @@ export function clearLeagueCache(leagueId) {
  */
 export function useLeague(leagueId) {
   const key = leagueId != null ? keyFor(leagueId) : null;
-  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS });
+  // Kept on the device for a refreshed page's first paint (ADR 0074).
+  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist: true });
 
   // The row this mount is showing, for the write-through below to merge into.
   // A ref rather than a dependency, so updateLeague keeps one identity across

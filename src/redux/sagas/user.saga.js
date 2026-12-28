@@ -1,4 +1,4 @@
-import { put, takeLatest } from 'redux-saga/effects';
+import { put, takeEvery, takeLatest } from 'redux-saga/effects';
 import apiClient, {
   clearToken,
   getToken,
@@ -6,7 +6,17 @@ import apiClient, {
   isStaleSessionRefusal,
   refreshTokens,
 } from '../../api/apiClient';
+import { setResource } from '../../lib/resourceCache';
 import { dropSessionCaches } from '../../sessionCaches';
+
+// Every SET_USER (a restored session, a login, a registration) keeps the viewer for the next hard load's first paint (ADR 0074).
+// Without the email: nothing painted before the session is restored reads it, so it does not stay on the device.
+export function keepViewer(action) {
+  if (!action.payload?.id) return;
+  const viewer = { ...action.payload };
+  delete viewer.email;
+  setResource(['viewer'], viewer, { persist: true });
+}
 
 // worker Saga: fired on "FETCH_USER" actions
 export function* fetchUser() {
@@ -49,6 +59,7 @@ export function* fetchUser() {
 
 function* userSaga() {
   yield takeLatest('FETCH_USER', fetchUser);
+  yield takeEvery('SET_USER', keepViewer);
 }
 
 export default userSaga;

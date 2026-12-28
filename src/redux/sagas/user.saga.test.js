@@ -2,10 +2,11 @@ import { put } from 'redux-saga/effects';
 import { runSaga } from 'redux-saga';
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
-import userSaga, { fetchUser } from './user.saga';
+import userSaga, { fetchUser, keepViewer } from './user.saga';
 import { renderHook } from '@testing-library/react';
 import { useLeague } from '../../hooks/useLeague';
-import { setResource } from '../../lib/resourceCache';
+import { invalidate, setResource } from '../../lib/resourceCache';
+import { readDeviceCopy } from '../../lib/deviceCopy';
 import apiClient, { setToken, getToken, clearToken } from '../../api/apiClient';
 import { hasSessionHint, setSessionHint } from '../../lib/sessionHint';
 
@@ -30,6 +31,7 @@ describe('userSaga (watcher)', () => {
     const gen = userSaga();
     const first = gen.next();
     expect(first.value.payload.args).toEqual(['FETCH_USER', fetchUser]);
+    expect(gen.next().value.payload.args).toEqual(['SET_USER', keepViewer]);
     expect(gen.next().done).toBe(true);
   });
 });
@@ -251,4 +253,51 @@ test('a 401 on FETCH_USER (expired or invalid token) also drops the session cach
   // (axios-mock-adapter 404s unmatched routes). Unmount before that
   // rejection lands, or its setError/setLoading outlives the test.
   unmount();
+});
+
+describe('keepViewer (ADR 0074)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    invalidate(undefined, { reload: false });
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    invalidate(undefined, { reload: false });
+  });
+
+  test('S1 SET_USER keeps the viewer on the device, without the email', () => {
+    keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada', email: 'a@b.c' } });
+
+    expect(readDeviceCopy(['viewer']).data).toEqual({ id: 7, username: 'ada' });
+    expect(localStorage.length).toBeGreaterThan(0);
+    for (let i = 0; i < localStorage.length; i += 1) {
+      expect(localStorage.getItem(localStorage.key(i))).not.toContain('a@b.c');
+    }
+  });
+
+  test('S2 a SET_USER payload with no id keeps nothing', () => {
+    keepViewer({ type: 'SET_USER', payload: { username: 'ada' } });
+
+    expect(readDeviceCopy(['viewer'])).toBeUndefined();
+  });
+
+  // The real dropSessionCaches (not mocked in this file) removes the viewer copy when a refused session ends.
+  test('S4 a refused session drops the kept viewer device copy', async () => {
+    keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada' } });
+    expect(readDeviceCopy(['viewer'])).toBeDefined();
+    const authMock = new MockAdapter(axios);
+    try {
+      clearToken();
+      authMock.onPost('/api/auth/refresh?optional=1').reply(401);
+      const dispatched = [];
+
+      await runSaga({ dispatch: (a) => dispatched.push(a) }, fetchUser).toPromise();
+
+      expect(dispatched).toEqual([{ type: 'UNSET_USER' }]);
+    } finally {
+      authMock.restore();
+    }
+    expect(readDeviceCopy(['viewer'])).toBeUndefined();
+  });
 });

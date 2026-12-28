@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
+import { readDeviceCopy } from '../lib/deviceCopy';
 import { invalidate } from '../lib/resourceCache';
 import { clearStandingsCache, useStandings } from './useStandings';
 
@@ -108,4 +109,12 @@ test('clearStandingsCache(id) drops every week of that league and leaves other l
   const { result: otherLeague } = renderHook(() => useStandings(8, 3));
   expect(otherLeague.current.loading).toBe(false);
   expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
+test('a successful read is kept on the device for the next page load', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result } = renderHook(() => useStandings(7, 16));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['standings', '7', '16']).data).toEqual(standingsResponse().data);
 });

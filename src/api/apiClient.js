@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { apiUrl, getApiOrigin } from './origins';
-import { setSessionHint } from '../lib/sessionHint';
+import { hasSessionHint, setSessionHint } from '../lib/sessionHint';
 
 let accessToken = null;
 
@@ -43,7 +43,17 @@ const apiClient = axios.create({
   withCredentials: true,
 });
 
-apiClient.interceptors.request.use((config) => {
+apiClient.interceptors.request.use(async (config) => {
+  // A hinted hard load paints from the device copy before the session is restored (ADR 0074). A request sent
+  // then waits for the one shared refresh, so it goes out once with its token instead of taking a 401 and being
+  // sent again. A refresh that fails lets the request go out bare, as it did before this wait existed.
+  if (!getToken() && hasSessionHint() && !String(config.url).includes('/api/auth/')) {
+    try {
+      await refreshTokens();
+    } catch (_error) {
+      // The server's answer to the bare request stands.
+    }
+  }
   const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   // The session this request was sent under: a 401 answered after a logout is not refreshed.

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
+import { readDeviceCopy } from '../lib/deviceCopy';
 import { invalidate } from '../lib/resourceCache';
 import { clearLeagueCache, useLeague } from './useLeague';
 
@@ -252,4 +253,12 @@ test('updateTeams is a no-op before a league is on screen: the load in flight br
 
   expect(result.current.teams).toEqual([]);
   expect(result.current.loading).toBe(true); // still waiting, not answered by a write
+});
+
+test('a successful read is kept on the device for the next page load', async () => {
+  apiClient.get.mockResolvedValue(leagueResponse());
+  const { result } = renderHook(() => useLeague(7));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['league', '7']).data).toEqual(leagueResponse().data);
 });

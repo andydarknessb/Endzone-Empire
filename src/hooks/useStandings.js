@@ -65,7 +65,8 @@ export function clearStandingsCache(leagueId) {
  */
 export function useStandings(leagueId, week) {
   const key = leagueId != null ? keyFor(leagueId, week) : null;
-  return useResource(key, urlFor(leagueId), { ttl: TTL_MS });
+  // Kept on the device for a refreshed page's first paint (ADR 0074).
+  return useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist: true });
 }
 
 export default useStandings;
