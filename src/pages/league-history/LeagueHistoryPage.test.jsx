@@ -700,6 +700,8 @@ test('a 500 while a device copy is on screen shows the error alone and keeps the
   apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
 
   renderHistory();
+  // The copy is on screen before the rejection lands: a page that stops opting in fails here.
+  expect(screen.getByTestId('season-panel-2026')).toBeInTheDocument();
 
   expect(await screen.findByTestId('league-history-error')).toHaveTextContent('boom');
   expect(screen.queryByTestId('season-panel-2026')).not.toBeInTheDocument();
@@ -711,6 +713,7 @@ test('a 403 while a device copy is on screen removes the copy', async () => {
   apiClient.get.mockRejectedValue({ response: { status: 403, data: { error: 'no access' } } });
 
   renderHistory();
+  expect(screen.getByTestId('season-panel-2026')).toBeInTheDocument();
 
   expect(await screen.findByTestId('league-history-error')).toHaveTextContent('no access');
   expect(readDeviceCopy(HISTORY_COPY_KEY)).toBeUndefined();
