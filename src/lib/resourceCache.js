@@ -7,9 +7,8 @@
  * ADR 0059's list of read-only, viewer-safe GETs AND more than one
  * mount reads it in a typical navigation, or by the ADR 0074 rule below.
  * Everything else stays a plain fetch
- * in the component that needs it. The transaction log is the deliberate
- * exception: one consumer, not on that list, and every roster mutation
- * would be an invalidation site.
+ * in the component that needs it. The transaction log's feed is admitted by
+ * the ADR 0074 rule: it sets no TTL, so the store never serves it without a request.
  *
  * ADR 0074 adds a second way in: a read a page needs for its first paint may be read with `persist: true`, whether or
  * not a second mount reads it. Its response is kept on the device (lib/deviceCopy.js) and the next page load's mount

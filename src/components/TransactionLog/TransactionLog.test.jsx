@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import TransactionLog from './TransactionLog';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { invalidate } from '../../lib/resourceCache';
-import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 
 // Records the Decision card's props while rendering the real card (a plain
 // function, so restoreAllMocks in afterEach cannot blank it).
@@ -545,7 +545,7 @@ describe('first paint from the device copy', () => {
   const addRow = (name) => txn({ id: 1, type: 'add', team_name: "Bob's Team", player_name: name, detail: { playerId: 1 } });
 
   beforeEach(() => {
-    releaseDevice();
+    startDeviceSession();
     invalidate(undefined, { reload: false });
     window.localStorage.clear();
     claimDevice({ id: 1 });
@@ -608,6 +608,21 @@ describe('first paint from the device copy', () => {
     expect(readDeviceCopy(['league-transactions', '1'])).toBeUndefined();
   });
 
+  test('a return visit whose feed fails shows the error alone, not the rows the store still holds', async () => {
+    routeReads(Promise.resolve({ data: LEAGUE_ROW }), Promise.resolve({ data: [txn({ id: 1 })] }));
+    const view = renderScreen();
+    await screen.findByTestId('txn-1');
+    view.unmount();
+
+    const feed = deferred();
+    routeReads(Promise.resolve({ data: LEAGUE_ROW }), feed.promise);
+    renderScreen();
+    await act(async () => { feed.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryByTestId('txn-1')).not.toBeInTheDocument();
+  });
+
   test('a first visit with no copies leaves device copies of the league row and the feed', async () => {
     routeReads(Promise.resolve({ data: LEAGUE_ROW }), Promise.resolve({ data: [txn({ id: 1 })] }));
     renderScreen();
@@ -626,14 +641,14 @@ describe('first paint from the device copy', () => {
     renderScreen();
     await screen.findByTestId('txn-1');
 
+    // The league row lands first: the feed is still out, so the name stays plain text.
+    await act(async () => { league.resolve({ data: LEAGUE_ROW }); });
+    expect(screen.queryByRole('button', { name: 'Justin Jefferson' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('Justin Jefferson'));
     expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument();
     expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/players/'));
 
-    await act(async () => {
-      league.resolve({ data: LEAGUE_ROW });
-      feed.resolve({ data: [addRow('Justin Jefferson')] });
-    });
+    await act(async () => { feed.resolve({ data: [addRow('Justin Jefferson')] }); });
     await userEvent.click(screen.getByRole('button', { name: 'Justin Jefferson' }));
 
     expect(await screen.findByTestId('decision-card')).toBeInTheDocument();

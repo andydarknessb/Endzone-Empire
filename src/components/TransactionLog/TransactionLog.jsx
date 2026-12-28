@@ -87,7 +87,8 @@ function renderSegments(segments, onOpenPlayer) {
         }}
       />
     ) : (
-      <Box component="span" sx={{ color: 'var(--ps-ink)', fontWeight: 600 }}>{seg.name}</Box>
+      // The link's 44px box, so the rows do not grow when the reads land.
+      <Box component="span" sx={{ color: 'var(--ps-ink)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{seg.name}</Box>
     )}
     {seg.position && <Box component="span" sx={{ ml: '6px' }}><PosTag position={seg.position} /></Box>}
     </React.Fragment>
@@ -253,6 +254,8 @@ function TransactionLog() {
     );
   }
 
+  // An error shows alone, even over rows the store still holds from a last visit (as Power Rankings does).
+  const showRows = transactions && !error;
   const teamNames = transactions
     ? Array.from(new Set(transactions.map((t) => t.team_name).filter(Boolean))).sort()
     : [];
@@ -291,7 +294,7 @@ function TransactionLog() {
         />
       )}
 
-      {transactions && (
+      {showRows && (
         <>
           <Box
             sx={{
