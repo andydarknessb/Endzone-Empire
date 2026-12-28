@@ -348,6 +348,16 @@ test('week_first_kickoff_at is the earliest kickoff of the whole NFL week, not t
   assert.equal(body.find((m) => m.id === 6).week_first_kickoff_at, null);
 });
 
+test('week_last_kickoff_at is the latest kickoff of the whole NFL week, null on a final row (#3624)', async (t) => {
+  // SEA plays no starter in this League and kicks off a day after every other game of the week.
+  const schedule = [...SCHEDULE, { nfl_team: 'SEA', kickoff_at: '2026-09-14T17:00:00.000Z' }];
+  const { body } = await listMatchups(t, { matchups: [OPEN, FINAL], schedule });
+  const open = body.find((m) => m.id === 7);
+  assert.equal(open.week_first_kickoff_at, '2026-09-10T00:20:00.000Z');
+  assert.equal(open.week_last_kickoff_at, '2026-09-14T17:00:00.000Z');
+  assert.equal(body.find((m) => m.id === 6).week_last_kickoff_at, null);
+});
+
 test('a non-member gets 403 and the matchups are never read', async (t) => {
   const fake = createFakePool([
     [/^SELECT 1 FROM "teams"/, () => ({ rows: [] })],

@@ -75,11 +75,15 @@ async function settleWeek({ leagueId, expectedWeek, forced }) {
     }
     // #3622: a week whose first kickoff is still to come has nothing to settle, so it is refused, forced or not.
     const kickoff = (await client.query(
-      `SELECT MIN("kickoff_at") > now() AS "ahead" FROM "nfl_games" WHERE "season" = $1 AND "week" = $2`,
+      `SELECT MIN("kickoff_at") > now() AS "ahead", MAX("kickoff_at") > now() AS "open" FROM "nfl_games" WHERE "season" = $1 AND "week" = $2`,
       [season, week]
     )).rows[0];
     if (kickoff && kickoff.ahead === true) {
       throw new seasonSvc.SeasonError(409, `Week ${week} has not kicked off yet. Advance it after its games are played.`);
+    }
+    // #3624: a forced advance also waits for the week's last kickoff; an unforced one is judged by its Matchups.
+    if (forced && kickoff && kickoff.open === true) {
+      throw new seasonSvc.SeasonError(409, `Week ${week} still has games to kick off. Advance it after its games are played.`);
     }
 
     // Before the matchups are read: the playoff winners below come from these scores.
