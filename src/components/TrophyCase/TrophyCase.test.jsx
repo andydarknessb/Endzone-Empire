@@ -1,11 +1,21 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../api/apiClient';
 import { COLLAPSED_ROWS, isSeasonAward, orderAwards, useTrophies } from './TrophyCase';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn() },
 }));
+
+beforeEach(() => {
+  // Each test starts with no cached response and no device copy from the one before, and holds the device as viewer 1.
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
+});
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -43,5 +53,34 @@ describe('useTrophies', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.trophies).toEqual([]);
     expect(result.current.error).toBeTruthy();
+  });
+
+  const TROPHIES = [trophy(1, 2025, 1), trophy(2, 2026, 2)];
+
+  test('a persisted read paints its device copy while the request is out', () => {
+    saveDeviceCopy(['league-trophies', '1'], TROPHIES);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTrophies(1, { persist: true }));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.visibleTrophies.map((t) => t.id)).toEqual([2]);
+  });
+
+  test('a persisted read leaves its answer on the device', async () => {
+    apiClient.get.mockResolvedValue({ data: TROPHIES });
+    renderHook(() => useTrophies(1, { persist: true }));
+    await waitFor(() => expect(readDeviceCopy(['league-trophies', '1'])).toBeDefined());
+    expect(readDeviceCopy(['league-trophies', '1']).data).toEqual(TROPHIES);
+  });
+
+  test('a read without persist ignores a device copy and keeps none', async () => {
+    saveDeviceCopy(['league-trophies', '7'], TROPHIES);
+    apiClient.get.mockResolvedValue({ data: [trophy(9, 2026, 1)] });
+    const { result } = renderHook(() => useTrophies(7));
+    expect(result.current.trophies).toEqual([]);
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    // The answer is not saved over the copy on the device: it stays as it was seeded.
+    expect(readDeviceCopy(['league-trophies', '7']).data).toEqual(TROPHIES);
+    expect(result.current.trophies.map((t) => t.id)).toEqual([9]);
   });
 });
