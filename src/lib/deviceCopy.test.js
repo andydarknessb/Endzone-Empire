@@ -1,6 +1,9 @@
 import {
   DEVICE_COPY_MAX_AGE_MS,
+  claimDevice,
+  deviceViewer,
   readDeviceCopy,
+  releaseDevice,
   removeDeviceCopies,
   removeDeviceCopy,
   saveDeviceCopy,
@@ -8,6 +11,7 @@ import {
 
 // Under Jest no webpack hash is defined, so the module's build is 'dev'.
 const keyOf = (parts) => `ee:device:dev:${JSON.stringify(parts)}`;
+const viewerKey = 'ee:device:dev:viewer';
 
 // Loads the module as one build: a real build defines __webpack_hash__, Jest does not.
 const loadAs = (build) => {
@@ -17,14 +21,25 @@ const loadAs = (build) => {
   return require('./deviceCopy');
 };
 
+// A module instance for one build that holds the device for viewer 7, as a signed-in tab does.
+const loadAsHolding = (build) => {
+  const mod = loadAs(build);
+  mod.claimDevice({ id: 7, username: 'ada' });
+  return mod;
+};
+
+const storedKeys = () => Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).sort();
+
 beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-08-20T12:00:00Z'));
   localStorage.clear();
+  claimDevice({ id: 7, username: 'ada' });
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
+  releaseDevice();
   localStorage.clear();
   jest.useRealTimers();
   delete global.__webpack_hash__;
@@ -46,6 +61,8 @@ test('a copy older than the max age reads as undefined and is removed, and one e
   jest.advanceTimersByTime(1);
   saveDeviceCopy(['edge'], 'y');
   jest.advanceTimersByTime(DEVICE_COPY_MAX_AGE_MS);
+  // The viewer copy is as old as the first save and would expire too; a claim refreshes it.
+  claimDevice({ id: 7, username: 'ada' });
 
   expect(readDeviceCopy(['old'])).toBeUndefined();
   expect(localStorage.getItem(keyOf(['old']))).toBeNull();
@@ -56,7 +73,7 @@ test('a stored value that is not JSON reads as undefined and is removed', () => 
   localStorage.setItem(keyOf(['bad']), 'not json');
 
   expect(readDeviceCopy(['bad'])).toBeUndefined();
-  expect(localStorage.length).toBe(0);
+  expect(localStorage.getItem(keyOf(['bad']))).toBeNull();
 });
 
 test('removing a prefix removes the copies under it element by element and no others', () => {
@@ -71,10 +88,10 @@ test('removing a prefix removes the copies under it element by element and no ot
   expect(readDeviceCopy(['standings', '7', '16'])).toBeUndefined();
   expect(readDeviceCopy(['standings', '70'])?.data).toBe(3);
   expect(readDeviceCopy(['league', '7'])?.data).toBe(4);
-  expect(localStorage.length).toBe(2);
+  expect(storedKeys()).toEqual([keyOf(['league', '7']), keyOf(['standings', '70']), viewerKey].sort());
 });
 
-test('removing an empty prefix removes every device copy and leaves unrelated keys alone', () => {
+test('removing an empty prefix removes every data copy and leaves unrelated keys alone', () => {
   saveDeviceCopy(['league', '7'], 1);
   saveDeviceCopy(['standings', '7', '16'], 2);
   localStorage.setItem('endzone_session_hint', '1');
@@ -84,10 +101,10 @@ test('removing an empty prefix removes every device copy and leaves unrelated ke
   expect(readDeviceCopy(['league', '7'])).toBeUndefined();
   expect(readDeviceCopy(['standings', '7', '16'])).toBeUndefined();
   expect(localStorage.getItem('endzone_session_hint')).toBe('1');
-  expect(localStorage.length).toBe(1);
+  expect(storedKeys()).toEqual([viewerKey, 'endzone_session_hint'].sort());
 });
 
-test('a write the browser refuses frees the device copies and retries once, without throwing', () => {
+test('a write the browser refuses frees the data copies and retries once, without throwing', () => {
   saveDeviceCopy(['old'], 'x');
   const setItem = jest.spyOn(Storage.prototype, 'setItem')
     .mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
@@ -116,7 +133,7 @@ test('a read the browser refuses reads as undefined without throwing', () => {
 test('saving undefined stores nothing', () => {
   saveDeviceCopy(['k'], undefined);
 
-  expect(localStorage.length).toBe(0);
+  expect(storedKeys()).toEqual([viewerKey]);
 });
 
 test('removing one copy leaves a longer key under the same prefix', () => {
@@ -130,19 +147,19 @@ test('removing one copy leaves a longer key under the same prefix', () => {
 });
 
 test('under build b1 a copy is stored under that build in its key', () => {
-  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+  loadAsHolding('b1').saveDeviceCopy(['k', '1'], { a: 1 });
 
   expect(localStorage.getItem('ee:device:b1:["k","1"]')).not.toBeNull();
 });
 
 test('a copy saved under build b1 reads as undefined under build b2', () => {
-  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+  loadAsHolding('b1').saveDeviceCopy(['k', '1'], { a: 1 });
 
-  expect(loadAs('b2').readDeviceCopy(['k', '1'])).toBeUndefined();
+  expect(loadAsHolding('b2').readDeviceCopy(['k', '1'])).toBeUndefined();
 });
 
 test('loading a build drops other builds copies and keeps its own copies and unrelated keys', () => {
-  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+  loadAsHolding('b1').saveDeviceCopy(['k', '1'], { a: 1 });
   expect(localStorage.getItem('ee:device:b1:["k","1"]')).not.toBeNull();
   localStorage.setItem('ee:device:b2:["x"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
   localStorage.setItem('endzone_session_hint', '1');
@@ -150,22 +167,134 @@ test('loading a build drops other builds copies and keeps its own copies and unr
   loadAs('b2');
 
   expect(localStorage.getItem('ee:device:b1:["k","1"]')).toBeNull();
+  expect(localStorage.getItem('ee:device:b1:viewer')).toBeNull();
   expect(localStorage.getItem('ee:device:b2:["x"]')).not.toBeNull();
   expect(localStorage.getItem('endzone_session_hint')).toBe('1');
 });
 
-test("a prefix removal leaves another build's copies, and a session drop clears them", () => {
+test("another build's copies survive a prefix removal and a removal of every data copy, and only a release removes them", () => {
   localStorage.setItem('ee:device:zz:["k","1"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
 
   removeDeviceCopies(['k']);
   expect(localStorage.getItem('ee:device:zz:["k","1"]')).not.toBeNull();
 
   removeDeviceCopies([]);
+  expect(localStorage.getItem('ee:device:zz:["k","1"]')).not.toBeNull();
+
+  releaseDevice();
   expect(localStorage.getItem('ee:device:zz:["k","1"]')).toBeNull();
 });
 
 test('with no webpack hash defined a copy is stored under build dev', () => {
-  loadAs(undefined).saveDeviceCopy(['k'], 1);
+  loadAsHolding(undefined).saveDeviceCopy(['k'], 1);
 
   expect(localStorage.getItem('ee:device:dev:["k"]')).not.toBeNull();
+});
+
+test('with no claim on the device a data copy is neither stored nor read', () => {
+  releaseDevice();
+  saveDeviceCopy(['k'], 1);
+  expect(storedKeys()).toEqual([]);
+
+  localStorage.setItem(keyOf(['k']), JSON.stringify({ data: 1, savedAt: Date.now() }));
+  expect(readDeviceCopy(['k'])).toBeUndefined();
+  expect(localStorage.getItem(keyOf(['k']))).not.toBeNull();
+});
+
+test('claiming the device stores the viewer copy, and a tab that holds it can save and read data copies', () => {
+  releaseDevice();
+  claimDevice({ id: 7, username: 'ada' });
+
+  expect(JSON.parse(localStorage.getItem(viewerKey)).data).toEqual({ id: 7, username: 'ada' });
+  expect(deviceViewer()).toEqual({ id: 7, username: 'ada' });
+  saveDeviceCopy(['k'], 'v');
+  expect(readDeviceCopy(['k'])?.data).toBe('v');
+});
+
+test('a fresh page reads no copy until deviceViewer adopts the stored viewer, then reads them', () => {
+  saveDeviceCopy(['k'], 'v');
+
+  const boot = loadAs(undefined);
+  expect(boot.readDeviceCopy(['k'])).toBeUndefined();
+  expect(boot.deviceViewer()).toEqual({ id: 7, username: 'ada' });
+  expect(boot.readDeviceCopy(['k'])?.data).toBe('v');
+});
+
+test('a claim by a second viewer while another holds the device neither takes it over nor touches its copies', () => {
+  saveDeviceCopy(['k'], 'seven');
+
+  claimDevice({ id: 8, username: 'bo' });
+
+  expect(JSON.parse(localStorage.getItem(viewerKey)).data.id).toBe(7);
+  expect(storedKeys()).toEqual([keyOf(['k']), viewerKey].sort());
+  saveDeviceCopy(['j'], 'eight');
+  expect(readDeviceCopy(['k'])).toBeUndefined();
+  expect(readDeviceCopy(['j'])).toBeUndefined();
+  expect(storedKeys()).toEqual([keyOf(['k']), viewerKey].sort());
+});
+
+test('a tab still signed in as a viewer the device no longer names cannot write or read its copies, even after another viewer claims it', () => {
+  saveDeviceCopy(['k'], 'seven');
+  let staleTab;
+  jest.isolateModules(() => { staleTab = require('./deviceCopy'); });
+  expect(staleTab.deviceViewer()).toEqual({ id: 7, username: 'ada' });
+  expect(staleTab.readDeviceCopy(['k'])?.data).toBe('seven');
+
+  releaseDevice(); // the first tab logs out
+  expect(storedKeys()).toEqual([]);
+  staleTab.saveDeviceCopy(['k'], 'seven-again');
+  expect(storedKeys()).toEqual([]);
+
+  claimDevice({ id: 9, username: 'cy' }); // a second viewer signs in
+  saveDeviceCopy(['k'], 'nine');
+  expect(staleTab.readDeviceCopy(['k'])).toBeUndefined();
+  staleTab.saveDeviceCopy(['k'], 'seven');
+  expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe('nine');
+});
+
+test('releasing the device removes every build\'s copies and leaves unrelated keys', () => {
+  localStorage.setItem('ee:device:zz:["k"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
+  localStorage.setItem('ee:device:zz:viewer', JSON.stringify({ data: { id: 3 }, savedAt: Date.now() }));
+  localStorage.setItem('endzone_session_hint', '1');
+
+  releaseDevice();
+
+  expect(storedKeys()).toEqual(['endzone_session_hint']);
+});
+
+test('removing every data copy keeps the viewer copy, and a data copy can be saved afterwards', () => {
+  saveDeviceCopy(['a'], 1);
+  saveDeviceCopy(['b'], 2);
+
+  removeDeviceCopies([]);
+  expect(storedKeys()).toEqual([viewerKey]);
+
+  saveDeviceCopy(['c'], 3);
+  expect(readDeviceCopy(['c'])?.data).toBe(3);
+});
+
+test('a copy dated in the future is not usable and is removed', () => {
+  localStorage.setItem(keyOf(['future']), JSON.stringify({ data: 'x', savedAt: Date.now() + 60 * 1000 }));
+
+  expect(readDeviceCopy(['future'])).toBeUndefined();
+  expect(localStorage.getItem(keyOf(['future']))).toBeNull();
+});
+
+test('a viewer copy older than the max age names no viewer and is removed', () => {
+  jest.advanceTimersByTime(DEVICE_COPY_MAX_AGE_MS + 1);
+
+  expect(deviceViewer()).toBeUndefined();
+  expect(localStorage.getItem(viewerKey)).toBeNull();
+});
+
+test('a refused write removes the data copies but keeps the viewer copy, then stores the new copy', () => {
+  saveDeviceCopy(['old'], 'x');
+  jest.spyOn(Storage.prototype, 'setItem')
+    .mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+
+  saveDeviceCopy(['new'], 'y');
+
+  expect(localStorage.getItem(viewerKey)).not.toBeNull();
+  expect(readDeviceCopy(['old'])).toBeUndefined();
+  expect(readDeviceCopy(['new'])?.data).toBe('y');
 });

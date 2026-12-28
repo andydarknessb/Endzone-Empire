@@ -1,12 +1,11 @@
-import { read } from '../../lib/resourceCache';
+import { deviceViewer } from '../../lib/deviceCopy';
 import { hasSessionHint } from '../../lib/sessionHint';
 
 // A hinted hard load starts from the viewer's device copy, so ProtectedRoute paints the page before the
 // session is restored (ADR 0074). A paint, never an auth decision: FETCH_USER still answers for the session.
 function viewerOnDevice() {
   if (!hasSessionHint()) return {};
-  const viewer = read(['viewer'])?.data;
-  return viewer?.id ? viewer : {};
+  return deviceViewer() ?? {};
 }
 
 const userReducer = (state = viewerOnDevice(), action) => {

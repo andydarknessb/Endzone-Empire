@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
-import { readDeviceCopy } from '../lib/deviceCopy';
+import { claimDevice, readDeviceCopy, releaseDevice } from '../lib/deviceCopy';
 import { invalidate } from '../lib/resourceCache';
 import { clearStandingsCache, useStandings } from './useStandings';
 
@@ -22,7 +22,10 @@ const standingsResponse = (overrides = {}) => ({
 });
 
 beforeEach(() => {
+  releaseDevice();
   invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
   apiClient.get.mockReset();
 });
 
@@ -111,10 +114,21 @@ test('clearStandingsCache(id) drops every week of that league and leaves other l
   expect(apiClient.get).toHaveBeenCalledTimes(1);
 });
 
-test('a successful read is kept on the device for the next page load', async () => {
+test('a caller that passes persist keeps its standings on the device, under the key it read', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result: byWeek } = renderHook(() => useStandings(7, 16, { persist: true }));
+  const { result: weekless } = renderHook(() => useStandings(7, undefined, { persist: true }));
+  await waitFor(() => expect(byWeek.current.loading).toBe(false));
+  await waitFor(() => expect(weekless.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['standings', '7', '16']).data).toEqual(standingsResponse().data);
+  expect(readDeviceCopy(['standings', '7']).data).toEqual(standingsResponse().data);
+});
+
+test('a caller that does not pass persist keeps nothing on the device', async () => {
   apiClient.get.mockResolvedValue(standingsResponse());
   const { result } = renderHook(() => useStandings(7, 16));
   await waitFor(() => expect(result.current.loading).toBe(false));
 
-  expect(readDeviceCopy(['standings', '7', '16']).data).toEqual(standingsResponse().data);
+  expect(readDeviceCopy(['standings', '7', '16'])).toBeUndefined();
 });

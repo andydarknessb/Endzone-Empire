@@ -38,20 +38,51 @@ export function startSession(token) {
   setToken(token);
 }
 
+// The session in place, for a caller that must not act on an answer to one that has since ended.
+export function currentSession() {
+  return sessionGeneration;
+}
+
 const apiClient = axios.create({
   baseURL: getApiOrigin() || undefined,
   withCredentials: true,
 });
 
+// The refresh endpoint answers 204 with no body when the browser sent no refresh
+// cookie: an anonymous visitor has no session to restore. That is a refusal
+// every caller must treat like a 401 (the cookie is httpOnly, so only the
+// server can say "none"), but it is not an HTTP error, so it carries a code of
+// its own instead of a fabricated response.
+const NO_SESSION = 'NO_SESSION';
+
 apiClient.interceptors.request.use(async (config) => {
   // A hinted hard load paints from the device copy before the session is restored (ADR 0074). A request sent
   // then waits for the one shared refresh, so it goes out once with its token instead of taking a 401 and being
-  // sent again. A refresh that fails lets the request go out bare, as it did before this wait existed.
+  // sent again.
   if (!getToken() && hasSessionHint() && !String(config.url).includes('/api/auth/')) {
+    const session = sessionGeneration;
     try {
       await refreshTokens();
-    } catch (_error) {
-      // The server's answer to the bare request stands.
+    } catch (refreshError) {
+      if (isSessionRefusal(refreshError)) {
+        // No session to send this under: end it as the response interceptor does for a refused refresh, once for
+        // however many requests were waiting, and do not send. A new error, because the refresh's own rejection is
+        // shared with every other waiter and the response interceptor below would mark it as stale.
+        if (sessionGeneration === session) {
+          clearToken();
+          window.dispatchEvent(new Event('auth:session-expired'));
+        }
+        const refused = new Error('no session to send this request under');
+        refused.code = NO_SESSION;
+        throw refused;
+      }
+      // Any other failure (endpoint down, a dropped link) lets the request go out bare, as it did before this wait existed.
+    }
+    // A logout or a new login while it waited: this request was made under a session that has ended.
+    if (sessionGeneration !== session) {
+      const ended = new Error('session ended while waiting to send');
+      ended.staleSession = true;
+      throw ended;
     }
   }
   const token = getToken();
@@ -71,12 +102,6 @@ export function onTokenRefreshed(listener) {
   return () => refreshListeners.delete(listener);
 }
 
-// The refresh endpoint answers 204 with no body when the browser sent no refresh
-// cookie: an anonymous visitor has no session to restore. That is a refusal
-// every caller must treat like a 401 (the cookie is httpOnly, so only the
-// server can say "none"), but it is not an HTTP error, so it carries a code of
-// its own instead of a fabricated response.
-const NO_SESSION = 'NO_SESSION';
 // A refresh answered after a logout or a new login: its token belongs to the session that ended.
 // Not a refusal of the session now in place, so no caller clears that session.
 const SESSION_ENDED = 'SESSION_ENDED';

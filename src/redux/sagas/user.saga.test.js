@@ -5,9 +5,9 @@ import MockAdapter from 'axios-mock-adapter';
 import userSaga, { fetchUser, keepViewer } from './user.saga';
 import { renderHook } from '@testing-library/react';
 import { useLeague } from '../../hooks/useLeague';
-import { invalidate, setResource } from '../../lib/resourceCache';
-import { readDeviceCopy } from '../../lib/deviceCopy';
-import apiClient, { setToken, getToken, clearToken } from '../../api/apiClient';
+import { setResource } from '../../lib/resourceCache';
+import { releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
+import apiClient, { setToken, getToken, clearToken, startSession } from '../../api/apiClient';
 import { hasSessionHint, setSessionHint } from '../../lib/sessionHint';
 
 // Warm the shared league entry the way a visited page would.
@@ -255,21 +255,37 @@ test('a 401 on FETCH_USER (expired or invalid token) also drops the session cach
   unmount();
 });
 
-describe('keepViewer (ADR 0074)', () => {
+describe('keepViewer and the device (ADR 0074)', () => {
+  // A new page load: its own module instance reads the device the way a fresh tab does.
+  const freshDevice = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    return device;
+  };
+  const deviceKeys = () => {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i).startsWith('ee:device:')) keys.push(localStorage.key(i));
+    }
+    return keys;
+  };
+
   beforeEach(() => {
+    releaseDevice();
     localStorage.clear();
-    invalidate(undefined, { reload: false });
   });
 
   afterEach(() => {
+    releaseDevice();
     localStorage.clear();
-    invalidate(undefined, { reload: false });
   });
 
   test('S1 SET_USER keeps the viewer on the device, without the email', () => {
     keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada', email: 'a@b.c' } });
 
-    expect(readDeviceCopy(['viewer']).data).toEqual({ id: 7, username: 'ada' });
+    expect(freshDevice().deviceViewer()).toEqual({ id: 7, username: 'ada' });
     expect(localStorage.length).toBeGreaterThan(0);
     for (let i = 0; i < localStorage.length; i += 1) {
       expect(localStorage.getItem(localStorage.key(i))).not.toContain('a@b.c');
@@ -279,13 +295,24 @@ describe('keepViewer (ADR 0074)', () => {
   test('S2 a SET_USER payload with no id keeps nothing', () => {
     keepViewer({ type: 'SET_USER', payload: { username: 'ada' } });
 
-    expect(readDeviceCopy(['viewer'])).toBeUndefined();
+    expect(deviceKeys()).toEqual([]);
   });
 
-  // The real dropSessionCaches (not mocked in this file) removes the viewer copy when a refused session ends.
-  test('S4 a refused session drops the kept viewer device copy', async () => {
+  test('S3 while the device names viewer 7, a SET_USER for viewer 8 leaves the viewer copy naming 7', () => {
+    jest.isolateModules(() => {
+      require('../../lib/deviceCopy').claimDevice({ id: 7, username: 'ada' });
+    });
+
+    keepViewer({ type: 'SET_USER', payload: { id: 8, username: 'bea' } });
+
+    expect(freshDevice().deviceViewer()).toEqual({ id: 7, username: 'ada' });
+  });
+
+  // The real dropSessionCaches (not mocked in this file) removes every device copy when a refused session ends.
+  test('S4 a refused session leaves no ee:device: key behind, the viewer copy and the data copies included', async () => {
     keepViewer({ type: 'SET_USER', payload: { id: 7, username: 'ada' } });
-    expect(readDeviceCopy(['viewer'])).toBeDefined();
+    saveDeviceCopy(['league', '7'], { a: 1 });
+    expect(deviceKeys()).toHaveLength(2);
     const authMock = new MockAdapter(axios);
     try {
       clearToken();
@@ -298,6 +325,77 @@ describe('keepViewer (ADR 0074)', () => {
     } finally {
       authMock.restore();
     }
-    expect(readDeviceCopy(['viewer'])).toBeUndefined();
+    expect(deviceKeys()).toEqual([]);
+  });
+});
+
+describe('fetchUser when the session changes while the load waits (ADR 0074)', () => {
+  afterEach(() => clearToken());
+
+  // A logout while the GET is out: its answer is about a session no longer in place.
+  test('F1 a logout while GET /api/user is out ends the load without a SET_USER', () => {
+    setToken('a-jwt');
+    const gen = fetchUser();
+    gen.next(); // apiClient.get('/api/user')
+    clearToken();
+
+    const step = gen.next({ data: { id: 7, username: 'ada' } });
+
+    expect(step.done).toBe(true);
+    expect(step.value).toBeUndefined();
+  });
+
+  test('F2 a new login while GET /api/user is out ends the load without a SET_USER', () => {
+    setToken('a-jwt');
+    const gen = fetchUser();
+    gen.next(); // apiClient.get('/api/user')
+    startSession('other');
+
+    const step = gen.next({ data: { id: 7, username: 'ada' } });
+
+    expect(step.done).toBe(true);
+    expect(step.value).toBeUndefined();
+  });
+
+  // The refresh never answers, so the logout is the only way out: no GET may go out for the ended session.
+  test('F3 a logout while the boot refresh is out makes no GET at all', () => {
+    const authMock = new MockAdapter(axios);
+    const get = jest.spyOn(apiClient, 'get');
+    try {
+      authMock.onPost('/api/auth/refresh?optional=1').reply(() => new Promise(() => {}));
+      const gen = fetchUser();
+      gen.next(); // refreshTokens()
+      clearToken();
+
+      const step = gen.next();
+
+      expect(step.done).toBe(true);
+      expect(get).not.toHaveBeenCalled();
+    } finally {
+      get.mockRestore();
+      authMock.restore();
+    }
+  });
+
+  // The unchanged path with no token: refresh, then the one GET, then SET_USER with its answer.
+  test('F4 with no token, the load yields the refresh, then the GET, then SET_USER', () => {
+    const authMock = new MockAdapter(axios);
+    const get = jest.spyOn(apiClient, 'get');
+    try {
+      authMock.onPost('/api/auth/refresh?optional=1').reply(() => new Promise(() => {}));
+      const gen = fetchUser();
+      gen.next(); // refreshTokens()
+      expect(get).not.toHaveBeenCalled();
+
+      gen.next(); // apiClient.get('/api/user')
+      expect(get).toHaveBeenCalledWith('/api/user');
+
+      const step = gen.next({ data: { id: 4, username: 'carol' } });
+      expect(step.value).toEqual(put({ type: 'SET_USER', payload: { id: 4, username: 'carol' } }));
+      expect(gen.next().done).toBe(true);
+    } finally {
+      get.mockRestore();
+      authMock.restore();
+    }
   });
 });

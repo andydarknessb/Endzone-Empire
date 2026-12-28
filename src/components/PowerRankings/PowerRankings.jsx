@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Box, useMediaQuery } from '@mui/material';
-import { useLeague } from '../../hooks/useLeague';
 import { useResource } from '../../hooks/useResource';
 import { useStandings } from '../../hooks/useStandings';
 import { patchResource } from '../../lib/resourceCache';
@@ -192,12 +191,11 @@ const winPct = (team) => Math.round((team.winPct || 0) * 1000) / 10;
 function PowerRankings() {
   const { leagueId } = useParams();
   const isMobile = useMediaQuery(PHONE_QUERY);
-  const { league } = useLeague(leagueId);
   const {
     data: payload, loading, error, errorStatus, refetch,
   } = useResource(powerRankingsKey(leagueId), `/api/scoring/league/${leagueId}/power-rankings`, { persist: true });
-  // The week is part of the standings key (see useStandings): wait for the league row so the read is not keyed twice.
-  const { data: standingsData } = useStandings(league ? leagueId : null, league?.current_week);
+  // The week-less key: one read, side by side with the rankings, with no league row needed and no re-key when the week advances.
+  const { data: standingsData } = useStandings(leagueId, undefined, { persist: true });
   const standings = useMemo(() => standingsData?.standings || [], [standingsData]);
   const notComputed = errorStatus === 404;
   const [orderBy, setOrderBy] = useState('rank');
@@ -213,11 +211,11 @@ function PowerRankings() {
         data: { ...prev.data, rankings: rankings.map((team) => applyTeamProfileUpdate(team, update)) },
       };
     }, { queue: true });
-    patchResource(['standings', leagueId, league?.current_week], (prev) => {
+    patchResource(['standings', leagueId], (prev) => {
       if (!Array.isArray(prev?.standings)) return prev;
       return { ...prev, standings: prev.standings.map((team) => applyTeamProfileUpdate(team, update)) };
     }, { queue: true });
-  }), [leagueId, league?.current_week]);
+  }), [leagueId]);
 
   const rankings = useMemo(() => payload?.data?.rankings || [], [payload]);
   const viewerTeamId = payload?.viewerTeamId ?? null;

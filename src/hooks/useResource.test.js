@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
-import { readDeviceCopy, saveDeviceCopy } from '../lib/deviceCopy';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../lib/deviceCopy';
 import { invalidate, read, setResource } from '../lib/resourceCache';
 import { useResource } from './useResource';
 
@@ -445,13 +445,39 @@ test('a fresh entry clears an error left over from the key the mount has left', 
 // --- device copy (ADR 0074): the first paint of a refreshed page ---
 
 describe('device copy', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    claimDevice({ id: 7 });
+  });
 
-  test('H1: a copy saved for the key is on screen in the first render while the request goes out', () => {
+  afterEach(() => {
+    releaseDevice();
+  });
+
+  test('V1: a mount that does not opt in never shows the device copy, not even while its request is out', () => {
     saveDeviceCopy(['thing', '1'], { name: 'copy' });
     apiClient.get.mockReturnValue(new Promise(() => {}));
     const renders = [];
     renderHook(() => {
+      const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL });
+      renders.push(resource);
+      return resource;
+    });
+
+    expect(renders[0].data).toBeNull();
+    expect(renders[0].loading).toBe(true);
+    expect(renders.some((render) => render.data !== null)).toBe(false);
+  });
+
+  test('V2: a persist mount shows its copy in the first render, and once the request lands it shows the new data and saves it', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    // Claimed under the mocked clock: a viewer copy dated after the clock is unusable.
+    claimDevice({ id: 7 });
+    saveDeviceCopy(['thing', '1'], { name: 'copy' });
+    const inFlight = pending();
+    apiClient.get.mockReturnValue(inFlight.promise);
+    const renders = [];
+    const { result } = renderHook(() => {
       const resource = useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true });
       renders.push(resource);
       return resource;
@@ -459,17 +485,8 @@ describe('device copy', () => {
 
     expect(renders[0].data).toEqual({ name: 'copy' });
     expect(renders[0].loading).toBe(true);
+    expect(renders[0].fetchedAt).toBe(1000);
     expect(apiClient.get).toHaveBeenCalledTimes(1);
-  });
-
-  test('H2: while the copy is on screen fetchedAt is when it was saved, and once the request lands it is the request time', async () => {
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
-    saveDeviceCopy(['thing', '1'], { name: 'copy' });
-    const inFlight = pending();
-    apiClient.get.mockReturnValue(inFlight.promise);
-    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
-
-    expect(result.current.fetchedAt).toBe(1000);
 
     clock.mockReturnValue(5000);
     await act(async () => { inFlight.resolve({ data: { name: 'new' } }); });
@@ -477,50 +494,117 @@ describe('device copy', () => {
     expect(result.current.data).toEqual({ name: 'new' });
     expect(result.current.loading).toBe(false);
     expect(result.current.fetchedAt).toBe(5000);
+    expect(readDeviceCopy(['thing', '1'])?.data).toEqual({ name: 'new' });
   });
 
-  test('H3: a copy is never fresh, so a mount with a ttl still sends the request', () => {
+  test('V3: a copy is never fresh, so a mount with a ttl still sends the request', () => {
     const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    claimDevice({ id: 7 });
     saveDeviceCopy(['thing', '1'], { name: 'copy' });
     clock.mockReturnValue(2000);
     apiClient.get.mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
 
+    expect(result.current.data).toEqual({ name: 'copy' });
     expect(apiClient.get).toHaveBeenCalledTimes(1);
     expect(result.current.loading).toBe(true);
+  });
+
+  test('V4: a refusal that is not a 4xx takes the copy off the screen and keeps it on the device', async () => {
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce({ response: { status: 503, data: {} } });
+    const { result, unmount } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.data).toBeNull();
+    expect(result.current.error.length).toBeGreaterThan(0);
+    expect(result.current.errorStatus).toBe(503);
+    expect(result.current.fetchedAt).toBeNull();
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('copy');
+    unmount();
+
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce(new Error('Network Error'));
+    const { result: network } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(network.current.loading).toBe(false));
+
+    expect(network.current.data).toBeNull();
+    expect(network.current.errorStatus).toBeNull();
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('copy');
+  });
+
+  test('V5: a 4xx refusal takes the copy off the screen and off the device', async () => {
+    saveDeviceCopy(['thing', '1'], 'copy');
+    apiClient.get.mockRejectedValueOnce({ response: { status: 403, data: {} } });
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.data).toBeNull();
+    expect(result.current.errorStatus).toBe(403);
+    expect(readDeviceCopy(['thing', '1'])).toBeUndefined();
+  });
+
+  test('V6: a persist mount that finds a fresh store entry loaded without persist answers from it, and saves a copy of it', async () => {
+    apiClient.get.mockResolvedValue({ data: 'first' });
+    const { result: plain, unmount } = renderThing(1);
+    await waitFor(() => expect(plain.current.loading).toBe(false));
+    unmount();
+    apiClient.get.mockClear();
+
+    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
+
+    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(result.current.data).toBe('first');
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('first');
+  });
+
+  test('V7: data that came from the store stays on screen when a later refetch fails', async () => {
+    apiClient.get.mockResolvedValueOnce({ data: 'first' });
+    const { result } = renderThing(1);
+    await waitFor(() => expect(result.current.data).toBe('first'));
+
+    apiClient.get.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    await act(async () => { await result.current.refetch(); });
+
+    expect(result.current.data).toBe('first');
+    expect(result.current.error).toEqual(expect.any(String));
+    expect(result.current.loading).toBe(false);
+  });
+
+  test('V8: on a key change a persist mount shows the copy of the key it lands on, and never the copy of the key it left', () => {
+    saveDeviceCopy(['thing', '1'], 'one');
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const commits = [];
+    const { rerender } = renderHook(
+      ({ id }) => {
+        const resource = useResource(id == null ? null : ['thing', id], `/api/thing/${id}`, { ttl: TTL, persist: true });
+        // Recorded on commit: a render that switches keys is redone before it commits, so a render-time log keeps the discarded pass.
+        useEffect(() => { commits.push({ id, data: resource.data }); });
+        return resource;
+      },
+      { initialProps: { id: 1 } }
+    );
+    expect(commits[0]).toEqual({ id: 1, data: 'one' });
+
+    const toUncopied = commits.length;
+    rerender({ id: 2 });
+    expect(commits[toUncopied]).toEqual({ id: 2, data: null });
+
+    const toCopied = commits.length;
+    rerender({ id: 1 });
+    expect(commits[toCopied]).toEqual({ id: 1, data: 'one' });
   });
 
   test('H4: a persisted read saves its response as the device copy, and a plain read saves none', async () => {
     apiClient.get.mockResolvedValue({ data: 'row' });
     const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(readDeviceCopy(['thing', '1']).data).toBe('row');
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('row');
 
     const { result: plain } = renderThing(2);
     await waitFor(() => expect(plain.current.loading).toBe(false));
-    expect(localStorage.length).toBe(1);
-  });
-
-  test('H5: a 4xx refusal reports its status and drops the copy; a network failure keeps the copy and reports no status', async () => {
-    saveDeviceCopy(['thing', '1'], 'copy');
-    apiClient.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
-    const { result: refused, unmount } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
-    await waitFor(() => expect(refused.current.loading).toBe(false));
-
-    expect(refused.current.errorStatus).toBe(404);
-    expect(refused.current.error.length).toBeGreaterThan(0);
-    expect(readDeviceCopy(['thing', '1'])).toBeUndefined();
-    unmount();
-
-    saveDeviceCopy(['thing', '1'], 'copy');
-    apiClient.get.mockRejectedValueOnce(new Error('Network Error'));
-    const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.errorStatus).toBeNull();
-    expect(result.current.data).toBe('copy');
-    expect(readDeviceCopy(['thing', '1'])?.data).toBe('copy');
+    expect(readDeviceCopy(['thing', '2'])).toBeUndefined();
   });
 
   test('H6: a retry that succeeds clears the status a refusal left behind', async () => {

@@ -63,10 +63,10 @@ export function clearStandingsCache(leagueId) {
  * the signature and both current call sites, so it is a deliberate follow-up,
  * not bolted on here.)
  */
-export function useStandings(leagueId, week) {
+export function useStandings(leagueId, week, { persist } = {}) {
   const key = leagueId != null ? keyFor(leagueId, week) : null;
-  // Kept on the device for a refreshed page's first paint (ADR 0074).
-  return useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist: true });
+  // persist: the caller's page paints this row from the device on a refresh (ADR 0074). A caller that does not pass it is unchanged.
+  return useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist });
 }
 
 export default useStandings;

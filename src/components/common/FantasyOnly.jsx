@@ -24,10 +24,12 @@ import { isPickemOnly } from '../../shared/lib/leagueType';
  * so the skip link still has something real to focus on the loading and
  * pick'em-blocked renders below, not only once `children` (e.g. DraftBoard)
  * actually mounts. Every other FantasyOnly caller omits it and is unaffected.
+ *
+ * `persist` is set on the route of a page that paints from the device (ADR 0074), so this guard reads the league row's copy too and does not hold that paint behind the league request. Every other caller omits it and is unaffected.
  */
-export default function FantasyOnly({ children, mainContentId }) {
+export default function FantasyOnly({ children, mainContentId, persist = false }) {
   const { leagueId } = useParams();
-  const { league, loading } = useLeague(leagueId);
+  const { league, loading } = useLeague(leagueId, { persist });
   const mainContentProps = mainContentId
     ? { id: mainContentId, tabIndex: -1 }
     : {};

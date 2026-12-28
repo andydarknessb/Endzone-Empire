@@ -4,7 +4,7 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
 import { invalidate } from '../../lib/resourceCache';
-import { readDeviceCopy, saveDeviceCopy } from '../../lib/deviceCopy';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import { recordsByTeamId } from '../../entities/standings';
 import PowerRankings from './PowerRankings';
 
@@ -24,9 +24,11 @@ const realRecordsByTeamId = jest.requireActual('../../entities/standings').recor
 
 let matchMediaMatches = false;
 beforeEach(() => {
-  // Each test starts with no cached response and no device copy from the one before.
+  // Each test starts with no cached response and no device copy from the one before, and holds the device as viewer 1.
+  releaseDevice();
   invalidate(undefined, { reload: false });
   window.localStorage.clear();
+  claimDevice({ id: 1 });
   matchMediaMatches = false;
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: matchMediaMatches,
@@ -490,10 +492,9 @@ describe('mobile layout', () => {
 });
 
 describe('first paint from the device copy', () => {
-  test('paints the device copies before any response arrives', () => {
-    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
+  test('paints the device copies of the rankings and the standings before any response arrives', () => {
     saveDeviceCopy(['power-rankings', '1'], powerRankingsResponse());
-    saveDeviceCopy(['standings', '1', '5'], standingsResponse());
+    saveDeviceCopy(['standings', '1'], standingsResponse());
     apiClient.get.mockReturnValue(new Promise(() => {}));
 
     renderScreen();
@@ -508,8 +509,8 @@ describe('first paint from the device copy', () => {
   test('a response that lands on a device copy replaces it in place, without a remount', async () => {
     const copy = powerRankingsResponse();
     copy.data.rankings[0].name = 'Old Name';
-    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
     saveDeviceCopy(['power-rankings', '1'], copy);
+    saveDeviceCopy(['standings', '1'], standingsResponse());
     const rankings = deferred();
     routeGets((url) => (url.endsWith('/power-rankings') ? rankings.promise : new Promise(() => {})));
 
@@ -527,7 +528,6 @@ describe('first paint from the device copy', () => {
   });
 
   test('a 404 replaces the device copy with the empty state and drops the copy', async () => {
-    saveDeviceCopy(['league', '1'], LEAGUE_BODY);
     saveDeviceCopy(['power-rankings', '1'], powerRankingsResponse());
     routeGets((url) => (url.endsWith('/power-rankings')
       ? Promise.reject({ response: { status: 404, data: {} } })
@@ -549,7 +549,7 @@ describe('first paint from the device copy', () => {
     expect(screen.queryByTestId('power-rankings-empty')).not.toBeInTheDocument();
   });
 
-  test('the rankings and the standings are requested side by side once the league row is in', async () => {
+  test('on mount the rankings and the standings are requested together, and the page never reads the league row', async () => {
     const rankings = deferred();
     const standings = deferred();
     routeGets((url) => (url.endsWith('/power-rankings') ? rankings.promise : standings.promise));
@@ -558,14 +558,16 @@ describe('first paint from the device copy', () => {
 
     await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/scoring/league/1/standings'));
     expect(apiClient.get).toHaveBeenCalledWith('/api/scoring/league/1/power-rankings');
+    expect(apiClient.get).not.toHaveBeenCalledWith('/api/league/1');
   });
 
-  test('a team profile change patches the device copy of the rankings too', async () => {
+  test('a team profile change patches the device copies of the rankings and of the standings', async () => {
     routeGets((url) => (url.endsWith('/power-rankings')
       ? Promise.resolve({ data: powerRankingsResponse() })
       : Promise.resolve({ data: standingsResponse() })));
     renderScreen();
     const aliceRow = await screen.findByTestId('power-ranking-row-1');
+    await waitFor(() => expect(readDeviceCopy(['standings', '1'])).toBeDefined());
 
     act(() => publishTeamProfileUpdate({
       leagueId: 1,
@@ -577,9 +579,10 @@ describe('first paint from the device copy', () => {
 
     expect(within(aliceRow).getByText('Bandits')).toBeInTheDocument();
     expect(readDeviceCopy(['power-rankings', '1']).data.data.rankings[0].name).toBe('Bandits');
+    expect(readDeviceCopy(['standings', '1']).data.standings[0].name).toBe('Bandits');
   });
 
-  test('a first visit leaves device copies of the league, the rankings and the standings', async () => {
+  test('a first visit leaves device copies of the rankings and the standings, and none under a week-keyed standings key', async () => {
     routeGets((url) => (url.endsWith('/power-rankings')
       ? Promise.resolve({ data: powerRankingsResponse() })
       : Promise.resolve({ data: standingsResponse() })));
@@ -587,8 +590,21 @@ describe('first paint from the device copy', () => {
     renderScreen();
 
     await screen.findByTestId('power-ranking-row-1');
-    await waitFor(() => expect(readDeviceCopy(['standings', '1', '5'])).toBeDefined());
-    expect(readDeviceCopy(['league', '1'])).toBeDefined();
+    await waitFor(() => expect(readDeviceCopy(['standings', '1'])).toBeDefined());
+    expect(readDeviceCopy(['power-rankings', '1'])).toBeDefined();
+    expect(readDeviceCopy(['standings', '1', '5'])).toBeUndefined();
+  });
+
+  test('a 500 on the rankings while a copy is on screen: the error panel shows, the copy rows do not, the copy stays on the device', async () => {
+    saveDeviceCopy(['power-rankings', '1'], powerRankingsResponse());
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.reject({ response: { status: 500, data: { error: 'boom' } } })
+      : new Promise(() => {})));
+
+    renderScreen();
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryByTestId('power-ranking-row-1')).not.toBeInTheDocument();
     expect(readDeviceCopy(['power-rankings', '1'])).toBeDefined();
   });
 });

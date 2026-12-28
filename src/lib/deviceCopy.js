@@ -6,7 +6,11 @@ const BUILD = typeof __webpack_hash__ === 'undefined' ? 'dev' : __webpack_hash__
 const ROOT = 'ee:device:';
 // shortcut: localStorage (read during render) under its 5 MB origin quota, a read too large for it is the signal to move the store (ADR 0074)
 const PREFIX = `${ROOT}${BUILD}:`;
+// Not a JSON array, so no data key can collide with it.
+const VIEWER_KEY = `${PREFIX}viewer`;
 export const DEVICE_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+let owner = null; // this tab's viewer id once it holds the device
 
 const keyFor = (parts) => PREFIX + JSON.stringify(parts);
 
@@ -20,36 +24,33 @@ function partsOf(key) {
   }
 }
 
-// Every localStorage key under the device-copy root, from this build or another.
+// Every localStorage key under the device-copy root, from this build or another. Never throws.
 function rootKeys() {
-  const keys = [];
-  for (let index = 0; index < localStorage.length; index += 1) {
-    const key = localStorage.key(index);
-    if (key?.startsWith(ROOT)) keys.push(key);
-  }
-  return keys;
-}
-
-export function saveDeviceCopy(parts, data) {
-  if (data === undefined) return;
-  const write = () => localStorage.setItem(keyFor(parts), JSON.stringify({ data, savedAt: Date.now() }));
   try {
-    write();
-  } catch {
-    // Full or private storage: free the copies and try once more, then go without.
-    try {
-      removeDeviceCopies([]);
-      write();
-    } catch {
-      // Storage refuses the write; the page still renders from the network.
+    const keys = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(ROOT)) keys.push(key);
     }
+    return keys;
+  } catch {
+    return [];
   }
 }
 
-export function readDeviceCopy(parts) {
+function removeKey(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: nothing was stored under this key.
+  }
+}
+
+// The stored { data, savedAt } at key when it is usable now, else undefined. An unusable copy is removed.
+function storedCopy(key, usable) {
   let raw;
   try {
-    raw = localStorage.getItem(keyFor(parts));
+    raw = localStorage.getItem(key);
   } catch {
     return undefined;
   }
@@ -60,46 +61,93 @@ export function readDeviceCopy(parts) {
   } catch {
     // Not a copy we wrote: treated as absent below.
   }
-  const usable = copy != null
-    && typeof copy.savedAt === 'number'
-    && copy.data !== undefined
-    && Date.now() - copy.savedAt <= DEVICE_COPY_MAX_AGE_MS;
-  if (usable) return { data: copy.data, savedAt: copy.savedAt };
-  removeDeviceCopy(parts);
+  // A copy dated in the future is as unusable as one past its age.
+  const age = typeof copy?.savedAt === 'number' ? Date.now() - copy.savedAt : NaN;
+  if (age >= 0 && age <= DEVICE_COPY_MAX_AGE_MS && usable(copy.data)) return copy;
+  removeKey(key);
   return undefined;
 }
 
-export function removeDeviceCopy(parts) {
+// The viewer copy's data when it is usable, else undefined.
+function readViewer() {
+  return storedCopy(VIEWER_KEY, (data) => data?.id != null)?.data;
+}
+
+// A copy is read or written only while the viewer copy on the device names this tab's viewer: a tab left signed in as someone else can neither paint nor leave data here (ADR 0074).
+function holdsDevice() {
+  return owner != null && readViewer()?.id === owner;
+}
+
+// The boot path: a page that loads with a viewer copy on the device adopts that viewer.
+export function deviceViewer() {
+  const viewer = readViewer();
+  if (viewer === undefined) return undefined;
+  owner = viewer.id;
+  return viewer;
+}
+
+// Takes the device for a viewer, unless another viewer holds it: a stale tab must never take it over.
+export function claimDevice(viewer) {
   try {
-    localStorage.removeItem(keyFor(parts));
+    const held = readViewer();
+    if (held !== undefined && held.id !== viewer.id) {
+      owner = null;
+      return;
+    }
+    localStorage.setItem(VIEWER_KEY, JSON.stringify({ data: viewer, savedAt: Date.now() }));
+    owner = viewer.id;
   } catch {
-    // Storage unavailable: nothing was stored under this key.
+    owner = null;
   }
 }
 
-export function removeDeviceCopies(prefixParts) {
+// Leaves the device: every copy of every build goes, the viewer copy with them.
+export function releaseDevice() {
+  owner = null;
+  rootKeys().forEach(removeKey);
+}
+
+export function saveDeviceCopy(parts, data) {
+  if (data === undefined || !holdsDevice()) return;
+  const write = () => localStorage.setItem(keyFor(parts), JSON.stringify({ data, savedAt: Date.now() }));
   try {
-    rootKeys()
-      .filter((key) => {
-        // Another build's copy goes only on a session drop; a prefix names this build's copies.
-        if (!key.startsWith(PREFIX)) return prefixParts.length === 0;
-        const parts = partsOf(key);
-        return parts == null
-          || (parts.length >= prefixParts.length && prefixParts.every((part, i) => parts[i] === part));
-      })
-      .forEach((key) => localStorage.removeItem(key));
+    write();
   } catch {
-    // Storage unavailable: nothing was stored, so nothing to remove.
+    // Full or private storage: free this build's data copies, never the viewer copy, and try once more.
+    try {
+      removeDeviceCopies([]);
+      write();
+    } catch {
+      // Storage refuses the write; the page still renders from the network.
+    }
   }
+}
+
+export function readDeviceCopy(parts) {
+  if (!holdsDevice()) return undefined;
+  const copy = storedCopy(keyFor(parts), (data) => data !== undefined);
+  return copy && { data: copy.data, savedAt: copy.savedAt };
+}
+
+export function removeDeviceCopy(parts) {
+  removeKey(keyFor(parts));
+}
+
+// Data copies of this build only: never the viewer copy, never another build's.
+export function removeDeviceCopies(prefixParts) {
+  rootKeys()
+    .filter((key) => key.startsWith(PREFIX) && key !== VIEWER_KEY)
+    .filter((key) => {
+      const parts = partsOf(key);
+      return parts == null
+        || (parts.length >= prefixParts.length && prefixParts.every((part, i) => parts[i] === part));
+    })
+    .forEach(removeKey);
 }
 
 // Copies from another build are dropped as soon as this one loads.
 function dropOtherBuilds() {
-  try {
-    rootKeys().filter((key) => !key.startsWith(PREFIX)).forEach((key) => localStorage.removeItem(key));
-  } catch {
-    // Storage unavailable: nothing was stored, so nothing to drop.
-  }
+  rootKeys().filter((key) => !key.startsWith(PREFIX)).forEach(removeKey);
 }
 
 dropOtherBuilds();

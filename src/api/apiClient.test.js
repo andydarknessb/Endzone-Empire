@@ -2,6 +2,7 @@ import MockAdapter from 'axios-mock-adapter';
 import axios from 'axios';
 import apiClient, {
   clearToken,
+  currentSession,
   getToken,
   isSessionRefusal,
   isStaleSessionRefusal,
@@ -483,20 +484,161 @@ describe('a request sent before a hinted session is restored (ADR 0074)', () => 
     expect(apiMock.history.post).toHaveLength(1);
   });
 
-  // The GET waits for one refresh, which the server refuses (401 twice, the 75 ms retry included); the GET then goes
-  // out bare and takes its own 401. The 401 starts a second refresh, refused the same way: 4 refresh POSTs observed
-  // for one dead session (2 from the wait, 2 from the 401). Finite: the response interceptor does not retry again.
-  test('A6 a refused refresh sends the GET bare, returns its own 401, and stops after a finite number of refresh POSTs', async () => {
+  // A refused refresh is a session that is over: no request is sent under it, and the session ends once for all waiters.
+  test('A6 a refused refresh sends no GET, rejects with a refusal, and ends the session once', async () => {
     setSessionHint(true);
+    const expired = jest.fn();
+    window.addEventListener('auth:session-expired', expired);
     axiosMock.onPost('/api/auth/refresh?optional=1').reply(401);
-    apiMock.onGet('/api/league/7').reply(401);
+    apiMock.onGet('/api/league/7').reply(200, {});
 
-    await expect(apiClient.get('/api/league/7')).rejects.toMatchObject({ response: { status: 401 } });
+    try {
+      const outcome = await apiClient.get('/api/league/7').catch((e) => e);
 
+      expect(isSessionRefusal(outcome)).toBe(true);
+      expect(isStaleSessionRefusal(outcome)).toBe(false);
+      expect(apiMock.history.get).toHaveLength(0);
+      expect(axiosMock.history.post).toHaveLength(2);
+      expect(getToken()).toBeNull();
+      expect(hasSessionHint()).toBe(false);
+      expect(expired).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('auth:session-expired', expired);
+    }
+  });
+
+  test('A6b three GETs started in the same tick on a refused session: none is sent, two refresh POSTs, one session-expired', async () => {
+    setSessionHint(true);
+    const expired = jest.fn();
+    window.addEventListener('auth:session-expired', expired);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(401);
+    apiMock.onGet('/api/a').reply(200, {}).onGet('/api/b').reply(200, {}).onGet('/api/c').reply(200, {});
+
+    try {
+      const outcomes = await Promise.all(
+        ['/api/a', '/api/b', '/api/c'].map((url) => apiClient.get(url).catch((e) => e))
+      );
+
+      outcomes.forEach((outcome) => expect(isSessionRefusal(outcome)).toBe(true));
+      expect(apiMock.history.get).toHaveLength(0);
+      expect(axiosMock.history.post).toHaveLength(2);
+      expect(expired).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('auth:session-expired', expired);
+    }
+  });
+
+  test('A7 a refresh answered 204 (no cookie) sends no GET, makes one refresh POST, and ends the session as a refusal', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(204, '');
+    apiMock.onGet('/api/league/7').reply(200, {});
+
+    const outcome = await apiClient.get('/api/league/7').catch((e) => e);
+
+    expect(isSessionRefusal(outcome)).toBe(true);
+    expect(apiMock.history.get).toHaveLength(0);
+    expect(axiosMock.history.post).toHaveLength(1);
+    expect(hasSessionHint()).toBe(false);
+  });
+
+  // A 500 is not retried (only a 401 is), so one refresh POSTs and the GET goes out bare, as it did before the wait.
+  test('A8 a refresh answered 500 lets the GET go out bare and returns its own answer', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(500);
+    apiMock.onGet('/api/league/7').reply(200, { ok: true });
+
+    await expect(apiClient.get('/api/league/7')).resolves.toMatchObject({ data: { ok: true } });
+
+    expect(axiosMock.history.post).toHaveLength(1);
     expect(apiMock.history.get).toHaveLength(1);
     expect(apiMock.history.get[0].headers.Authorization).toBeUndefined();
-    expect(axiosMock.history.post).toHaveLength(4);
+  });
+
+  test('A9 a logout while the refresh is on the wire: the waiting GET is not sent and rejects as stale', async () => {
+    setSessionHint(true);
+    let onWire;
+    const sent = new Promise((resolve) => { onWire = resolve; });
+    let answer;
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(() => new Promise((release) => {
+      answer = () => release([200, { token: 'late-jwt', user: { id: 1 } }]);
+      onWire();
+    }));
+    apiMock.onGet('/api/league/7').reply(200, {});
+
+    const request = apiClient.get('/api/league/7').catch((e) => e);
+    await sent;
+    clearToken(); // logout while the refresh is on the wire
+    answer();
+
+    const outcome = await request;
+    expect(isStaleSessionRefusal(outcome)).toBe(true);
+    expect(apiMock.history.get).toHaveLength(0);
     expect(getToken()).toBeNull();
-    expect(hasSessionHint()).toBe(false);
+  });
+
+  test('A10 a new login while the refresh is on the wire: the waiting POST is not sent and rejects as stale', async () => {
+    setSessionHint(true);
+    let onWire;
+    const sent = new Promise((resolve) => { onWire = resolve; });
+    let answer;
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(() => new Promise((release) => {
+      answer = () => release([200, { token: 'late-jwt', user: { id: 1 } }]);
+      onWire();
+    }));
+    apiMock.onPost('/api/league/7/something').reply(200, {});
+
+    const request = apiClient.post('/api/league/7/something', {}).catch((e) => e);
+    await sent;
+    startSession('other'); // a new login while the refresh is on the wire
+    answer();
+
+    const outcome = await request;
+    expect(isStaleSessionRefusal(outcome)).toBe(true);
+    expect(apiMock.history.post).toHaveLength(0);
+    expect(getToken()).toBe('other');
+  });
+
+  test('A11 the wait does not alter the refresh rejection: a direct refreshTokens() and a gated GET both see a refusal, and the direct one is not stale', async () => {
+    setSessionHint(true);
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(401);
+    apiMock.onGet('/api/league/7').reply(200, {});
+
+    const direct = refreshTokens().catch((e) => e);
+    const gated = apiClient.get('/api/league/7').catch((e) => e);
+    const [directOutcome, gatedOutcome] = await Promise.all([direct, gated]);
+
+    expect(isSessionRefusal(directOutcome)).toBe(true);
+    expect(directOutcome.staleSession).toBeUndefined();
+    expect(isSessionRefusal(gatedOutcome)).toBe(true);
+    expect(apiMock.history.get).toHaveLength(0);
+  });
+});
+
+describe('currentSession (ADR 0074)', () => {
+  let axiosMock;
+
+  beforeEach(() => {
+    axiosMock = new MockAdapter(axios);
+    clearToken();
+  });
+
+  afterEach(() => {
+    axiosMock.restore();
+    clearToken();
+  });
+
+  test('G1 changes on a logout and on a new session, and not on a successful refresh', async () => {
+    const beforeLogout = currentSession();
+    clearToken();
+    expect(currentSession()).not.toBe(beforeLogout);
+
+    const beforeLogin = currentSession();
+    startSession('t');
+    expect(currentSession()).not.toBe(beforeLogin);
+
+    axiosMock.onPost('/api/auth/refresh?optional=1').reply(200, { token: 'fresh-jwt', user: { id: 1 } });
+    const beforeRefresh = currentSession();
+    await refreshTokens();
+    expect(currentSession()).toBe(beforeRefresh);
   });
 });

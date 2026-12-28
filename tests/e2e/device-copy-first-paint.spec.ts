@@ -7,7 +7,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { json } from './fixtures/jsonRoute';
-import { LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
+import { DASHBOARD_URL, LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
 import { POWER_RANKINGS_URL, setupPowerRankingsFixture } from './fixtures/wave5PowerRankingsFixtures';
 
 const REFRESH = '/api/auth/refresh';
@@ -76,7 +76,7 @@ const rawDeviceKeys = (page: Page) =>
 // Keys without their build segment, so the expectations hold whatever hash the compile carries.
 const deviceKeys = async (page: Page) => (await rawDeviceKeys(page)).map((key) => key.replace(/^ee:device:[^:]*:/, ''));
 
-// The parsed copy for one set of key parts (bare JSON, e.g. '["viewer"]'), from whichever build wrote it; null when none.
+// The parsed copy for one set of key parts (bare JSON, e.g. '["league","4200"]'), from whichever build wrote it; null when none.
 const deviceCopy = (page: Page, parts: string) =>
   page.evaluate((suffix) => {
     const key = Object.keys(localStorage).find((k) => k.startsWith('ee:device:') && k.endsWith(`:${suffix}`));
@@ -103,13 +103,18 @@ test('a reload paints the last visit before any API response, then takes the new
   await expect(viewerRow).toContainText(oldName);
 
   await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining([
-    '["viewer"]',
+    'viewer',
     '["league","4200"]',
     '["power-rankings","4200"]',
+    '["standings","4200"]',
   ]));
-  await expect.poll(async () => (await deviceKeys(page)).filter((k) => k.startsWith('["standings","4200"'))).toHaveLength(1);
+  // Standings are read under the week-less key, so no copy is keyed by a week.
+  expect((await deviceKeys(page)).filter((k) => k.startsWith('["standings","4200",')), 'no week-keyed standings copy').toEqual([]);
   const builds = new Set((await rawDeviceKeys(page)).map((key) => /^ee:device:([^:]*):/.exec(key)?.[1]));
   expect(builds.size, 'every device copy carries the same build segment').toBe(1);
+  const [build] = builds;
+  expect(build, 'the build segment is not the dev-server placeholder').not.toBe('dev');
+  expect(build, 'the build segment is a hex hash').toMatch(/^[0-9a-f]{8,}$/);
   await expect.poll(() => sessionHint(page)).toBe('1');
 
   // Hold every API response on the reload, and answer the rankings with a renamed viewer.
@@ -154,7 +159,7 @@ test('a refused session on reload ends at the login screen and leaves no device 
   await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
   await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining([
     '["power-rankings","4200"]',
-    '["viewer"]',
+    'viewer',
   ]));
 
   state.refreshStatus = 401;
@@ -162,7 +167,32 @@ test('a refused session on reload ends at the login screen and leaves no device 
   await page.reload();
 
   await expect(page.getByText('Log in to continue to this page.')).toBeVisible();
+  // Reads behind a refused refresh never go out, so any read that did would have no Authorization header.
+  const bareReads = state.seen.filter((s) => s.method === 'GET' && !s.pathname.startsWith('/api/auth/') && s.authorization === null);
+  expect(bareReads, 'reads sent without Authorization after the refused refresh').toEqual([]);
+  expect(state.seen.filter(isRefresh).length, 'session refreshes after the refused one').toBeLessThanOrEqual(2);
   await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(0);
   await expect.poll(() => deviceKeys(page)).toEqual([]);
   await expect.poll(() => sessionHint(page)).toBeNull();
+});
+
+test('a page that has not opted in does not paint from the device', async ({ page }) => {
+  const state = await openWithSession(page);
+  await page.goto(POWER_RANKINGS_URL);
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
+  await expect.poll(() => deviceKeys(page)).toContain('["league","4200"]');
+
+  // Hold every response, then hard-load the league dashboard (about:blank first, so the next goto is a full load).
+  state.gate = new Promise<void>((resolve) => { state.release = () => resolve(); });
+  state.held = true;
+  await page.goto('about:blank');
+  await page.goto(DASHBOARD_URL);
+
+  // The dashboard's loaded body (dashboard-main) only mounts once the league row has landed; its loading state shows meanwhile.
+  await expect(page.getByTestId('dashboard-loading')).toBeVisible();
+  await expect(page.getByTestId('dashboard-main')).toHaveCount(0);
+
+  state.held = false;
+  state.release();
+  await expect(page.getByTestId('dashboard-main')).toBeVisible();
 });
