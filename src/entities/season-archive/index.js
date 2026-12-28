@@ -11,19 +11,17 @@
  * do directly for two sibling entities.
  *
  * Within the island it depends on nothing above it and reaches below the
- * island for three things, in the sense ADR 0029's 2026-09-05 amendment
+ * island for two things, in the sense ADR 0029's 2026-09-05 amendment
  * allows (plumbing with no domain meaning, never a domain concept):
  *
- *   - `src/api/apiClient` - the plain fetch of `GET /api/league/:id/history`,
- *     the same module the Matchup entity reads (ADR 0004's admission: a
- *     league's history is read once per navigation, not the multi-mount
- *     shape `useResource` exists for).
+ *   - `src/hooks/useResource` and `src/lib/resourceCache` - the shared resource
+ *     cache that reads `GET /api/league/:id/history` (ADR 0004), with the
+ *     device copy a page opts in to (ADR 0074), and the patch a live rename
+ *     goes through so that copy follows it.
  *   - `src/lib/teamProfileEvents` - the existing generic Team profile event
  *     helper, patching a live rename/avatar change into an unfrozen season's
  *     champions/standings/draftGrades and into an all-time row, matched by
  *     Team id.
- *   - `src/lib/httpFailure` - the existing HTTP failure-envelope reader every
- *     other entity/page hook already reads through.
  *
  * This docblock is the audit surface for the slice's below-island edges
  * until the boundary lint rule ADR 0020 names as a follow-up exists.
