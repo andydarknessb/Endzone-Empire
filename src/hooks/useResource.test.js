@@ -596,6 +596,21 @@ describe('device copy', () => {
     expect(commits[toCopied]).toEqual({ id: 1, data: 'one' });
   });
 
+  test('V10: a persist option that turns on for the same key saves the response the store already holds, with no second request', async () => {
+    apiClient.get.mockResolvedValue({ data: 'row' });
+    const { result, rerender } = renderHook(
+      ({ persist }) => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist }),
+      { initialProps: { persist: undefined } }
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(readDeviceCopy(['thing', '1'])).toBeUndefined();
+
+    rerender({ persist: true });
+
+    expect(readDeviceCopy(['thing', '1'])?.data).toBe('row');
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+  });
+
   test('H4: a persisted read saves its response as the device copy, and a plain read saves none', async () => {
     apiClient.get.mockResolvedValue({ data: 'row' });
     const { result } = renderHook(() => useResource(['thing', 1], '/api/thing/1', { ttl: TTL, persist: true }));

@@ -1,5 +1,7 @@
 /* global __webpack_hash__ */
 
+import { SESSION_HINT_KEY } from './sessionHint';
+
 // A copy belongs to the build that saved it. A later build may read a response differently, and a copy it cannot
 // render would fail the first paint before the request that replaces it is ever sent (ADR 0074).
 const BUILD = typeof __webpack_hash__ === 'undefined' ? 'dev' : __webpack_hash__;
@@ -11,6 +13,9 @@ const VIEWER_KEY = `${PREFIX}viewer`;
 export const DEVICE_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 let owner = null; // this tab's viewer id once it holds the device
+// Set when another tab ends the session (its logout removes the session hint): this tab may still be signed in from
+// memory, but it keeps nothing on the device until it starts a session itself (ADR 0074).
+let barred = false;
 
 const keyFor = (parts) => PREFIX + JSON.stringify(parts);
 
@@ -89,11 +94,17 @@ export function deviceViewer() {
 // Takes the device for a viewer, unless another viewer holds it: a stale tab must never take it over.
 export function claimDevice(viewer) {
   try {
+    if (barred) {
+      owner = null;
+      return;
+    }
     const held = readViewer();
     if (held !== undefined && held.id !== viewer.id) {
       owner = null;
       return;
     }
+    // Data copies with no viewer copy beside them belong to nobody this tab can vouch for.
+    if (held === undefined) removeDeviceCopies([]);
     localStorage.setItem(VIEWER_KEY, JSON.stringify({ data: viewer, savedAt: Date.now() }));
     owner = viewer.id;
   } catch {
@@ -104,6 +115,7 @@ export function claimDevice(viewer) {
 // Leaves the device: every copy of every build goes, the viewer copy with them.
 export function releaseDevice() {
   owner = null;
+  barred = false;
   rootKeys().forEach(removeKey);
 }
 
@@ -151,3 +163,19 @@ function dropOtherBuilds() {
 }
 
 dropOtherBuilds();
+
+// Another tab's logout removes the session hint, and the browser reports that removal here; a cleared storage reports no key.
+function barOnSessionEnd(event) {
+  if ((event.key === SESSION_HINT_KEY && event.newValue === null) || event.key === null) {
+    owner = null;
+    barred = true;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  try {
+    window.addEventListener('storage', barOnSessionEnd);
+  } catch {
+    // No event target to listen on: this tab cannot learn of other tabs' logouts.
+  }
+}

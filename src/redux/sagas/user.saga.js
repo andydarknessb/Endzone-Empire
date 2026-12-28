@@ -1,4 +1,4 @@
-import { put, takeEvery, takeLatest } from 'redux-saga/effects';
+import { put, select, takeEvery, takeLatest } from 'redux-saga/effects';
 import apiClient, {
   clearToken,
   currentSession,
@@ -7,7 +7,7 @@ import apiClient, {
   isStaleSessionRefusal,
   refreshTokens,
 } from '../../api/apiClient';
-import { claimDevice } from '../../lib/deviceCopy';
+import { claimDevice, releaseDevice } from '../../lib/deviceCopy';
 import { dropSessionCaches } from '../../sessionCaches';
 
 // Every SET_USER (a restored session, a login, a registration) keeps the viewer for the next hard load's first paint (ADR 0074). A tab whose viewer is not the one the device names claims nothing.
@@ -42,6 +42,10 @@ export function* fetchUser() {
     if (currentSession() !== session) return;
     const response = yield apiClient.get('/api/user');
     if (currentSession() !== session) return;
+    // This load was painted as the viewer the device named, and the server says the session is someone else's:
+    // the device is out of step with the cookie, so it is released before this viewer claims it (ADR 0074).
+    const painted = yield select((store) => store.user?.id);
+    if (painted != null && painted !== response.data.id) releaseDevice();
     yield put({ type: 'SET_USER', payload: response.data });
   } catch (error) {
     if (isStaleSessionRefusal(error)) {

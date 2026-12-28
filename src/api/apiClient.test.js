@@ -497,6 +497,7 @@ describe('a request sent before a hinted session is restored (ADR 0074)', () => 
 
       expect(isSessionRefusal(outcome)).toBe(true);
       expect(isStaleSessionRefusal(outcome)).toBe(false);
+      expect(outcome.message).toBe('Your session has ended. Log in to continue.');
       expect(apiMock.history.get).toHaveLength(0);
       expect(axiosMock.history.post).toHaveLength(2);
       expect(getToken()).toBeNull();
@@ -572,6 +573,7 @@ describe('a request sent before a hinted session is restored (ADR 0074)', () => 
 
     const outcome = await request;
     expect(isStaleSessionRefusal(outcome)).toBe(true);
+    expect(outcome.message).toBe('Your session has ended. Log in to continue.');
     expect(apiMock.history.get).toHaveLength(0);
     expect(getToken()).toBeNull();
   });

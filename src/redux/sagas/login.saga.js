@@ -3,6 +3,7 @@ import apiClient, {
   startSession,
   clearToken,
 } from '../../api/apiClient';
+import { releaseDevice } from '../../lib/deviceCopy';
 import { dropSessionCaches } from '../../sessionCaches';
 
 // worker Saga: fired on "LOGIN" actions
@@ -20,6 +21,8 @@ export function* loginUser(action) {
     // Persist both tokens; the access JWT rides every request, the refresh
     // token silently renews it when it expires (~15 min)
     startSession(response.data.token);
+    // Another tab still finishing a load for the previous account may have taken the device while the login was out.
+    releaseDevice();
 
     yield put({ type: 'SET_USER', payload: response.data.user });
   } catch (error) {

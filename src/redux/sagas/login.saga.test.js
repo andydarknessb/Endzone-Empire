@@ -8,6 +8,8 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { useLeague, clearLeagueCache } from '../../hooks/useLeague';
 import { usePickemStandings, clearPickemStandingsCache } from '../../entities/pickem-standings';
 import { setResource } from '../../lib/resourceCache';
+import { releaseDevice } from '../../lib/deviceCopy';
+import { keepViewer } from './user.saga';
 
 // Warm the shared league entry the way a visited page would.
 const primeLeagueForTest = (leagueId, league) =>
@@ -212,4 +214,63 @@ test('logging out and logging in also drop the shared pick\'em standings cache',
   const { result: afterLogin } = renderHook(() => usePickemStandings(1));
   expect(afterLogin.current.data).toBeNull();
   await waitFor(() => expect(afterLogin.current.loading).toBe(false));
+});
+
+// A device copy names one viewer. A login leaves the device naming the account that signed in, even when another
+// tab took the device while this login's request was out (ADR 0074).
+describe('loginUser and the device (ADR 0074)', () => {
+  // Another tab or a new page: a separate module instance, so it holds the device the way that tab would.
+  const otherTab = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    return device;
+  };
+  const deviceKeys = () => {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i).startsWith('ee:device:')) keys.push(localStorage.key(i));
+    }
+    return keys;
+  };
+
+  beforeEach(() => {
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  test('N1 another tab that takes the device while the login request is out does not leave the device naming it', () => {
+    const gen = loginUser({ type: 'LOGIN', payload: { username: 'b', password: 'x' } });
+    gen.next(); // CLEAR_LOGIN_ERROR
+    gen.next(); // dropSessionCaches(), then the login request
+    const previousTab = otherTab();
+    previousTab.claimDevice({ id: 1, username: 'previous' });
+    previousTab.saveDeviceCopy(['league', '1'], { a: 1 });
+
+    const setUser = gen.next({ data: { token: 't', user: { id: 2, username: 'next' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(otherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(deviceKeys().some((key) => key.includes('"league"'))).toBe(false);
+  });
+
+  test('N2 a plain login leaves the device naming the signed-in user, with no email in any localStorage value', () => {
+    const gen = loginUser({ type: 'LOGIN', payload: { username: 'b', password: 'x' } });
+    gen.next(); // CLEAR_LOGIN_ERROR
+    gen.next(); // dropSessionCaches(), then the login request
+    const setUser = gen.next({ data: { token: 't', user: { id: 2, username: 'next', email: 'n@x.y' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(otherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(localStorage.length).toBeGreaterThan(0);
+    for (let i = 0; i < localStorage.length; i += 1) {
+      expect(localStorage.getItem(localStorage.key(i))).not.toContain('n@x.y');
+    }
+  });
 });

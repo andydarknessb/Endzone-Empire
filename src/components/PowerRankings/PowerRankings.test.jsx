@@ -608,3 +608,62 @@ describe('first paint from the device copy', () => {
     expect(readDeviceCopy(['power-rankings', '1'])).toBeDefined();
   });
 });
+
+// The second mount starts from the store's memory, not the device: the rankings it paints are the last visit's.
+describe('a failed revisit in the same session', () => {
+  const revisitFails = async (failure) => {
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.resolve({ data: powerRankingsResponse() })
+      : Promise.resolve({ data: standingsResponse() })));
+    const view = renderScreen();
+    await screen.findByTestId('power-ranking-row-1');
+    view.unmount();
+
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.reject(failure)
+      : Promise.resolve({ data: standingsResponse() })));
+    renderScreen();
+  };
+
+  test('a 403 on the revisit shows the error alone, not the rankings still in memory', async () => {
+    await revisitFails({ response: { status: 403, data: { error: 'no' } } });
+
+    expect(await screen.findByText('no')).toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^power-ranking-row-/)).toHaveLength(0);
+  });
+
+  test('a 500 on the revisit shows the error alone, not the rankings still in memory', async () => {
+    await revisitFails({ response: { status: 500, data: { error: 'boom' } } });
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^power-ranking-row-/)).toHaveLength(0);
+  });
+});
+
+describe('a revisit reads the standings again', () => {
+  const callsTo = (path) => apiClient.get.mock.calls.filter(([url]) => url === path).length;
+
+  test('a revisit inside the old window sends both requests again and paints the records they bring', async () => {
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.resolve({ data: powerRankingsResponse() })
+      : Promise.resolve({ data: standingsResponse() })));
+    const { unmount } = renderScreen();
+    expect(await within(await screen.findByTestId('power-ranking-row-1')).findByText('3-1')).toBeInTheDocument();
+    unmount();
+    expect(callsTo('/api/scoring/league/1/standings')).toBe(1);
+
+    const nextWeek = standingsResponse();
+    nextWeek.standings[0].wins = 4;
+    nextWeek.standings[0].losses = 0;
+    routeGets((url) => (url.endsWith('/power-rankings')
+      ? Promise.resolve({ data: powerRankingsResponse() })
+      : Promise.resolve({ data: nextWeek })));
+    renderScreen();
+
+    const row = await screen.findByTestId('power-ranking-row-1');
+    expect(await within(row).findByText('4-0')).toBeInTheDocument();
+    expect(within(row).queryByText('3-1')).not.toBeInTheDocument();
+    expect(callsTo('/api/scoring/league/1/standings')).toBe(2);
+    expect(callsTo('/api/scoring/league/1/power-rankings')).toBe(2);
+  });
+});

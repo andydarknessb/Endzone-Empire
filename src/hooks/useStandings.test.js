@@ -132,3 +132,20 @@ test('a caller that does not pass persist keeps nothing on the device', async ()
 
   expect(readDeviceCopy(['standings', '7', '16'])).toBeUndefined();
 });
+
+test('a caller that passes ttl 0 reads on every mount, while the default ttl serves a mount inside the window', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result: firstRead, unmount: unmountFirst } = renderHook(() => useStandings(7, 16, { ttl: 0 }));
+  await waitFor(() => expect(firstRead.current.loading).toBe(false));
+  unmountFirst();
+
+  const { result: secondRead, unmount: unmountSecond } = renderHook(() => useStandings(7, 16, { ttl: 0 }));
+  await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(secondRead.current.loading).toBe(false));
+  unmountSecond();
+
+  // Same key and no ttl given: the answer read a moment ago still stands, so no request goes out.
+  const { result: thirdRead } = renderHook(() => useStandings(7, 16));
+  expect(thirdRead.current.loading).toBe(false);
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
+});

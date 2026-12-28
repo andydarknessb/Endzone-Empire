@@ -195,7 +195,8 @@ function PowerRankings() {
     data: payload, loading, error, errorStatus, refetch,
   } = useResource(powerRankingsKey(leagueId), `/api/scoring/league/${leagueId}/power-rankings`, { persist: true });
   // The week-less key: one read, side by side with the rankings, with no league row needed and no re-key when the week advances.
-  const { data: standingsData } = useStandings(leagueId, undefined, { persist: true });
+  // No TTL: this page has always read standings on every mount, so a week advance never leaves last week's records here.
+  const { data: standingsData } = useStandings(leagueId, undefined, { persist: true, ttl: 0 });
   const standings = useMemo(() => standingsData?.standings || [], [standingsData]);
   const notComputed = errorStatus === 404;
   const [orderBy, setOrderBy] = useState('rank');
@@ -244,8 +245,8 @@ function PowerRankings() {
     }
   };
 
-  // A device copy on screen while its request is out renders as the rankings; the skeleton is for a first load only.
-  const showRankings = payload && !notComputed;
+  // A device copy on screen while its request is out renders as the rankings; the skeleton is for a first load only, and an error shows alone, as a failed load always has.
+  const showRankings = payload && !error;
 
   if (loading && !payload) {
     return (

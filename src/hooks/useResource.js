@@ -127,7 +127,6 @@ export function useResource(key, url, { ttl, persist } = {}) {
     const entry = read(serialized);
     setData(entry?.data ?? deviceRef.current.copy?.data ?? null);
     deviceShown.current = entry?.data == null && deviceRef.current.copy != null;
-    if (persistRef.current) persistKey(serialized);
     if (isFresh(entry, ttl)) {
       // A fresh entry answers the mount outright, and it supersedes a request
       // of this mount's still on the wire for this key.
@@ -140,6 +139,11 @@ export function useResource(key, url, { ttl, persist } = {}) {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serialized]);
+
+  // Follows the option, not the mount: a route guard reused across sibling routes can gain persist without a new key.
+  useEffect(() => {
+    if (persist && serialized != null) persistKey(serialized);
+  }, [persist, serialized]);
 
   useEffect(() => {
     if (serialized == null) return undefined;

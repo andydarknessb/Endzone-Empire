@@ -113,9 +113,14 @@ served without a request.
   for every page.
 - A refetch invalidates its key, so a retry that fails again leaves no copy
   for the next load.
-- A second tab that is still restoring its session at the moment another tab
-  logs out can claim the released device and keep its own account's copies
-  until its token lapses or someone signs in on the device. They are never
-  shown to another account.
+- A tab learns of a logout in another tab from the removal of the session
+  hint, and keeps nothing on the device from then until it starts a session
+  itself. A login takes the device again just before it claims it.
+- A load that was painted as one viewer and answered by the server as another
+  releases the device before the right viewer claims it, so a device out of
+  step with the cookie costs one wrong paint and not one on every load. One
+  route to that state is known: a tab still running a bundle from before this
+  decision, in which one account logs out and another signs in. It exists
+  only around the release that ships this.
 - Pending Lineup moves (`['team-lineup-pending', leagueId]`, ADR 0004's
   amendment) are not a response and are never copied.

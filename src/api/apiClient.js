@@ -54,6 +54,8 @@ const apiClient = axios.create({
 // server can say "none"), but it is not an HTTP error, so it carries a code of
 // its own instead of a fabricated response.
 const NO_SESSION = 'NO_SESSION';
+// The sentence a person sees when a request could not be sent because its session ended (the app has no other wording for it).
+const SESSION_ENDED_MESSAGE = 'Your session has ended. Log in to continue.';
 
 apiClient.interceptors.request.use(async (config) => {
   // A hinted hard load paints from the device copy before the session is restored (ADR 0074). A request sent
@@ -72,7 +74,7 @@ apiClient.interceptors.request.use(async (config) => {
           clearToken();
           window.dispatchEvent(new Event('auth:session-expired'));
         }
-        const refused = new Error('no session to send this request under');
+        const refused = new Error(SESSION_ENDED_MESSAGE);
         refused.code = NO_SESSION;
         throw refused;
       }
@@ -80,7 +82,7 @@ apiClient.interceptors.request.use(async (config) => {
     }
     // A logout or a new login while it waited: this request was made under a session that has ended.
     if (sessionGeneration !== session) {
-      const ended = new Error('session ended while waiting to send');
+      const ended = new Error(SESSION_ENDED_MESSAGE);
       ended.staleSession = true;
       throw ended;
     }

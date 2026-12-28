@@ -6,7 +6,7 @@ import userSaga, { fetchUser, keepViewer } from './user.saga';
 import { renderHook } from '@testing-library/react';
 import { useLeague } from '../../hooks/useLeague';
 import { setResource } from '../../lib/resourceCache';
-import { releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
+import { claimDevice, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import apiClient, { setToken, getToken, clearToken, startSession } from '../../api/apiClient';
 import { hasSessionHint, setSessionHint } from '../../lib/sessionHint';
 
@@ -46,7 +46,9 @@ describe('fetchUser (worker)', () => {
     gen.next(); // apiClient.get('/api/user')
 
     const fakeResponse = { data: { id: 4, username: 'carol' } };
-    const setUserStep = gen.next(fakeResponse);
+    const paintedStep = gen.next(fakeResponse); // select: the viewer this load painted as
+    expect(paintedStep.value.type).toBe('SELECT');
+    const setUserStep = gen.next(undefined); // nothing was painted
 
     expect(setUserStep.value).toEqual(put({ type: 'SET_USER', payload: fakeResponse.data }));
     expect(gen.next().done).toBe(true);
@@ -59,7 +61,7 @@ describe('fetchUser (worker)', () => {
     let authMock;
     const run = async () => {
       const dispatched = [];
-      await runSaga({ dispatch: (a) => dispatched.push(a) }, fetchUser).toPromise();
+      await runSaga({ dispatch: (a) => dispatched.push(a), getState: () => ({ user: {} }) }, fetchUser).toPromise();
       return dispatched;
     };
     beforeEach(() => {
@@ -390,12 +392,96 @@ describe('fetchUser when the session changes while the load waits (ADR 0074)', (
       gen.next(); // apiClient.get('/api/user')
       expect(get).toHaveBeenCalledWith('/api/user');
 
-      const step = gen.next({ data: { id: 4, username: 'carol' } });
+      const paintedStep = gen.next({ data: { id: 4, username: 'carol' } }); // select: the viewer this load painted as
+      expect(paintedStep.value.type).toBe('SELECT');
+      const step = gen.next(undefined); // nothing was painted
       expect(step.value).toEqual(put({ type: 'SET_USER', payload: { id: 4, username: 'carol' } }));
       expect(gen.next().done).toBe(true);
     } finally {
       get.mockRestore();
       authMock.restore();
     }
+  });
+});
+
+// The device names the viewer this load painted as. The server's answer is the session's own: when they differ, the
+// device is out of step with the cookie and is released before the server's viewer claims it (ADR 0074).
+describe('fetchUser and the viewer this load painted as (ADR 0074)', () => {
+  // Another tab or a new page: a separate module instance, so it holds the device the way that tab would.
+  const anotherTab = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    return device;
+  };
+  const deviceKeys = () => {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i).startsWith('ee:device:')) keys.push(localStorage.key(i));
+    }
+    return keys;
+  };
+
+  // Drives a hard load by hand: the GET answers `viewer`, the select is fed the painted id, and the SET_USER it yields
+  // goes through keepViewer the way the watcher would send it.
+  const loadAs = (viewer, painted) => {
+    setToken('a-jwt');
+    const gen = fetchUser();
+    gen.next(); // apiClient.get('/api/user')
+    gen.next({ data: viewer }); // select: the viewer this load painted as
+    const step = gen.next(painted);
+    expect(step.value).toEqual(put({ type: 'SET_USER', payload: viewer }));
+    keepViewer(step.value.payload.action);
+  };
+
+  beforeEach(() => {
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    clearToken();
+    releaseDevice();
+    localStorage.clear();
+  });
+
+  test('H1 painted as viewer 1 while the server names viewer 2: the device is released and names 2, and viewer 1 data is gone', () => {
+    const previous = anotherTab();
+    previous.claimDevice({ id: 1, username: 'previous' });
+    previous.saveDeviceCopy(['league', '1'], { a: 1 });
+
+    loadAs({ id: 2, username: 'next' }, 1);
+
+    expect(anotherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(deviceKeys().some((key) => key.includes('"league"'))).toBe(false);
+  });
+
+  test('H2 painted as the viewer the server names: the device is not released, and its data copy survives', () => {
+    claimDevice({ id: 2, username: 'next' });
+    saveDeviceCopy(['league', '2'], { a: 1 });
+
+    loadAs({ id: 2, username: 'next' }, 2);
+
+    const fresh = anotherTab();
+    expect(fresh.deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(fresh.readDeviceCopy(['league', '2'])).toMatchObject({ data: { a: 1 } });
+  });
+
+  test('H3 nothing painted and an empty device: the viewer is put and keepViewer claims the device', () => {
+    loadAs({ id: 3, username: 'carol' }, undefined);
+
+    expect(anotherTab().deviceViewer()).toEqual({ id: 3, username: 'carol' });
+  });
+
+  // A damaged copy whose id is the string '41' is not the server's 41: strict inequality replaces it.
+  test('H4 a painted id of the string "41" against the server\'s 41: the device ends up named for 41, as a number', () => {
+    claimDevice({ id: '41', username: 'damaged' });
+
+    loadAs({ id: 41, username: 'ada' }, '41');
+
+    const viewer = anotherTab().deviceViewer();
+    expect(viewer).toEqual({ id: 41, username: 'ada' });
+    expect(typeof viewer.id).toBe('number');
   });
 });

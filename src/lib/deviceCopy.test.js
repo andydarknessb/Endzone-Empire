@@ -8,18 +8,31 @@ import {
   removeDeviceCopy,
   saveDeviceCopy,
 } from './deviceCopy';
+import { SESSION_HINT_KEY } from './sessionHint';
 
 // Under Jest no webpack hash is defined, so the module's build is 'dev'.
 const keyOf = (parts) => `ee:device:dev:${JSON.stringify(parts)}`;
 const viewerKey = 'ee:device:dev:viewer';
+
+// Each module instance listens for other tabs' storage events; a test's listeners are detached after it.
+const storageListeners = [];
 
 // Loads the module as one build: a real build defines __webpack_hash__, Jest does not.
 const loadAs = (build) => {
   if (build === undefined) delete global.__webpack_hash__;
   else global.__webpack_hash__ = build;
   jest.resetModules();
-  return require('./deviceCopy');
+  const add = jest.spyOn(window, 'addEventListener');
+  const mod = require('./deviceCopy');
+  add.mock.calls.filter(([type]) => type === 'storage').forEach(([, listener]) => storageListeners.push(listener));
+  add.mockRestore();
+  return mod;
 };
+
+// The browser reports another tab's removal of the session hint to this window as a storage event.
+const endSessionElsewhere = () => window.dispatchEvent(
+  new StorageEvent('storage', { key: SESSION_HINT_KEY, newValue: null, oldValue: '1' })
+);
 
 // A module instance for one build that holds the device for viewer 7, as a signed-in tab does.
 const loadAsHolding = (build) => {
@@ -41,6 +54,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   releaseDevice();
   localStorage.clear();
+  storageListeners.splice(0).forEach((listener) => window.removeEventListener('storage', listener));
   jest.useRealTimers();
   delete global.__webpack_hash__;
   jest.resetModules();
@@ -60,9 +74,9 @@ test('a copy older than the max age reads as undefined and is removed, and one e
   saveDeviceCopy(['old'], 'x');
   jest.advanceTimersByTime(1);
   saveDeviceCopy(['edge'], 'y');
-  jest.advanceTimersByTime(DEVICE_COPY_MAX_AGE_MS);
-  // The viewer copy is as old as the first save and would expire too; a claim refreshes it.
+  // The viewer copy expires with the first save; the same viewer's claim refreshes it before that, and removes nothing.
   claimDevice({ id: 7, username: 'ada' });
+  jest.advanceTimersByTime(DEVICE_COPY_MAX_AGE_MS);
 
   expect(readDeviceCopy(['old'])).toBeUndefined();
   expect(localStorage.getItem(keyOf(['old']))).toBeNull();
@@ -287,6 +301,24 @@ test('a viewer copy older than the max age names no viewer and is removed', () =
   expect(localStorage.getItem(viewerKey)).toBeNull();
 });
 
+test('a claim that finds no viewer copy removes the data copies already on the device', () => {
+  releaseDevice();
+  localStorage.setItem(keyOf(['league', '7']), JSON.stringify({ data: 'orphan', savedAt: Date.now() }));
+
+  claimDevice({ id: 7 });
+
+  expect(localStorage.getItem(keyOf(['league', '7']))).toBeNull();
+  expect(readDeviceCopy(['league', '7'])).toBeUndefined();
+});
+
+test('a claim by the viewer already on the device keeps its data copies', () => {
+  saveDeviceCopy(['league', '7'], 'copy');
+
+  claimDevice({ id: 7, username: 'ada' });
+
+  expect(readDeviceCopy(['league', '7'])?.data).toBe('copy');
+});
+
 test('a refused write removes the data copies but keeps the viewer copy, then stores the new copy', () => {
   saveDeviceCopy(['old'], 'x');
   jest.spyOn(Storage.prototype, 'setItem')
@@ -297,4 +329,61 @@ test('a refused write removes the data copies but keeps the viewer copy, then st
   expect(localStorage.getItem(viewerKey)).not.toBeNull();
   expect(readDeviceCopy(['old'])).toBeUndefined();
   expect(readDeviceCopy(['new'])?.data).toBe('y');
+});
+
+describe('another tab ends the session', () => {
+  test('B1 a tab whose session another tab ended keeps nothing new on the device, and reads nothing', () => {
+    const tab = loadAsHolding(undefined);
+    tab.saveDeviceCopy(['k'], 1);
+    expect(tab.readDeviceCopy(['k'])?.data).toBe(1);
+    endSessionElsewhere();
+
+    tab.saveDeviceCopy(['k'], 2);
+
+    expect(tab.readDeviceCopy(['k'])).toBeUndefined();
+    expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe(1);
+  });
+
+  test('B2 once barred, a claim writes no viewer copy even into an empty device', () => {
+    const tab = loadAsHolding(undefined);
+    endSessionElsewhere();
+    localStorage.clear(); // the other tab's release
+
+    tab.claimDevice({ id: 7 });
+
+    expect(localStorage.getItem(viewerKey)).toBeNull();
+  });
+
+  test('B3 after its own release, a barred tab starts a new session: its claim takes the device and its saves are kept', () => {
+    const tab = loadAsHolding(undefined);
+    endSessionElsewhere();
+
+    tab.releaseDevice();
+    tab.claimDevice({ id: 9 });
+    tab.saveDeviceCopy(['k'], 'nine');
+
+    expect(JSON.parse(localStorage.getItem(viewerKey)).data.id).toBe(9);
+    expect(tab.readDeviceCopy(['k'])?.data).toBe('nine');
+  });
+
+  test('B4 a storage event for another key, or the hint being set, leaves the tab holding the device', () => {
+    const tab = loadAsHolding(undefined);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'some_other_key', newValue: null, oldValue: '1' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_HINT_KEY, newValue: '1', oldValue: null }));
+
+    tab.saveDeviceCopy(['k'], 'held');
+
+    expect(tab.readDeviceCopy(['k'])?.data).toBe('held');
+  });
+
+  test('B5 a storage event with no key (the storage was cleared) bars the tab like the hint removal', () => {
+    const tab = loadAsHolding(undefined);
+    tab.saveDeviceCopy(['k'], 1);
+    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null, oldValue: null }));
+
+    tab.saveDeviceCopy(['k'], 2);
+
+    expect(tab.readDeviceCopy(['k'])).toBeUndefined();
+    expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe(1);
+  });
 });
