@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { clearToken, getToken, isSessionRefusal, onTokenRefreshed, refreshTokens } from './apiClient';
 import { getSocketOrigin } from './origins';
+import { hasSessionHint } from '../lib/sessionHint';
 
 // Deterministic browser-test seam: when a harness has installed a socket
 // factory on `window` (see tests/e2e/fixtures/draftHarness.ts), every
@@ -24,7 +25,12 @@ export function createDraftSocket() {
     // A callback (rather than a frozen object) so socket.io re-invokes it on
     // every reconnection attempt, picking up a rotated JWT (access tokens
     // auto-refresh roughly every 15 min) instead of replaying a stale one.
-    auth: (cb) => cb({ token: getToken() }),
+    // A socket created while a hinted hard load is still restoring its session waits for that refresh
+    // (ADR 0074); a refresh that fails hands over no token and the handshake's refusal takes its usual path.
+    auth: (cb) => {
+      if (getToken() || !hasSessionHint()) return cb({ token: getToken() });
+      return refreshTokens().catch(() => {}).then(() => cb({ token: getToken() }));
+    },
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 15000,

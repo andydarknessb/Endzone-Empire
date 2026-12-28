@@ -29,11 +29,12 @@ export function clearLeagueCache(leagueId) {
  * not of the league (#113, contract #112). It is what answers "which of these
  * is me": `team.teamId === viewerTeamId`, never a comparison of account ids.
  * Both write-throughs below rebuild the cached value, so both have to carry it
- * through even though neither is about it.
+ * through even though neither is about it. `persist` keeps the row on the device for a page that paints from it on a refresh (ADR 0074); a caller that omits it sees no copy.
  */
-export function useLeague(leagueId) {
+export function useLeague(leagueId, { persist } = {}) {
   const key = leagueId != null ? keyFor(leagueId) : null;
-  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS });
+  // persist: the caller's page paints this row from the device on a refresh (ADR 0074). A caller that does not pass it is unchanged.
+  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist });
 
   // The row this mount is showing, for the write-through below to merge into.
   // A ref rather than a dependency, so updateLeague keeps one identity across

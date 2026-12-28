@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../lib/deviceCopy';
 import { invalidate } from '../lib/resourceCache';
 import { clearLeagueCache, useLeague } from './useLeague';
 
@@ -24,7 +25,10 @@ const pending = () => {
 };
 
 beforeEach(() => {
+  releaseDevice();
   invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
   apiClient.get.mockReset();
 });
 
@@ -252,4 +256,28 @@ test('updateTeams is a no-op before a league is on screen: the load in flight br
 
   expect(result.current.teams).toEqual([]);
   expect(result.current.loading).toBe(true); // still waiting, not answered by a write
+});
+
+test('a caller that passes persist keeps the row on the device for the next page load', async () => {
+  apiClient.get.mockResolvedValue(leagueResponse());
+  const { result } = renderHook(() => useLeague(7, { persist: true }));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  expect(readDeviceCopy(['league', '7']).data).toEqual(leagueResponse().data);
+});
+
+test('a caller that does not pass persist neither keeps a copy nor paints one', async () => {
+  apiClient.get.mockResolvedValue(leagueResponse());
+  const { result, unmount } = renderHook(() => useLeague(7));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(readDeviceCopy(['league', '7'])).toBeUndefined();
+  unmount();
+
+  // A copy on the device, and no answer in memory: the first render must still wait for the request.
+  invalidate(undefined, { reload: false });
+  saveDeviceCopy(['league', '7'], leagueResponse().data);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result: painted } = renderHook(() => useLeague(7));
+  expect(painted.current.league).toBeNull();
+  expect(painted.current.loading).toBe(true);
 });

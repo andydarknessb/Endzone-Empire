@@ -3,6 +3,7 @@ import { dropSessionCaches } from './sessionCaches';
 import { useLeague } from './hooks/useLeague';
 import { usePickemStandings } from './entities/pickem-standings';
 import { invalidate, setResource } from './lib/resourceCache';
+import { claimDevice, releaseDevice, saveDeviceCopy } from './lib/deviceCopy';
 import apiClient from './api/apiClient';
 
 jest.mock('./api/apiClient', () => ({
@@ -49,4 +50,21 @@ test('does not make a mounted hook refetch (a session drop forgets, it never rel
   dropSessionCaches();
 
   expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
+// A session drop leaves nothing on the device: the viewer copy and every data copy go, so the next account starts from nothing (ADR 0074).
+test('X1 a session drop removes every device copy, the viewer copy included, and a later save stores nothing', () => {
+  releaseDevice();
+  localStorage.clear();
+  claimDevice({ id: 7 });
+  saveDeviceCopy(['league', '7'], { a: 1 });
+
+  dropSessionCaches();
+  saveDeviceCopy(['league', '7'], { a: 2 });
+
+  const deviceKeys = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    if (localStorage.key(i).startsWith('ee:device:')) deviceKeys.push(localStorage.key(i));
+  }
+  expect(deviceKeys).toEqual([]);
 });

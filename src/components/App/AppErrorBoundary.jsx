@@ -1,4 +1,5 @@
 import React from 'react';
+import { releaseDevice } from '../../lib/deviceCopy';
 import { captureBrowserError } from '../../monitoring/sentry';
 
 class AppErrorBoundary extends React.Component {
@@ -12,6 +13,8 @@ class AppErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
+    // A device copy the page cannot render would fail every load before its replacing request is sent: the next load starts without copies (ADR 0074).
+    releaseDevice();
     captureBrowserError(error, { componentStack: info.componentStack });
   }
 

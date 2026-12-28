@@ -2,12 +2,14 @@ import { put } from 'redux-saga/effects';
 import MockAdapter from 'axios-mock-adapter';
 import axios from 'axios';
 import loginSaga, { loginUser, logoutUser } from './login.saga';
-import apiClient, { getToken, clearToken, isStaleSessionRefusal } from '../../api/apiClient';
-import { hasSessionHint } from '../../lib/sessionHint';
+import apiClient, { getToken, clearToken, isStaleSessionRefusal, setToken } from '../../api/apiClient';
+import { SESSION_HINT_KEY, hasSessionHint, setSessionHint } from '../../lib/sessionHint';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useLeague, clearLeagueCache } from '../../hooks/useLeague';
 import { usePickemStandings, clearPickemStandingsCache } from '../../entities/pickem-standings';
 import { setResource } from '../../lib/resourceCache';
+import { startDeviceSession } from '../../lib/deviceCopy';
+import { keepViewer } from './user.saga';
 
 // Warm the shared league entry the way a visited page would.
 const primeLeagueForTest = (leagueId, league) =>
@@ -212,4 +214,141 @@ test('logging out and logging in also drop the shared pick\'em standings cache',
   const { result: afterLogin } = renderHook(() => usePickemStandings(1));
   expect(afterLogin.current.data).toBeNull();
   await waitFor(() => expect(afterLogin.current.loading).toBe(false));
+});
+
+// A device copy names one viewer. A login leaves the device naming the account that signed in, even when another
+// tab took the device while this login's request was out (ADR 0074).
+describe('loginUser and the device (ADR 0074)', () => {
+  // Another tab or a new page: a separate module instance, so it holds the device the way that tab would.
+  const otherTab = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    return device;
+  };
+  const deviceKeys = () => {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i).startsWith('ee:device:')) keys.push(localStorage.key(i));
+    }
+    return keys;
+  };
+
+  // startDeviceSession, not releaseDevice: a case that barred this tab must not leave the bar for the next one.
+  beforeEach(() => {
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  // The app's order: the previous session (and its mark) comes first, and the other tab claims under it.
+  test('N1 a login leaves the device naming the signed-in viewer and none of the previous viewer\'s copies, even when another tab took the device during the request', () => {
+    setToken('previous-session-jwt');
+    const gen = loginUser({ type: 'LOGIN', payload: { username: 'b', password: 'x' } });
+    gen.next(); // CLEAR_LOGIN_ERROR
+    gen.next(); // dropSessionCaches(), then the login request
+    const previousTab = otherTab();
+    previousTab.claimDevice({ id: 1, username: 'previous' });
+    previousTab.saveDeviceCopy(['league', '1'], { a: 1 });
+
+    const setUser = gen.next({ data: { token: 't', user: { id: 2, username: 'next' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(otherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(deviceKeys().some((key) => key.includes('"league"'))).toBe(false);
+  });
+
+  test('N2 a plain login leaves the device naming the signed-in user, with no email in any localStorage value', () => {
+    const gen = loginUser({ type: 'LOGIN', payload: { username: 'b', password: 'x' } });
+    gen.next(); // CLEAR_LOGIN_ERROR
+    gen.next(); // dropSessionCaches(), then the login request
+    const setUser = gen.next({ data: { token: 't', user: { id: 2, username: 'next', email: 'n@x.y' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(otherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+    expect(localStorage.length).toBeGreaterThan(0);
+    for (let i = 0; i < localStorage.length; i += 1) {
+      expect(localStorage.getItem(localStorage.key(i))).not.toContain('n@x.y');
+    }
+  });
+
+  // Another tab signed out, so this tab is barred; this tab's own login starts the device session, so its viewer is claimed.
+  test('N3 a barred tab that logs in claims the device for the viewer it signed in as', () => {
+    setToken('previous-session-jwt');
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_HINT_KEY, newValue: null, oldValue: 'x' }));
+    const gen = loginUser({ type: 'LOGIN', payload: { username: 'b', password: 'x' } });
+    gen.next(); // CLEAR_LOGIN_ERROR
+    gen.next(); // dropSessionCaches(), then the login request
+
+    const setUser = gen.next({ data: { token: 't', user: { id: 2, username: 'next' } } }).value;
+    keepViewer(setUser.payload.action);
+
+    expect(otherTab().deviceViewer()).toEqual({ id: 2, username: 'next' });
+  });
+});
+
+// A logout ends the session for every tab: a tab that restored it while the logout was out keeps nothing once the
+// server has answered (ADR 0074).
+describe('logoutUser and the device (ADR 0074)', () => {
+  // Another tab that began loading while the logout was out: its own module instance, with its own hint and claim.
+  const otherTabStarts = () => {
+    let device;
+    jest.isolateModules(() => {
+      device = require('../../lib/deviceCopy');
+    });
+    setSessionHint(true);
+    device.claimDevice({ id: 7 });
+    device.saveDeviceCopy(['league', '7'], { a: 1 });
+  };
+  const deviceKeys = () => {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      if (localStorage.key(i).startsWith('ee:device:')) keys.push(localStorage.key(i));
+    }
+    return keys;
+  };
+
+  beforeEach(() => {
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    clearToken();
+    startDeviceSession();
+    localStorage.clear();
+  });
+
+  test('L1 a tab that restored the session while the logout was out keeps no device copy and no hint once the server has answered', () => {
+    setToken('a-jwt');
+    const gen = logoutUser();
+    gen.next(); // the logout request
+    otherTabStarts();
+
+    const step = gen.next({ data: { ok: true } });
+
+    expect(step.value).toEqual(put({ type: 'UNSET_USER' }));
+    expect(gen.next().done).toBe(true);
+    expect(deviceKeys()).toEqual([]);
+    expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+  });
+
+  test('L2 the same when the logout request fails', () => {
+    setToken('a-jwt');
+    const gen = logoutUser();
+    gen.next(); // the logout request
+    otherTabStarts();
+
+    const step = gen.throw(new Error('Network Error'));
+
+    expect(step.value).toEqual(put({ type: 'UNSET_USER' }));
+    expect(gen.next().done).toBe(true);
+    expect(deviceKeys()).toEqual([]);
+    expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+  });
 });

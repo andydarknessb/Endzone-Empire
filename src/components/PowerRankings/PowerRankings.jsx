@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Box, useMediaQuery } from '@mui/material';
-import apiClient from '../../api/apiClient';
-import { readHttpFailure } from '../../lib/httpFailure';
+import { useResource } from '../../hooks/useResource';
+import { useStandings } from '../../hooks/useStandings';
+import { patchResource } from '../../lib/resourceCache';
 import { applyTeamProfileUpdate, subscribeToTeamProfileUpdates } from '../../lib/teamProfileEvents';
 import { recordsByTeamId } from '../../entities/standings';
 import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
@@ -14,6 +15,7 @@ import { psRootSx } from '../../shared/ui/playselect/root';
 import '../../shared/ui/playselect/playselect.css';
 
 const PHONE_QUERY = '(max-width:599.95px)';
+const powerRankingsKey = (leagueId) => ['power-rankings', leagueId];
 
 function Dim({ children, sx, ...rest }) {
   return (
@@ -189,54 +191,32 @@ const winPct = (team) => Math.round((team.winPct || 0) * 1000) / 10;
 function PowerRankings() {
   const { leagueId } = useParams();
   const isMobile = useMediaQuery(PHONE_QUERY);
-  const [payload, setPayload] = useState(null);
-  const [standings, setStandings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [notComputed, setNotComputed] = useState(false);
+  const {
+    data: payload, loading, error, errorStatus, refetch,
+  } = useResource(powerRankingsKey(leagueId), `/api/scoring/league/${leagueId}/power-rankings`, { persist: true });
+  // The week-less key: one read, side by side with the rankings, with no league row needed and no re-key when the week advances.
+  // No TTL: this page has always read standings on every mount, so a week advance never leaves last week's records here.
+  const { data: standingsData } = useStandings(leagueId, undefined, { persist: true, ttl: 0 });
+  const standings = useMemo(() => standingsData?.standings || [], [standingsData]);
+  const notComputed = errorStatus === 404;
   const [orderBy, setOrderBy] = useState('rank');
   const [order, setOrder] = useState('asc');
 
-  useEffect(() => {
-    fetchRankings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leagueId]);
-
   useEffect(() => subscribeToTeamProfileUpdates((update) => {
     if (Number(update.leagueId) !== Number(leagueId)) return;
-    setPayload((prev) => {
+    patchResource(powerRankingsKey(leagueId), (prev) => {
       const rankings = prev?.data?.rankings;
       if (!Array.isArray(rankings)) return prev;
       return {
         ...prev,
         data: { ...prev.data, rankings: rankings.map((team) => applyTeamProfileUpdate(team, update)) },
       };
-    });
-    setStandings((prev) => prev.map((team) => applyTeamProfileUpdate(team, update)));
+    }, { queue: true });
+    patchResource(['standings', leagueId], (prev) => {
+      if (!Array.isArray(prev?.standings)) return prev;
+      return { ...prev, standings: prev.standings.map((team) => applyTeamProfileUpdate(team, update)) };
+    }, { queue: true });
   }), [leagueId]);
-
-  const fetchRankings = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      setNotComputed(false);
-      const res = await apiClient.get(`/api/scoring/league/${leagueId}/power-rankings`);
-      setPayload(res.data);
-      apiClient
-        .get(`/api/scoring/league/${leagueId}/standings`)
-        .then((standingsRes) => setStandings(standingsRes.data?.standings || []))
-        .catch(() => setStandings([]));
-    } catch (err) {
-      if (err.response?.status === 404) {
-        setNotComputed(true);
-        setPayload(null);
-      } else {
-        setError(readHttpFailure(err).message || err.message);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const rankings = useMemo(() => payload?.data?.rankings || [], [payload]);
   const viewerTeamId = payload?.viewerTeamId ?? null;
@@ -265,7 +245,10 @@ function PowerRankings() {
     }
   };
 
-  if (loading) {
+  // A device copy on screen while its request is out renders as the rankings; the skeleton is for a first load only, and an error shows alone, as a failed load always has.
+  const showRankings = payload && !error;
+
+  if (loading && !payload) {
     return (
       <Shell>
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -284,16 +267,16 @@ function PowerRankings() {
       <Box>
         <LeagueBreadcrumb />
         <PixelHeading id="power-rankings-table-heading" level={1}>Power Rankings</PixelHeading>
-        {payload && (
+        {showRankings && (
           <Dim sx={{ mt: '8px' }}>Season {payload.season} · Week {payload.week}</Dim>
         )}
       </Box>
 
-      {error && (
+      {error && !notComputed && (
         <ErrorPanel
           title="Power rankings"
           body={error}
-          onRetry={fetchRankings}
+          onRetry={refetch}
           retryAriaLabel="Try again to load power rankings"
         />
       )}
@@ -310,7 +293,7 @@ function PowerRankings() {
         </Frame>
       )}
 
-      {payload && (
+      {showRankings && (
         <>
           <Dim sx={{ fontSize: '13px' }}>
             Computed {new Date(payload.data.computedAt).toLocaleString()}
