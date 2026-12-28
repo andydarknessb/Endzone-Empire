@@ -36,6 +36,10 @@ out as before. The rules:
 - **A copy lives seven days.** An older one, or one that does not parse, is
   removed when it is read. Storage that throws (quota, a privacy mode) costs
   the copy, never the read.
+- **A copy belongs to the build that saved it.** Its key carries the build's
+  hash, and a build drops every other build's copies when it loads. A later
+  build may read a response differently, and a copy it cannot render would
+  fail the first paint before the request that replaces it is ever sent.
 - **The viewer is a copy too.** The `/api/user` row, without its email, is kept
   under `['viewer']` and, on a load that carries the session hint, is the
   store's first `user`.
@@ -82,7 +86,8 @@ served without a request.
 - A dead session paints the last visit for the length of one refused refresh,
   then the login screen, and the copies are gone.
 - A first visit to a page has no copy and is not faster for this decision
-  beyond the shorter chain.
+  beyond the shorter chain. The first load after a release is a first visit
+  for every page.
 - A page opts in read by read. Pending Lineup moves
   (`['team-lineup-pending', leagueId]`, ADR 0004's amendment) are not a
   response and are never copied.

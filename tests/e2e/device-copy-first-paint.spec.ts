@@ -70,14 +70,19 @@ async function openWithSession(page: Page): Promise<State> {
   return state;
 }
 
-const deviceKeys = (page: Page) =>
+const rawDeviceKeys = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('ee:device:')));
 
-const deviceCopy = (page: Page, key: string) =>
-  page.evaluate((k) => {
-    const raw = localStorage.getItem(k);
+// Keys without their build segment, so the expectations hold whatever hash the compile carries.
+const deviceKeys = async (page: Page) => (await rawDeviceKeys(page)).map((key) => key.replace(/^ee:device:[^:]*:/, ''));
+
+// The parsed copy for one set of key parts (bare JSON, e.g. '["viewer"]'), from whichever build wrote it; null when none.
+const deviceCopy = (page: Page, parts: string) =>
+  page.evaluate((suffix) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('ee:device:') && k.endsWith(`:${suffix}`));
+    const raw = key == null ? null : localStorage.getItem(key);
     return raw == null ? null : JSON.parse(raw);
-  }, key);
+  }, parts);
 
 const sessionHint = (page: Page) => page.evaluate(() => localStorage.getItem('endzone_session_hint'));
 
@@ -98,11 +103,13 @@ test('a reload paints the last visit before any API response, then takes the new
   await expect(viewerRow).toContainText(oldName);
 
   await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining([
-    'ee:device:["viewer"]',
-    'ee:device:["league","4200"]',
-    'ee:device:["power-rankings","4200"]',
+    '["viewer"]',
+    '["league","4200"]',
+    '["power-rankings","4200"]',
   ]));
-  await expect.poll(async () => (await deviceKeys(page)).filter((k) => k.startsWith('ee:device:["standings","4200"'))).toHaveLength(1);
+  await expect.poll(async () => (await deviceKeys(page)).filter((k) => k.startsWith('["standings","4200"'))).toHaveLength(1);
+  const builds = new Set((await rawDeviceKeys(page)).map((key) => /^ee:device:([^:]*):/.exec(key)?.[1]));
+  expect(builds.size, 'every device copy carries the same build segment').toBe(1);
   await expect.poll(() => sessionHint(page)).toBe('1');
 
   // Hold every API response on the reload, and answer the rankings with a renamed viewer.
@@ -127,7 +134,7 @@ test('a reload paints the last visit before any API response, then takes the new
   await expect(viewerRow).toContainText(RENAMED);
   await expect(viewerRow).not.toContainText(oldName);
   await expect.poll(async () => {
-    const copy = (await deviceCopy(page, 'ee:device:["power-rankings","4200"]')) as { data: RankingsBody } | null;
+    const copy = (await deviceCopy(page, '["power-rankings","4200"]')) as { data: RankingsBody } | null;
     return copy?.data.data.rankings.find((r) => r.teamId === VIEWER_TEAM_ID)?.name;
   }).toBe(RENAMED);
 
@@ -146,8 +153,8 @@ test('a refused session on reload ends at the login screen and leaves no device 
   await page.goto(POWER_RANKINGS_URL);
   await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
   await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining([
-    'ee:device:["power-rankings","4200"]',
-    'ee:device:["viewer"]',
+    '["power-rankings","4200"]',
+    '["viewer"]',
   ]));
 
   state.refreshStatus = 401;

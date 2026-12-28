@@ -6,7 +6,16 @@ import {
   saveDeviceCopy,
 } from './deviceCopy';
 
-const keyOf = (parts) => `ee:device:${JSON.stringify(parts)}`;
+// Under Jest no webpack hash is defined, so the module's build is 'dev'.
+const keyOf = (parts) => `ee:device:dev:${JSON.stringify(parts)}`;
+
+// Loads the module as one build: a real build defines __webpack_hash__, Jest does not.
+const loadAs = (build) => {
+  if (build === undefined) delete global.__webpack_hash__;
+  else global.__webpack_hash__ = build;
+  jest.resetModules();
+  return require('./deviceCopy');
+};
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -18,6 +27,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   localStorage.clear();
   jest.useRealTimers();
+  delete global.__webpack_hash__;
+  jest.resetModules();
 });
 
 test('a saved copy reads back with its data and the time it was saved', () => {
@@ -116,4 +127,45 @@ test('removing one copy leaves a longer key under the same prefix', () => {
 
   expect(readDeviceCopy(['standings', '7'])).toBeUndefined();
   expect(readDeviceCopy(['standings', '7', '16'])?.data).toBe(2);
+});
+
+test('under build b1 a copy is stored under that build in its key', () => {
+  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+
+  expect(localStorage.getItem('ee:device:b1:["k","1"]')).not.toBeNull();
+});
+
+test('a copy saved under build b1 reads as undefined under build b2', () => {
+  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+
+  expect(loadAs('b2').readDeviceCopy(['k', '1'])).toBeUndefined();
+});
+
+test('loading a build drops other builds copies and keeps its own copies and unrelated keys', () => {
+  loadAs('b1').saveDeviceCopy(['k', '1'], { a: 1 });
+  expect(localStorage.getItem('ee:device:b1:["k","1"]')).not.toBeNull();
+  localStorage.setItem('ee:device:b2:["x"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
+  localStorage.setItem('endzone_session_hint', '1');
+
+  loadAs('b2');
+
+  expect(localStorage.getItem('ee:device:b1:["k","1"]')).toBeNull();
+  expect(localStorage.getItem('ee:device:b2:["x"]')).not.toBeNull();
+  expect(localStorage.getItem('endzone_session_hint')).toBe('1');
+});
+
+test("a prefix removal leaves another build's copies, and a session drop clears them", () => {
+  localStorage.setItem('ee:device:zz:["k","1"]', JSON.stringify({ data: 1, savedAt: Date.now() }));
+
+  removeDeviceCopies(['k']);
+  expect(localStorage.getItem('ee:device:zz:["k","1"]')).not.toBeNull();
+
+  removeDeviceCopies([]);
+  expect(localStorage.getItem('ee:device:zz:["k","1"]')).toBeNull();
+});
+
+test('with no webpack hash defined a copy is stored under build dev', () => {
+  loadAs(undefined).saveDeviceCopy(['k'], 1);
+
+  expect(localStorage.getItem('ee:device:dev:["k"]')).not.toBeNull();
 });
