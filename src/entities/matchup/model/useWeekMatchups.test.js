@@ -295,13 +295,19 @@ describe('a device copy of the week (ADR 0074)', () => {
     expect(result.current.readAt).toBeNull();
   });
 
-  test('a mount without persist paints no copy and saves none', async () => {
-    saveDeviceCopy(COPY, [row()]); // week four's copy; this mount reads week five
-    apiClient.get.mockResolvedValue({ data: [row({ id: 12, week: 5 })] });
+  test('a mount without persist paints no copy of its own week and saves none', async () => {
+    const WEEK_FIVE = ['league-matchups', '7', '5'];
+    saveDeviceCopy(WEEK_FIVE, [row({ id: 99, week: 5 })]);
+    let answer;
+    apiClient.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     const { result } = renderHook(() => useWeekMatchups(7, 5));
 
+    // Pending: the copy of this very week is on the device, and it is not painted.
     expect(result.current.hasData).toBe(false);
+    expect(result.current.matchups).toEqual([]);
+    await act(async () => answer({ data: [row({ id: 12, week: 5 })] }));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(readDeviceCopy(['league-matchups', '7', '5'])).toBeUndefined();
+    // The answer is not saved either: the copy still holds the row it was saved with.
+    expect(readDeviceCopy(WEEK_FIVE)?.data).toEqual([row({ id: 99, week: 5 })]);
   });
 });

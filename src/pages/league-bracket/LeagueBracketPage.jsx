@@ -45,17 +45,20 @@ export default function LeagueBracketPage() {
   const { leagueId } = useParams();
   const { league, viewerTeamId, loading: leagueLoading } = useLeague(leagueId, { persist: true });
   const currentWeek = league?.current_week ?? null;
+  // A copy's week is a visit old: the League row is a baseline only once the network has answered it (ADR 0074).
+  const leagueAnswered = league != null && !leagueLoading;
   const {
     bracket: read, readWeek, pending, error, fromNetwork,
-  } = useLeagueBracket(leagueId, currentWeek);
+  } = useLeagueBracket(leagueId, currentWeek, leagueAnswered);
   // The current week's games take their scores from that week's Matchups, which open the League's score feed (#3420).
   const live = useWeekMatchups(leagueId, currentWeek, { persist: true });
-  // Until the week's Matchups settle on this week (#3509), a current-week game the bracket read does not have final holds its scores.
-  const weekSettled = live.readAt != null || live.error != null;
-  // A score is compared only once the Matchups have answered from the network too: a copy giving way to its answer is no flash (ADR 0074).
-  const matchupsLanded = useRef(false);
-  if (weekSettled) matchupsLanded.current = true;
-  const comparable = fromNetwork && matchupsLanded.current;
+  // Once the week's Matchups have answered from the network on this mount (sticky). A figure a copy showed is compared
+  // with its answer only after this, so the copy giving way is no flash (ADR 0074).
+  const matchupsAnswered = useRef(false);
+  if (live.readAt != null || live.error != null) matchupsAnswered.current = true;
+  const comparable = fromNetwork && matchupsAnswered.current;
+  // The week's Matchups are on screen: a device copy, an answer, or a failure, which releases the hold (#3509).
+  const listed = live.hasData || live.error != null;
   // The Matchups the page last showed for the week its bracket was read at (#3521). Written only once the bracket and the
   // week agree: the render where the week moves still carries the old week's rows.
   const lastShown = useRef(null);
@@ -66,21 +69,21 @@ export default function LeagueBracketPage() {
   const keep = readWeek != null && readWeek !== currentWeek && lastShown.current?.week === readWeek ? lastShown.current : null;
   const bracket = useMemo(
     () => withLiveScores(read, [
-      { week: currentWeek, matchups: live.matchups, settled: weekSettled },
-      ...(keep ? [{ week: keep.week, matchups: keep.matchups, settled: true }] : []),
+      { week: currentWeek, matchups: live.matchups, listed },
+      ...(keep ? [{ week: keep.week, matchups: keep.matchups, listed: true }] : []),
     ]),
-    [read, live.matchups, currentWeek, weekSettled, keep],
+    [read, live.matchups, currentWeek, listed, keep],
   );
   const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek, comparable);
   // The bracket choice lives above the skeleton swap, so a League reload keeps the bracket on screen (#3470).
   const [view, setView] = useState(VIEW_PLAYOFFS);
   const inConsolation = view === VIEW_CONSOLATION && read?.consolation != null;
   const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff', fromNetwork);
-  // The current week's Matchups settle once on this mount (#3505): until then the skeleton holds, so a first paint never
-  // prints 0 and 0 with no state. Settled is loaded or failed; with no current week there is nothing to wait for.
-  const matchupsSettled = useRef(false);
-  if (currentWeek != null && (live.hasData || weekSettled)) matchupsSettled.current = true;
-  const waitingOnMatchups = currentWeek != null && !matchupsSettled.current;
+  // The current week's Matchups show once on this mount (#3505): until then the skeleton holds, so a first paint never
+  // prints 0 and 0 with no state. Shown is a device copy or an answer, or a failure; with no current week there is nothing to wait for.
+  const matchupsShown = useRef(false);
+  if (currentWeek != null && listed) matchupsShown.current = true;
+  const waitingOnMatchups = currentWeek != null && !matchupsShown.current;
 
   // The skeleton is the first paint only: a League reload that keeps the row keeps the frame on screen (#3509).
   if (pending || (leagueLoading && league == null) || waitingOnMatchups) {
@@ -143,7 +146,7 @@ export default function LeagueBracketPage() {
 // and the answer replaces it. It is read once per mount and again when the League's current week changes (#3420), so the
 // round an advance settled and the round it created appear without a reload. A re-read keeps the bracket on screen until
 // the new one lands. readWeek is the week the answer on screen was read at (#3521): it moves only when an answer lands.
-function useLeagueBracket(leagueId, currentWeek) {
+function useLeagueBracket(leagueId, currentWeek, leagueAnswered) {
   const { data, loading, error, refetch } = useResource(
     ['league-bracket', leagueId],
     `/api/league/${leagueId}/bracket`,
@@ -155,16 +158,16 @@ function useLeagueBracket(leagueId, currentWeek) {
   if (!loading && error == null && data != null && answer.data !== data) setAnswer({ data, week: seenWeek.current });
   useEffect(() => { seenWeek.current = null; }, [leagueId]);
 
-  // The first week the League row shows is the baseline the bracket was read against, not a change. An answer that landed
-  // before the row takes the week here.
+  // The first week the network's League row shows is the baseline the bracket was read against, not a change. An answer
+  // that landed before the row takes the week here. A device copy's week is never a baseline: it may be a visit old.
   useEffect(() => {
-    if (currentWeek == null) return;
+    if (currentWeek == null || !leagueAnswered) return;
     const first = seenWeek.current == null;
     const changed = !first && seenWeek.current !== currentWeek;
     seenWeek.current = currentWeek;
     if (changed) refetch();
     else if (first) setAnswer((a) => (a.data != null && a.week == null ? { ...a, week: currentWeek } : a));
-  }, [currentWeek, refetch]);
+  }, [currentWeek, leagueAnswered, refetch]);
 
   const fromNetwork = answer.data != null && answer.data === data;
   return {
@@ -347,12 +350,12 @@ function stateOf(game, row, isCurrentWeek) {
 // The games of each week in `weeks` (the League's current week, and a week a held bracket was read at, #3521) take their
 // scores and state from that week's Matchups (#3420, #3505), matched by Matchup id. Every other game keeps the scores the
 // bracket read returned, and so does a game the Matchups read holds no score for. Every game gets a state, with or without
-// a Matchup: a final game is final in any week. Until a week's Matchups settle, a game of it the bracket read does not have
-// final is held (#3509): no score prints for it, and its link's name leaves out the points.
+// a Matchup: a final game is final in any week. Until a week's Matchups are listed (a device copy counts, ADR 0074), a game
+// of it the bracket read does not have final is held (#3509): no score prints for it, and its link's name leaves out the points.
 function withLiveScores(bracket, weeks) {
   if (!bracket) return bracket;
   const byWeek = new Map(weeks.map((w) => [w.week, {
-    settled: w.settled,
+    listed: w.listed,
     byId: new Map(w.matchups.map((m) => [String(m.id), m])),
   }]));
   const overlay = (section) => section && {
@@ -369,7 +372,7 @@ function withLiveScores(bracket, weeks) {
             kickoffAt: row?.firstKickoffAt ?? null,
             homeScore: liveFigure(row?.home.score, game.homeScore),
             awayScore: liveFigure(row?.away.score, game.awayScore),
-            held: source != null && !source.settled && !game.final,
+            held: source != null && !source.listed && !game.final,
           };
         }),
       };

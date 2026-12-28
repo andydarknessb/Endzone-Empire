@@ -45,6 +45,8 @@ test('a reload paints the last visit\'s bracket before any API response, then ta
   await expect(page.getByTestId(`bracket-team-${GAME}-${HOME}`)).toContainText(OLD_SCORE);
   await expect(page.getByTestId('page-skeleton')).toHaveCount(0);
   await expect(page.getByRole('status', { name: 'Loading league' })).toHaveCount(0);
+  // Game 804 is this week's and not final: its week's Matchups come from the copy, so its figure shows while held, not hidden.
+  await expect(page.getByTestId('bracket-team-804-202').getByText('74.9')).toBeVisible();
   // The session refresh is the one request out while held: the reads wait for it, and the copy paints before they are sent.
   await expect.poll(() => state.seen.some((s) => s.method === 'POST' && s.pathname === REFRESH)).toBe(true);
   expect(state.seen.some((s) => s.method === 'GET' && s.pathname === BRACKET_API), 'the bracket read is not sent while held').toBe(false);
