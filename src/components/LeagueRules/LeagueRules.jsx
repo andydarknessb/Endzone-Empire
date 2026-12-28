@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Box } from '@mui/material';
-import apiClient from '../../api/apiClient';
 import { useLeague } from '../../hooks/useLeague';
+import { useResource } from '../../hooks/useResource';
 import { isPickemOnly } from '../../shared/lib/leagueType';
-import { readHttpFailure } from '../../lib/httpFailure';
 import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
 import { ErrorPanel, Skel } from '../../shared/ui/playselect/Controls';
 import { Frame, PixelHeading } from '../../shared/ui/playselect/Frame';
@@ -121,7 +120,7 @@ function RulesTabs({ value, onChange }) {
 // the commissioner can change any of it (CommissionerTools on the dashboard).
 export default function LeagueRules() {
   const { leagueId } = useParams();
-  const { league, loading, error, refetch } = useLeague(leagueId);
+  const { league, loading, error, refetch } = useLeague(leagueId, { persist: true });
   // The tab lives in the URL so a manager can link a teammate straight to the
   // rule under discussion (".../rules?tab=waivers").
   const [searchParams, setSearchParams] = useSearchParams();
@@ -132,28 +131,14 @@ export default function LeagueRules() {
     next.set('tab', value);
     setSearchParams(next, { replace: true });
   };
-  const [defaults, setDefaults] = useState(null);
-  const [defaultsError, setDefaultsError] = useState(null);
-  const [defaultsReload, setDefaultsReload] = useState(0);
-
   // The scoring defaults wait for the league row: a pick'em-only league has no
-  // scoring rules, so the request is skipped rather than made and ignored.
+  // scoring rules, so the key stays null and nothing is requested rather than made and ignored.
   // (The dashboard reads the same useLeague entry, so the row is normally
   // already in hand when this page mounts and nothing is serialized.)
   const pickemOnly = isPickemOnly(league);
   const leagueKnown = !!league;
-  useEffect(() => {
-    if (!leagueKnown || pickemOnly) return undefined;
-    let active = true;
-    setDefaultsError(null);
-    apiClient
-      .get('/api/scoring/rules')
-      .then((res) => { if (active) setDefaults(res.data.defaults); })
-      .catch((requestError) => {
-        if (active) setDefaultsError(readHttpFailure(requestError).message || requestError.message || 'Request failed');
-      });
-    return () => { active = false; };
-  }, [defaultsReload, leagueKnown, pickemOnly]);
+  const scoring = useResource(leagueKnown && !pickemOnly ? ['scoring-rules'] : null, '/api/scoring/rules', { persist: true });
+  const defaults = scoring.data?.defaults ?? null;
 
   if (loading && !league) {
     return (
@@ -186,12 +171,12 @@ export default function LeagueRules() {
   if (pickemOnly) {
     content = <PickemRulesView league={league} />;
   } else if (tab === 'scoring') {
-    if (defaultsError) {
+    if (scoring.error) {
       content = (
         <ErrorPanel
           title="Scoring rules"
           body={'We could not load the scoring rules.'}
-          onRetry={() => setDefaultsReload((n) => n + 1)}
+          onRetry={scoring.refetch}
           retryAriaLabel="Try again to load scoring rules"
         />
       );

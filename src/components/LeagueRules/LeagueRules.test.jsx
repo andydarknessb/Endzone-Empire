@@ -1,9 +1,11 @@
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import { clearLeagueCache } from '../../hooks/useLeague';
-import { clearPickemSettingsCache, setPickemSettings } from '../../entities/pickem-game';
+import { clearPickemSettingsCache, setPickemSettings, usePickemSettings } from '../../entities/pickem-game';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 import LeagueRules from './LeagueRules';
 import apiClient from '../../api/apiClient';
 
@@ -11,6 +13,14 @@ jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
 }));
+
+// Each test starts with no cached response and no device copy from the one before, and holds the device as viewer 1.
+beforeEach(() => {
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
+});
 
 const SCORING_DEFAULTS = {
   passing: { yards: 0.04, touchdowns: 4, interceptions: -2 },
@@ -299,4 +309,107 @@ test("the rulebook states a mode already cached by the Pick'em page, with no req
 
   expect(await screen.findByText(/Straight up: 1 point per correct pick/)).toBeInTheDocument();
   expect(apiClient.get).not.toHaveBeenCalledWith('/api/pickem/league/7/settings');
+});
+
+// --- Device copy (ADR 0074): the page paints the last visit from the device, then takes the answer ---
+
+describe('LeagueRules device copy', () => {
+  const pending = () => new Promise(() => {});
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise((res) => { resolve = res; });
+    return { promise, resolve };
+  };
+  const leagueCopy = (overrides = {}) => ({ league: league(overrides), teams: [], viewerTeamId: null });
+  const withTouchdowns = (touchdowns) => ({ ...SCORING_DEFAULTS, passing: { ...SCORING_DEFAULTS.passing, touchdowns } });
+  const scoringCalls = () => apiClient.get.mock.calls.filter(([url]) => url === '/api/scoring/rules');
+
+  it('paints the league and scoring rules from the device while every request is pending', () => {
+    saveDeviceCopy(['league', '7'], leagueCopy());
+    saveDeviceCopy(['scoring-rules'], { defaults: SCORING_DEFAULTS, presets: {} });
+    apiClient.get.mockReturnValue(pending());
+    renderPage();
+
+    expect(screen.getByRole('heading', { name: 'League Rules' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    const passing = screen.getByRole('table', { name: 'Passing scoring' });
+    expect(within(passing).getByRole('row', { name: /Touchdown/ })).toHaveTextContent('4');
+  });
+
+  it('starts the league and scoring reads together on a refresh', () => {
+    saveDeviceCopy(['league', '7'], leagueCopy());
+    apiClient.get.mockReturnValue(pending());
+    renderPage();
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/league/7');
+    expect(apiClient.get).toHaveBeenCalledWith('/api/scoring/rules');
+  });
+
+  it('takes a changed scoring value from the answer without a remount, and keeps the copy', async () => {
+    saveDeviceCopy(['league', '7'], leagueCopy());
+    saveDeviceCopy(['scoring-rules'], { defaults: SCORING_DEFAULTS, presets: {} });
+    const reply = deferred();
+    apiClient.get.mockImplementation((url) => (url === '/api/scoring/rules' ? reply.promise : pending()));
+    renderPage();
+    const passing = screen.getByRole('table', { name: 'Passing scoring' });
+
+    await act(async () => reply.resolve({ data: { defaults: withTouchdowns(6), presets: {} } }));
+
+    expect(within(passing).getByRole('row', { name: /Touchdown/ })).toHaveTextContent('6');
+    expect(screen.getByRole('table', { name: 'Passing scoring' })).toBe(passing);
+    expect(readDeviceCopy(['scoring-rules'])).toMatchObject({ data: { defaults: { passing: { touchdowns: 6 } } } });
+  });
+
+  it('shows the scoring error in place of the rows with a copy on screen, keeps the copy, and retry asks again', async () => {
+    saveDeviceCopy(['league', '7'], leagueCopy());
+    saveDeviceCopy(['scoring-rules'], { defaults: SCORING_DEFAULTS, presets: {} });
+    apiClient.get.mockImplementation((url) => (
+      url === '/api/scoring/rules'
+        ? Promise.reject({ response: { status: 500, data: { error: 'nope' } } })
+        : pending()
+    ));
+    renderPage();
+
+    expect(await screen.findByText('We could not load the scoring rules.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Passing scoring' })).not.toBeInTheDocument();
+    expect(readDeviceCopy(['scoring-rules'])).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again to load scoring rules' }));
+    await waitFor(() => expect(scoringCalls()).toHaveLength(2));
+  });
+
+  it("a pick'em-only league states the mode from the device while its requests are pending, and never asks for scoring", () => {
+    saveDeviceCopy(['league', '7'], leagueCopy({ pickem_only: true, name: 'Office Pool' }));
+    saveDeviceCopy(['pickem-settings', '7'], { enabled: true, mode: 'confidence', isCommissioner: false });
+    apiClient.get.mockReturnValue(pending());
+    renderPage();
+
+    expect(screen.getByText(/Confidence: rank every game/)).toBeInTheDocument();
+    expect(apiClient.get).not.toHaveBeenCalledWith('/api/scoring/rules');
+  });
+
+  it('a first visit to a fantasy league leaves device copies of the league row and the scoring rules', async () => {
+    mockRequests();
+    renderPage();
+
+    expect(await screen.findByRole('region', { name: 'Passing' })).toBeInTheDocument();
+    expect(readDeviceCopy(['league', '7'])).toMatchObject({ data: { league: { id: 7 } } });
+    expect(readDeviceCopy(['scoring-rules'])).toMatchObject({ data: { defaults: SCORING_DEFAULTS } });
+  });
+
+  it('usePickemSettings without the persist option saves no device copy', async () => {
+    apiClient.get.mockResolvedValue({ data: { enabled: true, mode: 'straight', isCommissioner: false } });
+    const { result } = renderHook(() => usePickemSettings(7));
+    await waitFor(() => expect(result.current.settings).not.toBeNull());
+
+    expect(readDeviceCopy(['pickem-settings', '7'])).toBeUndefined();
+  });
+
+  it('usePickemSettings with persist saves its row to the device', async () => {
+    apiClient.get.mockResolvedValue({ data: { enabled: true, mode: 'straight', isCommissioner: false } });
+    const { result } = renderHook(() => usePickemSettings(7, { persist: true }));
+    await waitFor(() => expect(result.current.settings).not.toBeNull());
+
+    expect(readDeviceCopy(['pickem-settings', '7'])).toMatchObject({ data: { mode: 'straight' } });
+  });
 });
