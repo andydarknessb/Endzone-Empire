@@ -641,6 +641,11 @@ describe('first paint from the device copy', () => {
     renderScreen();
     await screen.findByTestId('txn-1');
 
+    // Both requests pending: a click opens nothing and requests nothing.
+    await userEvent.click(screen.getByText('Justin Jefferson'));
+    expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument();
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/players/'));
+
     // The league row lands first: the feed is still out, so the name stays plain text.
     await act(async () => { league.resolve({ data: LEAGUE_ROW }); });
     expect(screen.queryByRole('button', { name: 'Justin Jefferson' })).not.toBeInTheDocument();
@@ -653,5 +658,26 @@ describe('first paint from the device copy', () => {
 
     expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith('/api/players/1/card?leagueId=1');
+  });
+
+  test('a player name stays plain text while the league row is pending, even once the feed has landed', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [addRow('Justin Jefferson')]);
+    const league = deferred();
+    const feed = deferred();
+    routeReads(league.promise, feed.promise);
+    renderScreen();
+    await screen.findByTestId('txn-1');
+
+    // The feed lands first: the league row is still out, so the name stays plain text.
+    await act(async () => { feed.resolve({ data: [addRow('Justin Jefferson')] }); });
+    expect(screen.queryByRole('button', { name: 'Justin Jefferson' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('Justin Jefferson'));
+    expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument();
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/players/'));
+
+    await act(async () => { league.resolve({ data: LEAGUE_ROW }); });
+    await userEvent.click(screen.getByRole('button', { name: 'Justin Jefferson' }));
+    expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
   });
 });
