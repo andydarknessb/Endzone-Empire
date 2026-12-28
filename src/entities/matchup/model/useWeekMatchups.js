@@ -79,8 +79,9 @@ function releaseFeed(leagueId) {
  * A null `leagueId` or `week` never fetches (the same null-URL contract the plain
  * reads it replaces relied on), and `enabled: false` is the same for a caller
  * that has a reason not to read (best ball shows no card). Returns
- * `{ matchups, loading, error, refetch, readAt }`: `readAt` is when the response last completed (epoch ms,
- * null before the first), so a stamp reads the data's age, never the time a cached mount arrived.
+ * `{ matchups, loading, error, refetch, readAt, hasData }`: `readAt` is when the response last completed (epoch ms,
+ * null before the first), so a stamp reads the data's age, never the time a cached mount arrived. `hasData` is true once
+ * the week's rows are on screen, from a device copy or the network. `persist` keeps the week as a device copy (ADR 0074).
  * `matchups` is the rows already read through
  * `matchupFromListRow` (empty until loaded), `loading` is true from mount until
  * the read settles, `error` is set when it failed. `useLeagueMatchups` reads the
