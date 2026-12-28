@@ -130,8 +130,7 @@ export function startDeviceSession() {
   releaseDevice();
 }
 
-export function saveDeviceCopy(parts, data) {
-  if (data === undefined || !holdsDevice()) return;
+function writeCopy(parts, data) {
   const write = () => localStorage.setItem(keyFor(parts), JSON.stringify({ data, savedAt: Date.now() }));
   try {
     write();
@@ -146,14 +145,37 @@ export function saveDeviceCopy(parts, data) {
   }
 }
 
-export function readDeviceCopy(parts) {
-  if (!holdsDevice()) return undefined;
+function readCopy(parts) {
   const copy = storedCopy(keyFor(parts), (stored) => stored.data !== undefined);
   return copy && { data: copy.data, savedAt: copy.savedAt };
 }
 
+export function saveDeviceCopy(parts, data) {
+  if (data === undefined || !holdsDevice()) return;
+  writeCopy(parts, data);
+}
+
+export function readDeviceCopy(parts) {
+  return holdsDevice() ? readCopy(parts) : undefined;
+}
+
 export function removeDeviceCopy(parts) {
   removeKey(keyFor(parts));
+}
+
+// A public copy is the response to a read that sends no credentials, the same for every visitor, so it belongs to no viewer (ADR 0075).
+const PUBLIC = 'public';
+
+export function savePublicCopy(parts, data) {
+  if (data !== undefined) writeCopy([PUBLIC, ...parts], data);
+}
+
+export function readPublicCopy(parts) {
+  return readCopy([PUBLIC, ...parts]);
+}
+
+export function removePublicCopy(parts) {
+  removeDeviceCopy([PUBLIC, ...parts]);
 }
 
 // Data copies of this build only: never the viewer copy, never another build's.
