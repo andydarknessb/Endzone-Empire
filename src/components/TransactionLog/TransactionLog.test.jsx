@@ -6,6 +6,8 @@ import apiClient from '../../api/apiClient';
 import { useNavigate } from 'react-router-dom';
 import TransactionLog from './TransactionLog';
 import { clearLeagueCache } from '../../hooks/useLeague';
+import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 
 // Records the Decision card's props while rendering the real card (a plain
 // function, so restoreAllMocks in afterEach cannot blank it).
@@ -60,6 +62,7 @@ beforeEach(() => {
   // useLeague's module cache would otherwise carry one test's league row
   // (permanently fresh under the pinned Date.now) into the next.
   clearLeagueCache();
+  invalidate(['league-transactions'], { reload: false });
 });
 
 afterEach(() => {
@@ -517,4 +520,123 @@ test('draws a PosTag inside the description for a player with a position, none w
   const withoutPos = within(screen.getByTestId('txn-2')).getByTestId('txn-desc');
   // eslint-disable-next-line testing-library/no-node-access
   expect(withoutPos.querySelector('[data-position]')).toBeNull();
+});
+
+// --- First paint from the device copy (ADR 0074, spec #3633) ---
+
+const LEAGUE_ROW = { league: { id: 1, name: 'Sunday Ballers', pickem_only: false }, teams: [], viewerTeamId: null };
+
+// Both reads answer from the test's own promises; the card's read never answers.
+const routeReads = (league, feed) => {
+  apiClient.get.mockImplementation((url) => {
+    if (url.includes('/transactions')) return feed;
+    if (/\/api\/league\/\d+$/.test(url)) return league;
+    return new Promise(() => {});
+  });
+};
+
+describe('first paint from the device copy', () => {
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+  const addRow = (name) => txn({ id: 1, type: 'add', team_name: "Bob's Team", player_name: name, detail: { playerId: 1 } });
+
+  beforeEach(() => {
+    releaseDevice();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the device copies of the league row and the feed while both requests are pending', () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [txn({ id: 1 })]);
+    routeReads(new Promise(() => {}), new Promise(() => {}));
+
+    renderScreen();
+
+    expect(screen.getByTestId('txn-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('a feed that lands replaces the copy in place, without a remount, and the device copy holds the new rows', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [addRow('Old Name')]);
+    const feed = deferred();
+    routeReads(new Promise(() => {}), feed.promise);
+    renderScreen();
+    const row = screen.getByTestId('txn-1');
+    expect(within(row).getByTestId('txn-desc')).toHaveTextContent('Old Name');
+
+    await act(async () => { feed.resolve({ data: [addRow('New Name')] }); });
+
+    expect(within(row).getByTestId('txn-desc')).toHaveTextContent('New Name');
+    expect(screen.getByTestId('txn-1')).toBe(row);
+    await waitFor(() => expect(readDeviceCopy(['league-transactions', '1']).data[0].player_name).toBe('New Name'));
+  });
+
+  test('a 500 on the feed while a copy is on screen: the error panel shows alone and the copy stays on the device', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [txn({ id: 1 })]);
+    const feed = deferred();
+    routeReads(new Promise(() => {}), feed.promise);
+    renderScreen();
+    expect(screen.getByTestId('txn-1')).toBeInTheDocument();
+
+    await act(async () => { feed.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.getByText('League activity')).toBeInTheDocument();
+    expect(screen.queryByTestId('txn-1')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['league-transactions', '1'])).toBeDefined();
+  });
+
+  test('a 403 on the feed takes the copy off the device', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [txn({ id: 1 })]);
+    const feed = deferred();
+    routeReads(new Promise(() => {}), feed.promise);
+    renderScreen();
+    await screen.findByTestId('txn-1');
+
+    await act(async () => { feed.reject({ response: { status: 403, data: { error: 'forbidden' } } }); });
+
+    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+    expect(readDeviceCopy(['league-transactions', '1'])).toBeUndefined();
+  });
+
+  test('a first visit with no copies leaves device copies of the league row and the feed', async () => {
+    routeReads(Promise.resolve({ data: LEAGUE_ROW }), Promise.resolve({ data: [txn({ id: 1 })] }));
+    renderScreen();
+    await screen.findByTestId('txn-1');
+
+    await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeDefined());
+    expect(readDeviceCopy(['league-transactions', '1'])).toBeDefined();
+  });
+
+  test('a player name opens nothing and requests nothing until the league row and the feed have both landed', async () => {
+    saveDeviceCopy(['league', '1'], LEAGUE_ROW);
+    saveDeviceCopy(['league-transactions', '1'], [addRow('Justin Jefferson')]);
+    const league = deferred();
+    const feed = deferred();
+    routeReads(league.promise, feed.promise);
+    renderScreen();
+    await screen.findByTestId('txn-1');
+
+    await userEvent.click(screen.getByText('Justin Jefferson'));
+    expect(screen.queryByTestId('decision-card')).not.toBeInTheDocument();
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/players/'));
+
+    await act(async () => {
+      league.resolve({ data: LEAGUE_ROW });
+      feed.resolve({ data: [addRow('Justin Jefferson')] });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Justin Jefferson' }));
+
+    expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/api/players/1/card?leagueId=1');
+  });
 });
