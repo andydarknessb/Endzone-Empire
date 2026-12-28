@@ -86,17 +86,18 @@ function releaseFeed(leagueId) {
  * the read settles, `error` is set when it failed. `useLeagueMatchups` reads the
  * unscoped list and is a different read.
  */
-export function useWeekMatchups(leagueId, week, { enabled = true } = {}) {
+export function useWeekMatchups(leagueId, week, { enabled = true, persist } = {}) {
   const active = enabled && leagueId != null && week != null;
   useEffect(() => {
     if (!active) return undefined;
     retainFeed(leagueId);
     return () => releaseFeed(leagueId);
   }, [active, leagueId]);
+  // persist: the caller paints the week from the device on a refresh (ADR 0074). A caller that omits it sees no copy.
   const { data, loading, error, refetch } = useResource(
     active ? ['league-matchups', leagueId, week] : null,
     active ? `/api/league/${leagueId}/matchups?week=${week}` : null,
-    { ttl: TTL_MS }
+    { ttl: TTL_MS, persist }
   );
   const matchups = useMemo(
     () => (Array.isArray(data) ? data.map(matchupFromListRow) : []),
@@ -108,7 +109,8 @@ export function useWeekMatchups(leagueId, week, { enabled = true } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]
   );
-  return { matchups, loading: active && loading, error, refetch, readAt };
+  // hasData: the week's rows are on screen, from a device copy or the network. An empty week has data too.
+  return { matchups, loading: active && loading, error, refetch, readAt, hasData: data != null };
 }
 
 export default useWeekMatchups;

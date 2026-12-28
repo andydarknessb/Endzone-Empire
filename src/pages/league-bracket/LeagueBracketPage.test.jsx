@@ -4,6 +4,7 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
 import { clearLeagueCache } from '../../hooks/useLeague';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import apiClient from '../../api/apiClient';
 import { formatKickoff, subscribeToScoreFeed } from '../../shared/lib';
 import LeagueBracketPage from './index';
@@ -1263,5 +1264,105 @@ describe('a game of the week just left keeps its state until the bracket re-read
 
     expect(screen.queryByTestId('bracket-state-3')).not.toBeInTheDocument();
     expect(scoreIn('bracket-team-3-1', '0')).toBeVisible();
+  });
+});
+
+describe('the bracket paints from the device copy (ADR 0074)', () => {
+  beforeEach(() => {
+    releaseDevice();
+    claimDevice({ id: 1 });
+  });
+
+  afterEach(() => releaseDevice());
+
+  // A last visit left copies of the league row, the bracket and week four's Matchups; the Matchups list has game 2 only.
+  const saveLastVisit = () => {
+    saveDeviceCopy(['league', '1'], leagueResponse().data);
+    saveDeviceCopy(['league-bracket', '1'], bracketResponse({ playoff: SIX_TEAM_PLAYOFF }).data);
+    saveDeviceCopy(['league-matchups', '1', '4'], [weekRow(2, 80, 95, { week: 4, status: 'played' })]);
+  };
+  // The network's Matchups list for week four: the same single row the copy has.
+  const networkMatchups = () => ({ '/api/league/1/matchups?week=4': { data: [weekRow(2, 80, 95, { week: 4, status: 'played' })] } });
+  // Round one with game one's home score as given; the bracket answer that scores game one differently.
+  const roundOneWith = (gameOne) => ({
+    ...SIX_TEAM_PLAYOFF,
+    rounds: [{ ...SIX_TEAM_PLAYOFF.rounds[0], games: [gameOne, SIX_TEAM_PLAYOFF.rounds[0].games[1]] }, SIX_TEAM_PLAYOFF.rounds[1], SIX_TEAM_PLAYOFF.rounds[2]],
+  });
+
+  test('paints the copies of the league row, the bracket and the week\'s Matchups while every request is out', () => {
+    saveLastVisit();
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    renderBracket();
+
+    expect(screen.getByTestId('bracket-frame')).toBeInTheDocument();
+    expect(screen.getByTestId('bracket-game-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('takes the bracket answer: a game it scores differently shows the new score in the same frame, and the copy holds it', async () => {
+    saveLastVisit();
+    mockGetByUrl({ '/api/league/1': leagueResponse(), ...networkMatchups() });
+    const hold = holdNext('/api/league/1/bracket');
+    renderBracket();
+    const frame = screen.getByTestId('bracket-frame');
+    expect(scoreIn('bracket-team-1-3', '100')).toBeVisible();
+
+    await act(async () => { hold.release(bracketResponse({ playoff: roundOneWith(game(1, 3, 6, 110, 90, 6)) })); });
+    await waitFor(() => expect(scoreIn('bracket-team-1-3', '110')).toBeVisible());
+    expect(screen.getByTestId('bracket-frame')).toBe(frame);
+    expect(readDeviceCopy(['league-bracket', '1'])?.data.playoff.rounds[0].games[0].homeScore).toBe(110);
+  });
+
+  test('a score the copy shows and the answer changes plays no Score flash', async () => {
+    saveLastVisit();
+    mockGetByUrl({ '/api/league/1': leagueResponse(), ...networkMatchups() });
+    const hold = holdNext('/api/league/1/bracket');
+    renderBracket();
+    expect(scoreIn('bracket-team-1-3', '100')).not.toHaveClass('scored');
+
+    await act(async () => { hold.release(bracketResponse({ playoff: roundOneWith(game(1, 3, 6, 110, 90, 6)) })); });
+    await waitFor(() => expect(scoreIn('bracket-team-1-3', '110')).toBeVisible());
+    expect(scoreIn('bracket-team-1-3', '110')).not.toHaveClass('scored');
+  });
+
+  test('a 500 on the bracket read while a copy is on screen shows the error alone, and the copy stays on the device', async () => {
+    saveLastVisit();
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      ...networkMatchups(),
+      '/api/league/1/bracket': { reject: Object.assign(new Error('bracket unavailable'), { response: { status: 500, data: {} } }) },
+    });
+    renderBracket();
+
+    expect(await screen.findByTestId('league-bracket-error')).toHaveTextContent('bracket unavailable');
+    expect(screen.queryByTestId('bracket-frame')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['league-bracket', '1'])).toBeTruthy();
+  });
+
+  test('a 403 on the bracket read removes the bracket copy', async () => {
+    saveLastVisit();
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      ...networkMatchups(),
+      '/api/league/1/bracket': { reject: Object.assign(new Error('forbidden'), { response: { status: 403, data: {} } }) },
+    });
+    renderBracket();
+
+    expect(await screen.findByTestId('league-bracket-error')).toBeInTheDocument();
+    expect(readDeviceCopy(['league-bracket', '1'])).toBeUndefined();
+  });
+
+  test('a first visit leaves device copies of the league row, the bracket and the week\'s Matchups', async () => {
+    mockGetByUrl({
+      '/api/league/1': leagueResponse(),
+      '/api/league/1/bracket': bracketResponse({ playoff: SIX_TEAM_PLAYOFF }),
+      ...networkMatchups(),
+    });
+    renderBracket();
+
+    await screen.findByTestId('bracket-frame');
+    await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeTruthy());
+    await waitFor(() => expect(readDeviceCopy(['league-bracket', '1'])).toBeTruthy());
+    await waitFor(() => expect(readDeviceCopy(['league-matchups', '1', '4'])).toBeTruthy());
   });
 });

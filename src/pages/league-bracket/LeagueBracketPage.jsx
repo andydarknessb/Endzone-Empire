@@ -11,10 +11,9 @@ import { SegmentedControl } from '../../shared/ui';
 import {
   teamNameLabel, deriveLeaguePhase, LEAGUE_PHASE_META, formatKickoff, roundName,
 } from '../../shared/lib';
-import apiClient from '../../api/apiClient';
-import { readHttpFailure } from '../../lib/httpFailure';
 import { prefersReducedMotion } from '../../lib/reducedMotionMedia';
 import { useLeague } from '../../hooks/useLeague';
+import { useResource } from '../../hooks/useResource';
 import { useWeekMatchups } from '../../entities/matchup';
 import LeagueBreadcrumb from '../../components/LeagueBreadcrumb/LeagueBreadcrumb';
 import { layoutBracket, pathOf, ROW_PX } from './bracketLayout';
@@ -24,10 +23,7 @@ import { hasSeenChampion, recordChampionSeen } from './championMoment';
  * BELOW-ISLAND EDGES, each named with its reason:
  *   - components/LeagueBreadcrumb: the back link every league subpage shows.
  *   - hooks/useLeague: the league row (name, phase, the current week) and the viewer's own Team.
- *   - api/apiClient: the one bracket read. It is a plain request, not a cached resource: ADR 0059 keeps this
- *     endpoint off the cached-read list, and only this page reads it.
- *   - lib/httpFailure: the message the error Frame prints. useLeagueBracket stays off useEndpoint because that hook
- *     keeps only the HTTP status, so it would drop this message.
+ *   - hooks/useResource: the bracket read, through the shared cache with a device copy for the first paint (ADR 0074).
  *   - lib/reducedMotionMedia: the motion preference that keeps a Team box from starting its Score flash under reduced motion.
  */
 
@@ -47,13 +43,19 @@ const PATH_COLOR = 'var(--ps-ink)';
  */
 export default function LeagueBracketPage() {
   const { leagueId } = useParams();
-  const { league, viewerTeamId, loading: leagueLoading } = useLeague(leagueId);
+  const { league, viewerTeamId, loading: leagueLoading } = useLeague(leagueId, { persist: true });
   const currentWeek = league?.current_week ?? null;
-  const { bracket: read, readWeek, loading, error } = useLeagueBracket(leagueId, currentWeek);
+  const {
+    bracket: read, readWeek, pending, error, fromNetwork,
+  } = useLeagueBracket(leagueId, currentWeek);
   // The current week's games take their scores from that week's Matchups, which open the League's score feed (#3420).
-  const live = useWeekMatchups(leagueId, currentWeek);
+  const live = useWeekMatchups(leagueId, currentWeek, { persist: true });
   // Until the week's Matchups settle on this week (#3509), a current-week game the bracket read does not have final holds its scores.
   const weekSettled = live.readAt != null || live.error != null;
+  // A score is compared only once the Matchups have answered from the network too: a copy giving way to its answer is no flash (ADR 0074).
+  const matchupsLanded = useRef(false);
+  if (weekSettled) matchupsLanded.current = true;
+  const comparable = fromNetwork && matchupsLanded.current;
   // The Matchups the page last showed for the week its bracket was read at (#3521). Written only once the bracket and the
   // week agree: the render where the week moves still carries the old week's rows.
   const lastShown = useRef(null);
@@ -69,19 +71,19 @@ export default function LeagueBracketPage() {
     ]),
     [read, live.matchups, currentWeek, weekSettled, keep],
   );
-  const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek);
+  const flashes = useScoreFlashes(bracket, live.matchups.length > 0, currentWeek, comparable);
   // The bracket choice lives above the skeleton swap, so a League reload keeps the bracket on screen (#3470).
   const [view, setView] = useState(VIEW_PLAYOFFS);
   const inConsolation = view === VIEW_CONSOLATION && read?.consolation != null;
-  const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff');
+  const moments = useBracketMoments(read, leagueId, league, inConsolation ? 'consolation' : 'playoff', fromNetwork);
   // The current week's Matchups settle once on this mount (#3505): until then the skeleton holds, so a first paint never
   // prints 0 and 0 with no state. Settled is loaded or failed; with no current week there is nothing to wait for.
   const matchupsSettled = useRef(false);
-  if (currentWeek != null && (live.readAt != null || live.error != null)) matchupsSettled.current = true;
+  if (currentWeek != null && (live.hasData || weekSettled)) matchupsSettled.current = true;
   const waitingOnMatchups = currentWeek != null && !matchupsSettled.current;
 
   // The skeleton is the first paint only: a League reload that keeps the row keeps the frame on screen (#3509).
-  if (loading || (leagueLoading && league == null) || waitingOnMatchups) {
+  if (pending || (leagueLoading && league == null) || waitingOnMatchups) {
     return (
       <PageShell testId="league-bracket">
         <Box data-testid="page-skeleton" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
@@ -137,44 +139,41 @@ export default function LeagueBracketPage() {
   );
 }
 
-// A plain read, never cached, so a week advanced a moment ago shows on the next visit. It is read once per mount and
-// again when the League's current week changes (#3420), so the round an advance settled and the round it created
-// appear without a reload. A re-read keeps the bracket on screen until the new one lands.
-// readWeek is the week the bracket on screen was read at (#3521).
+// The bracket is read through the shared resource cache (ADR 0074): a last visit's copy paints it while the request is out,
+// and the answer replaces it. It is read once per mount and again when the League's current week changes (#3420), so the
+// round an advance settled and the round it created appear without a reload. A re-read keeps the bracket on screen until
+// the new one lands. readWeek is the week the answer on screen was read at (#3521): it moves only when an answer lands.
 function useLeagueBracket(leagueId, currentWeek) {
-  const [state, setState] = useState({ bracket: null, readWeek: null, loading: true, error: null });
-  const latest = useRef(0);
+  const { data, loading, error, refetch } = useResource(
+    ['league-bracket', leagueId],
+    `/api/league/${leagueId}/bracket`,
+    { persist: true },
+  );
+  // The answer on screen and the week it was read at. A device copy is never an answer: it shows only while its request is out.
+  const [answer, setAnswer] = useState({ data: null, week: null });
   const seenWeek = useRef(null);
-  const read = useCallback(() => {
-    const request = ++latest.current;
-    apiClient.get(`/api/league/${leagueId}/bracket`)
-      .then((res) => {
-        if (request === latest.current) setState({ bracket: res.data, readWeek: seenWeek.current, loading: false, error: null });
-      })
-      .catch((err) => {
-        if (request === latest.current) {
-          setState({ bracket: null, readWeek: null, loading: false, error: readHttpFailure(err).message || err?.message || 'Request failed' });
-        }
-      });
-  }, [leagueId]);
+  if (!loading && error == null && data != null && answer.data !== data) setAnswer({ data, week: seenWeek.current });
+  useEffect(() => { seenWeek.current = null; }, [leagueId]);
 
-  useEffect(() => {
-    seenWeek.current = null;
-    setState({ bracket: null, readWeek: null, loading: true, error: null });
-    read();
-  }, [read]);
-
-  // The first week the League row shows is the baseline the bracket was read against, not a change. A read that landed
-  // before the row read against that baseline too, so it takes the week here.
+  // The first week the League row shows is the baseline the bracket was read against, not a change. An answer that landed
+  // before the row takes the week here.
   useEffect(() => {
     if (currentWeek == null) return;
     const first = seenWeek.current == null;
     const changed = !first && seenWeek.current !== currentWeek;
     seenWeek.current = currentWeek;
-    if (changed) read();
-    else if (first) setState((s) => (s.bracket != null && s.readWeek == null ? { ...s, readWeek: currentWeek } : s));
-  }, [currentWeek, read]);
-  return state;
+    if (changed) refetch();
+    else if (first) setAnswer((a) => (a.data != null && a.week == null ? { ...a, week: currentWeek } : a));
+  }, [currentWeek, refetch]);
+
+  const fromNetwork = answer.data != null && answer.data === data;
+  return {
+    bracket: data ?? null,
+    readWeek: fromNetwork ? answer.week : null,
+    pending: data == null && error == null,
+    error,
+    fromNetwork,
+  };
 }
 
 function BracketSection({
@@ -391,7 +390,9 @@ function currentWeekGames(bracket, week) {
 // A score is compared only once the week's Matchups have landed, so the first load's figures are never a change, and
 // a score first shown does not flash. Each change bumps a count per score block; the count keys the block, so it
 // remounts and the animation plays again (the same remount VersusPanel uses).
-function useScoreFlashes(bracket, loaded, week) {
+// A figure from a device copy is never compared with the answer that replaces it (ADR 0074): `comparable` says both answers
+// are on screen, and a figure records whether it was shown comparably.
+function useScoreFlashes(bracket, loaded, week, comparable) {
   const shown = useRef(new Map());
   const [flashes, setFlashes] = useState(() => new Map());
   useEffect(() => {
@@ -402,8 +403,8 @@ function useScoreFlashes(bracket, loaded, week) {
         const key = `${game.matchupId}:${side}`;
         const figure = String(score);
         const before = shown.current.get(key);
-        if (before !== undefined && before !== figure) changed.push(key);
-        shown.current.set(key, figure);
+        if (before?.comparable && comparable && before.figure !== figure) changed.push(key);
+        shown.current.set(key, { figure, comparable });
       });
     });
     if (changed.length > 0) {
@@ -413,7 +414,7 @@ function useScoreFlashes(bracket, loaded, week) {
         return next;
       });
     }
-  }, [bracket, loaded, week]);
+  }, [bracket, loaded, week, comparable]);
   return flashes;
 }
 
@@ -429,11 +430,14 @@ function allGames(bracket) {
 // A box leaves the set when its flash ends, so a switch that remounts it does not flash it again. The champion moment
 // is decided once per mount, on the first complete read: a viewer who has not seen it plays it and the record is written.
 // `shown` names the bracket on screen: a turn on the other bracket is dropped, not deferred (#3470).
-function useBracketMoments(read, leagueId, league, shown) {
+function useBracketMoments(read, leagueId, league, shown, fromNetwork) {
   const [flashing, setFlashing] = useState(() => new Set());
   const [champion, setChampion] = useState(null);
   const finals = useRef(null);
   const decided = useRef(false);
+  // Read by the effect below when the read changes, so a change of origin alone does not re-run it.
+  const networkRef = useRef(fromNetwork);
+  networkRef.current = fromNetwork;
 
   // Under reduced motion no box starts a flash: base.css makes it 0s, and a 0s animation may never fire the animationend that ends it.
   const addFlashes = useCallback((keys) => {
@@ -454,15 +458,17 @@ function useBracketMoments(read, leagueId, league, shown) {
       return;
     }
     const before = finals.current;
+    // A turn is read only from one network answer to the next: the first answer that replaces a device copy is no flash (ADR 0074).
+    const comparable = networkRef.current && before?.network === true;
     const now = new Map();
     const turned = [];
     allGames(read).forEach(({ game, name }) => {
       now.set(game.matchupId, game.final);
-      if (name === shown && before?.get(game.matchupId) === false && game.final) {
+      if (comparable && name === shown && before.finals.get(game.matchupId) === false && game.final) {
         turned.push(`${game.matchupId}:${game.advancedTeamId}`);
       }
     });
-    finals.current = now;
+    finals.current = { finals: now, network: networkRef.current };
     addFlashes(turned);
   }, [read, shown, addFlashes]);
 
