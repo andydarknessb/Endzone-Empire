@@ -14,7 +14,7 @@ import { PICKEM_MODE_OPTIONS } from '../../widgets/pickem-settings';
 export default function PickemRulesView({ league }) {
   // The same row the Pick'em page reads, so arriving from there (or a save
   // made there) states the mode in force with no request of its own.
-  const { settings, error, refetch } = usePickemSettings(league.id);
+  const { settings, error, refetch } = usePickemSettings(league.id, { persist: true });
 
   // RuleRow renders its value nowrap, so the value stays a word and the full
   // rule sentence goes in the detail line.
