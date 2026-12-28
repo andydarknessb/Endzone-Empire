@@ -26,8 +26,9 @@ import { TrophyRoom } from '../../widgets/trophy-room';
  */
 export default function LeagueTrophiesPage() {
   const { leagueId } = useParams();
-  const trophy = useTrophies(leagueId);
-  const { teams } = useLeague(leagueId);
+  // Both reads opt in to the device copy: a refresh paints the last visit while the answers are out (ADR 0074).
+  const trophy = useTrophies(leagueId, { persist: true });
+  const { teams } = useLeague(leagueId, { persist: true });
 
   if (trophy.loading) {
     return (
