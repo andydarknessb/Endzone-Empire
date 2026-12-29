@@ -8,7 +8,7 @@
  * BELOW-ISLAND EDGES (ADR 0029's audit surface). The hook reaches below the
  * island for one thing, in the sense ADR 0029's 2026-09-05 amendment allows
  * (plumbing with no domain meaning, never a domain concept):
- * `src/hooks/useResource`, the shared, TTL'd GET (ADR 0004's resource cache).
+ * `src/hooks/useResource`, the shared resource cache (ADR 0004), read with no TTL.
  * The model imports nothing at all. The entity's below-island edge count is one.
  */
 export { activityFromRow, activitiesFromResponse } from './model/activityModel';

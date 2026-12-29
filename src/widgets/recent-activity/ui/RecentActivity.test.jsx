@@ -9,7 +9,7 @@ import RecentActivity from '../index';
 /**
  * recent-activity slice tests (ticket #1105). The widget's one read is the
  * league transactions endpoint, via `entities/activity`'s
- * `useLeagueTransactions`, itself over the shared `useEndpoint` -
+ * `useLeagueTransactions`, itself over the shared resource cache (`useResource`) -
  * `apiClient.get` is the whole seam to mock (mirrors
  * useLeagueTransactions.test.js and every other widget slice test).
  */

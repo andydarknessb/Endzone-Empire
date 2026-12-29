@@ -4451,9 +4451,10 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     expect(within(screen.getByTestId('recent-activity')).getAllByTestId('recent-activity-row')).toHaveLength(3);
     expect(within(screen.getByTestId('recap-card')).getByText(/Blitz Brigade went off/)).toBeInTheDocument();
     expect(within(screen.getByTestId('pickem-panel')).getByTestId('pickem-panel-rank')).toHaveTextContent('2nd');
-    for (const testId of ['my-team-summary', 'around-the-league', 'recent-activity', 'pickem-panel']) {
-      expect(screen.getByTestId(testId)).not.toHaveAttribute('aria-busy', 'true');
-    }
+    expect(screen.queryAllByTestId(/skeleton/)).toEqual([]);
+    // Red-tell (a): no element is busy, not only the panels named above.
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(Array.from(document.querySelectorAll('[aria-busy="true"]')).map((el) => el.dataset.testid ?? el.tagName)).toEqual([]);
   });
 
   test.each([
