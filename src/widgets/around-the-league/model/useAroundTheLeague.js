@@ -45,7 +45,8 @@ export function useAroundTheLeague(leagueId) {
   const currentWeek = league?.current_week ?? null;
   // Standing positions, only to pick the viewer's rivals on game day. The read is the standings
   // table's own shared cache entry, and a failed one just leaves the matchups in their own order.
-  const { rows: standingRows } = useLeagueStandings(pickemOnly ? null : leagueId, currentWeek);
+  // Held until the league row is on hand: a read keyed without its week would fetch twice (ADR 0074).
+  const { rows: standingRows } = useLeagueStandings(pickemOnly || !league ? null : leagueId, currentWeek);
 
   const weekMatchups = useMemo(() => {
     if (currentWeek == null) return [];

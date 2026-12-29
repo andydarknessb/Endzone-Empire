@@ -21,9 +21,11 @@ import { standingsFromResponse } from './standingsModel';
  *   rows         Team standings in the server's order (standingsModel).
  *   playoffTeams the league's bracket size, or null when it sends none.
  */
-export function useLeagueStandings(leagueId, week) {
-  const standings = useStandings(leagueId, week);
-  const status = standings.loading ? 'loading' : standings.error ? 'error' : 'ready';
+export function useLeagueStandings(leagueId, week, { persist } = {}) {
+  const standings = useStandings(leagueId, week, { persist });
+  // A persisted read paints its device copy while its request is out (ADR 0074): the skeleton is for a load with no data.
+  const waiting = standings.loading && !(persist && standings.data != null);
+  const status = waiting ? 'loading' : standings.error ? 'error' : 'ready';
   const { rows, playoffTeams } = standingsFromResponse(standings.data);
   return { status, rows, playoffTeams, refetch: standings.refetch };
 }

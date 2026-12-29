@@ -31,12 +31,15 @@ const NARRATIVE_SX = {
   fontSize: '15px', color: 'var(--ps-dim)', maxWidth: 'none', whiteSpace: 'normal',
 };
 
-function useScoredFlash(label) {
+// A figure a device copy showed is not compared with the answer that replaces it (ADR 0074, Ruling 27): the flash plays
+// only between two figures that both came from the network.
+function useScoredFlash(label, comparable) {
   const previous = useRef(null);
-  const changed = previous.current !== null && previous.current !== label;
+  const changed = previous.current !== null && previous.current.label !== label
+    && previous.current.comparable && comparable;
   useEffect(() => {
-    previous.current = label;
-  }, [label]);
+    previous.current = { label, comparable };
+  }, [label, comparable]);
   return changed;
 }
 
@@ -158,6 +161,8 @@ function Scoreboard({
   const {
     week, matchupId, viewer, opponent, game,
   } = model;
+  // The figures are an answer, not a device copy (ADR 0074); see useScoredFlash.
+  const comparable = !model.fromDevice;
   const colors = { ink: 'var(--ps-board-ink)', dim: 'var(--ps-board-dim)' };
   const mine = num(viewer.score);
   const theirs = num(opponent.score);
@@ -195,7 +200,15 @@ function Scoreboard({
   if (tiebreak) viewerUnder = `${game.isFinal ? '' : 'Unofficial: '}${tiebreak === 'first' ? 'You advanced as the home Team' : 'You lost on the home Team tiebreak'}`;
   else if (tied) viewerUnder = live || game.isFinal ? 'Tied' : 'Unofficial: Tied';
   else if (margin) viewerUnder = `${live ? (youLead ? 'Up' : 'Down') : (youLead ? 'Won by' : 'Lost by')} ${margin}`;
-  const flashed = useScoredFlash(label);
+  // The live text changes only between two figures from the network. When a copy gives way to its answer the text is
+  // emptied, not kept: a stale score would sit under the answer's figures, and emptying a polite region announces nothing
+  // (Ruling 27). The next real score event sets the text again and is announced.
+  const announced = useRef(null);
+  const seen = announced.current;
+  let text = sentence;
+  if (seen) text = sentence === seen.sentence ? seen.text : (comparable && seen.comparable ? sentence : '');
+  announced.current = { sentence, comparable, text };
+  const flashed = useScoredFlash(label, comparable);
   const descriptionId = useId();
 
   return (
@@ -223,7 +236,7 @@ function Scoreboard({
           {time && <Box component="span" data-testid="matchup-as-of" sx={{ fontSize: '13px', color: colors.dim }}>{`As of ${time}`}</Box>}
         </Box>
       </Box>
-      <Box component="p" aria-live="polite" data-testid="matchup-live-region" sx={{ m: 0, ...SR_ONLY_SX }}>{sentence}</Box>
+      <Box component="p" aria-live="polite" data-testid="matchup-live-region" sx={{ m: 0, ...SR_ONLY_SX }}>{text}</Box>
       <Box
         component={RouterLink}
         to={`/league/${leagueId}/matchups/${matchupId}`}
@@ -233,7 +246,7 @@ function Scoreboard({
       >
         <Box component="span" id={descriptionId} aria-hidden="true" sx={SR_ONLY_SX}>{label}</Box>
         {/* A changed score changes the label, which remounts this wrapper and restarts the flash. */}
-        <Box key={label} className={flashed ? 'scored' : undefined} sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <Box key={label} data-testid="matchup-scored-frame" className={flashed ? 'scored' : undefined} sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: { xs: '16px', md: '24px' }, alignItems: 'start' }}>
           <Side
             side={viewer}

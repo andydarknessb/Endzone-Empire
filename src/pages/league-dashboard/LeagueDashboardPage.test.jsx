@@ -7,6 +7,7 @@ import { loose, mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import apiClient from '../../api/apiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { invalidate, read } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
 import LeagueDashboardPage from './index';
 import QuickActions from '../../widgets/quick-actions';
@@ -4063,3 +4064,254 @@ describe('the one cursor and the one filled action', () => {
 // coverage of the raw-name write-through now belongs. The teamName half of the
 // same write-through stays covered above ("cutover: a team-profile rename
 // writes through to the standings rows ...").
+
+// ADR 0074 (#3657): on a refresh the page paints its head, Your move, the Versus panel and the standings from the device
+// copy, then takes the server's answers. The four reads are the league row, the week's Matchups, the standings and the
+// action items; the copies are saved for the viewer, so each test claims the device first.
+describe('the League page paints from the device copy (ADR 0074)', () => {
+  const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const pending = { pending: true };
+  const serverError = (status) => ({ reject: Object.assign(new Error('league request failed'), { response: { status, data: {} } }) });
+  // A fantasy league in season, week one, the viewer (Squad 3) at home against Squad 7 in matchup 55.
+  const paintLeague = (league = {}) => leagueDetail({
+    league: {
+      draft_status: 'complete', season_status: 'regular', current_week: 1, ...league,
+    },
+    teams: standingsTableTeams(12),
+    viewerTeamId: 3,
+  });
+  // Matchup 55 carries both Expected finals, so the card reads the list alone and the chained detail read never fires.
+  const paintMatchups = () => [
+    { ...mpViewerPaired[0], home_expected_final: 112.4, away_expected_final: 108.1 },
+    mpViewerPaired[1],
+  ];
+  const paintStandings = (rows = standingsTableRows(12)) => standingsTableResponse(rows);
+  const paintItems = () => actionItems([lineupItem(IN_MINUTES(6 * 60))])[ACTION_URL];
+  const saveLastVisit = (league = paintLeague()) => {
+    saveDeviceCopy(['league', '1'], league.data);
+    saveDeviceCopy(['league-matchups', '1', '1'], paintMatchups());
+    saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
+    saveDeviceCopy(['action-items', TZ], paintItems().data);
+  };
+  // Every read of the page is out: the copies are all that is on screen.
+  const everythingPending = (overrides = {}) => mockGets({
+    '/api/league/1': pending,
+    [MP_LIST_URL]: pending,
+    '/api/scoring/league/1/standings': pending,
+    [ACTION_URL]: pending,
+    ...overrides,
+  });
+
+  let sockets;
+  beforeEach(() => {
+    releaseDevice();
+    claimDevice({ id: 1 });
+    sockets = [];
+    window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
+      const handlers = {};
+      const socket = {
+        emit: jest.fn(),
+        on: jest.fn((event, cb) => { handlers[event] = cb; }),
+        io: { on: jest.fn(), off: jest.fn() },
+        disconnect: jest.fn(),
+        fire: (event, payload) => handlers[event]?.(payload),
+      };
+      sockets.push(socket);
+      return socket;
+    };
+  });
+  afterEach(() => {
+    delete window.__ENDZONE_TEST_SOCKET_FACTORY__;
+    releaseDevice();
+  });
+
+  test('paints the copies of the league row, the matchups, the standings and the action items while every request is out', async () => {
+    saveLastVisit();
+    everythingPending();
+    renderPage();
+
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    expect(screen.queryByTestId('dashboard-loading')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('slot-matchup-preview')).getByText('Squad 7')).toBeInTheDocument();
+    expect(within(screen.getByTestId('slot-standings')).getByText('Squad 1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('slot-your-move')).getByText('Set your lineup')).toBeInTheDocument();
+  });
+
+  test('takes the standings answer in the same table: a changed record shows without a remount, and the copy holds it', async () => {
+    saveLastVisit();
+    let answerStandings;
+    mockGets({
+      '/api/league/1': paintLeague(),
+      [MP_LIST_URL]: pending,
+      '/api/scoring/league/1/standings': new Promise((resolve) => { answerStandings = resolve; }),
+      [ACTION_URL]: pending,
+    });
+    renderPage();
+    const table = await screen.findByTestId('standings-table');
+    const teamOne = () => within(table).getByRole('row', { name: /Squad 1(?!\d)/ });
+    expect(teamOne()).toHaveTextContent('1200.0');
+
+    const changed = standingsTableRows(12).map((row, i) => (i === 0 ? { ...row, pf: 1111 } : row));
+    await act(async () => { answerStandings(paintStandings(changed)); });
+
+    await waitFor(() => expect(teamOne()).toHaveTextContent('1111.0'));
+    expect(screen.getByTestId('standings-table')).toBe(table);
+    expect(readDeviceCopy(['standings', '1', '1'])?.data.standings[0].pf).toBe(1111);
+  });
+
+  test('a scores:updated event after the answers have landed changes the Versus score and the copy of the week\'s Matchups', async () => {
+    const live = [mpLiveRow(), mpViewerPaired[1]];
+    saveDeviceCopy(['league', '1'], paintLeague().data);
+    saveDeviceCopy(['league-matchups', '1', '1'], live);
+    saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
+    saveDeviceCopy(['action-items', TZ], paintItems().data);
+    mockGets({
+      '/api/league/1': paintLeague(),
+      [MP_LIST_URL]: mpMatchupsList(live),
+      '/api/scoring/league/1/standings': paintStandings(),
+      [ACTION_URL]: paintItems(),
+    });
+    renderPage();
+    await findStartedMatchup();
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+
+    act(() => {
+      sockets.forEach((socket) => socket.fire('scores:updated', {
+        leagueId: 1,
+        season: 2026,
+        week: 1,
+        scored: [{ matchupId: 55, status: 'live', homeScore: 70.5, awayScore: 58.9 }],
+        plays: [],
+      }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('matchup-figure-viewer')).toHaveTextContent('70.5'));
+    expect(readDeviceCopy(['league-matchups', '1', '1'])?.data[0].home_score).toBe(70.5);
+  });
+
+  test('no Advance control comes from a copy: with the league row out none is in the document, and one lands when the row does', async () => {
+    saveLastVisit(paintLeague({ is_commissioner: true }));
+    let answerLeague;
+    everythingPending({ '/api/league/1': new Promise((resolve) => { answerLeague = resolve; }) });
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    expect(screen.queryByRole('button', { name: 'Advance to Week 2' })).not.toBeInTheDocument();
+
+    await act(async () => { answerLeague(paintLeague({ is_commissioner: true })); });
+    expect(await screen.findByRole('button', { name: 'Advance to Week 2' })).toBeInTheDocument();
+  });
+
+  test('a 500 on the league row while the page is on screen from copies shows the unavailable state alone, and the copies stay on the device', async () => {
+    saveLastVisit();
+    let failLeague;
+    everythingPending({ '/api/league/1': new Promise((_, reject) => { failLeague = reject; }) });
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    await act(async () => { failLeague(serverError(500).reject); });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'League unavailable' })).toBeInTheDocument();
+    expect(screen.queryByTestId('slot-matchup-preview')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('slot-standings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('slot-your-move')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['league', '1'])).toBeTruthy();
+  });
+
+  test('a 403 on the league row removes the league copy', async () => {
+    saveLastVisit();
+    let failLeague;
+    everythingPending({ '/api/league/1': new Promise((_, reject) => { failLeague = reject; }) });
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    await act(async () => { failLeague(serverError(403).reject); });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'League unavailable' })).toBeInTheDocument();
+    expect(readDeviceCopy(['league', '1'])).toBeUndefined();
+  });
+
+  test('a first visit to a fantasy league in season leaves device copies of the league row, the matchups, the standings and the action items', async () => {
+    mockGets({
+      '/api/league/1': paintLeague(),
+      [MP_LIST_URL]: mpMatchupsList(paintMatchups()),
+      '/api/scoring/league/1/standings': paintStandings(),
+      [ACTION_URL]: paintItems(),
+    });
+    renderPage();
+
+    await screen.findByTestId('slot-standings');
+    await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeTruthy());
+    await waitFor(() => expect(readDeviceCopy(['league-matchups', '1', '1'])).toBeTruthy());
+    await waitFor(() => expect(readDeviceCopy(['standings', '1', '1'])).toBeTruthy());
+    await waitFor(() => expect(readDeviceCopy(['action-items', TZ])).toBeTruthy());
+  });
+
+  // f1: an empty copy is a list the viewer has nothing due in, so the calm card shows while its request is out.
+  test('a copy with an empty item list shows "You\'re set" while the request is out, not the placeholder', async () => {
+    saveLastVisit();
+    saveDeviceCopy(['action-items', TZ], actionItems([])[ACTION_URL].data);
+    everythingPending();
+    renderPage();
+
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    const slot = screen.getByTestId('slot-your-move');
+    expect(within(slot).getByTestId('your-move-empty')).toHaveTextContent("You're set");
+    expect(within(slot).queryByTestId('your-move-pending')).not.toBeInTheDocument();
+  });
+
+  // f2: the widgets that read standings wait for their own league row, so the standings are asked for once, with its week.
+  test('painting from copies asks for the standings once, after the league row is on hand', async () => {
+    saveLastVisit();
+    let answerLeague;
+    everythingPending({
+      '/api/league/1': new Promise((resolve) => { answerLeague = resolve; }),
+      '/api/scoring/league/1/standings': paintStandings(),
+    });
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    await act(async () => { answerLeague(paintLeague()); });
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+
+    const standingsGets = apiClient.get.mock.calls.filter(([url]) => url === '/api/scoring/league/1/standings');
+    expect(standingsGets).toHaveLength(1);
+  });
+
+  // f4 (Ruling 27): a score a copy showed that the answer replaces is no flash and no announcement.
+  test('the copy giving way to its answer plays no Score flash and announces nothing; a later score event does both', async () => {
+    saveDeviceCopy(['league', '1'], paintLeague().data);
+    saveDeviceCopy(['league-matchups', '1', '1'], [mpLiveRow()]);
+    saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
+    saveDeviceCopy(['action-items', TZ], paintItems().data);
+    let answerMatchups;
+    mockGets({
+      '/api/league/1': paintLeague(),
+      [MP_LIST_URL]: new Promise((resolve) => { answerMatchups = resolve; }),
+      '/api/scoring/league/1/standings': paintStandings(),
+      [ACTION_URL]: paintItems(),
+    });
+    renderPage();
+    const card = await findStartedMatchup();
+    const liveRegion = () => within(card).getByTestId('matchup-live-region');
+    expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('61.0');
+    const copySentence = liveRegion().textContent;
+    expect(copySentence).toContain('Squad 3 61.0');
+
+    await act(async () => { answerMatchups(mpMatchupsList([{ ...mpLiveRow(), home_score: '70.5' }, mpViewerPaired[1]])); });
+    await waitFor(() => expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('70.5'));
+    expect(screen.getByTestId('matchup-scored-frame')).not.toHaveClass('scored');
+    // The copy's text is emptied, not kept: a stale score would sit under the answer's figures.
+    expect(liveRegion().textContent).toBe('');
+
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    act(() => {
+      sockets.forEach((socket) => socket.fire('scores:updated', {
+        leagueId: 1,
+        season: 2026,
+        week: 1,
+        scored: [{ matchupId: 55, status: 'live', homeScore: 72, awayScore: 58.9 }],
+        plays: [],
+      }));
+    });
+    await waitFor(() => expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('72.0'));
+    expect(screen.getByTestId('matchup-scored-frame')).toHaveClass('scored');
+    expect(liveRegion().textContent).toContain('Squad 3 72.0');
+  });
+});

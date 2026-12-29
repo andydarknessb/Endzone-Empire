@@ -6,7 +6,7 @@
  * logical, not timed, so it holds responses and asserts order.
  */
 import { expect, test } from '@playwright/test';
-import { DASHBOARD_URL, LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
+import { LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
 import { POWER_RANKINGS_URL, setupPowerRankingsFixture } from './fixtures/wave5PowerRankingsFixtures';
 import {
   deviceCopy,
@@ -123,25 +123,6 @@ test('a refused session on reload ends at the login screen and leaves no device 
   await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(0);
   await expect.poll(() => deviceKeys(page)).toEqual([]);
   await expect.poll(() => sessionHint(page)).toBeNull();
-});
-
-test('a page that has not opted in does not paint from the device', async ({ page }) => {
-  const state = await openWithSession(page, (p) => setupPowerRankingsFixture(p, 'dark'));
-  await page.goto(POWER_RANKINGS_URL);
-  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
-  await expect.poll(() => deviceKeys(page)).toContain('["league","4200"]');
-
-  // Hold every response, then hard-load the league dashboard (about:blank first, so the next goto is a full load).
-  hold(state);
-  await page.goto('about:blank');
-  await page.goto(DASHBOARD_URL);
-
-  // The dashboard's loaded body (dashboard-main) only mounts once the league row has landed; its loading state shows meanwhile.
-  await expect(page.getByTestId('dashboard-loading')).toBeVisible();
-  await expect(page.getByTestId('dashboard-main')).toHaveCount(0);
-
-  release(state);
-  await expect(page.getByTestId('dashboard-main')).toBeVisible();
 });
 
 test("an older bundle's logout and login leave nothing to paint from", async ({ page }) => {

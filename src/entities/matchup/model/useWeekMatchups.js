@@ -95,7 +95,7 @@ export function useWeekMatchups(leagueId, week, { enabled = true, persist } = {}
     return () => releaseFeed(leagueId);
   }, [active, leagueId]);
   // persist: the caller paints the week from the device on a refresh (ADR 0074). A caller that omits it sees no copy.
-  const { data, loading, error, refetch } = useResource(
+  const { data, loading, error, refetch, fromDevice } = useResource(
     active ? ['league-matchups', leagueId, week] : null,
     active ? `/api/league/${leagueId}/matchups?week=${week}` : null,
     { ttl: TTL_MS, persist }
@@ -111,7 +111,10 @@ export function useWeekMatchups(leagueId, week, { enabled = true, persist } = {}
     [data]
   );
   // hasData: the week's rows are on screen, from a device copy or the network. An empty week has data too.
-  return { matchups, loading: active && loading, error, refetch, readAt, hasData: data != null };
+  // fromDevice: the rows on screen are the device copy, not an answer (ADR 0074): a figure from it is not compared with the answer.
+  return {
+    matchups, loading: active && loading, error, refetch, readAt, hasData: data != null, fromDevice,
+  };
 }
 
 export default useWeekMatchups;
