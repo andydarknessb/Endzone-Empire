@@ -149,6 +149,8 @@ describe('first paint from the device copy', () => {
       : new Promise(() => {})));
 
     renderTrophies();
+    // The copy is on screen before the rejection lands: a page that stops opting in fails here.
+    expect(screen.getByTestId('trophy-case')).toBeInTheDocument();
 
     expect(await screen.findByTestId('league-trophies-error')).toHaveTextContent('boom');
     expect(screen.queryByTestId('trophy-case')).not.toBeInTheDocument();
@@ -162,6 +164,7 @@ describe('first paint from the device copy', () => {
       : new Promise(() => {})));
 
     renderTrophies();
+    expect(screen.getByTestId('trophy-case')).toBeInTheDocument();
 
     expect(await screen.findByTestId('league-trophies-error')).toHaveTextContent('no');
     expect(screen.queryByTestId('trophy-case')).not.toBeInTheDocument();
