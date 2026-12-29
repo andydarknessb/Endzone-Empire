@@ -160,3 +160,30 @@ describe('useMatchupPreview persist (ADR 0074)', () => {
     expect(model.status).toBe('loading');
   });
 });
+
+describe('useMatchupPreview fromDevice (ADR 0074)', () => {
+  const copies = ({ leagueCopy, listCopy }) => {
+    useLeague.mockReturnValue({
+      teams: [], viewerTeamId: 3, league: { current_season: 2026, current_week: 3 }, fromDevice: leagueCopy,
+    });
+    useWeekMatchups.mockImplementation(() => ({
+      matchups: [row(3)], loading: false, error: null, refetch: jest.fn(), fromDevice: listCopy,
+    }));
+  };
+  const fromDeviceOf = () => renderHook(() => useMatchupPreview(1, { persist: true })).result.current.fromDevice;
+
+  test('is true when only the League row is a device copy', () => {
+    copies({ leagueCopy: true, listCopy: false });
+    expect(fromDeviceOf()).toBe(true);
+  });
+
+  test('is true when only the week list is a device copy', () => {
+    copies({ leagueCopy: false, listCopy: true });
+    expect(fromDeviceOf()).toBe(true);
+  });
+
+  test('is false when neither is a device copy', () => {
+    copies({ leagueCopy: false, listCopy: false });
+    expect(fromDeviceOf()).toBe(false);
+  });
+});

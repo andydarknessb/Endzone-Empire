@@ -6,7 +6,9 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import { loose, mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import apiClient from '../../api/apiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
-import { invalidate, read } from '../../lib/resourceCache';
+import {
+  invalidate, load, read, setResource,
+} from '../../lib/resourceCache';
 import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
 import LeagueDashboardPage from './index';
@@ -3478,6 +3480,45 @@ const actionReads = (replies) => {
 
 // Try again on the danger panel (item 4 of #2990): its button leaves the DOM when the read restarts, so focus
 // follows Your move's slot instead of falling to the body.
+describe('Your move and My team while another mount\'s reload of the list is out (#3700)', () => {
+  // The list is cached and another mount's reload holds its key, so this page's mount arrives with no fetch time of its own.
+  const reloadOutOver = (items) => {
+    const key = ['action-items', Intl.DateTimeFormat().resolvedOptions().timeZone];
+    setResource(key, actionItems(items)[ACTION_URL].data);
+    load(key, () => new Promise(() => {}));
+  };
+
+  test('a cached list with this League\'s lineup problem stays on Your move, and My team keeps the problem', async () => {
+    reloadOutOver([item('lineup_problem', '2026-3', {
+      title: '1 starter is out', detail: 'Puka Nacua (WR) is Out and still in your lineup.', deadlineAt: IN_MINUTES(45),
+    })]);
+    mockGets({
+      '/api/league/1': quickActionsAgreementLeague(),
+      [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
+    });
+    renderPage();
+
+    const myTeam = await screen.findByTestId('my-team-summary');
+    expect(await within(myTeam).findByText('Lineup problem · Puka Nacua (WR) is Out and still in your lineup.')).toBeInTheDocument();
+    const slot = screen.getByTestId('slot-your-move');
+    expect(within(slot).getByText('1 starter is out')).toBeInTheDocument();
+    expect(within(slot).queryByTestId('your-move-pending')).not.toBeInTheDocument();
+  });
+
+  test('a cached empty list reads "You\'re set" on Your move, not the placeholder', async () => {
+    reloadOutOver([]);
+    mockGets({
+      '/api/league/1': quickActionsAgreementLeague(),
+      [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
+    });
+    renderPage();
+
+    const slot = await screen.findByTestId('slot-your-move');
+    expect(await within(slot).findByTestId('your-move-empty')).toHaveTextContent("You're set");
+    expect(within(slot).queryByTestId('your-move-pending')).not.toBeInTheDocument();
+  });
+});
+
 describe('Try again keeps focus on Your move', () => {
   const failed = { reject: { response: { status: 500 } } };
   const tryAgain = () => screen.findByRole('button', { name: 'Try checking your plays again' });
@@ -4255,6 +4296,25 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     const slot = screen.getByTestId('slot-your-move');
     expect(within(slot).getByTestId('your-move-empty')).toHaveTextContent("You're set");
     expect(within(slot).queryByTestId('your-move-pending')).not.toBeInTheDocument();
+  });
+
+  // The copy of an empty list does not decide My team's lineup answer: the lineup is full, and the check waits for the list.
+  test('a device copy of an empty item list keeps My team\'s lineup answer unknown until the request answers', async () => {
+    let answerItems;
+    saveDeviceCopy(['action-items', TZ], actionItems([])[ACTION_URL].data);
+    mockGets({
+      '/api/league/1': quickActionsAgreementLeague(),
+      [QUICK_ACTIONS_LINEUP_URL]: quickActionsLineupResponse(quickActionsFullRoster()),
+      [ACTION_URL]: new Promise((resolve) => { answerItems = resolve; }),
+    });
+    renderPage();
+
+    const myTeam = await screen.findByTestId('my-team-summary');
+    expect(await within(myTeam).findByText(/Lineup set · 9 of 9/)).toBeInTheDocument();
+    expect(within(myTeam).queryByTestId('my-team-lineup-check')).not.toBeInTheDocument();
+
+    await act(async () => { answerItems(actionItems([])[ACTION_URL]); });
+    expect(await within(myTeam).findByTestId('my-team-lineup-check')).toBeInTheDocument();
   });
 
   // f2: the widgets that read standings wait for their own league row, so the standings are asked for once, with its week.

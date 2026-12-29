@@ -71,6 +71,30 @@ test('a later mount on a cached key reports when the entry was fetched, not when
   expect(second.current.fetchedAt).toBe(fetchedAt);
 });
 
+test('a mount that joins another mount\'s reload reports the time the data it shows was fetched', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  apiClient.get.mockResolvedValueOnce({ data: { name: 'first' } });
+  const { result: lastVisit, unmount: leaveFirst } = renderThing(1);
+  await waitFor(() => expect(lastVisit.current.loading).toBe(false));
+  leaveFirst();
+
+  // Ten minutes on, one mount starts the reload and leaves while it is out.
+  clock.mockReturnValue(601000);
+  const reload = pending();
+  apiClient.get.mockReturnValueOnce(reload.promise);
+  renderThing(1).unmount();
+
+  const { result: joined } = renderThing(1);
+  expect(joined.current.data).toEqual({ name: 'first' });
+  expect(joined.current.loading).toBe(true);
+  expect(joined.current.fetchedAt).toBe(1000);
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
+
+  await act(async () => { reload.resolve({ data: { name: 'second' } }); });
+  expect(joined.current.data).toEqual({ name: 'second' });
+  expect(joined.current.fetchedAt).toBe(601000);
+});
+
 test('a null key never fetches and never loads', async () => {
   const { result } = renderThing(null);
 
