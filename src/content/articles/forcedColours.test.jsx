@@ -51,6 +51,12 @@ test('SplitBar fills the favoured side and opens the other', () => {
     .toEqual([['true', 'filled'], [null, 'open']]);
 });
 
+test('SplitBar fills the home side when the home team is favoured', () => {
+  render(<SplitBar away="KC" home="BUF" awayPts={22} homePts={26} />);
+  expect(screen.getAllByTestId('split-side').map((el) => [el.getAttribute('data-fav'), markOf(el)]))
+    .toEqual([[null, 'open'], ['true', 'filled']]);
+});
+
 test('SlateBoard fills the favoured team bar and opens the other', () => {
   render(<SlateBoard games={[
     { id: 'kc-buf', away: 'KC', home: 'BUF', kick: 'Sun 1:00', line: 'BUF -3', total: 47.5, weather: null, rain: false, awayPts: 20, homePts: 27 },
