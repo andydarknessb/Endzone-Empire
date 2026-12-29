@@ -198,8 +198,9 @@ const PlayerPool = forwardRef(function PlayerPool(
   ];
   const [searchInput, setSearchInput] = useState(search);
 
+  // `options` goes to setSearchParams: an effect that corrects the URL passes { replace: true } (#3720).
   const updateParams = useCallback(
-    (updates) => {
+    (updates, options) => {
       setSearchParams((previous) => {
         const next = new URLSearchParams(previous);
         Object.entries(updates).forEach(([key, value]) => {
@@ -207,7 +208,7 @@ const PlayerPool = forwardRef(function PlayerPool(
           else next.set(key, String(value));
         });
         return next;
-      });
+      }, options);
     },
     [setSearchParams],
   );
@@ -218,7 +219,7 @@ const PlayerPool = forwardRef(function PlayerPool(
     if (templateLeagueLoading) return;
     if (positionFilter === "All") return;
     if (chips.some((chip) => chip.key === positionFilter)) return;
-    updateParams({ pos: "" });
+    updateParams({ pos: "" }, { replace: true });
   }, [chips, positionFilter, templateLeagueLoading, updateParams]);
 
   // A header press writes the params the Sort select writes. A column that is not the sort sorts by it,

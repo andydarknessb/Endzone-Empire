@@ -77,8 +77,9 @@ function PlayerManagement() {
   const lineupPath =
     activeLeague && phase !== LEAGUE_PHASE.PRE_DRAFT && !draftingNow ? `/league/${selectedLeague}/lineup` : null;
 
+  // `options` goes to setSearchParams: an effect that corrects the URL passes { replace: true } (#3720).
   const updateParams = useCallback(
-    (updates) => {
+    (updates, options) => {
       setSearchParams((previous) => {
         const next = new URLSearchParams(previous);
         Object.entries(updates).forEach(([key, value]) => {
@@ -92,7 +93,7 @@ function PlayerManagement() {
           else next.set(key, String(value));
         });
         return next;
-      });
+      }, options);
     },
     [setSearchParams],
   );
@@ -104,10 +105,10 @@ function PlayerManagement() {
         !leagues.some((league) => String(league.id) === selectedLeague) &&
         (!selectedLeague || !leagueRead.fromDevice)
       )
-        updateParams({ league: leagues[0].id, page: 1 });
+        updateParams({ league: leagues[0].id, page: 1 }, { replace: true });
     } else if (leaguesLoaded && selectedLeague && !leagueRead.fromDevice) {
       // No fantasy league to go to: the named league is dropped, and the list reads once with none (#3705).
-      updateParams({ league: "", page: 1 });
+      updateParams({ league: "", page: 1 }, { replace: true });
     }
   }, [leagues, leaguesLoaded, leagueRead.fromDevice, selectedLeague, updateParams]);
 

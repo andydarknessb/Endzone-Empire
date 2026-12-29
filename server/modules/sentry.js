@@ -1,8 +1,21 @@
 const { logger } = require('./logger');
 const { redactPresenterToken } = require('./requestLog');
+const { isPushServiceEndpoint } = require('./pushEndpoint');
 
 // One pass over the serialized payload, so no field (URL, transaction, breadcrumb, span attribute) can miss the token (#3566).
 const redactPayload = (payload) => JSON.parse(redactPresenterToken(JSON.stringify(payload)));
+
+// Redis spans carry the whole command in db.query.text, and the rate-limit keys hold
+// the client IP, a typed name and an email (#3718). The span keeps its name, command and timing.
+const dropRedisCommandText = (span) => {
+  if (span.attributes?.['db.system.name'] === 'redis') delete span.attributes['db.query.text'];
+  return span;
+};
+
+// A push endpoint is a capability token and TheSportsDB's API key is a URL path segment (#3718):
+// those requests make neither a span nor a breadcrumb. Every other outgoing request keeps both.
+const SPORTSDB_BASE = 'https://www.thesportsdb.com/';
+const isCredentialUrl = (url) => isPushServiceEndpoint(url) || url.startsWith(SPORTSDB_BASE);
 
 let sentry = null;
 let errorCount = 0;
@@ -30,7 +43,10 @@ function initSentry(injectedClient) {
       environment: process.env.NODE_ENV,
       release: process.env.RENDER_GIT_COMMIT || process.env.APP_RELEASE,
       // The SDK's default Express capture gates on >= 500 and would report a LeagueBusyError; the responder's captureError is the one report (ADR 0032, #3573).
-      integrations: [require('@sentry/node').expressIntegration({ shouldHandleError: false })],
+      integrations: [
+        require('@sentry/node').expressIntegration({ shouldHandleError: false }),
+        require('@sentry/node').httpIntegration({ ignoreOutgoingRequests: isCredentialUrl }),
+      ],
       // Every dataCollection default is on (#3558): bodies, cookies, headers, query values and the client IP all ship unless turned off here.
       // No key covers URL paths or the user agent on spans; the presenter token in a path is redacted by the hooks below (#3566).
       // genAI: @sentry/node 11.11 instruments @anthropic-ai/sdk 1.x and records prompt and reply text on gen_ai spans unless told not to.
@@ -44,7 +60,7 @@ function initSentry(injectedClient) {
       },
       // Streamed spans (the default lifecycle) take beforeSendSpan; beforeSendTransaction never runs.
       beforeSend: redactPayload,
-      beforeSendSpan: redactPayload,
+      beforeSendSpan: (span) => dropRedisCommandText(redactPayload(span)),
       tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.05),
     });
   } catch (error) {
