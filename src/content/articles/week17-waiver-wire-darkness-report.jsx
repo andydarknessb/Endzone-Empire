@@ -451,7 +451,7 @@ const Body = () => (
         <strong>Drew Allar</strong> (PIT, 0.2%) has the best matchup on the slate and the least to go on. Mike McCarthy said the Steelers will prepare him to start at Tennessee (ESPN), and the Titans have allowed the most fantasy points per game to quarterbacks. He went 6 of 7 for 62 yards with an interception and ran for a TD after replacing Will Howard on Sunday. A dollar, and only if you have nobody.
       </LI>
       <LI>
-        <strong>J.J. McCarthy</strong> (NYG, 24.4%) injured his right throwing hand late Monday night and is listed questionable. John Harbaugh said afterward that he had not yet spoken with the trainers (Connor Hughes). The Giants are at Dallas, fifth-most to quarterbacks, implied for 25.25. If J.J. McCarthy cannot go, <strong>Jameis Winston</strong> (1.9%) is the dollar.
+        <strong>Jameis Winston</strong> (NYG, 1.9%) is the late add. J.J. McCarthy has a fractured right thumb and is expected to miss Sunday&apos;s game at Dallas (Adam Schefter), which leaves Winston in line to start. The Cowboys have allowed the fifth-most fantasy points per game to quarterbacks, and the Giants are implied for 25.25. Winston threw for 250 yards and 3 TDs in Week 4 and 326 yards and 3 TDs in Week 5, worth 19.0 and 25.7. He has not thrown for 100 yards in a game since Week 6. 3&ndash;5% in superflex, the same price as Richardson.
       </LI>
       <LI>
         <strong>Justin Herbert</strong> (LAC, 41.8%) has scored 32.6, 22.4 and 19.9, and he hosts Kansas City on Saturday night. The Chiefs have allowed the second-fewest fantasy points per game to quarterbacks, and the Chargers are implied for 18.25. I would start Rattler over him.
@@ -598,7 +598,7 @@ const Body = () => (
       <LI><strong>Mike Evans</strong> (SF WR): Achilles, questionable. <strong>Deebo Samuel Sr.</strong> (SF WR): shoulder, questionable. Kyle Shanahan said Monday that he will not rule out either one (Nick Wagoner). Both were inactive on Sunday. Keenan Allen.</LI>
       <LI><strong>DJ Moore</strong> (BUF WR): knee, questionable. <strong>Dalton Kincaid</strong> (BUF TE): hip, questionable. Joe Brady said Monday that the Bills got good news on both (Jay Skurski).</LI>
       <LI><strong>Geno Smith</strong> (NYJ QB): low-grade MCL sprain, questionable (Ian Rapoport). Klubnik.</LI>
-      <LI><strong>J.J. McCarthy</strong> (NYG QB): right hand, questionable. He had X-rays after Monday&apos;s game (Jordan Raanan). Winston.</LI>
+      <LI><strong>J.J. McCarthy</strong> (NYG QB): fractured right thumb. He is expected to miss Sunday&apos;s game at Dallas (Adam Schefter). Our database still lists him questionable. Winston.</LI>
       <LI><strong>Carnell Tate</strong> (TEN WR): ankle, questionable. He was ruled out for Sunday&apos;s game. Ridley.</LI>
       <LI><strong>Tank Dell</strong> (HOU WR): questionable, with no Week 16 stat line. Houston plays Monday night. Marvin Harrison Jr.</LI>
       <LI><strong>Travis Hunter</strong> (JAX WR): thumb, questionable. Liam Cohen said Sunday that he expects Hunter back before the playoffs begin (Michael DiRocco). <strong>Josh Cameron</strong> (JAX WR): questionable. Jacksonville plays Saturday.</LI>
@@ -745,7 +745,7 @@ const Body = () => (
     <OL>
       <LI><strong>Audric Estime</strong> at 14&ndash;20%.</LI>
       <LI><strong>Antonio Williams</strong> at 8&ndash;12%. The Commanders play Saturday.</LI>
-      <LI>Superflex: <strong>Spencer Rattler</strong> at 8&ndash;12% (3&ndash;5% in 1QB), then <strong>Anthony Richardson Sr.</strong> at 3&ndash;5% ($1 in 1QB).</LI>
+      <LI>Superflex: <strong>Spencer Rattler</strong> at 8&ndash;12% (3&ndash;5% in 1QB), then <strong>Anthony Richardson Sr.</strong> and <strong>Jameis Winston</strong> at 3&ndash;5% ($1 each in 1QB).</LI>
       <LI><strong>Emanuel Wilson</strong> at 8&ndash;12%, and first on your list if you or your opponent roster Charbonnet.</LI>
       <LI><strong>Jordyn Tyson</strong> and <strong>Samaje Perine</strong> at 6&ndash;10%. Perine goes first if you or your opponent roster Chase Brown.</LI>
       <LI><strong>Marvin Harrison Jr.</strong> and <strong>Keenan Allen</strong> at 5&ndash;8%.</LI>
