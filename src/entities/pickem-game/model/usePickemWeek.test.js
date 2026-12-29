@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import usePickemWeek from './usePickemWeek';
+import { claimDevice, saveDeviceCopy, startDeviceSession } from '../../../lib/deviceCopy';
+import { deviceCopyOf, invalidate } from '../../../lib/resourceCache';
 
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -307,5 +309,126 @@ describe('save on tap', () => {
     });
     expect(outcome).toMatchObject({ ok: false, status: 409, code: 'PICKEM_LOCKED', gameKeys: ['A|B'] });
     expect(result.current.data.myPicks).toEqual([]);
+  });
+});
+
+describe('device copy (ADR 0074)', () => {
+  const copyBody = { week: 4, games: [], myPicks: [{ gameKey: 'A|B', pickedTeam: 'A', confidence: null }] };
+  const freshBody = { week: 4, games: [], myPicks: [] };
+  const copyOfWeek = () => deviceCopyOf(['pickem-week', 7, 4])?.data;
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+    saveDeviceCopy(['pickem-week', '7', '4'], copyBody);
+  });
+
+  afterEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+  });
+
+  test('without persist, a device copy is neither shown nor replaced when the request lands', async () => {
+    const answer = deferred();
+    apiClient.get.mockImplementation(() => answer.promise);
+    const { result } = renderHook(() => usePickemWeek(7, 4));
+    expect(result.current.data).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+    await act(async () => { answer.resolve({ data: freshBody }); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.data).toEqual(freshBody);
+    expect(copyOfWeek()).toEqual(copyBody);
+  });
+
+  test('with persist, the copy is the data while the first read is out, and fromDevice says so', async () => {
+    const answer = deferred();
+    apiClient.get.mockImplementation(() => answer.promise);
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    expect(result.current.data).toEqual(copyBody);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.fromDevice).toBe(true);
+    await act(async () => { answer.resolve({ data: freshBody }); });
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+    expect(result.current.data).toEqual(freshBody);
+    expect(result.current.loading).toBe(false);
+    expect(copyOfWeek()).toEqual(freshBody);
+  });
+
+  test('with persist, a read that fails with a 500 takes the copy off the screen and keeps it on the device', async () => {
+    const answer = deferred();
+    apiClient.get.mockImplementation(() => answer.promise);
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    await act(async () => { answer.reject(Object.assign(new Error('boom'), { response: { status: 500, data: {} } })); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.data).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+    expect(result.current.error).toBeTruthy();
+    expect(copyOfWeek()).toEqual(copyBody);
+  });
+
+  test('with persist, a read refused with a 403 removes the device copy', async () => {
+    const answer = deferred();
+    apiClient.get.mockImplementation(() => answer.promise);
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    await act(async () => { answer.reject(Object.assign(new Error('forbidden'), { response: { status: 403, data: {} } })); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.data).toBeNull();
+    expect(copyOfWeek()).toBeUndefined();
+  });
+
+  test('with persist, the refresh after a save writes its body to the device copy', async () => {
+    const first = deferred();
+    const refresh = deferred();
+    apiClient.get.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => refresh.promise);
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    await act(async () => { first.resolve({ data: freshBody }); });
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+    const picks = [{ gameKey: 'A|B', pickedTeam: 'B', confidence: null }];
+    await act(async () => { await result.current.savePicks(picks); });
+    const saved = { week: 4, games: [], myPicks: picks };
+    await act(async () => { refresh.resolve({ data: saved }); });
+    await waitFor(() => expect(copyOfWeek()).toEqual(saved));
+  });
+
+  test('with persist, the refresh after a later save is not answered by a request issued before it', async () => {
+    const first = deferred();
+    const beforeLater = deferred();
+    const afterLater = deferred();
+    apiClient.get
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => beforeLater.promise)
+      .mockImplementationOnce(() => afterLater.promise);
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    await act(async () => { first.resolve({ data: freshBody }); });
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+    const one = [{ gameKey: 'A|B', pickedTeam: 'B', confidence: null }];
+    const two = [{ gameKey: 'C|D', pickedTeam: 'D', confidence: null }];
+    await act(async () => { await result.current.savePicks(one); });
+    await act(async () => { await result.current.savePicks(two); });
+    await act(async () => { beforeLater.resolve({ data: { week: 4, games: [], myPicks: one } }); });
+    const both = { week: 4, games: [], myPicks: [...one, ...two] };
+    await act(async () => { afterLater.resolve({ data: both }); });
+    await waitFor(() => expect(result.current.data).toEqual(both));
+    expect(copyOfWeek()).toEqual(both);
+  });
+
+  test('with persist, a refresh that supersedes the read showing the copy and then fails shows its error and lets go of the copy', async () => {
+    const read = deferred();
+    const refresh = deferred();
+    apiClient.get.mockImplementationOnce(() => read.promise).mockImplementationOnce(() => refresh.promise);
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    expect(result.current.fromDevice).toBe(true);
+    await act(async () => { await result.current.savePicks([{ gameKey: 'A|B', pickedTeam: 'B', confidence: null }]); });
+    await act(async () => { refresh.reject(Object.assign(new Error('boom'), { response: { status: 500, data: {} } })); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.fromDevice).toBe(false);
+    expect(result.current.data).toBeNull();
+    expect(result.current.error).toBeTruthy();
   });
 });
