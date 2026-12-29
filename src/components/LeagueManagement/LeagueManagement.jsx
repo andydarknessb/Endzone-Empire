@@ -47,7 +47,6 @@ function LeagueManagement() {
   // Focus is inside the list region. A removed control fires no blur, so this stays true until focus leaves on purpose.
   const regionFocused = useRef(false);
   const retryRef = useRef(null);
-  const refocusAfterRetry = useRef(false);
   const [activeTab, setActiveTab] = useState('create');
   const [leagueName, setLeagueName] = useState('');
   const [teamName, setTeamName] = useState('');
@@ -157,19 +156,19 @@ function LeagueManagement() {
   const draftScheduleReady = !includesFantasy(leagueType) || !draftDate || draftAcknowledged;
 
   const retryLeagues = () => {
-    refocusAfterRetry.current = true;
+    // The Try again button this click came from is removed while the retry runs; the flag puts focus back once it settles.
+    regionFocused.current = true;
     setError(null);
     fetchLeagues();
   };
 
-  // Try again unmounts while the retry runs, which drops focus to <body>. When
-  // the read settles, put it on the new Try again, or on the region if the
-  // leagues loaded.
+  // Focus that was in the list is put back when the list settles and focus fell to <body>: on the new Try again if the read
+  // failed, else on the region (CONTEXT.md, Focus hand-off). Focus the user moved elsewhere is theirs.
   useEffect(() => {
-    if (loading || !refocusAfterRetry.current) return;
-    refocusAfterRetry.current = false;
-    // Focus the user has since moved elsewhere (say, into the New league dialog) is theirs.
-    if (document.activeElement && document.activeElement !== document.body) return;
+    if (loading) return;
+    const wasInList = regionFocused.current;
+    regionFocused.current = false;
+    if (!wasInList || (document.activeElement && document.activeElement !== document.body)) return;
     (retryRef.current || regionRef.current)?.focus();
   }, [loading]);
 
@@ -260,14 +259,6 @@ function LeagueManagement() {
 
   const readFailedEmpty = Boolean(listError) && leagues.length === 0;
 
-  // A failed read that removes the focused copy card hands focus to Try again (CONTEXT.md, Focus hand-off).
-  useEffect(() => {
-    if (!readFailedEmpty || loading || !regionFocused.current) return;
-    regionFocused.current = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    retryRef.current?.focus();
-  }, [readFailedEmpty, loading]);
-
   return (
     <Container maxWidth="md" sx={{ py: { xs: 2, sm: 3 } }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 2 }}>
@@ -287,7 +278,10 @@ function LeagueManagement() {
         tabIndex={-1}
         ref={regionRef}
         onFocus={() => { regionFocused.current = true; }}
-        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) regionFocused.current = false; }}
+        // A window blur keeps focus on its control (activeElement stays there); only focus moving out of the list clears it.
+        onBlur={(event) => {
+          if (document.activeElement !== event.target && !event.currentTarget.contains(event.relatedTarget)) regionFocused.current = false;
+        }}
         sx={{ my: 2, outline: 'none' }}
       >
         {loading && !hasList && [0, 1, 2].map((i) => (

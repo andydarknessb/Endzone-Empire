@@ -482,6 +482,23 @@ describe('the list paints its device copy on a refresh', () => {
     expect(screen.queryByText('Copied Ballers')).not.toBeInTheDocument();
   });
 
+  test('a read out over an empty answer shows the skeleton, not "no matches"', async () => {
+    apiClient.get.mockResolvedValue({ data: [] });
+    renderScreen();
+    await screen.findByText(/no public leagues yet/i);
+
+    await userEvent.type(screen.getByLabelText('Search'), 'zzz');
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/discover?search=zzz&sort=newest')
+    );
+    expect(screen.getByTestId('page-skeleton')).toBeInTheDocument();
+    expect(screen.queryByText(/no leagues match your filters/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('0 public leagues found')).not.toBeInTheDocument();
+  });
+
   test('the public leagues found line shows with the copy on screen', () => {
     saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league()]);
     apiClient.get.mockReturnValue(new Promise(() => {}));

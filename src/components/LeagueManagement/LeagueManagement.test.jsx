@@ -1094,6 +1094,32 @@ describe('the list paints its device copy on a refresh', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toHaveFocus();
   });
 
+  test('a list that settles without the focused copy card hands focus to the list region', async () => {
+    saveDeviceCopy(['leagues'], [OWNED, league({ id: 10, name: 'Other League' })]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+    act(() => { screen.getAllByRole('link', { name: 'Dashboard' })[0].focus(); });
+
+    await act(async () => { list.resolve({ data: [league({ id: 10, name: 'Other League' })] }); });
+
+    expect(screen.getByRole('region', { name: 'Your leagues' })).toHaveFocus();
+  });
+
+  test('a failed read leaves focus where the user moved it, when that is outside the list', async () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+    act(() => { screen.getByRole('link', { name: 'Dashboard' }).focus(); });
+    act(() => { screen.getByRole('button', { name: 'New league' }).focus(); });
+
+    await act(async () => { list.reject({ response: { status: 500, data: { error: 'server exploded' } } }); });
+
+    expect(await screen.findByText('server exploded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New league' })).toHaveFocus();
+  });
+
   test('a 500 while the copy is on screen: Try again shows, the copy\'s cards go, and the copy stays on the device', async () => {
     saveDeviceCopy(['leagues'], [OWNED]);
     const list = deferred();

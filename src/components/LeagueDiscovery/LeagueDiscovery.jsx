@@ -93,8 +93,9 @@ function LeagueDiscovery() {
   }, [data, fromDevice]);
   const shown = data ?? lastAnswer.current;
   const leagues = Array.isArray(shown) ? shown : [];
-  // Only before anything has been shown does the list wait; the form stays on screen throughout.
-  const awaitingFirst = loading && shown == null;
+  // Nothing listed yet while a read is out: the form stays on screen and the list waits, so an empty answer never reads
+  // as "no matches" while the next read is still out.
+  const awaitingFirst = loading && leagues.length === 0;
 
   // A failed read shows as the page's alert, which Close can dismiss until the next read.
   useEffect(() => {
