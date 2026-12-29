@@ -6,8 +6,9 @@
  * logical, not timed, so it holds responses and asserts order.
  */
 import { expect, test } from '@playwright/test';
-import { DASHBOARD_URL, LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
+import { LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
 import { POWER_RANKINGS_URL, setupPowerRankingsFixture } from './fixtures/wave5PowerRankingsFixtures';
+import { COMMISSIONER_URL, setupCommissionerFixture } from './fixtures/wave5CommissionerFixtures';
 import {
   deviceCopy,
   deviceKeys,
@@ -126,22 +127,22 @@ test('a refused session on reload ends at the login screen and leaves no device 
 });
 
 test('a page that has not opted in does not paint from the device', async ({ page }) => {
-  const state = await openWithSession(page, (p) => setupPowerRankingsFixture(p, 'dark'));
+  // Power Rankings opts in and leaves the league row on the device; the commissioner console does not opt in.
+  const state = await openWithSession(page, (p) => setupCommissionerFixture(p, { theme: 'dark', pending: false }));
   await page.goto(POWER_RANKINGS_URL);
-  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
   await expect.poll(() => deviceKeys(page)).toContain('["league","4200"]');
 
-  // Hold every response, then hard-load the league dashboard (about:blank first, so the next goto is a full load).
+  // Hold every response, then hard-load the commissioner console (about:blank first, so the next goto is a full load).
   hold(state);
   await page.goto('about:blank');
-  await page.goto(DASHBOARD_URL);
+  await page.goto(COMMISSIONER_URL);
 
-  // The dashboard's loaded body (dashboard-main) only mounts once the league row has landed; its loading state shows meanwhile.
-  await expect(page.getByTestId('dashboard-loading')).toBeVisible();
-  await expect(page.getByTestId('dashboard-main')).toHaveCount(0);
+  // The console's loaded body (its header) only mounts once the league row has landed; its loading state shows meanwhile.
+  await expect(page.getByTestId('commissioner-console-loading')).toBeVisible();
+  await expect(page.getByTestId('commissioner-console-header')).toHaveCount(0);
 
   release(state);
-  await expect(page.getByTestId('dashboard-main')).toBeVisible();
+  await expect(page.getByTestId('commissioner-console-header')).toBeVisible();
 });
 
 test("an older bundle's logout and login leave nothing to paint from", async ({ page }) => {
