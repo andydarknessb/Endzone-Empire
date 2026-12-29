@@ -144,7 +144,7 @@ export default function CommissionerConsolePage() {
         {showAdvance && (
           <Box sx={{ flexBasis: '100%' }}>
             {fromDevice ? (
-              <HeldPlace testId="commissioner-console-advance-loading" width={200} height={44} />
+              <HeldPlace testId="commissioner-console-advance-loading" label="Loading Advance week" width={200} height={44} />
             ) : (
               <AdvanceWeek
                 leagueId={leagueId}
@@ -191,7 +191,7 @@ export default function CommissionerConsolePage() {
       {showJoinQueue && (
         <Box sx={{ maxWidth: '720px', width: '100%' }}>
           {fromDevice ? (
-            <HeldPlace testId="commissioner-console-join-loading" height={120} />
+            <HeldPlace testId="commissioner-console-join-loading" label="Loading join requests" height={120} />
           ) : (
             <JoinRequests leagueId={leagueId} />
           )}
@@ -220,7 +220,7 @@ export default function CommissionerConsolePage() {
           </Box>
         )}
         {fromDevice ? (
-          <HeldPlace testId="commissioner-console-tools-loading" height={320} />
+          <HeldPlace testId="commissioner-console-tools-loading" label="Loading commissioner tools" height={320} />
         ) : (
           <CommissionerTools
             leagueId={leagueId}
@@ -288,12 +288,14 @@ function Breadcrumb({ leagueId, leagueName }) {
 }
 
 /**
- * A control's place while the league row is a device copy (ADR 0074): busy, its shape hidden from a reader, and the
- * owning page region speaks. It holds the space the control mounts into on the answer.
+ * A control's place while the league row is a device copy (ADR 0074): busy, its shape hidden from a reader, and a
+ * visually hidden label that names what is loading, so a screen reader is not left in silence. It holds the space the
+ * control mounts into on the answer.
  */
-function HeldPlace({ testId, width = '100%', height }) {
+function HeldPlace({ testId, label, width = '100%', height }) {
   return (
     <Box data-testid={testId} aria-busy="true" sx={{ width: '100%' }}>
+      <Box component="span" sx={SR_ONLY_SX}>{label}</Box>
       <Skel width={width} height={height} />
     </Box>
   );

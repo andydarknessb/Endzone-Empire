@@ -618,8 +618,11 @@ test('the controls wait for the answer: no tools, join requests or Advance butto
   expect(screen.queryByRole('button', { name: 'Advance to Week 4' })).not.toBeInTheDocument();
   // Their places are held, busy, and the week's Matchups are not read until the answer lands.
   expect(screen.getByTestId('commissioner-console-advance-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByTestId('commissioner-console-advance-loading')).toHaveTextContent('Loading Advance week');
   expect(screen.getByTestId('commissioner-console-join-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByTestId('commissioner-console-join-loading')).toHaveTextContent('Loading join requests');
   expect(screen.getByTestId('commissioner-console-tools-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByTestId('commissioner-console-tools-loading')).toHaveTextContent('Loading commissioner tools');
   expect(apiClient.get).not.toHaveBeenCalledWith('/api/league/42/matchups?week=3');
 });
 
