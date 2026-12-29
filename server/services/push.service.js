@@ -1,4 +1,5 @@
 const pool = require('../modules/pool');
+const { isPushServiceEndpoint } = require('../modules/pushEndpoint');
 const { usersWanting } = require('./prefs.service');
 
 // web-push sets no request timeout; a hung endpoint would hold the scheduler tick (and its advisory lock) forever.
@@ -53,30 +54,7 @@ function getPublicKey() {
   return process.env.VAPID_PUBLIC_KEY || null;
 }
 
-// The send POSTs to whatever endpoint is stored, so only a real push service is
-// accepted: an https URL on one of these hosts.
-const PUSH_HOSTS = [
-  'fcm.googleapis.com',
-  'updates.push.services.mozilla.com',
-  'web.push.apple.com',
-];
-// WNS gives each device its own hostname, e.g. wns2-par02p.notify.windows.com.
-const WNS_HOST = 'notify.windows.com';
-
 const MAX_SUBSCRIPTIONS_PER_USER = 10;
-
-function isPushServiceEndpoint(endpoint) {
-  let url;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'https:') return false;
-  return PUSH_HOSTS.includes(url.hostname)
-    || url.hostname === WNS_HOST
-    || url.hostname.endsWith(`.${WNS_HOST}`);
-}
 
 /** Store (or refresh) a browser subscription for a user. */
 async function saveSubscription({ userId, subscription }) {
