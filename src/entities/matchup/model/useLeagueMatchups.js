@@ -37,8 +37,9 @@ import { useLiveGameStates } from './useLiveGameStates';
  *
  * @param {number|string} leagueId
  * @param {{ onScores?: (event: object) => void, persist?: boolean }} [options]
- * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void, hasData: boolean, fromDevice: boolean }}
- *   `fromDevice` is true while the rows on screen are the device copy (ADR 0074).
+ * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void, hasData: boolean, answered: boolean }}
+ *   `answered` is true once a list read has succeeded in this mount. Rows painted before it (a device copy, a stored
+ *   entry) are older than that answer (ADR 0074, #3693).
  */
 export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
   const [matchups, setMatchups] = useState([]);
@@ -60,6 +61,12 @@ export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
     setAdopted(cached.data);
     setMatchups(Array.isArray(cached.data) ? cached.data.map(matchupFromListRow) : []);
   }
+  // The first list read that succeeds in this mount, held as the league it was for, so a new league starts unanswered.
+  // A copy, a stored entry or a failed read is not an answer (ADR 0074, #3693).
+  const [answeredFor, setAnsweredFor] = useState(null);
+  useEffect(() => {
+    if (persist && leagueId != null && !cached.loading && !cached.error) setAnsweredFor(leagueId);
+  }, [persist, leagueId, cached.loading, cached.error]);
 
   const gameIds = useMemo(
     () => Array.from(new Set(matchups.flatMap((matchup) => matchup.nflGameIds || []))),
@@ -127,12 +134,13 @@ export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
     setMatchups((prev) => prev.map((model) => applyIdentityPatch(model, update)));
   }), [leagueId]);
 
+  const answered = persist ? answeredFor != null && answeredFor === leagueId : loaded;
   return persist
     ? {
-      matchups, liveGames, loading: cached.loading, error: cached.error, refetch: cached.refetch, hasData: cached.data != null, fromDevice: cached.fromDevice,
+      matchups, liveGames, loading: cached.loading, error: cached.error, refetch: cached.refetch, hasData: cached.data != null, answered,
     }
     : {
-      matchups, liveGames, loading, error, refetch: loadMatchups, hasData: loaded, fromDevice: false,
+      matchups, liveGames, loading, error, refetch: loadMatchups, hasData: loaded, answered,
     };
 }
 

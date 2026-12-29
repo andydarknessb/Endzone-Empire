@@ -210,7 +210,7 @@ export function useGameCenter(leagueId) {
   }, []);
 
   const {
-    matchups, liveGames, loading, error, refetch: refetchMatchups, hasData: listOnScreen, fromDevice: listFromDevice,
+    matchups, liveGames, loading, error, refetch: refetchMatchups, hasData: listOnScreen, answered: listAnswered,
   } = useLeagueMatchups(leagueId, { onScores: handleScores, persist: true });
   // Retry asks again for whichever read failed: both are cheap, and each one that is fine just refreshes.
   const retry = useCallback(() => {
@@ -384,7 +384,7 @@ export function useGameCenter(leagueId) {
     setWeek,
     hero,
     rest,
-    listFromDevice,
+    listAnswered,
     records,
     ranks,
     syncedAt,
