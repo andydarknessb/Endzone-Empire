@@ -247,7 +247,7 @@ function App() {
           <Route path="/league/:leagueId" element={<ProtectedRoute><LeagueDashboardPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/matchups/:matchupId" element={<ProtectedRoute><FantasyOnly persist><MatchupPage /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/game-center" element={<ProtectedRoute><FantasyOnly persist><GameCenterPage /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/draft" element={<ProtectedRoute><FantasyOnly mainContentId="draft-main-content"><DraftBoard /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/draft" element={<ProtectedRoute><FantasyOnly mainContentId="draft-main-content" persist><DraftBoard /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/draft-settings" element={<ProtectedRoute><FantasyOnly persist><DraftSettings /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/commissioner" element={<ProtectedRoute><CommissionerConsolePage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/rules" element={<ProtectedRoute><LeagueRules /></ProtectedRoute>} />
