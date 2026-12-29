@@ -287,11 +287,11 @@ function UserPage() {
 
   // The background refetch (draft night, game day, the kickoff timer, a tab shown again): the list stays on screen, and a
   // failed tick leaves the page as it was, so the next tick retries.
-  const refreshLeagues = () => {
+  const refreshLeagues = useCallback(() => {
     setRefreshKey((n) => n + 1);
     setAskedRead(false);
     refetchLeagues();
-  };
+  }, [refetchLeagues]);
   const reloadLeagues = () => {
     setAskedRead(true);
     refetchLeagues();
@@ -319,7 +319,7 @@ function UserPage() {
       refreshLeagues();
     }, Math.min(Math.max(next - Date.now(), MIN_KICKOFF_WAIT_MS), 2 ** 31 - 1));
     return () => clearTimeout(id);
-  }, [gameDay, myLeagues, fetchedAt, refreshKey]);
+  }, [gameDay, myLeagues, fetchedAt, refreshKey, refreshLeagues]);
 
   // One visibility handler for the page while it is not polling (useLiveRefresh
   // owns the event otherwise, so one event never refetches twice): a tab shown
@@ -331,7 +331,7 @@ function UserPage() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [polling]);
+  }, [polling, refreshLeagues]);
 
   // Draft night: the card is only as fresh as the leagues list. When a
   // scheduled draft's countdown runs out the card refetches once, just after
@@ -353,7 +353,7 @@ function UserPage() {
     if (featuredState !== 'late') return undefined;
     const poll = setInterval(() => { if (!document.hidden) refreshLeagues(); }, featuredFailed ? FAILED_POLL_MS : LATE_POLL_MS);
     return () => clearInterval(poll);
-  }, [featuredState, featuredId, featuredFailed]);
+  }, [featuredState, featuredId, featuredFailed, refreshLeagues]);
 
   // Functions to handle create dialog
   const handleOpenCreateDialog = () => {
