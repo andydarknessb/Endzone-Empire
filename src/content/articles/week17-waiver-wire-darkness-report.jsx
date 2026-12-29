@@ -451,7 +451,7 @@ const Body = () => (
         <strong>Drew Allar</strong> (PIT, 0.2%) has the best matchup on the slate and the least to go on. Mike McCarthy said the Steelers will prepare him to start at Tennessee (ESPN), and the Titans have allowed the most fantasy points per game to quarterbacks. He went 6 of 7 for 62 yards with an interception and ran for a TD after replacing Will Howard on Sunday. A dollar, and only if you have nobody.
       </LI>
       <LI>
-        <strong>Jameis Winston</strong> (NYG, 1.9%) is the late add. J.J. McCarthy has a fractured right thumb and is expected to miss Sunday&apos;s game at Dallas (Adam Schefter), which leaves Winston in line to start. The Cowboys have allowed the fifth-most fantasy points per game to quarterbacks, and the Giants are implied for 25.25. Winston threw for 250 yards and 3 TDs in Week 4 and 326 yards and 3 TDs in Week 5, worth 19.0 and 25.7. He has not thrown for 100 yards in a game since Week 6. 3&ndash;5% in superflex, the same price as Richardson.
+        <strong>Jameis Winston</strong> (NYG, 1.9%) is the late add. J.J. McCarthy has a fractured right thumb and is expected to miss Sunday&apos;s game at Dallas (Adam Schefter), which leaves Winston in line to start. The Cowboys have allowed the fifth-most fantasy points per game to quarterbacks, and the Giants are implied for 25.25. Winston threw for 250 yards, 3 TDs and 2 interceptions in Week 4 and 326 yards and 3 TDs in Week 5, worth 19.0 and 25.7. He has not thrown for 100 yards in a game since Week 6. 3&ndash;5% in superflex, the same price as Richardson.
       </LI>
       <LI>
         <strong>Justin Herbert</strong> (LAC, 41.8%) has scored 32.6, 22.4 and 19.9, and he hosts Kansas City on Saturday night. The Chiefs have allowed the second-fewest fantasy points per game to quarterbacks, and the Chargers are implied for 18.25. I would start Rattler over him.
@@ -598,7 +598,7 @@ const Body = () => (
       <LI><strong>Mike Evans</strong> (SF WR): Achilles, questionable. <strong>Deebo Samuel Sr.</strong> (SF WR): shoulder, questionable. Kyle Shanahan said Monday that he will not rule out either one (Nick Wagoner). Both were inactive on Sunday. Keenan Allen.</LI>
       <LI><strong>DJ Moore</strong> (BUF WR): knee, questionable. <strong>Dalton Kincaid</strong> (BUF TE): hip, questionable. Joe Brady said Monday that the Bills got good news on both (Jay Skurski).</LI>
       <LI><strong>Geno Smith</strong> (NYJ QB): low-grade MCL sprain, questionable (Ian Rapoport). Klubnik.</LI>
-      <LI><strong>J.J. McCarthy</strong> (NYG QB): fractured right thumb. He is expected to miss Sunday&apos;s game at Dallas (Adam Schefter). Our database still lists him questionable. Winston.</LI>
+      <LI><strong>J.J. McCarthy</strong> (NYG QB): fractured right thumb. He is expected to miss Sunday&apos;s game at Dallas (Adam Schefter). Our database still lists him questionable, and here I go with the report. Winston.</LI>
       <LI><strong>Carnell Tate</strong> (TEN WR): ankle, questionable. He was ruled out for Sunday&apos;s game. Ridley.</LI>
       <LI><strong>Tank Dell</strong> (HOU WR): questionable, with no Week 16 stat line. Houston plays Monday night. Marvin Harrison Jr.</LI>
       <LI><strong>Travis Hunter</strong> (JAX WR): thumb, questionable. Liam Cohen said Sunday that he expects Hunter back before the playoffs begin (Michael DiRocco). <strong>Josh Cameron</strong> (JAX WR): questionable. Jacksonville plays Saturday.</LI>
