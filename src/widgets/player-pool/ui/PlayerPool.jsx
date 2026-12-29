@@ -63,7 +63,7 @@ const reportOf = (body) => ({ players: body.players || [], context: body.context
  * can build the Decision card context over the same page of players; `onError`
  * receives the refusal message, or null when a read starts. A read that a newer
  * one has superseded sets and reports nothing (#3054). `ref.refresh()` re-reads
- * the list after a caller's action. Until a read settles the list draws skeleton rows
+ * the list after a caller's action. Until a read settles the list draws skeleton rows (unless `persist` paints a device copy, below)
  * (`player-pool-loading`); the empty message, pager and count wait for a settled read, and `aria-busy`
  * marks a read in flight (#3056). A pager press focuses the list top and scrolls it to the viewport top; Reset filters
  * focuses it without scrolling, since its control leaves the page; no other control moves focus (#3057, #3094).
