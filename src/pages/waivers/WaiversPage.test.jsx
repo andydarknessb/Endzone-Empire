@@ -1448,15 +1448,16 @@ describe('the device copy (ADR 0074)', () => {
   });
 
   test('the list answer alone does not release Claim while the league row is still a copy', async () => {
-    setup();
+    setup({ players: [cardsPlayer({ id: 8, name: 'Jaylen Warren' })] });
     seedCopies();
     const reads = holdReads(['/api/league/1', '/api/players']);
     renderPage();
     await screen.findByText('Breece Hall');
     await reads.answer('/api/players');
-    expect(claimFor('Breece Hall')).toBeDisabled();
+    expect(await screen.findByText('Jaylen Warren')).toBeInTheDocument();
+    expect(claimFor('Jaylen Warren')).toBeDisabled();
     await reads.answer('/api/league/1');
-    await waitFor(() => expect(claimFor('Breece Hall')).toBeEnabled());
+    await waitFor(() => expect(claimFor('Jaylen Warren')).toBeEnabled());
   });
 
   test('the list answer replaces the copied rows without a remount', async () => {
@@ -1478,8 +1479,51 @@ describe('the device copy (ADR 0074)', () => {
     const reads = holdReads(['/api/players']);
     renderPage();
     await screen.findByText('Breece Hall');
+    expect(screen.getByTestId('waiver-summary-roster')).toBeInTheDocument();
     await reads.fail('/api/players', { response: { status: 500, data: { message: 'Server error' } } });
     expect(await screen.findByTestId('waivers-players-error')).toBeInTheDocument();
     expect(screen.queryByText('Breece Hall')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waiver-summary-roster')).not.toBeInTheDocument();
+  });
+
+  test('the Decision card button in an expanded copied row opens no card until both answers land', async () => {
+    setup();
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    await userEvent.click(await expandButton('Breece Hall'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Breece Hall Decision card' }));
+    expect(screen.queryByTestId('claim-player-submit')).not.toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    await reads.answer('/api/players');
+    await waitFor(() => expect(claimFor('Breece Hall')).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Open Breece Hall Decision card' }));
+    expect(await screen.findByTestId('claim-player-submit')).toBeInTheDocument();
+  });
+
+  test('the ?playerId= sheet waits for the fetched answers while a copy is on screen', async () => {
+    setup({ claimTarget: { id: 7, name: 'Breece Hall', position: 'RB', nfl_team: 'NYJ' } });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage('/league/1/waivers?playerId=7');
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/waivers/claim-target?leagueId=1&playerId=7'));
+    expect(screen.queryByRole('dialog', { name: 'Claim Breece Hall' })).not.toBeInTheDocument();
+    await reads.answer('/api/players');
+    expect(screen.queryByRole('dialog', { name: 'Claim Breece Hall' })).not.toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    expect(await screen.findByRole('dialog', { name: 'Claim Breece Hall' })).toBeInTheDocument();
+  });
+
+  test('the ?playerId= sheet still opens after a failed list read', async () => {
+    setup({ claimTarget: { id: 7, name: 'Breece Hall', position: 'RB', nfl_team: 'NYJ' } });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage('/league/1/waivers?playerId=7');
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/waivers/claim-target?leagueId=1&playerId=7'));
+    await reads.fail('/api/players', { response: { status: 500, data: { message: 'Server error' } } });
+    expect(await screen.findByTestId('waivers-players-error')).toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    expect(await screen.findByRole('dialog', { name: 'Claim Breece Hall' })).toBeInTheDocument();
   });
 });

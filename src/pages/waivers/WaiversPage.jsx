@@ -153,6 +153,8 @@ export default function WaiversPage() {
   const [poolFromDevice, setPoolFromDevice] = useState(true);
   // Row actions wait while the league row or the list is a device copy: the Claim buttons and the player cards.
   const rowsWait = leagueFromDevice || poolFromDevice;
+  // The claim sheets wait only while a copy is on screen: before any read, and with no copy, they open as they do today.
+  const holdSheet = leagueFromDevice || (poolFromDevice && poolSettled);
   // The under-one-hour state (the cursor frame, a row's Status) flips while the page is open: the clock
   // repaints at the first instant a shown row's Clear time comes within the hour.
   const now = useNow((at) => {
@@ -232,11 +234,18 @@ export default function WaiversPage() {
     setPoolFromDevice(fromDevice);
   }, []);
   const handleError = useCallback((message) => {
-    if (message) {
-      setPoolError(message);
-      setPoolFromDevice(false);
+    if (!message) return;
+    setPoolError(message);
+    // A failure while the copy is on screen takes what the copy fed (rows, roster tile, header count) with it: a failed first load shows none of it.
+    if (poolFromDevice) {
+      setPlayers([]);
+      setContext(null);
+      setTotal(null);
+      setPoolTotal(null);
+      setPoolSettled(false);
     }
-  }, []);
+    setPoolFromDevice(false);
+  }, [poolFromDevice]);
 
   // Paging collapses the expanded row.
   const pageParam = searchParams.get('page');
@@ -569,7 +578,7 @@ export default function WaiversPage() {
         })}
       />
       <ClaimSheet
-        open={claimId != null}
+        open={claimId != null && !holdSheet}
         player={claimPlayer}
         leagueId={leagueId}
         availability={availability}
