@@ -4243,4 +4243,74 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     await waitFor(() => expect(readDeviceCopy(['standings', '1', '1'])).toBeTruthy());
     await waitFor(() => expect(readDeviceCopy(['action-items', TZ])).toBeTruthy());
   });
+
+  // f1: an empty copy is a list the viewer has nothing due in, so the calm card shows while its request is out.
+  test('a copy with an empty item list shows "You\'re set" while the request is out, not the placeholder', async () => {
+    saveLastVisit();
+    saveDeviceCopy(['action-items', TZ], actionItems([])[ACTION_URL].data);
+    everythingPending();
+    renderPage();
+
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    const slot = screen.getByTestId('slot-your-move');
+    expect(within(slot).getByTestId('your-move-empty')).toHaveTextContent("You're set");
+    expect(within(slot).queryByTestId('your-move-pending')).not.toBeInTheDocument();
+  });
+
+  // f2: the widgets that read standings wait for their own league row, so the standings are asked for once, with its week.
+  test('painting from copies asks for the standings once, after the league row is on hand', async () => {
+    saveLastVisit();
+    let answerLeague;
+    everythingPending({
+      '/api/league/1': new Promise((resolve) => { answerLeague = resolve; }),
+      '/api/scoring/league/1/standings': paintStandings(),
+    });
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'MinneApple' });
+    await act(async () => { answerLeague(paintLeague()); });
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+
+    const standingsGets = apiClient.get.mock.calls.filter(([url]) => url === '/api/scoring/league/1/standings');
+    expect(standingsGets).toHaveLength(1);
+  });
+
+  // f4 (Ruling 27): a score a copy showed that the answer replaces is no flash and no announcement.
+  test('the copy giving way to its answer plays no Score flash and announces nothing; a later score event does both', async () => {
+    saveDeviceCopy(['league', '1'], paintLeague().data);
+    saveDeviceCopy(['league-matchups', '1', '1'], [mpLiveRow()]);
+    saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
+    saveDeviceCopy(['action-items', TZ], paintItems().data);
+    let answerMatchups;
+    mockGets({
+      '/api/league/1': paintLeague(),
+      [MP_LIST_URL]: new Promise((resolve) => { answerMatchups = resolve; }),
+      '/api/scoring/league/1/standings': paintStandings(),
+      [ACTION_URL]: paintItems(),
+    });
+    renderPage();
+    const card = await findStartedMatchup();
+    const liveRegion = () => within(card).getByTestId('matchup-live-region');
+    expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('61.0');
+    const copySentence = liveRegion().textContent;
+    expect(copySentence).toContain('Squad 3 61.0');
+
+    await act(async () => { answerMatchups(mpMatchupsList([{ ...mpLiveRow(), home_score: '70.5' }, mpViewerPaired[1]])); });
+    await waitFor(() => expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('70.5'));
+    expect(screen.getByTestId('matchup-scored-frame')).not.toHaveClass('scored');
+    expect(liveRegion().textContent).toBe(copySentence);
+
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    act(() => {
+      sockets.forEach((socket) => socket.fire('scores:updated', {
+        leagueId: 1,
+        season: 2026,
+        week: 1,
+        scored: [{ matchupId: 55, status: 'live', homeScore: 72, awayScore: 58.9 }],
+        plays: [],
+      }));
+    });
+    await waitFor(() => expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('72.0'));
+    expect(screen.getByTestId('matchup-scored-frame')).toHaveClass('scored');
+    expect(liveRegion().textContent).toContain('Squad 3 72.0');
+  });
 });

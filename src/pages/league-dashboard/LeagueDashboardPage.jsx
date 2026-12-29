@@ -299,8 +299,9 @@ function DashboardBody({
   const swapNote = leadCarriesLineup ? adviceNote(advice) ?? undefined : undefined;
   const toCard = (play, note) => ({ name: play.name, feet: play.feet, ...(note ? { note } : null) });
   let yourMove = null;
-  // Cached items stay on screen while they re-read, so the card does not vanish and jump on a revisit.
-  const itemsPending = actions.loading && actions.items.length === 0;
+  // Cached items stay on screen while they re-read, so the card does not vanish and jump on a revisit. A device copy
+  // counts as cached: it has a save time (fetchedAt) even when its list is empty, so no placeholder shows over it.
+  const itemsPending = actions.loading && actions.fetchedAt == null;
   if (itemsPending) {
     if (!complete) yourMove = { pending: true };
   } else if (!actions.error) {
@@ -317,7 +318,7 @@ function DashboardBody({
     }
   }
   // My team's lineup answer: this season-week's lineup_problem item, null for none, undefined while the read is unknown.
-  const lineupProblem = itemsPending || actions.error
+  const lineupProblem = itemsPending || actions.error || actions.fromDevice
     ? undefined
     : lineupProblemFor(actions.items, { leagueId, season: league.current_season, week }) ?? null;
   // It sits right under the head; on game day with nothing locking inside the hour the live scoreboard
