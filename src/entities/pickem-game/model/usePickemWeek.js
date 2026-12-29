@@ -96,21 +96,31 @@ export default function usePickemWeek(leagueId, week, { enabled = true, persist 
     }
     return request
       .then((body) => {
-        if (!applies() || (silent && pendingSavesRef.current > 0)) return;
+        if (!applies()) return;
+        // A refresh that lands while a save is pending is dropped, since its answer predates the save; the copy still
+        // lets go, so the picks never wait on a request that is no longer out (ADR 0074).
+        if (silent && pendingSavesRef.current > 0) {
+          setFromDevice(false);
+          return;
+        }
         setData(body);
         setFromDevice(false);
       })
       .catch((requestError) => {
-        if (silent || !applies()) return;
-        // A copy on screen leaves it with the read that failed; the store keeps or drops the device copy by status (ADR 0074).
-        if (fromDeviceRef.current) {
+        if (!applies()) return;
+        // A copy on screen leaves it with the read that failed, and that failure is an error even for a refresh; the
+        // store keeps or drops the device copy by status (ADR 0074).
+        const onCopy = fromDeviceRef.current;
+        if (onCopy) {
           setData(null);
           setFromDevice(false);
         }
+        if (silent && !onCopy) return;
         setError(readHttpFailure(requestError).message || requestError.message || 'Request failed');
       })
       .finally(() => {
-        if (silent || !applies()) return;
+        // The newest request settles the loading flag, including a refresh that superseded a read still out.
+        if (!applies()) return;
         setLoading(false);
       });
   }, [leagueId, week, enabled, persist]);

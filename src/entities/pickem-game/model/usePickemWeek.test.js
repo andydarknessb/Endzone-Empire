@@ -416,4 +416,19 @@ describe('device copy (ADR 0074)', () => {
     await waitFor(() => expect(result.current.data).toEqual(both));
     expect(copyOfWeek()).toEqual(both);
   });
+
+  test('with persist, a refresh that supersedes the read showing the copy and then fails shows its error and lets go of the copy', async () => {
+    const read = deferred();
+    const refresh = deferred();
+    apiClient.get.mockImplementationOnce(() => read.promise).mockImplementationOnce(() => refresh.promise);
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => usePickemWeek(7, 4, { persist: true }));
+    expect(result.current.fromDevice).toBe(true);
+    await act(async () => { await result.current.savePicks([{ gameKey: 'A|B', pickedTeam: 'B', confidence: null }]); });
+    await act(async () => { refresh.reject(Object.assign(new Error('boom'), { response: { status: 500, data: {} } })); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.fromDevice).toBe(false);
+    expect(result.current.data).toBeNull();
+    expect(result.current.error).toBeTruthy();
+  });
 });

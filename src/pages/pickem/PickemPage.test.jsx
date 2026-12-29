@@ -625,4 +625,20 @@ describe('device copy (ADR 0074)', () => {
     await waitFor(() => expect(copyOf(['pickem-settings', String(LEAGUE_ID)])).toBeDefined());
     await waitFor(() => expect(copyOf(WEEK_KEY)).toBeDefined());
   });
+
+  test('the confidence menus wait while the week is the device copy, and the answer enables them', async () => {
+    const confidenceWeek = (overrides = {}) => weekResponse(3, {
+      mode: 'confidence',
+      myPicks: [{ gameKey: 'NYJ|TEN', pickedTeam: 'TEN', confidence: 1 }],
+      ...overrides,
+    });
+    seedCopies();
+    saveDeviceCopy(WEEK_KEY, confidenceWeek());
+    const answerRead = serve([WEEK_URL]);
+    renderPage();
+    const menu = () => screen.getByRole('combobox', { name: /Confidence for NYJ at TEN/ });
+    expect(await screen.findByRole('combobox', { name: /Confidence for NYJ at TEN/ })).toBeDisabled();
+    await act(async () => { answerRead(WEEK_URL).resolve({ data: confidenceWeek() }); });
+    await waitFor(() => expect(menu()).toBeEnabled());
+  });
 });
