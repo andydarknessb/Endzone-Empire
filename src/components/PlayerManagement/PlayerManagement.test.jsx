@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, useLocation } from "react-router-dom";
+import { Link, Route, useLocation, useNavigate } from "react-router-dom";
 import renderWithProviders from "../../test-utils/renderWithProviders";
 import apiClient from "../../api/apiClient";
 import { useLeague } from "../../hooks/useLeague";
@@ -1067,6 +1067,114 @@ test("#3705 (g): a server-held leagues list whose reload fails keeps the one pla
 
   expect(await screen.findByRole("button", { name: "Fresh Face" })).toBeInTheDocument();
   expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players")).toHaveLength(1);
+});
+
+// #3720: a URL the page corrects replaces its entry, so Back leaves the Players page. A change the manager makes still adds one.
+// The probe prints the URL the router holds and presses navigate(-1).
+function BackProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="back-probe">{location.pathname + location.search}</output>
+      <button type="button" onClick={() => navigate(-1)}>Probe back</button>
+    </>
+  );
+}
+
+// Starts on /home, whose link opens the Players page at `target`.
+function renderFromHome(target) {
+  renderWithProviders(
+    <>
+      <Link to={target}>Open Players</Link>
+      <BackProbe />
+    </>,
+    {
+      route: "/home",
+      path: "/home",
+      routes: <Route path="/player" element={<><PlayerManagement /><BackProbe /></>} />,
+    },
+  );
+}
+
+async function openPlayersFrom(target) {
+  renderFromHome(target);
+  await userEvent.click(screen.getByRole("link", { name: "Open Players" }));
+}
+
+const urlNow = () => screen.getByTestId("back-probe").textContent;
+
+// A trap pushes forward again just after the pop, so the URL is read one timer tick after each Back.
+async function backOnce() {
+  await userEvent.click(screen.getByRole("button", { name: "Probe back" }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+// Each league's own roster template, as useLeague answers it for the selected id (#1419).
+function templatesById(rows) {
+  useLeague.mockImplementation((leagueId) => ({ league: rows[leagueId] ?? null, viewerTeamId: null, loading: false, error: null }));
+}
+
+test("#3720 (a): a link to /player replaces the URL the default league corrects, so one Back returns to the page the link came from", async () => {
+  mockBrowser();
+  await openPlayersFrom("/player");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=1&page=1"));
+  await backOnce();
+  expect(urlNow()).toBe("/home");
+});
+
+test("#3720 (b): a link to an unknown league replaces the URL the first league corrects, so one Back returns", async () => {
+  mockBrowser();
+  await openPlayersFrom("/player?league=99");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=1&page=1"));
+  await backOnce();
+  expect(urlNow()).toBe("/home");
+});
+
+test("#3720 (c): a link to an unknown league with no fantasy league left replaces the dropped league, so one Back returns", async () => {
+  mockBrowser({ leagues: [] });
+  await openPlayersFrom("/player?league=99");
+  await waitFor(() => expect(urlNow()).toBe("/player?page=1"));
+  await backOnce();
+  expect(urlNow()).toBe("/home");
+});
+
+test("#3720 (d): a link to a position the league lacks clears it in place, so one Back returns", async () => {
+  mockBrowser({ leagues: [league, { ...league, id: 2, name: "Second League" }] });
+  templatesById({ 2: { ...league, id: 2, roster_slots: DEFAULT_ROSTER_SLOTS } });
+  await openPlayersFrom("/player?league=2&pos=DL");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=2"));
+  await backOnce();
+  expect(urlNow()).toBe("/home");
+});
+
+test("#3720 (e): picking a league the position does not play in is one entry the manager made, so Back steps through it", async () => {
+  const second = { ...league, id: 2, name: "Second League" };
+  mockBrowser({ leagues: [league, second] });
+  templatesById({
+    1: { ...league, roster_slots: IDP_SLOTS },
+    2: { ...second, roster_slots: DEFAULT_ROSTER_SLOTS },
+  });
+  await openPlayersFrom("/player?league=1&pos=DL");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=1&pos=DL"));
+  await userEvent.selectOptions(screen.getByLabelText("League"), "Second League");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=2&page=1"));
+  await backOnce();
+  expect(urlNow()).toBe("/player?league=1&pos=DL");
+  await backOnce();
+  expect(urlNow()).toBe("/home");
+});
+
+test("#3720 (f): a search the manager types keeps its entry, so one Back drops it and stays on Players, and a second returns", async () => {
+  mockBrowser();
+  await openPlayersFrom("/player");
+  await waitFor(() => expect(urlNow()).toBe("/player?league=1&page=1"));
+  await userEvent.type(screen.getByLabelText("Search this list"), "Mah");
+  await waitFor(() => expect(urlNow()).toContain("q=Mah"));
+  await backOnce();
+  expect(urlNow()).toBe("/player?league=1&page=1");
+  await backOnce();
+  expect(urlNow()).toBe("/home");
 });
 
 test("the League picker is a native Play-select: one option per league, and choosing one writes ?league= and reads that league", async () => {
