@@ -65,6 +65,7 @@ export default function SlotComparison({
   scoreLabels,
   status,
   onOpenPlayer,
+  namesDisabled = false,
   expandedId,
   onToggle,
   fillBy,
@@ -134,6 +135,7 @@ export default function SlotComparison({
                   fillBy={(right ? second : first)?.isViewer ? fillBy : undefined}
                   onToggle={onToggle}
                   onOpenPlayer={onOpenPlayer}
+                  namesDisabled={namesDisabled}
                 />
               );
               return (
@@ -352,7 +354,7 @@ const FOCUS_RING = { outline: '3px solid var(--ps-focus)', outlineOffset: 0, box
  * the side's `origin` ('home' or 'away'), used for the test id.
  */
 function SideCell({
-  player, side, right, pre, settled, showExp, expanded, panelId, compact, fillBy, onToggle, onOpenPlayer,
+  player, side, right, pre, settled, showExp, expanded, panelId, compact, fillBy, onToggle, onOpenPlayer, namesDisabled,
 }) {
   if (!player) return <EmptyCell side={side} right={right} pre={pre} compact={compact} showExp={showExp} fillBy={fillBy} />;
   // A settled matchup is never priced, so every game is final and the head says so once; no per-row mark.
@@ -406,6 +408,7 @@ function SideCell({
             <Box
               component="button"
               type="button"
+              disabled={namesDisabled}
               onClick={(event) => {
                 event.stopPropagation();
                 onOpenPlayer?.(player.id);

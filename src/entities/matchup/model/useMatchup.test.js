@@ -2,6 +2,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import supabase from '../../../api/supabaseClient';
 import { useMatchup } from './useMatchup';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../../lib/deviceCopy';
+import { invalidate } from '../../../lib/resourceCache';
 
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
@@ -416,4 +418,56 @@ test('the channel is closed on unmount', async () => {
 
   unmount();
   expect(supabase.removeChannel).toHaveBeenCalledTimes(1);
+});
+
+// ADR 0074: a caller that passes `persist` paints the device copy of its detail while the request is out; one that does
+// not sees no copy and saves none.
+describe('device copy (ADR 0074)', () => {
+  const scored = (homeScore) => ({ data: { ...detailBody().data, matchup: { ...detailBody().data.matchup, home_score: homeScore } } });
+  const copyKey = (leagueId, matchupId) => ['matchup-detail', String(leagueId), String(matchupId)];
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('a persisted read paints the device copy while its request is out, and reports it as a copy', () => {
+    saveDeviceCopy(copyKey(1, 9), detailBody().data);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useMatchup(1, 9, { persist: true }));
+
+    expect(result.current.matchup.home.score).toBe(41.2);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.fromDevice).toBe(true);
+  });
+
+  test('the answer replaces the copy on screen, and the device copy holds the answer', async () => {
+    saveDeviceCopy(copyKey(1, 9), detailBody().data);
+    let answer;
+    apiClient.get.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useMatchup(1, 9, { persist: true }));
+
+    await act(async () => { answer(scored(50)); });
+
+    await waitFor(() => expect(result.current.matchup.home.score).toBe(50));
+    expect(result.current.fromDevice).toBe(false);
+    expect(readDeviceCopy(copyKey(1, 9)).data.matchup.home_score).toBe(50);
+  });
+
+  test('a caller that does not pass persist sees no copy and saves none when its request lands', async () => {
+    saveDeviceCopy(copyKey(7, 5), scored(1).data);
+    let answer;
+    apiClient.get.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useMatchup(7, 5));
+
+    expect(result.current.matchup).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+
+    await act(async () => { answer(scored(50)); });
+    await waitFor(() => expect(result.current.matchup.home.score).toBe(50));
+    expect(readDeviceCopy(copyKey(7, 5)).data.matchup.home_score).toBe(1);
+  });
 });

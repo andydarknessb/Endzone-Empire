@@ -53,6 +53,7 @@ export default function BenchCard({
   open,
   onToggle,
   onOpenPlayer,
+  namesDisabled = false,
   benchLeft,
   showBenchLeft,
   calledShots,
@@ -126,8 +127,8 @@ export default function BenchCard({
             display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: { xs: '20px', md: '24px 40px' }, padding: { xs: '14px 14px 16px', md: '16px 20px 20px' },
           }}
         >
-          <BenchColumn name={firstName} players={first} side="home" onOpenPlayer={onOpenPlayer} />
-          <BenchColumn name={secondName} players={second} side="away" onOpenPlayer={onOpenPlayer} />
+          <BenchColumn name={firstName} players={first} side="home" onOpenPlayer={onOpenPlayer} namesDisabled={namesDisabled} />
+          <BenchColumn name={secondName} players={second} side="away" onOpenPlayer={onOpenPlayer} namesDisabled={namesDisabled} />
         </Box>
       )}
 
@@ -177,7 +178,9 @@ function CalledShot({ shot, side, align = 'left' }) {
   );
 }
 
-function BenchColumn({ name, players: list, side, onOpenPlayer }) {
+function BenchColumn({
+  name, players: list, side, onOpenPlayer, namesDisabled,
+}) {
   return (
     <Box
       component="section"
@@ -193,7 +196,7 @@ function BenchColumn({ name, players: list, side, onOpenPlayer }) {
       ) : (
         <Box component="ul" role="list" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {list.map((player, i) => (
-            <BenchRow key={player.id ?? i} player={player} last={i === list.length - 1} onOpenPlayer={onOpenPlayer} />
+            <BenchRow key={player.id ?? i} player={player} last={i === list.length - 1} onOpenPlayer={onOpenPlayer} namesDisabled={namesDisabled} />
           ))}
         </Box>
       )}
@@ -231,7 +234,9 @@ function Figure({ player }) {
   );
 }
 
-function BenchRow({ player, last, onOpenPlayer }) {
+function BenchRow({
+  player, last, onOpenPlayer, namesDisabled,
+}) {
   return (
     <Box
       component="li"
@@ -245,6 +250,7 @@ function BenchRow({ player, last, onOpenPlayer }) {
         <Box
           component="button"
           type="button"
+          disabled={namesDisabled}
           onClick={() => onOpenPlayer?.(player.id)}
           sx={{
             minWidth: 0, minHeight: '44px', border: 0, p: 0, m: 0, background: 'transparent', font: 'inherit', fontSize: '15px', fontWeight: 600, textAlign: 'left', color: 'var(--ps-ink)', cursor: 'pointer', overflowWrap: 'anywhere', '&:hover': { textDecoration: 'underline' },

@@ -8,6 +8,7 @@ import {
 } from './matchupModel';
 import { playsFromScoreEvent, deltasFor } from './play';
 import { useLiveGameStates } from './useLiveGameStates';
+import { useResource } from '../../../hooks/useResource';
 
 /**
  * Applies the score event's per-play point deltas to a side's starters,
@@ -75,10 +76,14 @@ function applyStarterDeltas(lineup, deltaById) {
  *
  * @param {number|string} leagueId
  * @param {number|string} matchupId
- * @param {{ onScores?: (event: object) => void, slotOrder?: string[] }} [options]
- * @returns {{ matchup: object|null, detail: object|null, homeStarters: object[]|undefined, awayStarters: object[]|undefined, slotOrder: string[]|undefined, loading: boolean, error: string|null, refetch: () => void }}
+ * `persist` (ADR 0074) reads the detail through the resource cache under ['matchup-detail', leagueId, matchupId], the
+ * request unchanged: the response is kept on the device, a later visit paints it while the request is out, and
+ * `fromDevice` says so. A caller that does not pass it is unchanged and keeps no copy.
+ *
+ * @param {{ onScores?: (event: object) => void, slotOrder?: string[], persist?: boolean }} [options]
+ * @returns {{ matchup: object|null, detail: object|null, homeStarters: object[]|undefined, awayStarters: object[]|undefined, slotOrder: string[]|undefined, loading: boolean, error: string|null, fromDevice: boolean, answered: boolean, refetch: () => void }}
  */
-export function useMatchup(leagueId, matchupId, { onScores, slotOrder } = {}) {
+export function useMatchup(leagueId, matchupId, { onScores, slotOrder, persist = false } = {}) {
   const [matchup, setMatchup] = useState(null);
   const [detail, setDetail] = useState(null);
   // The two lineups (starters/bench per side) as the hook's own live state,
@@ -93,6 +98,28 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder } = {}) {
   onScoresRef.current = onScores;
   // The week on screen, from the last fetched detail body's matchup.
   const weekRef = useRef(null);
+
+  // ADR 0074: a persisted read is the resource cache's, the request unchanged. Its body seeds the lines below during render,
+  // so the first commit already shows a device copy; a new body (the answer, a reconnect, a copy the failure took away)
+  // resets them, and the live events move them after.
+  const resource = useResource(
+    persist ? ['matchup-detail', leagueId, matchupId] : null,
+    `/api/league/${leagueId}/matchups/${matchupId}`,
+    { persist },
+  );
+  const resourceRefetch = resource.refetch;
+  const [seededBody, setSeededBody] = useState(null);
+  // The first network answer of this mount: until it lands a copy or an earlier visit's entry is what is on screen (ADR 0074).
+  const [answered, setAnswered] = useState(false);
+  if (persist && !answered && !resource.loading && !resource.error && resource.data != null) setAnswered(true);
+  if (persist && resource.data !== seededBody) {
+    setSeededBody(resource.data);
+    setDetail(resource.data);
+    weekRef.current = resource.data?.matchup?.week ?? null;
+    setMatchup(resource.data ? matchupFromDetailBody(resource.data) : null);
+    setHome(resource.data?.home ?? null);
+    setAway(resource.data?.away ?? null);
+  }
 
   // `silent` separates the first load from a background refresh, exactly as the
   // league hook does: the first load drives `loading` (the page skeleton); a
@@ -126,8 +153,8 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder } = {}) {
   }, [leagueId, matchupId]);
 
   useEffect(() => {
-    loadMatchup();
-  }, [loadMatchup]);
+    if (!persist) loadMatchup();
+  }, [persist, loadMatchup]);
 
   useEffect(() => {
     const unsubscribe = subscribeToScoreFeed(leagueId, {
@@ -163,10 +190,10 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder } = {}) {
       },
       // A reconnect refetches to recover the deltas missed while offline, but
       // silently: the box score already on screen stays up.
-      resync: () => loadMatchup({ silent: true }),
+      resync: () => (persist ? resourceRefetch() : loadMatchup({ silent: true })),
     });
     return unsubscribe;
-  }, [leagueId, loadMatchup]);
+  }, [leagueId, loadMatchup, persist, resourceRefetch]);
 
   useEffect(() => subscribeToTeamProfileUpdates((update) => {
     if (Number(update.leagueId) !== Number(leagueId)) return;
@@ -185,9 +212,11 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder } = {}) {
     homeStarters: home?.starters,
     awayStarters: away?.starters,
     slotOrder,
-    loading,
-    error,
-    refetch: loadMatchup,
+    loading: persist ? resource.loading : loading,
+    error: persist ? resource.error : error,
+    fromDevice: persist && resource.fromDevice,
+    answered: !persist || answered,
+    refetch: persist ? resource.refetch : loadMatchup,
   };
 }
 
