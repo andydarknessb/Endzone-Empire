@@ -5,8 +5,10 @@ import { useTheme } from '@mui/material/styles';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { applyTeamProfileUpdate, subscribeToTeamProfileUpdates } from '../../lib/teamProfileEvents';
+import { patchResource } from '../../lib/resourceCache';
 import LeagueBreadcrumb from '../LeagueBreadcrumb/LeagueBreadcrumb';
 import { useLeague } from '../../hooks/useLeague';
+import { useResource } from '../../hooks/useResource';
 import { isLeagueCreator } from '../../shared/lib/teamIdentity';
 import { formatInstant } from '../../shared/lib/instantFormat';
 import { rosterLockCopy } from '../../shared/lib/leaguePhase';
@@ -32,6 +34,8 @@ const PANEL_ID = 'trade-panel';
 const LOCK_BANNER_ID = 'trade-center-transactions-locked';
 // #3338: a commissioner's Force Approve executes the trade, which a locked League refuses on the server.
 const FORCE_APPROVE_LOCKED_COPY = 'Transactions are locked. Unlock them before you approve this trade.';
+// The rosters before their read lands: one stable array, so the effects that read it do not rerun on every render.
+const NO_ROSTERS = [];
 
 function toggleInSet(set, id) {
   const next = new Set(set);
@@ -101,16 +105,29 @@ function TradeCenter() {
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [trades, setTrades] = useState(null);
-  const [myTeamId, setMyTeamId] = useState(null);
-  const [rosters, setRosters] = useState([]);
+  // The trades and the rosters paint their device copies on a refresh (ADR 0074): a copy is on screen while its read is out.
+  const tradesRead = useResource(
+    ['trades', leagueId],
+    () => apiClient.get(`/api/trades?leagueId=${leagueId}`).then((res) => res.data),
+    { persist: true }
+  );
+  const rostersRead = useResource(
+    ['league-rosters', leagueId],
+    () => apiClient.get(`/api/league/${leagueId}/rosters`).then((res) => res.data),
+    { persist: true }
+  );
+  const trades = tradesRead.data ? tradesRead.data.trades || [] : null;
+  const myTeamId = tradesRead.data?.myTeamId ?? null;
+  const rosters = rostersRead.data ?? NO_ROSTERS;
   const {
-    league, teams, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
-  } = useLeague(leagueId);
+    league, teams, viewerTeamId, error: leagueError, refetch: refetchLeague, fromDevice: leagueFromDevice,
+  } = useLeague(leagueId, { persist: true });
+  // Each control waits for the answers it is built from (ADR 0074): a device copy holds it disabled, and it is live once they land.
+  const proposeWaits = leagueFromDevice || rostersRead.fromDevice; // Propose Trade and a deep-linked dialog: the lock and the rosters
+  const cardWaits = leagueFromDevice || tradesRead.fromDevice; // a card's actions and Analyze Trade: the lock and the trades
+  const namesWait = leagueFromDevice || tradesRead.fromDevice || rostersRead.fromDevice; // a player name opens the Decision card
 
-  const [loading, setLoading] = useState(true);
-  // A failed read (Retry) and a refused action (the server's sentence) are different alerts.
-  const [loadError, setLoadError] = useState(null);
+  // A refused action (the server's sentence) is an alert of its own; a failed read's alert is derived below.
   const [error, setError] = useState(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -136,39 +153,37 @@ function TradeCenter() {
   const deepLinkOpenRef = useRef(false);
   const [focusAfter, setFocusAfter] = useState(null);
 
-  useEffect(() => {
-    fetchAll();
-    // fetchAll closes over leagueId, which is the explicit trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leagueId]);
-
   useEffect(() => subscribeToTeamProfileUpdates((update) => {
     if (Number(update.leagueId) !== Number(leagueId)) return;
-    setRosters((prev) => prev.map((team) => applyTeamProfileUpdate(team, update, { name: 'teamName' })));
-    setTrades((prev) => prev?.map((trade) => {
-      let next = trade;
-      if (Number(trade.proposing_team_id) === Number(update.teamId)) {
-        next = {
-          ...next,
-          ...(Object.prototype.hasOwnProperty.call(update, 'name') ? { proposing_team_name: update.name } : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'avatarUrl') ? { proposing_team_avatar_url: update.avatarUrl } : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'avatarStaticUrl')
-            ? { proposing_team_avatar_static_url: update.avatarStaticUrl }
-            : {}),
-        };
-      }
-      if (Number(trade.receiving_team_id) === Number(update.teamId)) {
-        next = {
-          ...next,
-          ...(Object.prototype.hasOwnProperty.call(update, 'name') ? { receiving_team_name: update.name } : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'avatarUrl') ? { receiving_team_avatar_url: update.avatarUrl } : {}),
-          ...(Object.prototype.hasOwnProperty.call(update, 'avatarStaticUrl')
-            ? { receiving_team_avatar_static_url: update.avatarStaticUrl }
-            : {}),
-        };
-      }
-      return next;
-    }) ?? prev);
+    // Both copies follow a rename (ADR 0074). queue: a rename that lands while a read is out reaches its answer too.
+    patchResource(['league-rosters', leagueId], (prev) => prev.map((team) => applyTeamProfileUpdate(team, update, { name: 'teamName' })), { queue: true });
+    patchResource(['trades', leagueId], (prev) => ({
+      ...prev,
+      trades: (prev.trades || []).map((trade) => {
+        let next = trade;
+        if (Number(trade.proposing_team_id) === Number(update.teamId)) {
+          next = {
+            ...next,
+            ...(Object.prototype.hasOwnProperty.call(update, 'name') ? { proposing_team_name: update.name } : {}),
+            ...(Object.prototype.hasOwnProperty.call(update, 'avatarUrl') ? { proposing_team_avatar_url: update.avatarUrl } : {}),
+            ...(Object.prototype.hasOwnProperty.call(update, 'avatarStaticUrl')
+              ? { proposing_team_avatar_static_url: update.avatarStaticUrl }
+              : {}),
+          };
+        }
+        if (Number(trade.receiving_team_id) === Number(update.teamId)) {
+          next = {
+            ...next,
+            ...(Object.prototype.hasOwnProperty.call(update, 'name') ? { receiving_team_name: update.name } : {}),
+            ...(Object.prototype.hasOwnProperty.call(update, 'avatarUrl') ? { receiving_team_avatar_url: update.avatarUrl } : {}),
+            ...(Object.prototype.hasOwnProperty.call(update, 'avatarStaticUrl')
+              ? { receiving_team_avatar_static_url: update.avatarStaticUrl }
+              : {}),
+          };
+        }
+        return next;
+      }),
+    }), { queue: true });
   }), [leagueId]);
 
   // The Players list row's Trade action deep-links here as
@@ -181,7 +196,8 @@ function TradeCenter() {
   // closing and reopening the dialog by hand doesn't resurrect it.
   const dealLinkAppliedRef = useRef(false);
   useEffect(() => {
-    if (dealLinkAppliedRef.current) return;
+    // Waits while the league row or the rosters are device copies: the dialog it opens is built on them and writes (ADR 0074).
+    if (dealLinkAppliedRef.current || proposeWaits) return;
     const receivingTeamIdParam = searchParams.get('receivingTeamId');
     if (!receivingTeamIdParam || rosters.length === 0) return;
     const teamId = Number(receivingTeamIdParam);
@@ -211,7 +227,7 @@ function TradeCenter() {
       next.delete('playerId');
       return next;
     }, { replace: true });
-  }, [rosters, myTeamId, searchParams, setSearchParams]);
+  }, [rosters, myTeamId, searchParams, setSearchParams, proposeWaits]);
 
   // A deep link has no opener to give focus back to, so the h1 takes it when the dialog closes.
   useEffect(() => {
@@ -220,32 +236,9 @@ function TradeCenter() {
     titleRef.current?.focus();
   }, [dialogOpen]);
 
-  const fetchTrades = async () => {
-    const res = await apiClient.get(`/api/trades?leagueId=${leagueId}`);
-    setMyTeamId(res.data.myTeamId);
-    setTrades(res.data.trades || []);
-  };
-
-  const fetchAll = async () => {
-    try {
-      setLoading(true);
-      setLoadError(null);
-      const [tradesRes, rostersRes] = await Promise.all([
-        apiClient.get(`/api/trades?leagueId=${leagueId}`),
-        apiClient.get(`/api/league/${leagueId}/rosters`),
-      ]);
-      setMyTeamId(tradesRes.data.myTeamId);
-      setTrades(tradesRes.data.trades || []);
-      setRosters(rostersRes.data || []);
-    } catch (err) {
-      setLoadError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const retry = () => {
-    fetchAll();
+    tradesRead.refetch();
+    rostersRead.refetch();
     if (leagueError) refetchLeague();
   };
 
@@ -329,7 +322,7 @@ function TradeCenter() {
       setDialogOpen(false);
       notify(counterTradeId ? 'Counter offer sent' : 'Trade offer sent');
       setCounterTradeId(null);
-      await fetchTrades();
+      await tradesRead.refetch();
       if (settled) settled();
     } catch (err) {
       // The refusal stays with the dialog, which stays open: the same press is the retry.
@@ -349,7 +342,7 @@ function TradeCenter() {
       setError(null);
       await apiClient.post(url, body);
       notify(message);
-      await fetchTrades();
+      await tradesRead.refetch();
       settled();
     } catch (err) {
       const refusal = readHttpFailure(err);
@@ -358,12 +351,8 @@ function TradeCenter() {
       notify(failure, { severity: 'error' });
       // 404 and 409 mean this screen is stale: re-read, then hand focus on as a success does.
       if (refusal.status === 404 || refusal.status === 409) {
-        try {
-          await fetchTrades();
-          settled();
-        } catch {
-          // The refusal stays on screen; a failed re-read must not replace it.
-        }
+        await tradesRead.refetch();
+        settled();
       }
     } finally {
       busyRef.current = null;
@@ -389,7 +378,10 @@ function TradeCenter() {
   const handleCommissionerVeto = (trade) =>
     performAction(trade, `/api/trades/${trade.id}/decide`, { approve: false }, 'Trade vetoed');
 
-  if ((loading || leagueLoading) && trades === null) return <Loading />;
+  // The skeleton holds while the trades are out; a failed trades or rosters read ends it at once, as a failed fetch always has.
+  if (trades === null && tradesRead.loading && !rostersRead.error) return <Loading />;
+  // A failed read shows its alert with Retry. A refusal on screen keeps the page's one alert to itself: a re-read that fails after it leaves it alone.
+  const loadFailure = (!error && (tradesRead.error || rostersRead.error)) || leagueError;
 
   const myRoster = rosters.find((r) => r.teamId === myTeamId);
   const otherTeams = rosters.filter((r) => r.teamId !== myTeamId);
@@ -493,27 +485,27 @@ function TradeCenter() {
         key: 'accept',
         label: 'Accept Trade',
         onClick: () => handleAccept(trade),
-        disabled: !!lockCopy,
+        disabled: cardWaits || !!lockCopy,
         helper: lockCopy || undefined,
       });
-      actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade) });
+      actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade), disabled: cardWaits });
       // #3349: the server freezes a counter's replacement offer, so Counter is gated like Accept.
       actions.push({
         key: 'counter',
         label: 'Counter',
         onClick: () => handleOpenCounter(trade),
-        disabled: !!lockCopy,
+        disabled: cardWaits || !!lockCopy,
         helper: lockCopy || undefined,
       });
     }
     if (isProposingTeam && trade.status === 'pending') {
-      actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade) });
+      actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade), disabled: cardWaits });
     }
     // Peer veto needs the League's veto votes on and the window still open; a null review_ends_at reads as open.
     const peerVetoOpen = league?.trade_veto_votes > 0
       && (!trade.review_ends_at || new Date(trade.review_ends_at).getTime() > Date.now());
     if (notInTrade && trade.status === 'accepted' && peerVetoOpen) {
-      actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade) });
+      actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade), disabled: cardWaits });
     }
     // Integrity: a commissioner never overrides a trade their own team is in.
     const commissionerActions = isCommissioner && isPendingOrAccepted && notInTrade
@@ -522,10 +514,12 @@ function TradeCenter() {
           key: 'force-approve',
           label: 'Force Approve',
           onClick: () => handleForceApprove(trade),
-          disabled: !!leagueLockCopy,
+          disabled: cardWaits || !!leagueLockCopy,
           helper: leagueLockCopy ? FORCE_APPROVE_LOCKED_COPY : undefined,
         },
-        { key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade) },
+        {
+          key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade), disabled: cardWaits,
+        },
       ]
       : [];
 
@@ -539,11 +533,12 @@ function TradeCenter() {
         leftItems={leftItems}
         rightLabel={rightLabel}
         rightItems={rightItems}
-        onOpenPlayer={setDecisionCardPlayerId}
+        onOpenPlayer={namesWait ? null : setDecisionCardPlayerId}
         actions={actions}
         commissionerActions={commissionerActions}
         cursor={tab === 0 && cursorTrade?.id === trade.id}
         busy={busyTradeId === trade.id}
+        waiting={cardWaits}
         headingRef={(el) => {
           if (el) headingRefs.current.set(trade.id, el);
           else headingRefs.current.delete(trade.id);
@@ -579,7 +574,7 @@ function TradeCenter() {
           <PsButton
             variant="ghost"
             onClick={handleOpenDialog}
-            disabled={!!lockCopy}
+            disabled={!!lockCopy || proposeWaits}
             describedBy={lockCopy ? LOCK_BANNER_ID : undefined}
           >
             Propose Trade
@@ -600,9 +595,7 @@ function TradeCenter() {
 
       <TradeTabs ref={tabsRef} value={tab} onChange={setTab} panelId={PANEL_ID} />
 
-      {(loadError || leagueError) && (
-        <TradeAlert detail={loadError || leagueError} onRetry={retry}>We could not load trades.</TradeAlert>
-      )}
+      {loadFailure && <TradeAlert detail={loadFailure} onRetry={retry}>We could not load trades.</TradeAlert>}
       {error && <TradeAlert>{error}</TradeAlert>}
 
       <Box

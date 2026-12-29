@@ -7,6 +7,9 @@ import { clearLeagueCache } from '../../hooks/useLeague';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import TradeCenter from './TradeCenter';
 import { findToast } from '../../test-utils/toast';
+import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
 
 // A card is queried through its own `within(...)` scope (one page holds several), and the cursor, the filled
 // action and the live regions are classes and attributes with no role.
@@ -119,6 +122,8 @@ afterEach(() => {
   jest.clearAllMocks();
   jest.useRealTimers();
   clearLeagueCache();
+  // The trades and the rosters are shared-store entries now: one test's answer must not paint the next test's first commit.
+  invalidate(undefined, { reload: false });
 });
 
 const findCard = async (id = 5) => within(await screen.findByTestId(`trade-${id}`));
@@ -877,6 +882,7 @@ test('the commissioner\'s own trade, proposed or received, has no Force Approve 
   expect(c.queryByRole('group', { name: 'Commissioner' })).not.toBeInTheDocument();
   unmount();
   clearLeagueCache();
+  invalidate(undefined, { reload: false });
 
   // As the receiving team too.
   mockGetSequence({ trades: [pendingTrade()], myTeamId: 20, league: leagueResponse({ is_commissioner: true }) });
@@ -1071,9 +1077,11 @@ test('a load failure in the code/message/requestId envelope renders its message'
       data: { code: 'RATE_LIMITED', message: 'Too many trade requests. Try again in a minute.', requestId: 'r-1' },
     },
   };
-  apiClient.get.mockImplementation((url) => (
-    url.startsWith('/api/trades') ? Promise.reject(rateLimited) : Promise.resolve({ data: leagueResponse() })
-  ));
+  apiClient.get.mockImplementation((url) => {
+    if (url.startsWith('/api/trades')) return Promise.reject(rateLimited);
+    if (url.includes('/rosters')) return Promise.resolve({ data: [] });
+    return Promise.resolve({ data: leagueResponse() });
+  });
   renderScreen();
 
   expect(await screen.findByText('Too many trade requests. Try again in a minute.')).toBeInTheDocument();
@@ -1297,5 +1305,195 @@ describe('one request at a time', () => {
 
     await user.click(dialog.getByLabelText('Davante Adams (WR)'));
     expect(dialog.queryByText('Fair')).not.toBeInTheDocument();
+  });
+});
+
+// --- First paint from the device copy (ADR 0074, spec #3633) ---
+
+describe('first paint from the device copy', () => {
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+  const never = () => new Promise(() => {});
+  // The viewer (team 20) receives the pending trade, so its card carries Accept, Decline and Counter.
+  const copyTrades = (list = [pendingTrade()]) => ({ myTeamId: 20, trades: list });
+  // Each read answers from its own promise; the Decision card's read never answers.
+  const routeReads = ({ league, trades, rosterRead }) => {
+    apiClient.get.mockImplementation((url) => {
+      if (url.startsWith('/api/trades')) return trades;
+      if (url.includes('/rosters')) return rosterRead;
+      if (/\/api\/league\/\d+$/.test(url)) return league;
+      return never();
+    });
+  };
+  const saveCopies = () => {
+    saveDeviceCopy(['league', '1'], leagueResponse());
+    saveDeviceCopy(['trades', '1'], copyTrades());
+    saveDeviceCopy(['league-rosters', '1'], rosters);
+  };
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the device copies of the league row, the trades and the rosters while every request is pending', () => {
+    saveCopies();
+    routeReads({ league: never(), trades: never(), rosterRead: never() });
+
+    renderScreen();
+
+    expect(screen.getByTestId('trade-5')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('while the answers are copies, Propose Trade and the card actions are disabled and a name requests no card; all of it is live once they land', async () => {
+    saveCopies();
+    const league = deferred();
+    const trades = deferred();
+    const rosterRead = deferred();
+    routeReads({ league: league.promise, trades: trades.promise, rosterRead: rosterRead.promise });
+    renderScreen();
+
+    expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeDisabled();
+    const card = within(screen.getByTestId('trade-5'));
+    expect(card.getByRole('button', { name: 'Accept Trade' })).toBeDisabled();
+    expect(card.getByRole('button', { name: 'Decline' })).toBeDisabled();
+    expect(card.getByRole('button', { name: 'Counter' })).toBeDisabled();
+    expect(card.getByRole('button', { name: 'Analyze Trade' })).toBeDisabled();
+    await userEvent.click(screen.getByText('Stefon Diggs'));
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/players/'));
+
+    await act(async () => {
+      league.resolve({ data: leagueResponse() });
+      trades.resolve({ data: copyTrades() });
+      rosterRead.resolve({ data: rosters });
+    });
+
+    expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeEnabled();
+    const landed = within(screen.getByTestId('trade-5'));
+    expect(landed.getByRole('button', { name: 'Accept Trade' })).toBeEnabled();
+    expect(landed.getByRole('button', { name: 'Analyze Trade' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Stefon Diggs' }));
+    expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/api/players/101/card?leagueId=1');
+  });
+
+  test('Propose Trade waits for the rosters alone: the league row and the trades landing do not enable it', async () => {
+    saveCopies();
+    const rosterRead = deferred();
+    routeReads({
+      league: Promise.resolve({ data: leagueResponse() }),
+      trades: Promise.resolve({ data: copyTrades() }),
+      rosterRead: rosterRead.promise,
+    });
+    renderScreen();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Accept Trade' })).toBeEnabled());
+
+    expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeDisabled();
+    await act(async () => { rosterRead.resolve({ data: rosters }); });
+    expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeEnabled();
+  });
+
+  test('a trades answer that differs replaces the copy in place, without a remount, and the device copy holds it', async () => {
+    saveCopies();
+    const trades = deferred();
+    routeReads({ league: never(), trades: trades.promise, rosterRead: never() });
+    renderScreen();
+    const propose = screen.getByRole('button', { name: 'Propose Trade' });
+
+    await act(async () => { trades.resolve({ data: copyTrades([pendingTrade({ id: 6 })]) }); });
+
+    expect(await screen.findByTestId('trade-6')).toBeInTheDocument();
+    expect(screen.queryByTestId('trade-5')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Propose Trade' })).toBe(propose);
+    await waitFor(() => expect(readDeviceCopy(['trades', '1']).data.trades[0].id).toBe(6));
+  });
+
+  test('a team rename reaches the screen and the device copies once the answers have landed', async () => {
+    saveCopies();
+    routeReads({
+      league: Promise.resolve({ data: leagueResponse() }),
+      trades: Promise.resolve({ data: copyTrades() }),
+      rosterRead: Promise.resolve({ data: rosters }),
+    });
+    renderScreen();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Accept Trade' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Propose Trade' })).toBeEnabled());
+
+    act(() => { publishTeamProfileUpdate({ leagueId: 1, teamId: 10, name: 'Renamed Squad' }); });
+
+    expect(await screen.findByText('Renamed Squad')).toBeInTheDocument();
+    expect(readDeviceCopy(['league-rosters', '1']).data.find((team) => team.teamId === 10).teamName).toBe('Renamed Squad');
+    expect(readDeviceCopy(['trades', '1']).data.trades[0].proposing_team_name).toBe('Renamed Squad');
+  });
+
+  test('a 500 on the trades read while a copy is on screen: the alert shows with Retry, no card from the copy, and the copy stays on the device', async () => {
+    saveCopies();
+    const trades = deferred();
+    routeReads({ league: never(), trades: trades.promise, rosterRead: never() });
+    renderScreen();
+    expect(screen.getByTestId('trade-5')).toBeInTheDocument();
+
+    await act(async () => { trades.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load trades.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByTestId('trade-5')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['trades', '1'])).toBeDefined();
+  });
+
+  test('a 403 on the trades read takes the copy off the device', async () => {
+    saveCopies();
+    const trades = deferred();
+    routeReads({ league: never(), trades: trades.promise, rosterRead: never() });
+    renderScreen();
+    await screen.findByTestId('trade-5');
+
+    await act(async () => { trades.reject({ response: { status: 403, data: { error: 'forbidden' } } }); });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load trades.');
+    expect(readDeviceCopy(['trades', '1'])).toBeUndefined();
+  });
+
+  test('a first visit leaves device copies of the league row, the trades and the rosters', async () => {
+    routeReads({
+      league: Promise.resolve({ data: leagueResponse() }),
+      trades: Promise.resolve({ data: copyTrades() }),
+      rosterRead: Promise.resolve({ data: rosters }),
+    });
+    renderScreen();
+    await screen.findByTestId('trade-5');
+
+    await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeDefined());
+    await waitFor(() => expect(readDeviceCopy(['trades', '1'])).toBeDefined());
+    await waitFor(() => expect(readDeviceCopy(['league-rosters', '1'])).toBeDefined());
+  });
+
+  test('a deep link opens its dialog only once the league row and the rosters are answers, not copies', async () => {
+    saveCopies();
+    const league = deferred();
+    const rosterRead = deferred();
+    routeReads({ league: league.promise, trades: never(), rosterRead: rosterRead.promise });
+
+    renderWithProviders(<TradeCenter />, {
+      path: '/league/:leagueId/trades',
+      route: '/league/1/trades?receivingTeamId=30&playerId=300',
+      state: { user: { id: 1, username: 'alice' } },
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await act(async () => { rosterRead.resolve({ data: rosters }); });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await act(async () => { league.resolve({ data: leagueResponse() }); });
+
+    expect(await screen.findByRole('dialog', { name: 'Propose Trade' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Trade with')).toHaveDisplayValue('Carol Squad');
   });
 });
