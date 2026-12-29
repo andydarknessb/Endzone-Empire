@@ -4546,14 +4546,15 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     // three nearest are the games of Teams 2 and 12, Teams 4 and 11, and Teams 1 and 10. They come last in the list.
     saveDeviceCopy(['league', '1'], seasonLeague().data);
     saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
-    saveDeviceCopy(['league-matchups-list', '1'], [
+    const rivalsList = () => [
       mpLiveRow(),
       { id: 59, week: 1, season: 2026, home_team_id: 6, away_team_id: 8, final: false },
       { id: 56, week: 1, season: 2026, home_team_id: 5, away_team_id: 9, final: false },
       { id: 60, week: 1, season: 2026, home_team_id: 1, away_team_id: 10, final: false },
       { id: 58, week: 1, season: 2026, home_team_id: 4, away_team_id: 11, final: false },
       { id: 57, week: 1, season: 2026, home_team_id: 2, away_team_id: 12, final: false },
-    ]);
+    ];
+    saveDeviceCopy(['league-matchups-list', '1'], rivalsList());
     allPending();
     let answerFirstList;
     const serve = apiClient.get.getMockImplementation();
@@ -4569,16 +4570,7 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     const tileIds = () => within(around).queryAllByTestId('around-the-league-tile').map((tile) => tile.getAttribute('data-matchup-id'));
     expect(tileIds()).toEqual(['57', '58', '60']);
     await act(async () => {
-      answerFirstList({
-        data: [
-          mpLiveRow(),
-          { id: 59, week: 1, season: 2026, home_team_id: 6, away_team_id: 8, final: false },
-          { id: 56, week: 1, season: 2026, home_team_id: 5, away_team_id: 9, final: false },
-          { id: 60, week: 1, season: 2026, home_team_id: 1, away_team_id: 10, final: false },
-          { id: 58, week: 1, season: 2026, home_team_id: 4, away_team_id: 11, final: false },
-          { id: 57, week: 1, season: 2026, home_team_id: 2, away_team_id: 12, final: false },
-        ],
-      });
+      answerFirstList({ data: rivalsList() });
     });
     expect(tileIds()).toEqual(['57', '58', '60']);
     await act(async () => { reconnect(); });
