@@ -8,7 +8,9 @@ const zlib = require('node:zlib');
 
 // #3719: pg must load after Sentry has instrumented it, or Sentry makes no
 // Postgres spans. Every case runs in a child process (process.execPath): a test
-// process that has loaded pg cannot show the order.
+// process that has loaded pg cannot show the order. The span-hook cases before the
+// stand-ins are the exception: they run in-process, drive the hook with a double,
+// and load no pg.
 
 const SERVER_ENTRY = path.join(__dirname, '..', 'server.js');
 const WORKER_ENTRY = path.join(__dirname, '..', 'worker.js');
@@ -87,6 +89,43 @@ test('server.js calls initSentry before pg is loaded', async () => {
 
 test('worker.js calls initSentry while it loads, before pg is loaded', async () => {
   assert.deepEqual(await probe(WORKER_ENTRY), { initSentryCalled: true, pgLoadedAtInit: false, pgLoadedAfter: true });
+});
+
+// ---- Span hook (#3718, #3719), in-process. The hook is reached through the options
+// initSentry hands to the SDK, so a Sentry-shaped double captures it: no network, no pg.
+process.env.SENTRY_DSN = 'https://public@example.test/1';
+let spanHook = null;
+require(SENTRY_MODULE).initSentry({ init: (options) => { spanHook = options.beforeSendSpan; } });
+delete process.env.SENTRY_DSN;
+
+const span = (attributes) => ({ name: 'span', status: 'error', attributes: { ...attributes } });
+
+test('a failed Redis span loses its command text and its error message, and keeps its name and status', () => {
+  const out = spanHook(span({
+    'db.system.name': 'redis',
+    'db.query.text': 'GET rl:user:planted',
+    'sentry.status.message': 'ERR planted',
+  }));
+  assert.equal(out.name, 'span');
+  assert.equal(out.status, 'error');
+  assert.ok(!('db.query.text' in out.attributes));
+  assert.ok(!('sentry.status.message' in out.attributes));
+});
+
+test('a failed Postgres span loses its error message and keeps its query text', () => {
+  const query = 'SELECT "users" WHERE lower("username") = lower($1)';
+  const out = spanHook(span({
+    'db.system.name': 'postgresql',
+    'db.query.text': query,
+    'sentry.status.message': 'invalid input syntax for type integer: "planted"',
+  }));
+  assert.equal(out.attributes['db.query.text'], query);
+  assert.ok(!('sentry.status.message' in out.attributes));
+});
+
+test('a span with no db system keeps its status message', () => {
+  const out = spanHook(span({ 'http.route': '/api/x', 'sentry.status.message': 'invalid_argument' }));
+  assert.equal(out.attributes['sentry.status.message'], 'invalid_argument');
 });
 
 // ---- Stand-ins: a Postgres wire-protocol server and a Sentry envelope endpoint.
