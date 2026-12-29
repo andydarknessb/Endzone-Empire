@@ -7,6 +7,7 @@ import apiClient from '../../api/apiClient';
 import supabase from '../../api/supabaseClient';
 import { useLeague } from '../../hooks/useLeague';
 import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 import { matchupViewStorageKey } from '../../features/toggle-matchup-view';
 import MatchupPage from './index';
 
@@ -1484,6 +1485,7 @@ test('a resync reads the fresh bench points and never adds the summed deltas on 
   });
   act(() => { socket.reconnect(); });
   await waitFor(() => expect(matchupFetches()).toHaveLength(2));
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
   await waitFor(() => expect(screen.getByTestId('called-shot-home')).toHaveTextContent('24.1 to 8.7'));
   // A later play on the new read sums from zero again.
   emitScores({ week: 3, plays: [{ playerId: 20, type: 'rushing', isTouchdown: false, pointsDelta: 1 }] });
@@ -2320,4 +2322,181 @@ test('a complete season wears none of it', async () => {
   expect(screen.queryByTestId('playoff-round-sign')).not.toBeInTheDocument();
   expect(screen.queryByTestId('playoff-snow-ground')).not.toBeInTheDocument();
   expect(pageRoot()).not.toHaveClass('po-look');
+});
+
+// --- the device copy of the detail (ADR 0074, spec #3633) ------------------
+
+describe('the device copy of the detail (ADR 0074)', () => {
+  const DETAIL_KEY = ['matchup-detail', '1', '9'];
+
+  // Holds the detail read until the test settles it; every other GET keeps the mockApi answers.
+  function holdDetail() {
+    let settle;
+    const pending = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+    const base = apiClient.get.getMockImplementation();
+    apiClient.get.mockImplementation((url) => (url === MATCHUP_URL ? pending : base(url)));
+    return settle;
+  }
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('a refresh paints the copy while every request is pending: the heading and both scores, no loading region', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Week 3 Matchup' })).toBeInTheDocument();
+    expect(stripScores()).toEqual(['101.5', '88.0']);
+    expect(screen.queryByTestId('matchup-loading')).not.toBeInTheDocument();
+  });
+
+  test('the answer replaces the copy on screen without a remount, and the device copy holds the answer', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('scoreboard-strip');
+    expect(stripScores()).toEqual(['101.5', '88.0']);
+
+    detail.resolve(matchupResponse({ matchup: { home_score: '120.5' } }));
+
+    await waitFor(() => expect(stripScores()).toEqual(['120.5', '88.0']));
+    expect(readDeviceCopy(DETAIL_KEY).data.matchup.home_score).toBe('120.5');
+  });
+
+  test('an answer with a starter\'s points higher than the copy\'s starts no touchdown cutscene, toast or ticker entry', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('scoreboard-strip');
+
+    detail.resolve(matchupResponse({ homeStarters: [starter({ points: 30.1 })] }));
+
+    await waitFor(() => expect(within(screen.getByTestId('slot-comparison')).getAllByTestId('slot-points')[0]).toHaveTextContent('30.1'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await toScoreboard();
+    expect(screen.queryByTestId('last-plays')).not.toBeInTheDocument();
+  });
+
+  test('a player name requests no card while the detail is a copy, and opens the card once the answer lands', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('slot-comparison');
+    const name = screen.getByRole('button', { name: 'P. Mahomes' });
+    expect(name).toBeDisabled();
+
+    await userEvent.click(name);
+    expect(apiClient.get).not.toHaveBeenCalledWith('/api/players/5/card?leagueId=1');
+
+    detail.resolve(matchupResponse());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'P. Mahomes' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'P. Mahomes' }));
+    expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/api/players/5/card?leagueId=1');
+  });
+
+  test('a scores:updated event moves the score once the answer has landed', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('scoreboard-strip');
+    detail.resolve(matchupResponse());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'P. Mahomes' })).toBeEnabled());
+
+    emitScores({ week: 3, scored: [{ matchupId: 9, homeScore: 111, awayScore: 88 }], plays: [] });
+
+    expect(stripScores()).toEqual(['111.0', '88.0']);
+  });
+
+  test('a 500 while a copy is on screen: the alert shows alone and the copy stays on the device', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('scoreboard-strip');
+
+    detail.reject({ response: { status: 500 } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load this matchup right now.');
+    expect(screen.queryByTestId('scoreboard-strip')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Week 3 Matchup' })).not.toBeInTheDocument();
+    expect(readDeviceCopy(DETAIL_KEY)).toBeDefined();
+  });
+
+  test('a 403 on the detail takes the copy off the device', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    const detail = holdDetail();
+    renderPage();
+    await screen.findByTestId('scoreboard-strip');
+
+    detail.reject({ response: { status: 403 } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load this matchup right now.');
+    expect(readDeviceCopy(DETAIL_KEY)).toBeUndefined();
+  });
+
+  test('a first visit leaves a device copy of the detail', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Week 3 Matchup' });
+
+    expect(readDeviceCopy(DETAIL_KEY).data.matchup.home_score).toBe('101.5');
+  });
+
+  // The playoff look (#3621) on the Final: the viewer is the home side (Team 1). A copy or an earlier visit's entry paints
+  // first; the answer that replaces it starts no knock and no fireworks, and the next live score does (the peer ruling on #3660).
+  describe('the first answer of a mount in a playoff week', () => {
+    const finalDetail = (homeScore) => matchupResponse({ matchup: { is_playoff: true, home_score: homeScore } });
+
+    beforeEach(() => {
+      useLeague.mockReturnValue({ league: FINAL_LEAGUE, viewerTeamId: 1, loading: false, error: null });
+    });
+
+    test('an answer that replaces a device copy starts no knock and no fireworks, and the next live score does', async () => {
+      saveDeviceCopy(DETAIL_KEY, finalDetail('30').data);
+      const detail = holdDetail();
+      renderPage();
+      await screen.findByTestId('playoff-round-sign');
+      const before = document.querySelector('.po-ground .po-fw');
+
+      detail.resolve(finalDetail('44.5'));
+
+      await waitFor(() => expect(stripScores()[0]).toBe('44.5'));
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-a');
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-b');
+      expect(document.querySelector('.po-ground .po-fw')).toBe(before);
+
+      emitScores({ scored: [{ matchupId: 9, homeScore: 50, awayScore: 88 }] });
+      expect(screen.getByTestId('scoreboard-strip')).toHaveClass('po-knock-a');
+      expect(document.querySelector('.po-ground .po-fw')).not.toBe(before);
+    });
+
+    test('an answer that replaces an earlier visit\'s entry starts no knock and no fireworks, and the next live score does', async () => {
+      mockApi({ matchup: finalDetail('30') });
+      const { unmount } = renderPage();
+      await screen.findByTestId('scoreboard-strip');
+      unmount();
+
+      const detail = holdDetail();
+      renderPage();
+      await screen.findByTestId('playoff-round-sign');
+      const before = document.querySelector('.po-ground .po-fw');
+
+      detail.resolve(finalDetail('44.5'));
+
+      await waitFor(() => expect(stripScores()[0]).toBe('44.5'));
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-a');
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-b');
+      expect(document.querySelector('.po-ground .po-fw')).toBe(before);
+
+      emitScores({ scored: [{ matchupId: 9, homeScore: 50, awayScore: 88 }] });
+      expect(screen.getByTestId('scoreboard-strip')).toHaveClass('po-knock-a');
+      expect(document.querySelector('.po-ground .po-fw')).not.toBe(before);
+    });
+  });
 });

@@ -130,7 +130,8 @@ function calledShotView(shot, { starters, bench, deltas }) {
 }
 
 export function useMatchupPage(leagueId, matchupId) {
-  const { league, viewerTeamId: leagueViewerTeamId } = useLeague(leagueId);
+  // persist: the page paints the league row from the device on a refresh (ADR 0074).
+  const { league, viewerTeamId: leagueViewerTeamId } = useLeague(leagueId, { persist: true });
   const userId = useSelector((state) => state.user?.id ?? null);
   const slotOrder = useMemo(() => slotOrderFor(league), [league]);
 
@@ -207,11 +208,13 @@ export function useMatchupPage(leagueId, matchupId) {
     }
   }, [handlePlays]);
 
+  // persist: the detail paints from the device on a refresh; fromDevice holds the player names until the answer lands (ADR 0074).
   const {
-    matchup: readMatchup, detail, homeStarters, awayStarters, loading, error, refetch,
+    matchup: readMatchup, detail, homeStarters, awayStarters, loading, error, refetch, fromDevice,
   } = useMatchup(leagueId, matchupId, {
     onScores: handleScores,
     slotOrder,
+    persist: true,
   });
 
   // Players remaining is the server's number (the one definition: not final, not Out, not unavailable).
@@ -321,7 +324,7 @@ export function useMatchupPage(leagueId, matchupId) {
 
   // Standings, held until the league row (and so its current week) is on
   // hand: useStandings keys its shared cache entry by that week.
-  const standings = useStandings(league ? leagueId : null, league?.current_week);
+  const standings = useStandings(league ? leagueId : null, league?.current_week, { persist: true });
   // A plain object keyed by Team id, the lookup shape the scoreboard strip reads.
   const records = useMemo(() => {
     const rows = Array.isArray(standings.data?.standings) ? standings.data.standings : [];
@@ -351,6 +354,7 @@ export function useMatchupPage(leagueId, matchupId) {
     loading,
     error,
     refetch,
+    fromDevice,
     records,
     statusChip: board.chip,
     // The empty slot's "Set lineup" link only makes sense while a lineup can

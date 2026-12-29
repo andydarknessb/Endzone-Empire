@@ -93,7 +93,7 @@ export default function MatchupPage() {
   const {
     matchup, league, starterRows, scoreboardRows, loading, error, refetch, leagueName, viewerTeamId, records,
     statusChip, isLive, canSetLineup, isPlayoff, isConsolation, board, games, benches, benchLeft, showBenchLeft, calledShots,
-    whatIf, viewerHasRoster, ticker, retroActivePlay, celebration, view, setView,
+    whatIf, viewerHasRoster, ticker, retroActivePlay, celebration, view, setView, fromDevice,
   } = useMatchupPage(leagueId, matchupId);
   // The playoff look (#3621): on for a playoff Matchup that is not consolation.
   const look = usePlayoffLook({
@@ -101,6 +101,7 @@ export default function MatchupPage() {
     league,
     viewerMatchup: matchup,
     viewerTeamId,
+    loading,
   });
   const [expandedId, setExpandedId] = useState(null);
   const [decisionCardPlayerId, setDecisionCardPlayerId] = useState(null);
@@ -179,7 +180,8 @@ export default function MatchupPage() {
     if (checked) checked.focus();
   }, [focusToggle, view]);
 
-  if (loading) {
+  // The skeleton is for a Matchup that is missing: a device copy on screen, or a background reload, keeps the page (ADR 0074).
+  if (loading && !matchup) {
     return (
       <Shell>
         <LoadingRegion />
@@ -310,6 +312,7 @@ export default function MatchupPage() {
                 scoreLabels={{ first: first.scoreLabel, second: second.scoreLabel }}
                 status={matchup.status}
                 onOpenPlayer={openPlayer}
+                namesDisabled={fromDevice}
                 expandedId={expandedId}
                 onToggle={toggleRow}
                 fillBy={fillBy}
@@ -323,6 +326,7 @@ export default function MatchupPage() {
                 open={benchOpen}
                 onToggle={() => setBenchOpen((open) => !open)}
                 onOpenPlayer={openPlayer}
+                namesDisabled={fromDevice}
                 benchLeft={benchLeft}
                 showBenchLeft={showBenchLeft}
                 calledShots={calledShots}
