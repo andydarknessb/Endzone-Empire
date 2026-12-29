@@ -42,8 +42,8 @@ import { draftRosterSize } from '../../../lib/rosterShape';
  *     it 404s (grades not generated yet) both tiles are absent (#1979 L13),
  *     rather than erroring the card or showing a dash. Before the draft is over
  *     neither read is made (#3294), and both tiles are absent too.
- *   - Projected finish, playoff odds and rank movement are all one plain read of
- *     the power-rankings endpoint (see the one-mount trigger above). It 404s
+ *   - Projected finish, playoff odds and rank movement are all one cached read
+ *     of the power-rankings endpoint. It 404s
  *     until first computed; until then those tiles are simply absent, not
  *     placeholders. Like the grade, it is not read before the draft is over.
  *   - The waiver/roster tile reads the league row and the viewer's own `teams[]`

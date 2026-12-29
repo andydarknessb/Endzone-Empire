@@ -18,10 +18,10 @@ const mockNamed = (map) => mockGetByUrl({ ...UNNAMED_GETS, ...map });
  * can answer: how many tiles the row is built to hold, which facts each tile
  * states from a given payload, and how the card names itself.
  *
- * Every read the widget owns goes through the shared apiClient (useLeague and
- * useStandings via useResource, draft-grades and power-rankings via
- * useEndpoint), so the whole client is mocked and answered by the shared
- * URL-keyed mockGetByUrl, the same seam the page test uses.
+ * Every read the widget owns goes through the shared apiClient (useLeague,
+ * useStandings, draft-grades and power-rankings via useResource), so the whole
+ * client is mocked and answered by the shared URL-keyed mockGetByUrl, the same
+ * seam the page test uses.
  */
 jest.mock('../../../api/apiClient', () => ({
   __esModule: true,
