@@ -59,6 +59,7 @@ export default function KickoffWindowGroup({
   cursorId,
   scrollMarginTop,
   loading = false,
+  fromDevice = false,
   onPickWinner,
   onSetConfidence,
   onUndo,
@@ -95,6 +96,7 @@ export default function KickoffWindowGroup({
             cursorId={cursorId}
             scrollMarginTop={scrollMarginTop}
             loading={loading}
+            fromDevice={fromDevice}
             onPickWinner={onPickWinner}
             onSetConfidence={onSetConfidence}
             onUndo={onUndo}

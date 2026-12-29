@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Container,
   Paper,
@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Unstable_Grid2';
 import apiClient from '../../api/apiClient';
+import { useResource } from '../../hooks/useResource';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { isPickemOnly, shortLeagueTypeLabel } from '../../shared/lib/leagueType';
 
@@ -92,10 +93,16 @@ function StatTile({ label, value, caption, tone, testId }) {
 }
 
 function AdminDashboard() {
-  const [overview, setOverview] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState(null);
+  // persist: the overview paints from the device on a refresh (ADR 0074). fromDevice holds the sync
+  // controls until the answer lands.
+  const {
+    data: overview, loading, error, errorStatus, fromDevice,
+  } = useResource(
+    ['admin-overview'],
+    () => apiClient.get('/api/admin/overview').then((res) => res.data),
+    { persist: true }
+  );
+  const forbidden = errorStatus === 403;
 
   const [season, setSeason] = useState('');
   const [week, setWeek] = useState('');
@@ -110,28 +117,6 @@ function AdminDashboard() {
     'backfill-seasons': { running: false, result: null, error: null },
     defenses: { running: false, result: null, error: null },
   });
-
-  useEffect(() => {
-    fetchOverview();
-  }, []);
-
-  const fetchOverview = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      setForbidden(false);
-      const res = await apiClient.get('/api/admin/overview');
-      setOverview(res.data);
-    } catch (err) {
-      if (err.response?.status === 403) {
-        setForbidden(true);
-      } else {
-        setError(readHttpFailure(err).message || err.message);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const rapidApiConfigured = overview?.sync?.rapidApiConfigured !== false;
 
@@ -168,7 +153,7 @@ function AdminDashboard() {
     }
   };
 
-  if (loading) {
+  if (!overview && loading) {
     return (
       <Container maxWidth="lg" sx={{ py: 4 }} data-testid="page-skeleton">
         <Skeleton variant="text" width={220} height={48} sx={{ mb: 2 }} />
@@ -193,7 +178,8 @@ function AdminDashboard() {
     );
   }
 
-  if (!overview) {
+  // An error shows alone, even over an overview the store still holds from a last visit (as League Activity does).
+  if (error || !overview) {
     return (
       <Container maxWidth="md" sx={{ py: 4 }}>
         <Alert severity="error">{error || 'Unable to load the admin dashboard'}</Alert>
@@ -392,7 +378,7 @@ function AdminDashboard() {
               <Button
                 variant="contained"
                 onClick={() => runSync(job)}
-                disabled={!rapidApiConfigured || syncState[job].running}
+                disabled={fromDevice || !rapidApiConfigured || syncState[job].running}
               >
                 {syncState[job].running ? `${label}…` : label}
               </Button>
@@ -421,7 +407,7 @@ function AdminDashboard() {
             <Button
               variant="contained"
               onClick={() => runSync('stats')}
-              disabled={!rapidApiConfigured || syncState.stats.running || week === ''}
+              disabled={fromDevice || !rapidApiConfigured || syncState.stats.running || week === ''}
             >
               {syncState.stats.running ? 'Sync Stats…' : 'Sync Stats'}
             </Button>
@@ -446,7 +432,7 @@ function AdminDashboard() {
               <Button
                 variant="outlined"
                 onClick={() => runSync(job)}
-                disabled={syncState[job].running}
+                disabled={fromDevice || syncState[job].running}
               >
                 {syncState[job].running ? `${label}…` : label}
               </Button>

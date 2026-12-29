@@ -7,6 +7,7 @@ import AppThemeProvider from '../../../theme/AppThemeProvider';
 import publicApiClient from '../../../api/publicApiClient';
 import apiClient from '../../../api/apiClient';
 import { setSessionHint } from '../../../lib/sessionHint';
+import { savePublicCopy } from '../../../lib/deviceCopy';
 import PlayerProfilePage from './PlayerProfilePage';
 
 jest.mock('../../../api/publicApiClient', () => ({
@@ -82,6 +83,7 @@ const NOT_AVAILABLE_PROFILE = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: false, media: query, addListener: jest.fn(), removeListener: jest.fn(),
     addEventListener: jest.fn(), removeEventListener: jest.fn(),
@@ -548,4 +550,46 @@ test('renders the same anonymous hero and stat grid as before the In your league
   expect(screen.getByTestId('stat-grid')).toMatchSnapshot();
   // Nothing rendered between the hero and the stat grid for an anonymous view.
   expect(screen.queryByText('In your leagues')).not.toBeInTheDocument();
+});
+
+const PUBLIC_KEY = ['player', '42', 'current'];
+// Only the player read is held: the related-players read (PeerLinks, no copy) answers, so its own loading rows do not count.
+const holdPlayerRequest = () => publicApiClient.get.mockImplementation((url) => (
+  String(url).includes('/rankings') ? Promise.resolve({ data: { rankings: [] } }) : new Promise(() => {})
+));
+
+test('paints the public copy while the request is out, with no loading rows', async () => {
+  savePublicCopy(PUBLIC_KEY, COMPLETE_PROFILE);
+  holdPlayerRequest();
+  renderPage();
+
+  expect(within(screen.getByTestId('profile-hero')).getByRole('heading', { name: 'Alpha Back' })).toBeInTheDocument();
+  // PeerLinks' own read settles first; the page's loading rows must still be absent.
+  expect(await screen.findByText('No related players available yet.')).toBeInTheDocument();
+  expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument();
+});
+
+test('a season with no public copy on the device shows the loading rows', () => {
+  savePublicCopy(PUBLIC_KEY, COMPLETE_PROFILE);
+  holdPlayerRequest();
+  renderPage('/players/42?season=2025');
+
+  expect(screen.getByTestId('loading-rows')).toBeInTheDocument();
+  expect(screen.queryByTestId('profile-hero')).not.toBeInTheDocument();
+});
+
+test('the In your leagues read stays on the signed-in client and no public copy holds its response', async () => {
+  apiClient.get.mockImplementation((url) => {
+    if (String(url).includes('/in-your-leagues')) return Promise.resolve({ data: IN_YOUR_LEAGUES_RESPONSE });
+    return Promise.reject(new Error(`unexpected apiClient url ${url}`));
+  });
+  setSessionHint(true);
+  renderPage();
+  await screen.findByRole('heading', { name: 'Alpha Back' });
+
+  expect(await screen.findByRole('button', { name: 'On your team in Alpha League' })).toBeInTheDocument();
+  expect(apiClient.get).toHaveBeenCalledWith('/api/players/42/in-your-leagues');
+  const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i))).join('\n');
+  expect(stored).toContain('Alpha Back');
+  expect(stored).not.toContain('Alpha League');
 });

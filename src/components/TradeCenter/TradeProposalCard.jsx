@@ -36,8 +36,11 @@ function PlayerRow({ item, last, onOpenPlayer }) {
       }}
     >
       <PosTag position={item.position} />
+      {/* Plain text while the reads are device copies (no onOpenPlayer): a name is a link only once it opens something. */}
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <PsLinkButton onClick={() => onOpenPlayer(item.player_id)}>{item.name}</PsLinkButton>
+        {onOpenPlayer
+          ? <PsLinkButton onClick={() => onOpenPlayer(item.player_id)}>{item.name}</PsLinkButton>
+          : <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 600 }}>{item.name}</Box>}
       </Box>
       {opponent && <Box component="span" sx={{ fontSize: '14px', color: 'var(--ps-dim)', whiteSpace: 'nowrap' }}>{opponent}</Box>}
     </Box>
@@ -100,7 +103,8 @@ const bar = {
  * with both avatars, the age, the review end of an accepted trade and the Pixel status chip; two columns of
  * players with position tags; then, when it has one, the analysis; then the footer row. Every action is a
  * ghost button and "Analyze Trade" is always the last of its row; the commissioner's overrides sit on their
- * own labelled row. `cursor` marks the page's one cursor (the oldest incoming pending offer).
+ * own labelled row. `cursor` marks the page's one cursor (the oldest incoming pending offer). `waiting` holds
+ * Analyze Trade while the card's reads are device copies (ADR 0074); a null `onOpenPlayer` leaves the names plain.
  *
  * Analysis is the card's own request: POST /api/trades/analyze with the trade's id, so any league member
  * reads the trade as its own proposing and receiving teams.
@@ -118,6 +122,7 @@ function TradeProposalCard({
   commissionerActions = [],
   cursor = false,
   busy = false,
+  waiting = false,
   headingRef,
 }) {
   const analysis = useTradeAnalysis(leagueId);
@@ -222,7 +227,7 @@ function TradeProposalCard({
         {/* Analysis reads today's rosters, which an executed trade has already changed: nothing to analyze. */}
         {trade.status !== 'executed' && (
           <Box sx={{ ml: { sm: 'auto' }, display: 'flex' }}>
-            <PsButton variant="ghost" disabled={analysis.analyzing} onClick={() => analysis.run({ tradeId: trade.id })}>
+            <PsButton variant="ghost" disabled={waiting || analysis.analyzing} onClick={() => analysis.run({ tradeId: trade.id })}>
               {analysis.analyzing ? 'Analyzing…' : 'Analyze Trade'}
             </PsButton>
           </Box>

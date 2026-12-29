@@ -90,7 +90,9 @@ export function AnalysisResult({ result, onOpenPlayer }) {
             >
               <PosTag position={p.position} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <PsLinkButton onClick={() => onOpenPlayer(p.playerId)}>{p.name}</PsLinkButton>
+                {onOpenPlayer
+                  ? <PsLinkButton onClick={() => onOpenPlayer(p.playerId)}>{p.name}</PsLinkButton>
+                  : <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 600 }}>{p.name}</Box>}
               </Box>
               <Box
                 component="span"

@@ -43,7 +43,8 @@ function RecapsPage() {
   const [week, setWeek] = useState('');
   const { loading, error, data, retry } = usePublicResource(
     () => publicApiClient.get('/api/public/recaps', { params: { limit: 60 } }).then((r) => r.data),
-    []
+    [],
+    { copy: ['recaps'] }
   );
 
   const recaps = data?.recaps || [];
@@ -83,14 +84,14 @@ function RecapsPage() {
         )}
       </Stack>
 
-      {loading && <LoadingRows rows={6} height={120} />}
+      {loading && !data && <LoadingRows rows={6} height={120} />}
       {!loading && error && <ErrorState message="We couldn't load recaps." onRetry={retry} />}
       {!loading && !error && shown.length === 0 && (
         recaps.length === 0
           ? <RecapEmptyState />
           : <EmptyState message="No recaps for that week." hint="Choose another week to see available finals." />
       )}
-      {!loading && !error && shown.length > 0 && (
+      {!error && shown.length > 0 && (
         <Stack spacing={5}>
           {[...grouped.entries()].sort(([a], [b]) => b - a).map(([groupWeek, weekRecaps]) => (
             <Box component="section" key={groupWeek} aria-labelledby={`week-${groupWeek}-heading`}>

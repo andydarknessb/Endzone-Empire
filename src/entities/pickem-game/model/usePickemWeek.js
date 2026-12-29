@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '../../../api/apiClient';
 import { readHttpFailure } from '../../../lib/httpFailure';
+import { deviceCopyOf, invalidate, load as loadResource } from '../../../lib/resourceCache';
 
 /**
  * One week of Pick'em: the slate, my picks, and the picks of everyone else
@@ -21,11 +22,20 @@ import { readHttpFailure } from '../../../lib/httpFailure';
  * other (ADR 0029), so the composer that reads both entities -
  * `pages/pickem` (#1267), via `widgets/pickem-board`'s `onSaved` callback -
  * clears it when `savePicks` resolves `{ ok: true }`.
+ *
+ * `persist` (ADR 0074) keeps the week's response on the device through the resource cache, and a mount that
+ * opted in shows that copy while its first read is out. `fromDevice` is true while `data` is that copy: a control
+ * built on the picks waits for it. Without `persist` the hook reads as it always has.
  */
-export default function usePickemWeek(leagueId, week, { enabled = true } = {}) {
-  const [data, setData] = useState(null);
+export default function usePickemWeek(leagueId, week, { enabled = true, persist = false } = {}) {
+  const [seed] = useState(() => weekCopy(persist, enabled, leagueId, week));
+  const [data, setData] = useState(seed?.data ?? null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [fromDevice, setFromDevice] = useState(seed != null);
+  // Read by a failed read, which takes a copy on screen off it.
+  const fromDeviceRef = useRef(fromDevice);
+  fromDeviceRef.current = fromDevice;
   // `desiredKeyRef` is the (leagueId, week) the hook currently wants to
   // show. It is advanced only by the effect below, when those props
   // change — never by a load() call itself — because savePicks and the
@@ -74,29 +84,57 @@ export default function usePickemWeek(leagueId, week, { enabled = true } = {}) {
       setLoading(true);
       setError(null);
     }
-    return apiClient
-      .get(`/api/pickem/league/${leagueId}/week/${week}`)
-      .then((res) => {
-        if (!applies() || (silent && pendingSavesRef.current > 0)) return;
-        setData(res.data);
+    const fetchWeek = () => apiClient.get(`/api/pickem/league/${leagueId}/week/${week}`).then((res) => res.data);
+    let request;
+    if (persist) {
+      // persist (ADR 0074): the read goes through the resource cache under the week's key, which keeps the response as the
+      // device copy. A silent refresh after a save forgets the key first, so it never joins a request sent before that save.
+      if (silent) invalidate(['pickem-week', leagueId, week], { reload: false });
+      request = loadResource(['pickem-week', leagueId, week], fetchWeek, { persist: true });
+    } else {
+      request = fetchWeek();
+    }
+    return request
+      .then((body) => {
+        if (!applies()) return;
+        // A refresh that lands while a save is pending is dropped, since its answer predates the save; the copy still
+        // lets go, so the picks never wait on a request that is no longer out (ADR 0074).
+        if (silent && pendingSavesRef.current > 0) {
+          setFromDevice(false);
+          return;
+        }
+        setData(body);
+        setFromDevice(false);
       })
       .catch((requestError) => {
-        if (silent || !applies()) return;
+        if (!applies()) return;
+        // A copy on screen leaves it with the read that failed, and that failure is an error even for a refresh; the
+        // store keeps or drops the device copy by status (ADR 0074).
+        const onCopy = fromDeviceRef.current;
+        if (onCopy) {
+          setData(null);
+          setFromDevice(false);
+        }
+        if (silent && !onCopy) return;
         setError(readHttpFailure(requestError).message || requestError.message || 'Request failed');
       })
       .finally(() => {
-        if (silent || !applies()) return;
+        // The newest request settles the loading flag, including a refresh that superseded a read still out.
+        if (!applies()) return;
         setLoading(false);
       });
-  }, [leagueId, week, enabled]);
+  }, [leagueId, week, enabled, persist]);
 
   useEffect(() => {
     desiredKeyRef.current = { leagueId, week };
     // The week changed — drop the old board rather than showing last week's
-    // picks against this week's games while the request is in flight.
-    setData(null);
+    // picks against this week's games while the request is in flight. A persisted
+    // week shows its device copy in that gap instead, until the read lands (ADR 0074).
+    const copy = weekCopy(persist, enabled, leagueId, week);
+    setData(copy?.data ?? null);
+    setFromDevice(copy != null);
     load();
-  }, [load, leagueId, week]);
+  }, [load, leagueId, week, persist, enabled]);
 
   const savePicks = useCallback(
     async (picks) => {
@@ -138,7 +176,12 @@ export default function usePickemWeek(leagueId, week, { enabled = true } = {}) {
 
   const reload = useCallback(() => load(), [load]);
 
-  return { data, loading, error, reload, savePicks };
+  return { data, loading, error, reload, savePicks, fromDevice };
+}
+
+// This week's device copy (ADR 0074): read only by a mount that opted in, and only for an enabled, known week.
+function weekCopy(persist, enabled, leagueId, week) {
+  return persist && enabled && leagueId != null && week != null ? deviceCopyOf(['pickem-week', leagueId, week]) : undefined;
 }
 
 // What the server now holds for this week after a save of `sent`: each entry

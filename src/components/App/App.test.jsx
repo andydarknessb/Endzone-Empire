@@ -454,9 +454,17 @@ describe('the bracket route paints from the device copy of its league row (ADR 0
     expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
   });
 
-  test('the draft route, which does not opt in, still waits on the league row with the Loading league status', async () => {
-    renderApp('#/league/1/draft', { user: loggedIn }, leagueHeld);
-    expect(await screen.findByRole('status', { name: 'Loading league' })).toBeInTheDocument();
+  test('the draft route renders its room on the league copy, with no Loading league status, while its league request is held', async () => {
+    // The room's pool reads a { players } page; the shared leagueHeld answer ([]) would crash it.
+    renderApp('#/league/1/draft', { user: loggedIn }, () => {
+      apiClient.get.mockImplementation((url) => {
+        if (url === '/api/league/1') return new Promise(() => {});
+        if (url === '/api/players') return Promise.resolve({ data: { players: [], totalPages: 1 } });
+        return Promise.resolve({ data: [] });
+      });
+    });
+    expect(await screen.findByText('Draft Board')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
   });
 
   test('a route without persist still waits on the league row, copy or not', async () => {

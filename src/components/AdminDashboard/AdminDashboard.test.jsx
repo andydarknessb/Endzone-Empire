@@ -1,8 +1,10 @@
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 import AdminDashboard from './AdminDashboard';
 
 jest.mock('../../api/apiClient', () => ({
@@ -12,6 +14,8 @@ jest.mock('../../api/apiClient', () => ({
 
 afterEach(() => {
   jest.clearAllMocks();
+  // The overview lives in the shared resource store, so a test must not see the last test's answer.
+  invalidate(undefined, { reload: false });
 });
 
 const overviewResponse = (overrides = {}) => ({
@@ -325,4 +329,111 @@ test('the page has one h1 and a stat value is not a heading (#2635)', async () =
   expect(h1s).toHaveLength(1);
   expect(h1s[0]).toHaveTextContent('Admin Dashboard');
   expect(screen.queryByRole('heading', { name: '42' })).toBeNull();
+});
+
+describe('first paint from the device copy', () => {
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the device copy of the overview while its request is pending', () => {
+    saveDeviceCopy(['admin-overview'], overviewResponse());
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderScreen();
+
+    expect(screen.getByRole('heading', { name: 'Admin Dashboard' })).toBeInTheDocument();
+    expect(screen.getByTestId('leagues-panel')).toBeInTheDocument();
+    expect(screen.getByText('42')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('every Sync and Backfill button is disabled while the copy is on screen, and Sync Players enables once the answer lands', async () => {
+    saveDeviceCopy(['admin-overview'], overviewResponse());
+    const answer = deferred();
+    apiClient.get.mockReturnValue(answer.promise);
+    renderScreen();
+
+    const buttons = screen.getAllByRole('button', { name: /^(Sync|Backfill)/ });
+    expect(buttons.length).toBeGreaterThan(0);
+    buttons.forEach((button) => expect(button).toBeDisabled());
+
+    await act(async () => { answer.resolve({ data: overviewResponse() }); });
+
+    expect(screen.getByRole('button', { name: 'Sync Players' })).toBeEnabled();
+  });
+
+  test('the answer replaces the copy in place, without a remount, and the device copy holds it', async () => {
+    saveDeviceCopy(['admin-overview'], overviewResponse());
+    const answer = deferred();
+    apiClient.get.mockReturnValue(answer.promise);
+    renderScreen();
+    const heading = screen.getByRole('heading', { name: 'Admin Dashboard' });
+    expect(screen.getByText('42')).toBeInTheDocument();
+
+    await act(async () => {
+      answer.resolve({ data: overviewResponse({ users: { total: 43, signupsLast7Days: 3, signupsLast30Days: 11 } }) });
+    });
+
+    expect(screen.getByText('43')).toBeInTheDocument();
+    expect(screen.queryByText('42')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Admin Dashboard' })).toBe(heading);
+    await waitFor(() => expect(readDeviceCopy(['admin-overview']).data.users.total).toBe(43));
+  });
+
+  test('a 403 takes the copy off the screen and off the device', async () => {
+    saveDeviceCopy(['admin-overview'], overviewResponse());
+    const answer = deferred();
+    apiClient.get.mockReturnValue(answer.promise);
+    renderScreen();
+    expect(screen.getByText('42')).toBeInTheDocument();
+
+    await act(async () => { answer.reject({ response: { status: 403 } }); });
+
+    expect(await screen.findByText('Admin access required')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin Dashboard' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('leagues-panel')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['admin-overview'])).toBeUndefined();
+  });
+
+  test('a 500 while the copy is on screen shows the error alone and keeps the copy on the device', async () => {
+    saveDeviceCopy(['admin-overview'], overviewResponse());
+    const answer = deferred();
+    apiClient.get.mockReturnValue(answer.promise);
+    renderScreen();
+    expect(screen.getByText('42')).toBeInTheDocument();
+
+    await act(async () => { answer.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin Dashboard' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('leagues-panel')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['admin-overview'])).toBeDefined();
+  });
+
+  test('a return visit whose overview fails shows the error alone, not the overview the store still holds', async () => {
+    apiClient.get.mockResolvedValue({ data: overviewResponse() });
+    const view = renderScreen();
+    await screen.findByRole('heading', { name: 'Admin Dashboard' });
+    view.unmount();
+
+    const answer = deferred();
+    apiClient.get.mockReturnValue(answer.promise);
+    renderScreen();
+    await act(async () => { answer.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin Dashboard' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('leagues-panel')).not.toBeInTheDocument();
+  });
 });

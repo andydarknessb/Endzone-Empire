@@ -18,6 +18,9 @@
  *   - `components/DraftBoard/sortFields`: the sort vocabulary the Draft room
  *     shares with this list (#1002), so no sort field's wire name is spelled
  *     twice.
+ *   - `lib/resourceCache`: the shared read cache, for a `persist` caller's
+ *     first-paint device copy (ADR 0074). `deviceCopyOf` and `invalidate` are
+ *     read directly; the copy is saved by `load` only when a persist caller reads.
  */
 export { default as PlayerPool } from './ui/PlayerPool';
 export { default } from './ui/PlayerPool';

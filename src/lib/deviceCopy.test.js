@@ -3,9 +3,11 @@ import {
   claimDevice,
   deviceViewer,
   readDeviceCopy,
+  readPublicCopy,
   releaseDevice,
   removeDeviceCopies,
   removeDeviceCopy,
+  savePublicCopy,
   saveDeviceCopy,
   startDeviceSession,
 } from './deviceCopy';
@@ -401,6 +403,45 @@ describe('another tab ends the session', () => {
 
     expect(tab.readDeviceCopy(['k'])).toBeUndefined();
     expect(JSON.parse(localStorage.getItem(keyOf(['k']))).data).toBe(1);
+  });
+});
+
+describe('a public copy belongs to no viewer (ADR 0075)', () => {
+  const rows = [{ rank: 1, name: 'Josh Allen' }];
+  const parts = ['rankings', 'ALL', 'latest'];
+
+  test('with no viewer on the device, a public copy saves and reads back with its data and save time', () => {
+    releaseDevice();
+
+    savePublicCopy(parts, rows);
+
+    expect(readPublicCopy(parts)).toEqual({ data: rows, savedAt: Date.now() });
+  });
+
+  test('a public copy never makes the page signed in, and is not read as a data copy', () => {
+    releaseDevice();
+
+    savePublicCopy(parts, rows);
+
+    expect(deviceViewer()).toBeUndefined();
+    expect(readDeviceCopy(['public', ...parts])).toBeUndefined();
+  });
+
+  test('a public copy older than the max age reads as undefined and is removed', () => {
+    releaseDevice();
+    savePublicCopy(['old'], 'x');
+    jest.advanceTimersByTime(DEVICE_COPY_MAX_AGE_MS + 1);
+
+    expect(readPublicCopy(['old'])).toBeUndefined();
+    expect(localStorage.getItem(keyOf(['public', 'old']))).toBeNull();
+  });
+
+  test('releasing the device removes public copies with the rest', () => {
+    savePublicCopy(parts, rows);
+
+    releaseDevice();
+
+    expect(storedKeys()).toEqual([]);
   });
 });
 

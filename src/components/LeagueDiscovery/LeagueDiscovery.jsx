@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Container,
@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import Grid from '@mui/material/Unstable_Grid2';
 import apiClient from '../../api/apiClient';
+import { useResource } from '../../hooks/useResource';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { isPickemOnly, LEAGUE_TYPE } from '../../shared/lib/leagueType';
 import LeagueTypeChips from '../common/LeagueTypeChips';
@@ -33,11 +34,12 @@ import LeagueTypeChips from '../common/LeagueTypeChips';
 function LeagueDiscovery() {
   const navigate = useNavigate();
 
-  const [leagues, setLeagues] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [search, setSearch] = useState('');
+  // The search the list is read with. Typing reads nothing: Search, and any filter change, commit what the box holds.
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const commitSearch = () => setAppliedSearch(search.trim());
   const [scoring, setScoring] = useState('');
   const [openSlotsOnly, setOpenSlotsOnly] = useState(false);
   const [sort, setSort] = useState('newest');
@@ -49,6 +51,7 @@ function LeagueDiscovery() {
   const [typeFilter, setTypeFilter] = useState('');
   const pickemOnlyFilter = typeFilter === LEAGUE_TYPE.PICKEM;
   const handleTypeFilterChange = (next) => {
+    commitSearch();
     setTypeFilter(next);
     if (next === LEAGUE_TYPE.PICKEM) {
       if (scoring) setScoring('');
@@ -67,7 +70,7 @@ function LeagueDiscovery() {
 
   const buildUrl = () => {
     const params = new URLSearchParams();
-    if (search.trim()) params.set('search', search.trim());
+    if (appliedSearch) params.set('search', appliedSearch);
     if (scoring) params.set('scoring', scoring);
     if (typeFilter) params.set('type', typeFilter);
     if (openSlotsOnly) params.set('openSlots', 'true');
@@ -76,28 +79,34 @@ function LeagueDiscovery() {
     return `/api/league/discover${qs ? `?${qs}` : ''}`;
   };
 
-  const fetchLeagues = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiClient.get(buildUrl());
-      setLeagues(Array.isArray(res.data) ? res.data : []);
-    } catch (err) {
-      setError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Discover reads through the resource cache (ADR 0074): the default view paints its device copy on a refresh, and a
+  // search keeps none. A filter change or a committed search changes the key, which is what reloads the list.
+  const url = buildUrl();
+  const {
+    data, loading, error: listError, refetch, fromDevice,
+  } = useResource(['league-discover', url], url, { persist: appliedSearch === '' });
+  // The last fetched answer stays on screen while a new filter's read is out, as it did before this page read through the
+  // cache. Recorded after the commit, never during render, so a discarded render cannot keep a copy (ADR 0074).
+  const lastAnswer = useRef(null);
   useEffect(() => {
-    fetchLeagues();
-    // Search is submit-driven; the remaining filters refresh immediately.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scoring, typeFilter, openSlotsOnly, sort]);
+    if (data != null && !fromDevice) lastAnswer.current = data;
+  }, [data, fromDevice]);
+  const shown = data ?? lastAnswer.current;
+  const leagues = Array.isArray(shown) ? shown : [];
+  // Nothing listed yet while a read is out: the form stays on screen and the list waits, so an empty answer never reads
+  // as "no matches" while the next read is still out.
+  const awaitingFirst = loading && leagues.length === 0;
+
+  // A failed read shows as the page's alert, which Close can dismiss until the next read.
+  useEffect(() => {
+    setError(listError);
+  }, [listError]);
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
-    fetchLeagues();
+    // Submitting the search already on screen asks again; a new search changes the key and loads by itself.
+    if (search.trim() === appliedSearch) refetch();
+    else setAppliedSearch(search.trim());
   };
 
   const handleOpenJoin = (league) => {
@@ -135,16 +144,6 @@ function LeagueDiscovery() {
   // "Filters active" drives the empty state: only blame the filters when the
   // user has actually narrowed the search. Sort is ordering, not a filter.
   const hasActiveFilters = search.trim() !== '' || scoring !== '' || typeFilter !== '' || openSlotsOnly;
-
-  if (loading && leagues.length === 0) {
-    return (
-      <Container maxWidth="lg" sx={{ py: 4 }} data-testid="page-skeleton">
-        <Skeleton variant="text" width={260} height={48} sx={{ mb: 3 }} />
-        <Skeleton variant="rectangular" height={80} sx={{ mb: 3, borderRadius: 1 }} />
-        <Skeleton variant="rectangular" height={240} sx={{ borderRadius: 1 }} />
-      </Container>
-    );
-  }
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -190,7 +189,7 @@ function LeagueDiscovery() {
                 id="discover-scoring-select"
                 label="Scoring"
                 value={scoring}
-                onChange={(e) => setScoring(e.target.value)}
+                onChange={(e) => { commitSearch(); setScoring(e.target.value); }}
               >
                 <MenuItem value="">All</MenuItem>
                 <MenuItem value="standard">Standard</MenuItem>
@@ -204,7 +203,7 @@ function LeagueDiscovery() {
             control={
               <Switch
                 checked={openSlotsOnly}
-                onChange={(e) => setOpenSlotsOnly(e.target.checked)}
+                onChange={(e) => { commitSearch(); setOpenSlotsOnly(e.target.checked); }}
               />
             }
             label="Open slots only"
@@ -217,7 +216,7 @@ function LeagueDiscovery() {
               id="discover-sort-select"
               label="Sort by"
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onChange={(e) => { commitSearch(); setSort(e.target.value); }}
             >
               <MenuItem value="newest">Newest</MenuItem>
               {!pickemOnlyFilter && <MenuItem value="draft_date">Draft date</MenuItem>}
@@ -231,13 +230,17 @@ function LeagueDiscovery() {
         </Box>
       </Paper>
 
-      {!loading && (
+      {!awaitingFirst && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} aria-live="polite">
           {leagues.length} public league{leagues.length === 1 ? '' : 's'} found
         </Typography>
       )}
 
-      {leagues.length === 0 ? (
+      {awaitingFirst ? (
+        <Box data-testid="page-skeleton">
+          <Skeleton variant="rectangular" height={240} sx={{ borderRadius: 1 }} />
+        </Box>
+      ) : leagues.length === 0 ? (
         hasActiveFilters ? (
           <Typography color="text.secondary">
             No leagues match your filters. Try widening your search.
@@ -293,7 +296,7 @@ function LeagueDiscovery() {
                     ) : league.openSlots === false ? (
                       <Button disabled>League full</Button>
                     ) : (
-                      <Button variant="outlined" onClick={() => handleOpenJoin(league)}>
+                      <Button variant="outlined" disabled={fromDevice} onClick={() => handleOpenJoin(league)}>
                         {league.joinApproval ? 'Request to join' : 'Join'}
                       </Button>
                     )}
