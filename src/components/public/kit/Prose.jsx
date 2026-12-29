@@ -35,8 +35,8 @@ function Prose({ children, sx }) {
           fontStyle: 'italic',
         },
         '& table': { width: '100%', borderCollapse: 'collapse', my: 3, fontSize: '0.95rem' },
-        '& thead th': { textAlign: 'left', fontWeight: 700, py: 1, px: 1.5, borderBottom: '2px solid', borderColor: 'divider', whiteSpace: 'nowrap' },
-        '& td': { py: 0.75, px: 1.5, borderBottom: '1px solid', borderColor: 'divider' },
+        '& thead th': { textAlign: 'left', fontWeight: 700, py: 1, px: 1.25, borderBottom: '2px solid', borderColor: 'divider', whiteSpace: 'nowrap' },
+        '& td': { py: 0.75, px: 1.25, borderBottom: '1px solid', borderColor: 'divider' },
         '& tbody tr:hover': { bgcolor: 'action.hover' },
         ...sx,
       }}
@@ -95,6 +95,10 @@ export const THead = ({ children }) => <thead>{children}</thead>;
 export const TBody = ({ children }) => <tbody>{children}</tbody>;
 export const TR = ({ children }) => <tr>{children}</tr>;
 export const TH = ({ children, ...props }) => <th {...props}>{children}</th>;
-export const TD = ({ children, ...props }) => <td {...props}>{children}</td>;
+// A bid range (14–20%, 2–4 wks) must not break after its dash; a sentence cell still wraps.
+const RANGE_CELL = /^\d+–\d+(%| wks)?$/;
+export const TD = ({ children, style, ...props }) => (
+  <td {...props} style={RANGE_CELL.test(children) ? { whiteSpace: 'nowrap', ...style } : style}>{children}</td>
+);
 
 export default Prose;
