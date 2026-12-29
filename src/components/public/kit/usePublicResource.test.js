@@ -73,6 +73,26 @@ test('a rejected fetch with status 404 sets the error and removes the copy', asy
   expect(readPublicCopy(KEY)).toBeUndefined();
 });
 
+test('a rejected fetch with status 429 sets the error and keeps the copy', async () => {
+  savePublicCopy(KEY, rows);
+
+  const { result } = renderResource(() => Promise.reject(refusal(429)), [], { copy: KEY });
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current).toMatchObject({ error: true, data: null });
+  expect(readPublicCopy(KEY)?.data).toEqual(rows);
+});
+
+test('a rejected fetch with no response (a network failure) sets the error and keeps the copy', async () => {
+  savePublicCopy(KEY, rows);
+
+  const { result } = renderResource(() => Promise.reject(new Error('Network Error')), [], { copy: KEY });
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current).toMatchObject({ error: true, data: null });
+  expect(readPublicCopy(KEY)?.data).toEqual(rows);
+});
+
 test('a change of deps to a key with no copy gives no data in the first render on that key', async () => {
   savePublicCopy(['rankings', 'ALL', 'latest'], rows);
   const { result, rerender, renders } = renderResource(pending, ['ALL'], { copy: ['rankings', 'ALL', 'latest'] });

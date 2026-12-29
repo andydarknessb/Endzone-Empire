@@ -122,14 +122,22 @@ test('paints the public copy while the request is out, with no loading rows', as
   expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument();
 });
 
-test('the answer replaces the copy, and a request refused with status 500 shows the error with no row from the copy', async () => {
+test('the answer replaces the copy\'s rows', async () => {
   savePublicCopy(ALL_KEY, copyBody);
   renderPage();
+
   expect(await screen.findByText('Alpha Runner')).toBeInTheDocument();
   expect(screen.queryByText('Copy Player')).not.toBeInTheDocument();
+});
 
-  publicApiClient.get.mockRejectedValue(Object.assign(new Error('boom'), { response: { status: 500 } }));
-  fireEvent.click(screen.getByRole('button', { name: 'WR' }));
+test('a request refused with status 500 takes the copy off the screen and shows the error', async () => {
+  savePublicCopy(ALL_KEY, copyBody);
+  let refuse;
+  publicApiClient.get.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
+  renderPage();
+  expect(await screen.findByText('Copy Player')).toBeInTheDocument();
+
+  refuse(Object.assign(new Error('boom'), { response: { status: 500 } }));
 
   expect(await screen.findByText("We couldn't load the rankings.")).toBeInTheDocument();
   expect(screen.queryByText('Copy Player')).not.toBeInTheDocument();

@@ -26,6 +26,7 @@ on the device, and that the copy belongs to no viewer:
 - **Everything that clears the device clears public copies too:** a session change,
   another build, a full storage, a claim that finds no viewer copy. That costs a
   visitor one skeleton and keeps one rule for the whole store.
+- **The logout bar from ADR 0074 covers viewer copies only.** A tab that another tab's logout has barred still saves and reads public copies, as the spec requires, because a public response is the same for every visitor.
 - **A read made with the signed-in `apiClient` never gets a public copy.** The
   signed-in read takes ADR 0074's route. `InYourLeaguesBlock` on the public player
   profile is such a read and stays as it is.

@@ -164,6 +164,7 @@ export function removeDeviceCopy(parts) {
 }
 
 // A public copy is the response to a read that sends no credentials, the same for every visitor, so it belongs to no viewer (ADR 0075).
+// A barred tab still saves them: the bar covers viewer copies only.
 const PUBLIC = 'public';
 
 export function savePublicCopy(parts, data) {
