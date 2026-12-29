@@ -43,9 +43,10 @@ const settleQueued = (intent) => {
  * made stale, the Start/sit advice (#2262). A replayed
  * `/correct-week` intent shares the queue and says "Week corrected". A replayed
  * lineup save says what its answer disclosed, with no Undo. A queued save the
- * server refuses on replay calls `onRejected()` so the page can drop the optimistic lineup.
+ * server refuses on replay calls `onRejected()` so the page can drop the optimistic lineup. `onDeviceCopy` (ADR 0074)
+ * holds every save while the Lineup on screen is a device copy: no request is sent and no move is made.
  */
-export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejected }) {
+export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejected, onDeviceCopy }) {
   const notify = useSnackbar();
   const { saveLineup } = useResilientLineupMutation({
     onReplaySuccess: (detail) => {
@@ -73,6 +74,8 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
   // `undoOf` is set only by an Undo's own run: the moves it reverses.
   // `shotVoided` (Undo runs only): the save being undone voided a called shot.
   const submit = async (moves, undoOf, shotVoided) => {
+    // Nothing is saved over a device copy (ADR 0074). An Undo left on screen from before the refresh waits here too.
+    if (onDeviceCopy) return;
     const snapshot = lineup;
     const inverse = moves
       .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.playerId === m.playerId)?.slot }))

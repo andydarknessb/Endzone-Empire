@@ -65,6 +65,16 @@ const replayed = (detail) =>
   });
 const LINEUP_REPLAY = { intent: { endpoint: '/api/team/lineup' }, status: 200, data: { undoable: true, irreversible: [] } };
 
+test('a save while the Lineup on screen is a device copy sends nothing and patches nothing', async () => {
+  const applyMoves = jest.fn();
+  const { result } = renderHook(() => useLineupWrite({ leagueId: 7, lineup: wireLineup(RAW), applyMoves, onDeviceCopy: true }));
+  await act(async () => {
+    await result.current.submit(MOVES);
+  });
+  expect(apiClient.put).not.toHaveBeenCalled();
+  expect(applyMoves).not.toHaveBeenCalled();
+});
+
 test('sends the moves as one write and patches the slots before it resolves', () => {
   apiClient.put.mockReturnValue(new Promise(() => {}));
   const { result, getRaw } = setup();

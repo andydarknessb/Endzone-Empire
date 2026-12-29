@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import configureMockStore from 'redux-mock-store';
 import apiClient from '../../../api/apiClient';
+import { claimDevice, releaseDevice, saveDeviceCopy, startDeviceSession } from '../../../lib/deviceCopy';
+import { deviceCopyOf, invalidate } from '../../../lib/resourceCache';
 import { useLineupLeagues } from './useLineupLeagues';
 
 jest.mock('../../../api/apiClient', () => ({
@@ -32,7 +34,11 @@ const at = (route, userId = 41) => {
   };
 };
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  // The inventory is a shared cache entry now: one test's answer must not be the next test's first commit.
+  invalidate(undefined, { reload: false });
+});
 afterEach(() => {
   jest.clearAllMocks();
   jest.restoreAllMocks();
@@ -108,4 +114,56 @@ test('storage that throws leaves the hook working: nothing is remembered and the
   await answer([{ id: 4, name: 'Four' }]);
   await waitFor(() => expect(result.current.selectedLeagueId).toBe(4));
   expect(result.current.error).toBeNull();
+});
+
+describe('a refresh paints the inventory from the device copy (ADR 0074)', () => {
+  beforeEach(() => {
+    startDeviceSession();
+    claimDevice({ id: 41 });
+  });
+
+  afterEach(() => {
+    releaseDevice();
+  });
+
+  test('the copy is the list, flagged, while the inventory request is out', () => {
+    saveDeviceCopy(['leagues'], [{ id: 4, name: 'Four' }]);
+    deferredInventory();
+    const { result } = renderHook(() => useLineupLeagues(), at('/team'));
+
+    expect(result.current.leagues).toEqual([{ id: 4, name: 'Four' }]);
+    expect(result.current.selectedLeagueId).toBe(4);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.fromDevice).toBe(true);
+  });
+
+  test('the remembered league is rewritten when the response lands, not while the copy paints', async () => {
+    window.localStorage.setItem('endzone_lineup_league:41', '9');
+    saveDeviceCopy(['leagues'], [{ id: 4, name: 'Four' }]);
+    const answer = deferredInventory();
+    const { result } = renderHook(() => useLineupLeagues(), at('/team'));
+    expect(window.localStorage.getItem('endzone_lineup_league:41')).toBe('9');
+
+    await answer([{ id: 5, name: 'Five' }]);
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+    expect(window.localStorage.getItem('endzone_lineup_league:41')).toBe('5');
+  });
+
+  test('a failed inventory read takes the copy off the screen', async () => {
+    saveDeviceCopy(['leagues'], [{ id: 4, name: 'Four' }]);
+    apiClient.get.mockRejectedValueOnce(new Error('down'));
+    const { result } = renderHook(() => useLineupLeagues(), at('/team'));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.leagues).toEqual([]);
+    expect(result.current.fromDevice).toBe(false);
+  });
+
+  test('a first visit leaves the inventory on the device', async () => {
+    const answer = deferredInventory();
+    renderHook(() => useLineupLeagues(), at('/team?leagueId=4'));
+    await answer([{ id: 4, name: 'Four' }]);
+
+    await waitFor(() => expect(deviceCopyOf(['leagues'])?.data).toEqual([{ id: 4, name: 'Four' }]));
+  });
 });
