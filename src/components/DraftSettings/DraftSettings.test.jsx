@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link } from 'react-router-dom';
+import { Link, Route } from 'react-router-dom';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
@@ -9,6 +9,7 @@ import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import DraftSettings from './DraftSettings';
 import NavigationGuard from '../NavigationGuard/NavigationGuard';
 import { findToast } from '../../test-utils/toast';
+import { claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -43,9 +44,9 @@ function mockData(overrides = {}) {
   });
 }
 
-function renderSettings({ withLeaveLink = false } = {}) {
+function renderSettings({ withLeaveLink = false, routes } = {}) {
   return renderWithProviders(<NavigationGuard>{withLeaveLink && <Link to="/league/1">Leave settings</Link>}<SnackbarProvider><DraftSettings /></SnackbarProvider></NavigationGuard>, {
-    path: '/league/:leagueId/draft-settings', route: '/league/1/draft-settings', state: { user: { id: 1, username: 'alice' } },
+    path: '/league/:leagueId/draft-settings', route: '/league/1/draft-settings', state: { user: { id: 1, username: 'alice' } }, routes,
   });
 }
 
@@ -507,4 +508,126 @@ test('a start refusal carrying a code beside a message shows the message, not th
   const dialog = screen.getByRole('dialog', { name: 'Start draft now?' });
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('Every team must be ready.');
   expect(screen.queryByText('DRAFT_NOT_READY')).not.toBeInTheDocument();
+});
+
+describe('first paint from the device copy (ADR 0074)', () => {
+  // The row the page saved on its last visit: a pending draft, the viewer Team 1 and its commissioner.
+  const copyRow = () => leagueResponse().data;
+  // A viewer who is neither commissioner nor creator: Team 2 on Team 1's league.
+  const outsider = () => ({ data: { ...leagueResponse({ is_commissioner: false }).data, viewerTeamId: 2 } });
+
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+
+  // Only the league row is held; every other read answers at once.
+  function routeLeague(promise) {
+    apiClient.get.mockImplementation((url) => (url === '/api/league/1' ? promise : Promise.resolve({ data: [] })));
+  }
+
+  beforeEach(() => {
+    startDeviceSession();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  afterEach(() => { releaseDevice(); });
+
+  test('paints the device copy of the league row while the request is out', () => {
+    saveDeviceCopy(['league', '1'], copyRow());
+    routeLeague(new Promise(() => {}));
+
+    renderSettings();
+
+    expect(screen.getByRole('heading', { name: 'Draft Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Draft settings sections' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save draft type' })).toBeInTheDocument();
+  });
+
+  test('every save control waits while the row is a copy, and the locked note stays out', async () => {
+    saveDeviceCopy(['league', '1'], copyRow());
+    const row = deferred();
+    routeLeague(row.promise);
+
+    renderSettings();
+    expect(screen.getByRole('button', { name: 'Save draft type' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Schedule' }));
+    expect(screen.getByRole('button', { name: 'Save schedule' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start Draft Now' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Draft order' }));
+    expect(screen.getByRole('button', { name: 'Randomize order' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save order' })).toBeDisabled();
+    expect(screen.queryByText(/Draft setup is locked after the draft starts/)).not.toBeInTheDocument();
+
+    await act(async () => { row.resolve(leagueResponse()); });
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Draft type' }));
+    expect(screen.getByRole('button', { name: 'Save draft type' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Schedule' }));
+    expect(screen.getByRole('button', { name: 'Save schedule' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start Draft Now' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Draft order' }));
+    expect(screen.getByRole('button', { name: 'Randomize order' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save order' })).toBeEnabled();
+  });
+
+  test('a copy that names the viewer as no editor shows a skeleton, not a redirect, until the answer', async () => {
+    saveDeviceCopy(['league', '1'], outsider().data);
+    const row = deferred();
+    routeLeague(row.promise);
+    renderSettings({ routes: <Route path="/league/:leagueId" element={<p>Landed on the league page</p>} /> });
+
+    expect(screen.queryByRole('heading', { name: 'Draft Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Landed on the league page')).not.toBeInTheDocument();
+
+    await act(async () => { row.resolve(leagueResponse({ is_commissioner: true })); });
+
+    expect(await screen.findByRole('heading', { name: 'Draft Settings' })).toBeInTheDocument();
+    expect(screen.queryByText('Landed on the league page')).not.toBeInTheDocument();
+  });
+
+  test('a copy that names the viewer as no editor redirects once the answer says so', async () => {
+    saveDeviceCopy(['league', '1'], outsider().data);
+    const row = deferred();
+    routeLeague(row.promise);
+    renderSettings({ routes: <Route path="/league/:leagueId" element={<p>Landed on the league page</p>} /> });
+
+    await act(async () => { row.resolve(outsider()); });
+
+    expect(await screen.findByText('Landed on the league page')).toBeInTheDocument();
+  });
+
+  test('an answer that differs shows in the panel without a remount, and the device copy holds it', async () => {
+    saveDeviceCopy(['league', '1'], copyRow());
+    const row = deferred();
+    routeLeague(row.promise);
+    renderSettings();
+    const snake = screen.getByRole('radio', { name: /Snake draft/ });
+    expect(snake).toBeChecked();
+
+    await act(async () => { row.resolve(leagueResponse({ draft_type: 'autopick' })); });
+
+    expect(screen.getByRole('radio', { name: /Autopick/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Snake draft/ })).toBe(snake);
+    await waitFor(() => expect(readDeviceCopy(['league', '1']).data.league.draft_type).toBe('autopick'));
+  });
+
+  test('a 500 while the copy is on screen shows the load error alone, and the copy stays on the device', async () => {
+    saveDeviceCopy(['league', '1'], copyRow());
+    const row = deferred();
+    routeLeague(row.promise);
+    renderSettings();
+    expect(screen.getByRole('heading', { name: 'Draft Settings' })).toBeInTheDocument();
+
+    await act(async () => { row.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(await screen.findByText('We could not load league settings.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry league settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Draft Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['league', '1'])).toBeDefined();
+  });
 });
