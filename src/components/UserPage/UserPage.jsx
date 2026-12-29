@@ -217,10 +217,14 @@ function UserPage() {
     data: leaguesData, loading: loadingLeagues, error: leaguesFailure, fetchedAt, refetch: refetchLeagues,
   } = useResource(['leagues', 'status'], requestLeagues, { persist: true });
   const myLeagues = leaguesData ?? NO_LEAGUES;
-  // Whether the read in flight was asked for by the manager (retry, create, join) rather than a background tick: only
-  // that read's failure shows beside the list, and a failed tick leaves the page as it was.
-  const [askedRead, setAskedRead] = useState(false);
-  const leaguesError = leaguesData == null || askedRead ? leaguesFailure : null;
+  // Whether the read in flight was asked for by the manager (the mount, retry, create, join) rather than a background
+  // tick: only that read's failure shows beside a list, and a failed tick leaves the page as it was.
+  const [askedRead, setAskedRead] = useState(true);
+  // The failure on screen. The hook clears its error when a read starts, so the page keeps the one it shows until a read
+  // succeeds: a background tick neither clears it nor replaces it.
+  const [leaguesError, setLeaguesError] = useState(null);
+  if (leaguesFailure && (askedRead || leaguesData == null) && leaguesFailure !== leaguesError) setLeaguesError(leaguesFailure);
+  if (leaguesError && !loadingLeagues && !leaguesFailure && leaguesData != null) setLeaguesError(null);
   // Bumped on every silent leagues refresh so ActionQueue reloads with the leagues.
   const [refreshKey, setRefreshKey] = useState(0);
   // The latest scheduled lock that has fired, remembered because the status stops naming a lock once it passes.

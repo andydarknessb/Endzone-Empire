@@ -4,7 +4,8 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import UserPage from './UserPage';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
-import { invalidate } from '../../lib/resourceCache';
+import userEvent from '@testing-library/user-event';
+import { invalidate, setResource } from '../../lib/resourceCache';
 import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 
 // Home's first paint from the device copy (ADR 0074, spec #3633, ticket #3656): each read paints the copy it saved
@@ -206,4 +207,76 @@ test('a first visit leaves a copy of the leagues, the plays and the news on the 
   await waitFor(() => expect(readDeviceCopy(['leagues', 'status'])).toBeDefined());
   await waitFor(() => expect(readDeviceCopy(['action-items', ZONE])).toBeDefined());
   await waitFor(() => expect(readDeviceCopy(['notifications'])).toBeDefined());
+});
+
+test('a retry after a failed read over a device copy shows the plays skeleton, not the empty huddle', async () => {
+  saveDeviceCopy(['action-items', ZONE], actionBody());
+  const mountRead = deferred();
+  let itemCalls = 0;
+  apiClient.get.mockImplementation((url) => {
+    if (url === '/api/league') return Promise.resolve({ data: [league()] });
+    if (url.startsWith('/api/user/action-items')) {
+      itemCalls += 1;
+      return itemCalls === 1 ? mountRead.promise : NEVER;
+    }
+    return NEVER;
+  });
+  renderPage();
+
+  await act(async () => { mountRead.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+  await userEvent.click(await screen.findByRole('button', { name: 'Try checking your plays again' }));
+
+  expect(itemCalls).toBe(2);
+  expect(screen.getByTestId('action-queue-skeleton')).toBeInTheDocument();
+  expect(screen.queryByText('All plays called')).not.toBeInTheDocument();
+});
+
+test('a copy shows its age in the plays stamp from the first commit', () => {
+  saveDeviceCopy(['action-items', ZONE], actionBody());
+  answer();
+
+  renderPage();
+
+  expect(screen.getByText(/updated just now/)).toBeInTheDocument();
+});
+
+test('a failed mount read over a list already in the store shows the error beside the list', async () => {
+  setResource(['leagues', 'status'], [league({ name: 'Cached League' })]);
+  apiClient.get.mockImplementation((url) => (
+    url === '/api/league' ? Promise.reject({ response: { status: 500, data: { error: 'boom' } } }) : NEVER
+  ));
+
+  renderPage();
+
+  expect(await screen.findByText("Couldn't load your leagues")).toBeInTheDocument();
+  expect(screen.getByText('Cached League')).toBeInTheDocument();
+});
+
+describe('a background tick over an error on screen', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  test('keeps the error and the list while the tick is out and after it fails', async () => {
+    setResource(['leagues', 'status'], [liveLeague({ name: 'Cached Live' })]);
+    const tick = deferred();
+    let leagueCalls = 0;
+    apiClient.get.mockImplementation((url) => {
+      if (url !== '/api/league') return NEVER;
+      leagueCalls += 1;
+      return leagueCalls === 1
+        ? Promise.reject({ response: { status: 500, data: { error: 'boom' } } })
+        : tick.promise;
+    });
+    renderPage();
+    expect(await screen.findByText("Couldn't load your leagues")).toBeInTheDocument();
+
+    await act(async () => { jest.advanceTimersByTime(60 * 1000); });
+    expect(leagueCalls).toBe(2);
+    expect(screen.getByText("Couldn't load your leagues")).toBeInTheDocument();
+    expect(screen.getByText('Cached Live')).toBeInTheDocument();
+
+    await act(async () => { tick.reject({ response: { status: 500, data: { error: 'boom' } } }); });
+    expect(screen.getByText("Couldn't load your leagues")).toBeInTheDocument();
+    expect(screen.getByText('Cached Live')).toBeInTheDocument();
+  });
 });
