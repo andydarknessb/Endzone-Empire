@@ -482,4 +482,66 @@ describe('device copy of the preferences (ADR 0074)', () => {
     await screen.findByLabelText('Lineup reminders');
     await waitFor(() => expect(copyOf()).toEqual(defaultPrefs));
   });
+
+  test('two overlapping saves: a failed one rolls back only its own switch, and the other still waits for its answer', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+    let rejectWaiver;
+    let resolveLineup;
+    apiClient.put
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectWaiver = reject; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveLineup = resolve; }));
+    renderWithProviders(<NotificationPrefs />);
+    const waiver = await screen.findByLabelText('Waiver results');
+    const lineup = screen.getByLabelText('Lineup reminders');
+
+    await userEvent.click(waiver);
+    await userEvent.click(lineup);
+
+    expect(waiver).toBeChecked();
+    expect(lineup).not.toBeChecked();
+    expect(waiver).toBeDisabled();
+    expect(lineup).toBeDisabled();
+    // An unanswered flip never reaches the device copy.
+    expect(copyOf()).toEqual(defaultPrefs);
+
+    await act(async () => { rejectWaiver({ response: { data: { error: 'save failed' } } }); });
+
+    expect(await screen.findByText('save failed')).toBeInTheDocument();
+    expect(waiver).not.toBeChecked();
+    expect(waiver).not.toBeDisabled();
+    expect(lineup).not.toBeChecked();
+    expect(lineup).toBeDisabled();
+
+    await act(async () => { resolveLineup({ data: { ...defaultPrefs, lineupReminder: false } }); });
+
+    expect(lineup).not.toBeChecked();
+    expect(lineup).not.toBeDisabled();
+    expect(copyOf()).toEqual({ ...defaultPrefs, lineupReminder: false });
+  });
+
+  test('an unanswered flip after a failed read does not write the device copy', async () => {
+    saveDeviceCopy(['notification-prefs'], defaultPrefs);
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+    apiClient.put.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+    await screen.findByText('boom');
+    await userEvent.click(screen.getByLabelText('Waiver results'));
+
+    expect(screen.getByLabelText('Waiver results')).toBeChecked();
+    expect(copyOf()).toEqual(defaultPrefs);
+  });
+
+  test('a revisit whose reload fails shows the error alone, with no switch from the last visit', async () => {
+    apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, lineupReminder: true } });
+    const view = renderWithProviders(<NotificationPrefs />);
+    await screen.findByLabelText('Lineup reminders');
+    view.unmount();
+
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    screen.getAllByRole('checkbox').forEach((sw) => expect(sw).not.toBeChecked());
+  });
 });

@@ -56,10 +56,14 @@ const PREFS_KEY = ['notification-prefs'];
 function NotificationPrefs() {
   // persist: the switches paint last visit's copy while the read is out (ADR 0074). They wait while it is shown.
   const { data, loading, error: readError, fromDevice } = useResource(PREFS_KEY, '/api/notifications/prefs', { persist: true });
-  const prefs = data || {};
+  // A failed read shows its error alone: the last answer's switches are not painted under it.
+  const base = (readError ? null : data) || {};
+  // Flips not yet answered. They stay off the store and the device copy until the server confirms them.
+  const [pending, setPending] = useState({});
+  const prefs = { ...base, ...pending };
   const [saveError, setSaveError] = useState(null);
-  const error = readError || saveError;
-  const [savingKey, setSavingKey] = useState(null);
+  const error = saveError || readError;
+  const [savingKeys, setSavingKeys] = useState(() => new Set());
 
   const showInstallHint = needsHomeScreenInstall();
   // The hint replaces the switch, so the two never render together.
@@ -134,23 +138,22 @@ function NotificationPrefs() {
     }
   };
 
-  // setResource, not patchResource: after a failed read there is no store entry for patchResource to move.
+  // Only the answer is written through. A failed save drops its own key from `pending`, so the switch shows the
+  // current answer for that key and no other switch moves.
   const handleToggle = async (key) => {
     if (fromDevice) return; // a disabled switch sends nothing, even from a synthetic click
-    const before = prefs;
-    const previous = Boolean(before[key]);
-    const next = !previous;
+    const next = !prefs[key];
     setSaveError(null);
-    setResource(PREFS_KEY, { ...before, [key]: next }, { persist: true });
-    setSavingKey(key);
+    setPending((p) => ({ ...p, [key]: next }));
+    setSavingKeys((s) => new Set(s).add(key));
     try {
       const res = await apiClient.put('/api/notifications/prefs', { prefs: { [key]: next } });
-      setResource(PREFS_KEY, res.data || { ...before, [key]: next }, { persist: true });
+      setResource(PREFS_KEY, res.data || { ...base, [key]: next }, { persist: true });
     } catch (err) {
-      setResource(PREFS_KEY, { ...before, [key]: previous }, { persist: true });
       setSaveError(readHttpFailure(err).message || err.message);
     } finally {
-      setSavingKey(null);
+      setPending((p) => { const rest = { ...p }; delete rest[key]; return rest; });
+      setSavingKeys((s) => { const rest = new Set(s); rest.delete(key); return rest; });
     }
   };
 
@@ -227,7 +230,7 @@ function NotificationPrefs() {
                     <Switch
                       checked={Boolean(prefs[field.key])}
                       onChange={() => handleToggle(field.key)}
-                      disabled={savingKey === field.key || fromDevice}
+                      disabled={savingKeys.has(field.key) || fromDevice}
                       inputProps={helperId ? { 'aria-describedby': helperId } : undefined}
                     />
                   }
