@@ -1740,6 +1740,96 @@ test('the answer that replaces a copy in a playoff week starts no knock and no f
   expect(document.querySelector('.po-ground .po-fw')).toBe(before);
 });
 
+// A return in the same tab paints the list the last visit left in the store; its first answer is a baseline (#3693).
+test('a return in the same tab: the stored list paints, and its first answer starts no knock and no fireworks', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  const view = renderPage();
+  await screen.findByTestId('playoff-round-sign');
+  view.unmount();
+
+  mockApi({ league: FINAL_LEAGUE, viewerTeamId: 10 });
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+  renderPage();
+
+  expect(await screen.findByTestId('playoff-round-sign')).toHaveTextContent('Final');
+  expect(screen.getByTestId('matchup-hero')).toHaveTextContent('30.0');
+  const before = document.querySelector('.po-ground .po-fw');
+
+  await act(async () => {
+    answer.resolve({ data: [viewerRow({ week: 16, is_playoff: true, home_score: '44.5' }), otherRow({ week: 16, is_playoff: true })] });
+  });
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('44.5'));
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-b');
+  expect(document.querySelector('.po-ground .po-fw')).toBe(before);
+
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 50, awayScore: 31, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+  expect(document.querySelector('.po-ground .po-fw')).not.toBe(before);
+});
+
+// A return whose list read fails keeps the stored list under the error; the retry's answer is a baseline, not a rise (#3693).
+test('a return whose list read fails: the stored list stays under the error, and the retry\'s answer starts no knock', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  const view = renderPage();
+  await screen.findByTestId('playoff-round-sign');
+  view.unmount();
+
+  mockApi({ league: FINAL_LEAGUE, viewerTeamId: 10 });
+  answerMatchupsWith(Promise.reject({ response: { status: 500, data: { error: 'matchups unavailable' } } }));
+  renderPage();
+
+  expect(await screen.findByTestId('game-center-error')).toHaveTextContent('matchups unavailable');
+  expect(screen.getByTestId('matchup-hero')).toHaveTextContent('30.0');
+
+  answerMatchupsWith(Promise.resolve({ data: [viewerRow({ week: 16, is_playoff: true, home_score: '44.5' }), otherRow({ week: 16, is_playoff: true })] }));
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('44.5'));
+  expect(screen.queryByTestId('game-center-error')).not.toBeInTheDocument();
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-b');
+});
+
+// A reconnect re-reads the list with the rows on screen up: the knock already playing stays, and the answer after it is a rise (#3693).
+test('a reconnect keeps the knock already playing, and the answer after it is a rise', async () => {
+  window.localStorage.clear();
+  mockApi({
+    league: FINAL_LEAGUE,
+    matchups: [viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })],
+    viewerTeamId: 10,
+  });
+  renderPage();
+  await screen.findByTestId('playoff-round-sign');
+  emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 36, awayScore: 20, status: 'live' }], plays: [] });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+  act(() => { socket.reconnect(); });
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-a');
+
+  await act(async () => {
+    answer.resolve({ data: [viewerRow({ week: 16, is_playoff: true, home_score: '44.5' }), otherRow({ week: 16, is_playoff: true })] });
+  });
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('44.5'));
+  expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-b');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+});
+
 test('a viewer in a consolation game sees the look and no knock', async () => {
   window.localStorage.clear();
   mockApi({
