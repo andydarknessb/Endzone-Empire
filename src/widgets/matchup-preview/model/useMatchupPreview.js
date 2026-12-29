@@ -125,21 +125,21 @@ import {
 // BEFORE reading `detail.status`), so the "idles at 'loading'" notes throughout
 // this hook refer to that shared contract. See src/shared/lib/useEndpoint.js.
 
-export function useMatchupPreview(leagueId) {
-  const { teams, viewerTeamId, league } = useLeague(leagueId);
+export function useMatchupPreview(leagueId, { persist } = {}) {
+  const { teams, viewerTeamId, league } = useLeague(leagueId, { persist });
   const week = league?.current_week ?? null;
 
   // Read 1 (the spine): the week's matchups. Null until we know the league and
   // the current week, so a league with no current week never fires it.
   // It is the entity's shared cached read (#1872): the Lineup page and the
   // team-summary-strip read the same URL too.
-  const list = useWeekMatchups(leagueId, week);
+  const list = useWeekMatchups(leagueId, week, { persist });
   const hasListRead = leagueId != null && week != null;
 
   // Last week's postgame Narrative for the pre-kickoff panel: the same cached read, one week back
   // (never fired in week 1), shown only once that Matchup is final and has a postgame. The ?week=
   // read spans seasons, so a row from before a rollover is not last week's.
-  const prev = useWeekMatchups(leagueId, week != null ? week - 1 : null, { enabled: week > 1 });
+  const prev = useWeekMatchups(leagueId, week != null ? week - 1 : null, { enabled: week > 1, persist });
   const prevMatchup = week > 1 ? viewerMatchupOf(prev.matchups, viewerTeamId) : null;
   const lastWeek = prevMatchup?.final && prevMatchup.postgame
     && Number(prevMatchup.season) === Number(league?.current_season)
@@ -248,9 +248,11 @@ export function useMatchupPreview(leagueId) {
   // Card status: the list is the spine. No list read means there is nothing to
   // fetch (no current week), which is an empty card, NOT a loading one, so this
   // case is handled before the read's state is consulted.
+  // A persisted read paints its device copy while its request is out (ADR 0074): the spine's skeleton is for a load with no data.
+  const listWaiting = list.loading && !(persist && list.hasData);
   let status;
   if (!hasListRead) status = 'empty';
-  else if (list.loading) status = 'loading';
+  else if (listWaiting) status = 'loading';
   else if (list.error) status = 'error';
   else if (!myMatchup) status = 'empty';
   else status = 'ready';

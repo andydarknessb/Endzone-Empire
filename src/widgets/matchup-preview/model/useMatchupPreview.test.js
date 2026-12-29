@@ -123,3 +123,40 @@ describe('useMatchupPreview isFinal', () => {
     expect(setup(3, { 3: [scored('played', false)] }).game.isFinal).toBe(false);
   });
 });
+
+describe('useMatchupPreview persist (ADR 0074)', () => {
+  const loadingWithRows = () => {
+    useLeague.mockReturnValue({ teams: [], viewerTeamId: 3, league: { current_season: 2026, current_week: 3 } });
+    useWeekMatchups.mockImplementation(() => ({
+      matchups: [row(3)], loading: true, error: null, refetch: jest.fn(), hasData: true,
+    }));
+  };
+
+  test('passes persist to the league row and to both week reads', () => {
+    loadingWithRows();
+    renderHook(() => useMatchupPreview(1, { persist: true }));
+    expect(useLeague).toHaveBeenCalledWith(1, { persist: true });
+    expect(useWeekMatchups.mock.calls.length).toBeGreaterThan(0);
+    expect(useWeekMatchups.mock.calls.every(([, , opts]) => opts?.persist === true)).toBe(true);
+  });
+
+  test('a mount without persist passes none, so it keeps no copy', () => {
+    loadingWithRows();
+    renderHook(() => useMatchupPreview(7));
+    expect(useLeague.mock.calls[0][1]?.persist).toBeUndefined();
+    expect(useWeekMatchups.mock.calls.every(([, , opts]) => opts?.persist === undefined)).toBe(true);
+  });
+
+  test('a persisted read with rows on screen is ready while its request is out', () => {
+    loadingWithRows();
+    const model = renderHook(() => useMatchupPreview(1, { persist: true })).result.current;
+    expect(model.status).toBe('ready');
+    expect(model.viewer).toMatchObject({ name: expect.any(String) });
+  });
+
+  test('without persist the same rows read as loading while the request is out, as before', () => {
+    loadingWithRows();
+    const model = renderHook(() => useMatchupPreview(1)).result.current;
+    expect(model.status).toBe('loading');
+  });
+});

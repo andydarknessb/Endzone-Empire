@@ -55,7 +55,7 @@ const headCellSx = (align = 'left', extra = null) => ({
  * Team stay in view at that width while PF, PA and STRK scroll inside the table box.
  *
  * The standings read is the frame's spine: while it is in flight the frame holds its layout with
- * skeleton rows, and if it fails the widget is one danger panel with a way to retry, so a failed
+ * skeleton rows (a `persist` table paints its device copy there instead, ADR 0074), and if it fails the widget is one danger panel with a way to retry, so a failed
  * table never touches the rest of the page. The header (title and team count) renders while loading
  * and when ready, since the count is read from the league membership, not the standings read.
  *
@@ -67,10 +67,10 @@ const headCellSx = (align = 'left', extra = null) => ({
  * The viewer's row (rank, record, points for) is reported up through `onViewerRow`, the way Recent activity
  * reports its short feed, so the page can hand it on without a second standings read (the Trophy room's line).
  */
-export default function StandingsTable({ leagueId, onViewerRow }) {
+export default function StandingsTable({ leagueId, onViewerRow, persist }) {
   const {
     status, rows, preseason, teamCount, cutIndex, refetch,
-  } = useStandingsTable(leagueId);
+  } = useStandingsTable(leagueId, { persist });
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   // The viewer's row goes up to the page as primitives, so the report fires on a change of value, not of row object.

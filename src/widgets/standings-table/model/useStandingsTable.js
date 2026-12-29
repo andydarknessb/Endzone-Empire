@@ -66,8 +66,8 @@ export const winPctLabel = (value) => {
   return fixed.startsWith('0.') ? fixed.slice(1) : fixed;
 };
 
-export function useStandingsTable(leagueId) {
-  const { league, teams, viewerTeamId } = useLeague(leagueId);
+export function useStandingsTable(leagueId, { persist } = {}) {
+  const { league, teams, viewerTeamId } = useLeague(leagueId, { persist });
   // The week is the entity's caller's to supply (#942 ruling R4: no League
   // entity slice), and the card's three spine states come back on `status`,
   // the same mapping my-team-summary reads.
@@ -76,6 +76,7 @@ export function useStandingsTable(leagueId) {
   } = useLeagueStandings(
     leagueId,
     league?.current_week,
+    { persist },
   );
 
   const teamList = Array.isArray(teams) ? teams : [];
