@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../api/apiClient';
 import { invalidate, read, setResource } from '../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../lib/deviceCopy';
 import { clearNotificationsCache, markAllNotificationsRead, useNotifications } from './useNotifications';
 
 jest.mock('../api/apiClient', () => ({
@@ -140,6 +141,34 @@ describe('markAllNotificationsRead with no entry data in the store', () => {
     // And the older response cannot undo it.
     await act(async () => { landStalePoll(unreadList); });
     expect(result.current.unread).toBe(0);
+  });
+});
+
+// The bell mounts with no options and keeps no device copy (ADR 0074): it neither paints one nor saves one.
+describe('useNotifications with no options on a device that holds a copy', () => {
+  beforeEach(() => {
+    startDeviceSession();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  test('shows none of the copy while its request is pending', () => {
+    saveDeviceCopy(['notifications'], { notifications: [note(1)], unread: 1 });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useNotifications());
+
+    expect(result.current.loaded).toBe(false);
+    expect(result.current.notifications).toEqual([]);
+  });
+
+  test('saves no copy of the answer', async () => {
+    apiClient.get.mockResolvedValue({ data: { notifications: [note(1)], unread: 1 } });
+
+    const { result } = renderHook(() => useNotifications());
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(readDeviceCopy(['notifications'])).toBeUndefined();
   });
 });
 

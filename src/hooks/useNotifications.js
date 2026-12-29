@@ -46,10 +46,11 @@ export async function markAllNotificationsRead() {
  * Shared GET /api/notifications, with the list and unread count defaulted.
  * `loaded` is true once any response is held, so a card can tell "no list yet"
  * from "an empty list" (the defaulted `[]` cannot) and keep a good list on
- * screen through a poll.
+ * screen through a poll. `persist` keeps the list on the device for Home's first
+ * paint (ADR 0074); the bell calls with nothing and keeps none.
  */
-export function useNotifications() {
-  const { data, loading, error, refetch } = useResource(KEY, NOTIFICATIONS_URL);
+export function useNotifications({ persist } = {}) {
+  const { data, loading, error, refetch } = useResource(KEY, NOTIFICATIONS_URL, { persist });
   return {
     notifications: data?.notifications || [],
     unread: data?.unread || 0,
