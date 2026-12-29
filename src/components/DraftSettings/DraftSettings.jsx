@@ -51,7 +51,8 @@ export default function DraftSettings() {
   const notify = useSnackbar();
   // teams is the other half of the /api/league/:id payload, so it arrives with
   // the league row rather than from a second request of the same endpoint.
-  const { league, teams, viewerTeamId, loading, error, refetch, updateLeague } = useLeague(leagueId);
+  // persist: the row paints from the device on a refresh (ADR 0074); fromDevice holds the writes below until the answer lands.
+  const { league, teams, viewerTeamId, loading, error, refetch, updateLeague, fromDevice } = useLeague(leagueId, { persist: true });
   const [keepers, setKeepers] = useState([]);
   const [keeperCandidates, setKeeperCandidates] = useState([]);
   const [keeperDataRequested, setKeeperDataRequested] = useState(false);
@@ -206,15 +207,22 @@ export default function DraftSettings() {
     } finally { setSaving(false); }
   };
 
-  if (loading && !league) return <PageRoot><Skel width="100%" height={50} /><Box sx={{ mt: 2 }}><Skel width="100%" height={420} /></Box></PageRoot>;
+  const skeleton = <PageRoot><Skel width="100%" height={50} /><Box sx={{ mt: 2 }}><Skel width="100%" height={420} /></Box></PageRoot>;
+  if (loading && !league) return skeleton;
   if (error && !league) return <PageRoot><LoadError title="We could not load league settings." retry="Retry league settings" onRetry={refetch} /></PageRoot>;
   if (!league) return null;
   // The same route guard as before, asked through the viewer-relative contract
   // (#113): the league names its creator's Team and the response root names
-  // the reader's own, so no account id passes through the client.
-  if (user?.id && !league.is_commissioner && !isLeagueCreator(league, viewerTeamId)) return <Navigate to={`/league/${leagueId}`} replace />;
+  // the reader's own, so no account id passes through the client. A device copy
+  // may predate a promotion, so it never sends the viewer away: the page waits for the answer (ADR 0074).
+  if (user?.id && !league.is_commissioner && !isLeagueCreator(league, viewerTeamId)) {
+    if (fromDevice) return skeleton;
+    return <Navigate to={`/league/${leagueId}`} replace />;
+  }
   const frozen = league.draft_status !== 'pending';
-  const common = { league, frozen, onSave: saveLeague, saving, onDirtyChange: setPanelDirty };
+  // A write waits for the answer while the league row is a device copy: every panel's save control and the keeper saves read this flag.
+  const writesHeld = saving || fromDevice;
+  const common = { league, frozen, onSave: saveLeague, saving: writesHeld, onDirtyChange: setPanelDirty };
   // No teams guard below: teams ride on the league payload, so wherever league
   // is truthy the membership is already there, and a league that failed to
   // load is handled page-level above by 'Retry league settings'.
@@ -225,7 +233,7 @@ export default function DraftSettings() {
   else if (tab === 'order') content = <DraftOrderPanel {...common} teams={teams} onSetOrder={setOrder} onRandomize={randomize} />;
   else if (tab === 'auction') content = league.draft_type === 'auction' ? <AuctionPanel {...common} teams={teams} /> : <Note>Select Salary-cap auction under Draft type to edit auction settings.</Note>;
   else if (tab === 'limits') content = <PositionLimitsPanel {...common} />;
-  else if (tab === 'keepers') content = !keeperDataRequested || keeperDataLoading ? <Skel width="100%" height={260} /> : keeperDataError ? <LoadError title="We could not load keeper data." retry="Retry keeper data" onRetry={loadKeeperData} /> :<KeeperPanel league={league} teams={teams} keepers={keepers} keeperCandidates={keeperCandidates} frozen={frozen} saving={saving} onSaveLeague={saveKeeperSettings} onSaveKeepers={saveKeepers} onSettingsDirtyChange={setKeeperSettingsDirty} onAssignmentsDirtyChange={setKeeperAssignmentsDirty} />;
+  else if (tab === 'keepers') content = !keeperDataRequested || keeperDataLoading ? <Skel width="100%" height={260} /> : keeperDataError ? <LoadError title="We could not load keeper data." retry="Retry keeper data" onRetry={loadKeeperData} /> :<KeeperPanel league={league} teams={teams} keepers={keepers} keeperCandidates={keeperCandidates} frozen={frozen} saving={writesHeld} onSaveLeague={saveKeeperSettings} onSaveKeepers={saveKeepers} onSettingsDirtyChange={setKeeperSettingsDirty} onAssignmentsDirtyChange={setKeeperAssignmentsDirty} />;
   else content = <ReadinessPanel teams={teams} draftType={league.draft_type} />;
   const refreshError = error && (
     <Box sx={{ mb: 2 }}><LoadError title="We could not refresh league settings." retry="Retry league settings" onRetry={refetch} /></Box>

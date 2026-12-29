@@ -40,6 +40,8 @@ export default function GameCard({
   cursorId,
   scrollMarginTop = 80,
   loading = false,
+  // A device copy's picks wait for the answer (ADR 0074): the team buttons and the confidence menu are disabled.
+  fromDevice = false,
   onPickWinner,
   onSetConfidence,
   onUndo,
@@ -107,7 +109,7 @@ export default function GameCard({
       state: attempt ? status : view.myPick === team ? status : null,
       won,
       lost,
-      disabled: view.lock,
+      disabled: view.lock || fromDevice,
       score: isLive || isFinal ? score : null,
       possession: isLive && view.situation?.possession === team,
       onSelect: (picked) => onPickWinner?.(view.gameKey, picked),
@@ -150,7 +152,7 @@ export default function GameCard({
           usedBy={usedBy}
           swappable={view.confidence != null}
           canClear={false}
-          disabled={view.lock || needsTeam}
+          disabled={view.lock || needsTeam || fromDevice}
           bad={status === 'refused' && !view.lock}
           aria-label={`Confidence for ${matchup}`}
           aria-describedby={needsTeam ? hintId : undefined}

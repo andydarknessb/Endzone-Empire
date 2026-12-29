@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import AppThemeProvider from '../../../theme/AppThemeProvider';
 import publicApiClient from '../../../api/publicApiClient';
+import { savePublicCopy } from '../../../lib/deviceCopy';
 import WaiverWirePage from './WaiverWirePage';
 import { currentReport } from '../../../content/articles';
 
@@ -33,6 +34,7 @@ const PAYLOAD = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: false,
     media: query,
@@ -190,4 +192,37 @@ test('the two Darkness Report cards link the newest report of each series', asyn
   for (const series of ['waiver-wire', 'start-sit']) {
     expect(hrefs).toContain(`/strategy/${currentReport(series).slug}`);
   }
+});
+
+const COPY_TARGET = { ...TARGET, playerId: 31, name: 'Copy Target' };
+
+test('paints the public copy while the request is out, with no loading rows', () => {
+  savePublicCopy(['waiver-targets'], { week: 4, source: 'editorial', ownershipAsOf: null, targets: [COPY_TARGET] });
+  publicApiClient.get.mockReturnValue(new Promise(() => {}));
+  renderPage();
+
+  expect(screen.getByRole('heading', { name: 'Week 4 Waiver Targets' })).toBeInTheDocument();
+  expect(screen.getByText('Copy Target')).toBeInTheDocument();
+  expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument();
+});
+
+test('the answer replaces the copy\'s targets', async () => {
+  savePublicCopy(['waiver-targets'], { week: 4, source: 'editorial', ownershipAsOf: null, targets: [COPY_TARGET] });
+  renderPage();
+
+  expect(await screen.findByText('Braelon Allen')).toBeInTheDocument();
+  expect(screen.queryByText('Copy Target')).not.toBeInTheDocument();
+});
+
+test('a request refused with status 500 takes the copy off the screen and shows the error', async () => {
+  savePublicCopy(['waiver-targets'], { week: 4, source: 'editorial', ownershipAsOf: null, targets: [COPY_TARGET] });
+  let refuse;
+  publicApiClient.get.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
+  renderPage();
+  expect(await screen.findByText('Copy Target')).toBeInTheDocument();
+
+  refuse(Object.assign(new Error('boom'), { response: { status: 500 } }));
+
+  expect(await screen.findByText("We couldn't load this week's waiver targets.")).toBeInTheDocument();
+  expect(screen.queryByText('Copy Target')).not.toBeInTheDocument();
 });
