@@ -34,7 +34,7 @@ export function clearLeagueCache(leagueId) {
 export function useLeague(leagueId, { persist } = {}) {
   const key = leagueId != null ? keyFor(leagueId) : null;
   // persist: the caller's page paints this row from the device on a refresh (ADR 0074). A caller that does not pass it is unchanged.
-  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist });
+  const { data, loading, error, refetch, fromDevice } = useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist });
 
   // The row this mount is showing, for the write-through below to merge into.
   // A ref rather than a dependency, so updateLeague keeps one identity across
@@ -105,6 +105,8 @@ export function useLeague(leagueId, { persist } = {}) {
     loading,
     error,
     refetch,
+    // True while league and teams are the device copy (ADR 0074): a control that writes on them stays disabled until this is false.
+    fromDevice,
     updateLeague,
     updateTeams,
   };

@@ -12,14 +12,22 @@ import {
   subscribe,
 } from '../lib/resourceCache';
 
+// A function is the caller's own request (ADR 0074); anything else is the url of an apiClient GET.
+const runRequest = (request) => (
+  typeof request === 'function' ? request() : apiClient.get(request).then((res) => res.data)
+);
+
 /**
  * Binds one mount to a cached GET (ADR 0004). `key` is an array such as
- * ['league', 7]; a null key never fetches. Returns { data, loading, error,
- * errorStatus, refetch, fetchedAt }. errorStatus is the HTTP status of a failed
- * request, null when there was no response. `persist` keeps the response as a
- * device copy for the next page load's first paint (ADR 0074). Only a mount
- * that passes `persist` sees a device copy, and only while its request is out:
- * a failure takes it off the screen, and a copy is never taken as fresh.
+ * ['league', 7]; a null key never fetches. `url` is the endpoint, or a function
+ * returning a promise of the response body for a request that needs more than
+ * a url. Returns { data, loading, error, errorStatus, refetch, fetchedAt,
+ * fromDevice }. errorStatus is the HTTP status of a failed request, null when
+ * there was no response. `persist` keeps the response as a device copy for the
+ * next page load's first paint (ADR 0074). Only a mount that passes `persist`
+ * sees a device copy, and only while its request is out: a failure takes it off
+ * the screen, and a copy is never taken as fresh. fromDevice is true while
+ * `data` is that device copy.
  *
  * The store handles what is shared between mounts (one entry per key, one
  * in-flight request, the generation guard). This hook handles what is per
@@ -74,11 +82,11 @@ export function useResource(key, url, { ttl, persist } = {}) {
   // The newest load this mount started, so refetch() can hand back a promise
   // that settles once the data is on screen.
   const promiseRef = useRef(null);
-  // Read at request time rather than closed over, so a url that changes
-  // without the key changing still hits the right endpoint.
-  const urlRef = useRef(url);
-  urlRef.current = url;
-  // Read at request time for the same reason as urlRef: persist is not a key.
+  // Read at request time rather than closed over, so a url or request function
+  // that changes without the key changing still runs the right one.
+  const requestRef = useRef(url);
+  requestRef.current = url;
+  // Read at request time for the same reason as requestRef: persist is not a key.
   const persistRef = useRef(persist);
   persistRef.current = persist;
   // The last fetch time this mount showed, for fetchedAt below; the load's failure path clears it.
@@ -95,13 +103,13 @@ export function useResource(key, url, { ttl, persist } = {}) {
     setErrorStatus(null);
     const shared = loadResource(
       requestKey,
-      () => apiClient.get(urlRef.current).then((res) => res.data),
+      () => runRequest(requestRef.current),
       { persist: persistRef.current }
     );
     const promise = shared
       // data/error and loading settle in the same tick so a consumer sees one
       // render per outcome, not a trailing loading flip.
-      .then((next) => { if (stillCurrent()) { setData(next); setLoading(false); deviceShown.current = false; } })
+      .then((next) => { if (stillCurrent()) { deviceShown.current = false; setData(next); setLoading(false); } })
       .catch((err) => {
         if (stillCurrent()) {
           setError(readHttpFailure(err).message || err?.message || 'Request failed');
@@ -152,8 +160,8 @@ export function useResource(key, url, { ttl, persist } = {}) {
         // A write-through is a completed load that supersedes any pending one:
         // bump the sequence so a response still on the wire cannot land after.
         requestSeq.current += 1;
-        setData(event.data);
         deviceShown.current = false;
+        setData(event.data);
         setError(null);
         setErrorStatus(null);
         setLoading(false);
@@ -190,7 +198,7 @@ export function useResource(key, url, { ttl, persist } = {}) {
   if (live != null) seen.current = { key: serialized, at: live };
   const fetchedAt = seen.current.key === serialized ? seen.current.at : null;
 
-  return { data, loading, error, errorStatus, refetch, fetchedAt };
+  return { data, loading, error, errorStatus, refetch, fetchedAt, fromDevice: deviceShown.current };
 }
 
 export default useResource;

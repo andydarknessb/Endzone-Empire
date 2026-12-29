@@ -11,12 +11,14 @@ const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * decide what is "due today"). Reads through the shared cached GET and
  * returns `{ items, partial, loading, error, fetchedAt, reload }`; `partial` lists item types the
  * server could not check; `fetchedAt` is when the shown response was fetched; `reload` refetches.
+ * `persist` keeps the response on the device for the next page load's first paint (ADR 0074).
  */
-export function useActionItems() {
+export function useActionItems({ persist } = {}) {
   const tz = viewerTimeZone();
   const { data, loading, error, refetch, fetchedAt } = useResource(
     ['action-items', tz],
-    `/api/user/action-items?tz=${encodeURIComponent(tz)}`
+    `/api/user/action-items?tz=${encodeURIComponent(tz)}`,
+    { persist }
   );
   return {
     items: Array.isArray(data?.items) ? data.items : NONE,

@@ -355,7 +355,7 @@ const unstubbed = [
     // through clearLeagueCache (a cache-invalidation export of useLeague.js
     // that never fetches); the useLeague() hook that would drive a real GET is
     // never called in the room. Its one api-client call is `apiClient.get(
-    // urlRef.current)` -- a caller-supplied URL, not a Draft-room endpoint
+    // request)` in runRequest -- a caller-supplied URL, not a Draft-room endpoint
     // literal, so there is no pattern to stub. Declared so the guard reads this
     // library indirection as acknowledged rather than as an unseen endpoint.
     // NB: the issue #474 brief assumed every call in the closure was a literal;

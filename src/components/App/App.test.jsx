@@ -443,8 +443,24 @@ describe('the bracket route paints from the device copy of its league row (ADR 0
     expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
   });
 
+  test.each([
+    ['matchups', '#/league/1/matchups/5'],
+    ['game-center', '#/league/1/game-center'],
+    ['draft-settings', '#/league/1/draft-settings'],
+    ['waivers', '#/league/1/waivers'],
+    ['trades', '#/league/1/trades'],
+  ])('the %s route renders without the Loading league status while its league request is held', (_name, hash) => {
+    renderApp(hash, { user: loggedIn }, leagueHeld);
+    expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
+  });
+
+  test('the draft route, which does not opt in, still waits on the league row with the Loading league status', async () => {
+    renderApp('#/league/1/draft', { user: loggedIn }, leagueHeld);
+    expect(await screen.findByRole('status', { name: 'Loading league' })).toBeInTheDocument();
+  });
+
   test('a route without persist still waits on the league row, copy or not', async () => {
-    renderApp('#/league/1/waivers', { user: loggedIn }, leagueHeld);
+    renderApp('#/league/1/lineup', { user: loggedIn }, leagueHeld);
     expect(await screen.findByRole('status', { name: 'Loading league' })).toBeInTheDocument();
   });
 });
