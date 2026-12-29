@@ -16,10 +16,11 @@ const {
   flushSentry,
   initSentry,
 } = require('./modules/sentry');
-const { handleUnhandledError } = require('./modules/errorHandler');
 
+// Sentry instruments pg as it loads, and errorHandler reaches the pool, so it is required after initSentry (#3719).
 initSentry();
 installConsoleBridge();
+const { handleUnhandledError } = require('./modules/errorHandler');
 
 // ESPN's scoreboard needs no key and is not quota-metered, so the odds seam
 // (vegasOdds.provider.js) is filled unconditionally at boot, unlike the
