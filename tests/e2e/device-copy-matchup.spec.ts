@@ -45,7 +45,7 @@ test('a reload paints the last visit before any API response, then takes the new
   await expect(header).toBeVisible();
   await expect(scores).toHaveText(firstScores);
   await expect(page.getByTestId('matchup-loading')).toHaveCount(0);
-  // The route guard's status region carries the label, so this matches it by role and name (an aria-label is not text).
+  // The route guard's status region carries the label, so this matches it by role and name (a label is not text).
   await expect(page.getByRole('status', { name: 'Loading league' })).toHaveCount(0);
   await expect.poll(() => state.seen.some((s) => s.method === 'POST' && s.pathname === REFRESH)).toBe(true);
 
