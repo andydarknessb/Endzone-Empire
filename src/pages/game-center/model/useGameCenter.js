@@ -42,6 +42,9 @@ import { recordsByTeamId } from '../../../entities/standings';
  *     game strip receives clock, status and real score changes over Supabase
  *     Realtime.
  *
+ * Under ADR 0074 the league row, the Matchup list and the standings paint from the device copy of the last visit
+ * while their requests are out. The rosters and the action items keep their reads and no copy.
+ *
  * The week on screen is the page's own state. Its default is the legacy
  * page's rule, unchanged (src/lib/matchupWeek's computeDefaultWeek: the
  * league's current week when Matchups exist for it, else the latest week with
@@ -184,11 +187,12 @@ function inWeek(week, value) {
 }
 
 export function useGameCenter(leagueId) {
+  // persist: the league row, the list and the standings paint from the device copy of the last visit (ADR 0074).
   const {
     league, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
-  } = useLeague(leagueId);
+  } = useLeague(leagueId, { persist: true });
   const [rosters, setRosters] = useState([]);
-  const [week, setWeek] = useState(null);
+  const [pickedWeek, setWeek] = useState(null);
   const [plays, setPlays] = useState([]);
   const weekInitialized = useRef(false);
 
@@ -206,8 +210,8 @@ export function useGameCenter(leagueId) {
   }, []);
 
   const {
-    matchups, liveGames, loading, error, refetch: refetchMatchups,
-  } = useLeagueMatchups(leagueId, { onScores: handleScores });
+    matchups, liveGames, loading, error, refetch: refetchMatchups, hasData: listOnScreen,
+  } = useLeagueMatchups(leagueId, { onScores: handleScores, persist: true });
   // Retry asks again for whichever read failed: both are cheap, and each one that is fine just refreshes.
   const retry = useCallback(() => {
     refetchMatchups();
@@ -238,6 +242,10 @@ export function useGameCenter(leagueId) {
     [matchups]
   );
 
+  // The week on screen. Until the reads settle it is the default the rows on screen give (a copy's, on a refresh),
+  // so the first paint shows that week and not every week at once; the picked default below replaces it.
+  const week = pickedWeek ?? (matchups.length > 0 ? computeDefaultWeek(league, matchups, weeks) : null);
+
   // The default week, once both the Matchup fetch and the shared league fetch
   // have settled, whichever order they resolve in (the legacy page's rule).
   useEffect(() => {
@@ -252,7 +260,7 @@ export function useGameCenter(leagueId) {
   // Standings, held until the league row (and so its current week) is on
   // hand: useStandings keys its shared cache entry by that week, and a read
   // that started without it would key twice and fetch twice.
-  const standings = useStandings(league ? leagueId : null, league?.current_week);
+  const standings = useStandings(league ? leagueId : null, league?.current_week, { persist: true });
   const standingsRows = useMemo(
     () => (Array.isArray(standings.data?.standings) ? standings.data.standings : []),
     [standings.data]
@@ -366,9 +374,9 @@ export function useGameCenter(leagueId) {
   return {
     league,
     viewerTeamId,
-    // Only a first load without a league row blanks the page: a reload of the
-    // shared league entry keeps the page up with the row it already has.
-    pending: loading || (!league && leagueLoading),
+    // Only a first load blanks the page: no league row yet, or no Matchup list on screen (a copy counts) while it loads.
+    // A reload of either keeps the page up with what it already has.
+    pending: (loading && !listOnScreen) || (!league && leagueLoading),
     error: error || leagueError || null,
     weeks,
     week,

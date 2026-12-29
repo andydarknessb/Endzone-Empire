@@ -8,6 +8,9 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import supabase from '../../api/supabaseClient';
 import { invalidate } from '../../lib/resourceCache';
+import {
+  claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession,
+} from '../../lib/deviceCopy';
 import { computeDefaultWeek } from '../../lib/matchupWeek';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
 import { matchupFromListRow } from '../../entities/matchup';
@@ -166,6 +169,7 @@ beforeEach(() => {
   // Clear every shared resource cache (ADR 0004): the league and the
   // week-keyed standings are module state and outlive a test.
   invalidate(undefined, { reload: false });
+  startDeviceSession();
   mobile = false;
   sockets = [];
   window.__ENDZONE_TEST_SOCKET_FACTORY__ = () => {
@@ -624,6 +628,108 @@ test('a reconnect refetches without blanking the scoreboard with skeletons', asy
   expect(within(within(card(5)).getByTestId('matchup-side-home')).getByTestId('matchup-figure')).toHaveTextContent('21.0');
   const joins = socket.emit.mock.calls.filter(([event]) => event === 'league:join');
   expect(joins).toHaveLength(2);
+});
+
+// --- device copies of the last visit (ADR 0074, #3634) ----------------------
+
+// The copies a last visit left: the league row and the Matchup list (the page's first paint).
+function seedLastVisit(matchups) {
+  claimDevice({ id: 1 });
+  saveDeviceCopy(['league', '1'], { league: { id: 1, name: 'Sunday Ballers', current_week: 1 }, teams: [], viewerTeamId: 10 });
+  saveDeviceCopy(['league-matchups-list', '1'], matchups);
+}
+
+// Answers the Matchup list with `answer` and every other read as mockApi does.
+function answerMatchupsWith(answer) {
+  const base = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url) => (url.endsWith('/matchups') ? answer : base(url)));
+}
+
+test('a refresh paints the last visit while every request is out', async () => {
+  seedLastVisit([viewerRow()]);
+  mockApi({ viewerTeamId: 10 });
+  answerMatchupsWith(new Promise(() => {}));
+
+  renderPage();
+  // The other reads answer in microtasks: wait for the body they fill, so they settle inside the test.
+  await screen.findByRole('heading', { level: 2, name: 'League matchups' });
+
+  expect(screen.getByTestId('game-center-main')).toBeInTheDocument();
+  expect(screen.getByTestId('matchup-hero')).toHaveTextContent('30.0');
+  expect(screen.queryByTestId('game-center-loading')).not.toBeInTheDocument();
+});
+
+test('the answer replaces the copy with no remount and the device copy holds it', async () => {
+  seedLastVisit([viewerRow()]);
+  mockApi({ viewerTeamId: 10 });
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+
+  renderPage();
+  const hero = screen.getByTestId('matchup-hero');
+  await act(async () => { answer.resolve({ data: [viewerRow({ home_score: '31.0' })] }); });
+
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('31.0'));
+  expect(screen.getByTestId('matchup-hero')).toBe(hero);
+  expect(readDeviceCopy(['league-matchups-list', '1']).data[0].home_score).toBe('31.0');
+});
+
+test('the scoring feed has no play from the answer, and a live score after it still lands', async () => {
+  seedLastVisit([viewerRow()]);
+  mockApi({ viewerTeamId: 10 });
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+
+  renderPage();
+  await act(async () => { answer.resolve({ data: [viewerRow({ home_score: '31.0' })] }); });
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('31.0'));
+  expect(feedRows()).toHaveLength(0);
+
+  emitScores({
+    leagueId: 1,
+    week: 1,
+    scored: [{ matchupId: 1, homeScore: 35, awayScore: 20, status: 'live', homeExpectedFinal: 104.6, awayExpectedFinal: 131.3 }],
+    plays: [],
+  });
+
+  expect(screen.getByTestId('matchup-hero')).toHaveTextContent('35.0');
+});
+
+test('a failed list read while the copy is on screen shows the error alone and keeps the copy on the device', async () => {
+  seedLastVisit([viewerRow()]);
+  mockApi({ viewerTeamId: 10 });
+  answerMatchupsWith(Promise.reject({ response: { status: 500, data: { error: 'matchups unavailable' } } }));
+
+  renderPage();
+
+  expect(await screen.findByTestId('game-center-error')).toHaveTextContent('matchups unavailable');
+  expect(screen.queryByTestId('matchup-hero')).not.toBeInTheDocument();
+  expect(readDeviceCopy(['league-matchups-list', '1'])).toBeDefined();
+});
+
+test('a refused list read removes the copy from the device', async () => {
+  seedLastVisit([viewerRow()]);
+  mockApi({ viewerTeamId: 10 });
+  answerMatchupsWith(Promise.reject({ response: { status: 403, data: { error: 'not yours' } } }));
+
+  renderPage();
+
+  expect(await screen.findByTestId('game-center-error')).toHaveTextContent('not yours');
+  expect(readDeviceCopy(['league-matchups-list', '1'])).toBeUndefined();
+});
+
+test('a first visit leaves copies of the league, the Matchup list and the standings', async () => {
+  claimDevice({ id: 1 });
+  mockApi({ matchups: [viewerRow()], viewerTeamId: 10 });
+
+  renderPage();
+  await screen.findByTestId('matchup-hero');
+
+  await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeDefined());
+  expect(readDeviceCopy(['league-matchups-list', '1'])).toBeDefined();
+  await waitFor(() => expect(readDeviceCopy(['standings', '1', '1'])).toBeDefined());
 });
 
 test('a Team rename reaches the hero and the ticker with no request', async () => {
