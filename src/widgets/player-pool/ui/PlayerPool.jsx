@@ -11,6 +11,7 @@ import { useSearchParams } from "react-router-dom";
 import { Box, Drawer, Pagination, useMediaQuery, useTheme } from "@mui/material";
 import apiClient from "../../../api/apiClient";
 import { readHttpFailure } from "../../../lib/httpFailure";
+import { deviceCopyOf, invalidate, load as loadResource } from "../../../lib/resourceCache";
 import { useLeague } from "../../../hooks/useLeague";
 import { wireSortName } from "../../../components/DraftBoard/sortFields";
 import { parseRosterSlots, chipsForRosterSlots } from "../../../shared/lib";
@@ -41,6 +42,10 @@ const AVAILABILITY_FILTERS = [
 
 const SORT_ICON = "M3 2h2v9h2v2H5v1H3zM9 2h2v2h2v2H9zM9 7h4v2H9zM9 12h4v2H9z";
 const BYE_OPTIONS = [{ value: "", label: "Any" }, ...Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: `Wk ${i + 1}` }))];
+
+// A read's body as the list holds it, and as onLoaded reports it.
+const listOf = (body) => ({ players: body.players || [], totalPages: body.totalPages || 1, totalPlayers: body.total ?? 0 });
+const reportOf = (body) => ({ players: body.players || [], context: body.context || null, total: body.total ?? 0, poolTotal: body.poolTotal });
 
 /**
  * The player list: search, position chips, Watching toggle, sort, pager and
@@ -78,6 +83,10 @@ const BYE_OPTIONS = [{ value: "", label: "Any" }, ...Array.from({ length: 18 }, 
  * `availabilityLock`: when set, every read sends that Availability and no
  * Availability control renders; the `availability` URL param is ignored.
  *
+ * `persist` (ADR 0074, off by default): a league's first page (page 1, no search) keeps a device copy of its read, and a
+ * refresh paints that copy until the read settles. Then `onLoaded(payload, { fromDevice })` says which payload it is; without
+ * `persist` the call is `onLoaded(payload)`, as before. Page 2 and searches keep no copy.
+ *
  * ADR 0067 wave 3: the reads, params and callbacks are drawn on `ps-*` tokens by this list.
  */
 const PlayerPool = forwardRef(function PlayerPool(
@@ -100,12 +109,11 @@ const PlayerPool = forwardRef(function PlayerPool(
     stickyHead = false,
     cardsBelow = "md",
     emptyCopy: emptyCopyOverride,
+    persist = false,
   },
   ref,
 ) {
-  const [players, setPlayers] = useState([]);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalPlayers, setTotalPlayers] = useState(0);
+  const [list, setList] = useState({ players: [], totalPages: 1, totalPlayers: 0 });
   // What the reads have told the list (#3056): `settled` once any read has settled since mount, `lastOk`
   // for the latest settled read, `busy` while a read is in flight.
   const [readState, setReadState] = useState({ settled: false, lastOk: false, busy: false });
@@ -138,6 +146,8 @@ const PlayerPool = forwardRef(function PlayerPool(
   // The number of the latest read started. A read that settles after a newer one
   // started sets and reports nothing (#3054).
   const latestRead = useRef(0);
+  // Set once any read has settled: the device copy stands in only before that (ADR 0074).
+  const settledOnce = useRef(false);
   // The list's top: a pager press focuses it after writing `page` (#3057). Only the pager does.
   const topRef = useRef(null);
   // The q values this list wrote and has not yet seen echo back (#3136). An echo must not overwrite
@@ -146,8 +156,11 @@ const PlayerPool = forwardRef(function PlayerPool(
 
   // The selected league's own roster template, through the shared league hook
   // (#1419). No league selected reads as an absent template too.
+  // A persist caller also reads the league's device copy, so the request is not held behind the row on a refresh (ADR 0074).
+  const templateOptions = persist ? [{ persist: true }] : [];
   const { league: templateLeague, loading: templateLeagueLoading } = useLeague(
     selectedLeague || undefined,
+    ...templateOptions,
   );
   // The template has never loaded only while BOTH are true - `loading` alone
   // also flags a stale-while-revalidate reload of an already-loaded row.
@@ -222,7 +235,37 @@ const PlayerPool = forwardRef(function PlayerPool(
     }
   };
 
-  const fetchPlayers = useCallback(async () => {
+  // The request's params. Built once per distinct request, so the device copy's key and the wire agree (ADR 0074).
+  const requestParams = useMemo(() => {
+    const params = {
+      page: pageNumber,
+      sort: LEAGUE_SCOPED_SORT_KEYS.has(sort) ? sort : wireSortName(sort),
+    };
+    // "All" sends no position filter; a flex-type chip sends the union of its
+    // slot's eligible positions to `positions`; any other chip sends `position`.
+    if (positionsParam) params.positions = positionsParam;
+    else if (positionParam) params.position = positionParam;
+    // view=cards (#1309/#1310) requires leagueId.
+    if (selectedLeague) {
+      params.leagueId = Number(selectedLeague);
+      params.view = "cards";
+    }
+    if (availabilityFilter !== "all") params.availability = availabilityFilter;
+    // Always sent: the read names its direction, asc included, so a header press is visible on the wire.
+    params.dir = dir === "desc" ? "desc" : "asc";
+    if (search) params.search = search;
+    if (byeWeek) params.byeWeeks = String(byeWeek);
+    return params;
+  }, [availabilityFilter, byeWeek, dir, pageNumber, positionParam, positionsParam, search, selectedLeague, sort]);
+  // Only the first page of a league's list keeps a copy: page 2 and searches keep none, so a visit cannot fill the device (ADR 0074).
+  const copyParts = useMemo(
+    () => (persist && selectedLeague && pageNumber === 1 && !search ? ["players", selectedLeague, JSON.stringify(requestParams)] : null),
+    [persist, selectedLeague, pageNumber, search, requestParams],
+  );
+  // What the list paints before its first read settles (ADR 0074). Read only for a persist caller.
+  const deviceCopy = useMemo(() => (copyParts ? deviceCopyOf(copyParts) : undefined), [copyParts]);
+
+  const fetchPlayers = useCallback(async (fresh = false) => {
     if (!ready) return;
     // Holds the request while the SELECTED league's roster template has never
     // loaded, so a request under the fallback template can never race the
@@ -230,63 +273,33 @@ const PlayerPool = forwardRef(function PlayerPool(
     if (selectedLeague && templateNeverLoaded) return;
     const read = ++latestRead.current;
     setReadState((state) => ({ ...state, busy: true }));
+    // A persist caller is told which payload it has: the device copy before the first read settles, then each answer (ADR 0074).
+    const report = (payload, fromDevice) => (persist ? onLoadedRef.current?.(payload, { fromDevice }) : onLoadedRef.current?.(payload));
     try {
       onErrorRef.current?.(null);
-      const params = {
-        page: pageNumber,
-        sort: LEAGUE_SCOPED_SORT_KEYS.has(sort) ? sort : wireSortName(sort),
-      };
-      // "All" sends no position filter; a flex-type chip sends the union of its
-      // slot's eligible positions to `positions`; any other chip sends `position`.
-      if (positionsParam) params.positions = positionsParam;
-      else if (positionParam) params.position = positionParam;
-      // view=cards (#1309/#1310) requires leagueId.
-      if (selectedLeague) {
-        params.leagueId = Number(selectedLeague);
-        params.view = "cards";
-      }
-      if (availabilityFilter !== "all") params.availability = availabilityFilter;
-      // Always sent: the read names its direction, asc included, so a header press is visible on the wire.
-      params.dir = dir === "desc" ? "desc" : "asc";
-      if (search) params.search = search;
-      if (byeWeek) params.byeWeeks = String(byeWeek);
-      const response = await apiClient.get("/api/players", { params });
+      if (deviceCopy && !settledOnce.current) report(reportOf(deviceCopy.data), true);
+      const request = () => apiClient.get("/api/players", { params: requestParams }).then((response) => response.data);
+      // A refresh starts a new request even when one for this key is out: the store would otherwise share that one.
+      if (copyParts && fresh) invalidate(copyParts, { reload: false });
+      const body = copyParts ? await loadResource(copyParts, request, { persist: true }) : await request();
       if (read !== latestRead.current) return;
-      const nextPlayers = response.data.players || [];
-      setPlayers(nextPlayers);
-      setTotalPages(response.data.totalPages || 1);
-      setTotalPlayers(response.data.total ?? 0);
+      settledOnce.current = true;
+      setList(listOf(body));
       setSettledSearch(search);
       setReadState({ settled: true, lastOk: true, busy: false });
-      onLoadedRef.current?.({
-        players: nextPlayers,
-        context: response.data.context || null,
-        total: response.data.total ?? 0,
-        poolTotal: response.data.poolTotal,
-      });
+      report(reportOf(body), false);
     } catch (err) {
       if (read !== latestRead.current) return;
+      settledOnce.current = true;
       setReadState({ settled: true, lastOk: false, busy: false });
       onErrorRef.current?.(readHttpFailure(err).message || err.message);
     }
-  }, [
-    availabilityFilter,
-    byeWeek,
-    dir,
-    pageNumber,
-    positionParam,
-    positionsParam,
-    ready,
-    search,
-    selectedLeague,
-    sort,
-    templateNeverLoaded,
-  ]);
+  }, [copyParts, deviceCopy, persist, ready, requestParams, search, selectedLeague, templateNeverLoaded]);
   useEffect(() => {
     fetchPlayers();
   }, [fetchPlayers]);
   // top: the list top, the focus hand-off's fallback when a Watching filter dropped the row (#3099).
-  useImperativeHandle(ref, () => ({ refresh: fetchPlayers, top: () => topRef.current }), [fetchPlayers]);
+  useImperativeHandle(ref, () => ({ refresh: () => fetchPlayers(true), top: () => topRef.current }), [fetchPlayers]);
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = searchInput.trim();
@@ -311,13 +324,16 @@ const PlayerPool = forwardRef(function PlayerPool(
     setSearchInput(search);
   }, [search]);
 
+  const { settled, lastOk, busy } = readState;
+  // Before any read settles, the device copy is the list on screen (ADR 0074); a failed read takes it off.
+  const shown = deviceCopy && !settled ? listOf(deviceCopy.data) : list;
+  const { players, totalPages, totalPlayers } = shown;
   const currentWeek = players.find((player) => player.projWeek)?.projWeek?.week;
   const visiblePlayers = watchingOnly ? players.filter((player) => player.watching) : players;
   // Loading: no read has settled, or a read is in flight with no rows on screen. The skeleton holds the
   // list then; the empty message and the pager and count wait for a settled read (#3056).
-  const { settled, lastOk, busy } = readState;
   const loading = !settled || busy;
-  const placeholder = !settled || (busy && visiblePlayers.length === 0);
+  const placeholder = (!settled && !deviceCopy) || (busy && visiblePlayers.length === 0);
   const showEmpty = !placeholder && lastOk && visiblePlayers.length === 0;
   // Rows only ever come from a successful read, so rows on screen mean one has landed.
   // The count's text names a settled read (#3094); the pager needs a total to page through, so a zero total draws none.

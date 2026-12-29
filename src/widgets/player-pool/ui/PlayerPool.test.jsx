@@ -5,6 +5,8 @@ import renderWithProviders from "../../../test-utils/renderWithProviders";
 import apiClient from "../../../api/apiClient";
 import { useLeague } from "../../../hooks/useLeague";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { claimDevice, saveDeviceCopy, startDeviceSession } from "../../../lib/deviceCopy";
+import { deviceCopyOf, invalidate } from "../../../lib/resourceCache";
 import PlayerPool from "./PlayerPool";
 
 jest.mock("../../../api/apiClient", () => ({
@@ -713,3 +715,146 @@ describe("the Play-select pool", () => {
   });
 });
 /* eslint-enable testing-library/no-node-access */
+
+// ADR 0074: a persist caller paints its page's device copy while the first read is out.
+describe("the device copy (ADR 0074)", () => {
+  const copyKey = (params) => ["players", "7", JSON.stringify(params)];
+  const dataCopies = () => Object.keys(window.localStorage).filter((key) => key.startsWith("ee:device:") && !key.endsWith(":viewer"));
+
+  // The params the widget sends for league 7's first page: read from a mount that settles, then torn down.
+  async function firstPageParams(route = "/") {
+    const { unmount } = renderPool({ persist: true, leagueId: "7" }, route);
+    await screen.findByText("Patrick Mahomes");
+    const [, { params }] = playerReads()[0];
+    unmount();
+    apiClient.get.mockClear();
+    return params;
+  }
+
+  beforeEach(() => {
+    startDeviceSession();
+    claimDevice({ id: 1 });
+  });
+  afterEach(() => {
+    invalidate(undefined, { reload: false });
+    startDeviceSession();
+    window.localStorage.clear();
+  });
+
+  test("paints the copy while the request is out, and onLoaded says it came from the device", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([josh]).data);
+    apiClient.get.mockReturnValue(deferred().promise);
+    const onLoaded = jest.fn();
+    renderPool({ persist: true, leagueId: "7", onLoaded });
+    expect(screen.getByText("Josh Allen")).toBeInTheDocument();
+    expect(screen.queryByTestId("player-pool-loading")).not.toBeInTheDocument();
+    expect(onLoaded).toHaveBeenLastCalledWith(expect.objectContaining({ players: [josh] }), { fromDevice: true });
+  });
+
+  test("the answer replaces the copy without a remount, and the device copy holds the answer", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([josh]).data);
+    const held = deferred();
+    apiClient.get.mockReturnValue(held.promise);
+    const onLoaded = jest.fn();
+    renderPool({ persist: true, leagueId: "7", onLoaded });
+    const table = screen.getByRole("table", { name: "Players" });
+    await act(async () => held.resolve(page([joe])));
+    expect(screen.queryByText("Josh Allen")).not.toBeInTheDocument();
+    expect(screen.getByText("Joe Burrow")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Players" })).toBe(table);
+    expect(onLoaded).toHaveBeenLastCalledWith(expect.objectContaining({ players: [joe] }), { fromDevice: false });
+    expect(deviceCopyOf(copyKey(params)).data.players).toEqual([joe]);
+  });
+  test("a 500 while the copy is on screen takes its rows off, reports the message, and keeps the copy on the device", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([josh]).data);
+    const held = deferred();
+    apiClient.get.mockReturnValue(held.promise);
+    const onError = jest.fn();
+    renderPool({ persist: true, leagueId: "7", onError });
+    expect(screen.getByText("Josh Allen")).toBeInTheDocument();
+    await act(async () => held.reject(Object.assign(new Error("server down"), { response: { status: 500 } })));
+    expect(screen.queryByText("Josh Allen")).not.toBeInTheDocument();
+    expect(onError).toHaveBeenLastCalledWith(expect.any(String));
+    expect(deviceCopyOf(copyKey(params))?.data.players).toEqual([josh]);
+  });
+
+  test("a 403 while the copy is on screen takes its rows off and removes the copy from the device", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([josh]).data);
+    const held = deferred();
+    apiClient.get.mockReturnValue(held.promise);
+    renderPool({ persist: true, leagueId: "7", onError: jest.fn() });
+    expect(screen.getByText("Josh Allen")).toBeInTheDocument();
+    await act(async () => held.reject(Object.assign(new Error("forbidden"), { response: { status: 403 } })));
+    expect(screen.queryByText("Josh Allen")).not.toBeInTheDocument();
+    expect(deviceCopyOf(copyKey(params))).toBeUndefined();
+  });
+
+  test("page 2 and a search keep no copy: a landed read saves none, and a remount shows the skeleton", async () => {
+    for (const route of ["/?page=2", "/?q=allen"]) {
+      const { unmount } = renderPool({ persist: true, leagueId: "7" }, route);
+      await screen.findByText("Patrick Mahomes");
+      expect(dataCopies()).toEqual([]);
+      unmount();
+    }
+    apiClient.get.mockReturnValue(deferred().promise);
+    renderPool({ persist: true, leagueId: "7" }, "/?page=2");
+    expect(screen.getByTestId("player-pool-loading")).toBeInTheDocument();
+  });
+
+  test("with no league selected, a landed read saves no copy", async () => {
+    renderPool({ persist: true, leagueId: "" });
+    await screen.findByText("Patrick Mahomes");
+    expect(dataCopies()).toEqual([]);
+  });
+
+  test("after a read has settled, a filter with a copy on the device is not painted", async () => {
+    const waivers = await (async () => {
+      const { unmount } = renderPool({ persist: true, leagueId: "7" }, "/?availability=waivers");
+      await screen.findByText("Patrick Mahomes");
+      const params = playerReads()[0][1].params;
+      unmount();
+      apiClient.get.mockClear();
+      return params;
+    })();
+    saveDeviceCopy(copyKey(waivers), page([joe]).data);
+    const held = deferred();
+    apiClient.get.mockImplementation((url, { params }) => (params.availability === "waivers" ? held.promise : Promise.resolve(page([josh]))));
+    const onLoaded = jest.fn();
+    renderPool({ persist: true, leagueId: "7", onLoaded });
+    expect(await screen.findByText("Josh Allen")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "On waivers" }));
+    await waitFor(() => expect(playerReads().at(-1)[1].params.availability).toBe("waivers"));
+    expect(screen.queryByText("Joe Burrow")).not.toBeInTheDocument();
+    expect(onLoaded).not.toHaveBeenCalledWith(expect.anything(), { fromDevice: true });
+  });
+
+  test("persist asks the league row for its copy; without it the league is read as before", async () => {
+    renderPool({ persist: true, leagueId: "7" });
+    expect(useLeague).toHaveBeenLastCalledWith("7", { persist: true });
+    useLeague.mockClear();
+    renderPool({ leagueId: "7" });
+    expect(useLeague).toHaveBeenLastCalledWith("7");
+  });
+
+  test("refresh sends a second request while the first is out, and the rows are the second answer", async () => {
+    const ref = createRef();
+    const first = deferred();
+    const second = deferred();
+    apiClient.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderPool({ ref, persist: true, leagueId: "7" });
+    await waitFor(() => expect(playerReads()).toHaveLength(1));
+    act(() => {
+      ref.current.refresh();
+    });
+    expect(playerReads()).toHaveLength(2);
+    await act(async () => second.resolve(page([joe])));
+    expect(screen.getByText("Joe Burrow")).toBeInTheDocument();
+    await act(async () => first.resolve(page([josh])));
+    expect(screen.queryByText("Josh Allen")).not.toBeInTheDocument();
+    expect(screen.getByText("Joe Burrow")).toBeInTheDocument();
+  });
+});
