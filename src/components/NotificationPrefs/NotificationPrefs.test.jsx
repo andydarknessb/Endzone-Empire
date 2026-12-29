@@ -519,6 +519,71 @@ describe('device copy of the preferences (ADR 0074)', () => {
     expect(copyOf()).toEqual({ ...defaultPrefs, lineupReminder: false });
   });
 
+  describe('overlapping saves answered out of order (#3694)', () => {
+    // Waiver results (off to on) is sent first, Lineup reminders (on to off) second; both PUTs are held until the test answers them.
+    function holdBothSaves() {
+      const held = {};
+      apiClient.put
+        .mockImplementationOnce(() => new Promise((resolve) => { held.waiver = resolve; }))
+        .mockImplementationOnce(() => new Promise((resolve) => { held.lineup = resolve; }));
+      return held;
+    }
+
+    test('the first save answered last does not hand back the switch the second save answered', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+      const lineup = screen.getByLabelText('Lineup reminders');
+
+      await userEvent.click(waiver);
+      await userEvent.click(lineup);
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // The older answer was written first, so it still holds the Lineup reminders switch as it was.
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+
+      expect(waiver).toBeChecked();
+      expect(lineup).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('the second save answered last does not hand back the switch the first save answered', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+      const lineup = screen.getByLabelText('Lineup reminders');
+
+      await userEvent.click(waiver);
+      await userEvent.click(lineup);
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // The older answer was written first, so it still holds the Waiver results switch as it was.
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: false, lineupReminder: false } }); });
+
+      expect(waiver).toBeChecked();
+      expect(lineup).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('a save sent after both answers landed takes its whole answer, so a change made elsewhere still shows', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      apiClient.put.mockResolvedValueOnce({ data: { ...defaultPrefs, lineupReminder: false, weeklyRecap: false } });
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+
+      await userEvent.click(waiver);
+      await userEvent.click(screen.getByLabelText('Lineup reminders'));
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // Both answers have landed; this save is sent after them, and the server's answer says Waiver results is off.
+      await userEvent.click(screen.getByLabelText('Weekly recap'));
+
+      await waitFor(() => expect(copyOf()).toEqual({ ...defaultPrefs, lineupReminder: false, weeklyRecap: false }));
+      expect(waiver).not.toBeChecked();
+    });
+  });
+
   test('an unanswered flip after a failed read does not write the device copy', async () => {
     saveDeviceCopy(['notification-prefs'], defaultPrefs);
     apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
