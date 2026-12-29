@@ -200,18 +200,14 @@ function Scoreboard({
   if (tiebreak) viewerUnder = `${game.isFinal ? '' : 'Unofficial: '}${tiebreak === 'first' ? 'You advanced as the home Team' : 'You lost on the home Team tiebreak'}`;
   else if (tied) viewerUnder = live || game.isFinal ? 'Tied' : 'Unofficial: Tied';
   else if (margin) viewerUnder = `${live ? (youLead ? 'Up' : 'Down') : (youLead ? 'Won by' : 'Lost by')} ${margin}`;
-  // The live text moves only when a sentence changes between two figures from the network: the copy giving way to its
-  // answer announces nothing (Ruling 27). `seen` is the last sentence this panel saw and whether it came from the network.
+  // The live text changes only between two figures from the network. When a copy gives way to its answer the text is
+  // emptied, not kept: a stale score would sit under the answer's figures, and emptying a polite region announces nothing
+  // (Ruling 27). The next real score event sets the text again and is announced.
   const announced = useRef(null);
-  if (announced.current === null) {
-    announced.current = { text: sentence, sentence, comparable };
-  } else if (sentence !== announced.current.sentence) {
-    if (comparable && announced.current.comparable) announced.current.text = sentence;
-    announced.current.sentence = sentence;
-    announced.current.comparable = comparable;
-  } else {
-    announced.current.comparable = comparable;
-  }
+  const seen = announced.current;
+  let text = sentence;
+  if (seen) text = sentence === seen.sentence ? seen.text : (comparable && seen.comparable ? sentence : '');
+  announced.current = { sentence, comparable, text };
   const flashed = useScoredFlash(label, comparable);
   const descriptionId = useId();
 
@@ -240,7 +236,7 @@ function Scoreboard({
           {time && <Box component="span" data-testid="matchup-as-of" sx={{ fontSize: '13px', color: colors.dim }}>{`As of ${time}`}</Box>}
         </Box>
       </Box>
-      <Box component="p" aria-live="polite" data-testid="matchup-live-region" sx={{ m: 0, ...SR_ONLY_SX }}>{announced.current.text}</Box>
+      <Box component="p" aria-live="polite" data-testid="matchup-live-region" sx={{ m: 0, ...SR_ONLY_SX }}>{text}</Box>
       <Box
         component={RouterLink}
         to={`/league/${leagueId}/matchups/${matchupId}`}

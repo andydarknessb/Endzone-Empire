@@ -126,7 +126,9 @@ import {
 // this hook refer to that shared contract. See src/shared/lib/useEndpoint.js.
 
 export function useMatchupPreview(leagueId, { persist } = {}) {
-  const { teams, viewerTeamId, league } = useLeague(leagueId, { persist });
+  const {
+    teams, viewerTeamId, league, fromDevice: leagueFromDevice,
+  } = useLeague(leagueId, { persist });
   const week = league?.current_week ?? null;
 
   // Read 1 (the spine): the week's matchups. Null until we know the league and
@@ -316,8 +318,8 @@ export function useMatchupPreview(leagueId, { persist } = {}) {
     week, status, busy, matchupId, viewer, opponent, game, narrative: myMatchup?.narrative ?? null, lastWeek, refetch: list.refetch,
     // The viewer's playoff gap (CONTEXT.md, League card): 'season_over' words the empty state; a bye keeps "No matchup this week".
     playoffGap: league?.viewerPlayoffGap ?? null,
-    // True while the card's figures are the week's device copy, not an answer (ADR 0074).
-    fromDevice: list.fromDevice === true,
+    // True while the card's figures or team names are a device copy, not an answer (ADR 0074): the league row feeds the names.
+    fromDevice: list.fromDevice === true || leagueFromDevice === true,
   };
 }
 

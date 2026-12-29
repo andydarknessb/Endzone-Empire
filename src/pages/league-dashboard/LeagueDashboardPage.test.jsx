@@ -4297,7 +4297,8 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     await act(async () => { answerMatchups(mpMatchupsList([{ ...mpLiveRow(), home_score: '70.5' }, mpViewerPaired[1]])); });
     await waitFor(() => expect(within(card).getByTestId('matchup-figure-viewer')).toHaveTextContent('70.5'));
     expect(screen.getByTestId('matchup-scored-frame')).not.toHaveClass('scored');
-    expect(liveRegion().textContent).toBe(copySentence);
+    // The copy's text is emptied, not kept: a stale score would sit under the answer's figures.
+    expect(liveRegion().textContent).toBe('');
 
     await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
     act(() => {
