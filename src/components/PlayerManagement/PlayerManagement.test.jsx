@@ -1044,6 +1044,31 @@ test("#3705 (f): a URL's league the device copy does not know is kept until the 
   expect(new URLSearchParams(screen.getByTestId("location-search").textContent).get("league")).toBe("2");
 });
 
+test("#3705 (g): a server-held leagues list whose reload fails keeps the one player read already out, and sends no second read", async () => {
+  setResource(["leagues"], [league], { persist: true });
+  saveListCopy();
+  mockBrowser();
+  let failLeagues;
+  let answerPlayers;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => {
+    if (url === "/api/league") return new Promise((_resolve, reject) => { failLeagues = reject; });
+    if (url === "/api/players") return new Promise((resolve) => { answerPlayers = resolve; });
+    return listGet(url, config);
+  });
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  expect(await screen.findByRole("button", { name: "Copied Player" })).toBeInTheDocument();
+
+  await act(async () => failLeagues(leagueFailure()));
+  expect(await screen.findByText("the leagues are down")).toBeInTheDocument();
+  await act(async () => answerPlayers({
+    data: { players: [player({ id: 5, name: "Fresh Face" })], totalPages: 1, total: 1, context: poolContext },
+  }));
+
+  expect(await screen.findByRole("button", { name: "Fresh Face" })).toBeInTheDocument();
+  expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players")).toHaveLength(1);
+});
+
 test("the League picker is a native Play-select: one option per league, and choosing one writes ?league= and reads that league", async () => {
   const second = { ...league, id: 2, name: "Second League" };
   mockBrowser({ leagues: [league, second] });

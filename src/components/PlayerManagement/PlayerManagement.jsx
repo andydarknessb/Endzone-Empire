@@ -481,8 +481,9 @@ function PlayerManagement() {
         leagueId={selectedLeague}
         bestBall={bestBall}
         stickyHead
-        // A failed league read takes the list's device copy off the screen (ADR 0074, #3705).
-        persist={!leagueRead.error}
+        // A failed league read with no leagues left takes the list's device copy off the screen (ADR 0074, #3705). With the
+        // leagues still held, persist stays put: flipping it would send a second read and drop the one already out.
+        persist={!(leagueRead.error && !leaguesLoaded)}
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
         // #3705: with no fantasy league, a league the URL still names waits for the redirect that drops it.
