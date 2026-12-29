@@ -89,3 +89,36 @@ test('ScoreSpread clamps a score above 35 to the right edge', () => {
   const [, , anthony] = drawRows();
   expect(dotsOf(anthony)[0]).toHaveStyle({ left: '100%' });
 });
+
+// Forced-colours mode repaints a plain background in the page colour. A mark keeps
+// its colour only through a (forced-colors: active) rule that sets CanvasText.
+function forcedColoursRules() {
+  const rules = [];
+  for (const sheet of document.styleSheets) {
+    for (const rule of sheet.cssRules) {
+      if (rule.media && rule.media.mediaText.includes('forced-colors')) rules.push(...rule.cssRules);
+    }
+  }
+  return rules;
+}
+const keepsCanvasText = (node) => forcedColoursRules().some(
+  (rule) => node.matches(rule.selectorText) && rule.style.getPropertyValue('background-color').toLowerCase() === 'canvastext'
+);
+
+test('ScoreSpread marks keep a CanvasText fill in forced colours: the key swatch, and each row bar, position dot and latest dot', () => {
+  const items = drawRows();
+  const marks = [
+    screen.getByTestId('spread-key-range'),
+    ...items.flatMap((item) => [within(item).getByTestId('spread-bar'), within(item).getByTestId('spread-pos'), ...latestOf(item)]),
+  ];
+  expect(marks).toHaveLength(10);
+  for (const mark of marks) expect(keepsCanvasText(mark)).toBe(true);
+});
+
+test('ScoreSpread earlier-game dots stay open rings in forced colours, so the latest dot is the only filled one', () => {
+  for (const item of drawRows()) {
+    const earlier = dotsOf(item).filter((dot) => dot.dataset.latest !== 'true');
+    expect(earlier).toHaveLength(2);
+    for (const dot of earlier) expect(keepsCanvasText(dot)).toBe(false);
+  }
+});

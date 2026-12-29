@@ -644,6 +644,7 @@ const SPREAD_MAX = 35;
 const spreadAt = (score) => (Math.min(SPREAD_MAX, Math.max(0, score)) / SPREAD_MAX) * 100;
 // A system colour survives forced-colours mode, where a plain background is replaced by the page colour.
 const SPREAD_LATEST = { bgcolor: 'var(--accent)', '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
+const SPREAD_RANGE = { bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))', '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
 const SPREAD_EARLIER = { bgcolor: 'var(--bg-page)', border: '2px solid var(--accent)' };
 const SPREAD_GRID = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: '210px minmax(0, 1fr) 110px' }, columnGap: 1.5, alignItems: 'center' };
 const fmt = (n) => n.toFixed(1);
@@ -662,7 +663,7 @@ export function ScoreSpread({ label, latestLabel, rows }) {
           The two games before it
         </Box>
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-          <Box component="span" sx={{ width: 16, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
+          <Box data-testid="spread-key-range" component="span" sx={{ width: 16, height: 4, borderRadius: 'var(--radius-pill, 999px)', ...SPREAD_RANGE }} />
           Worst to best
         </Box>
       </Box>
@@ -679,7 +680,7 @@ export function ScoreSpread({ label, latestLabel, rows }) {
             >
               <Box component="span" sx={visuallyHidden}>{sentence}</Box>
               <Box aria-hidden="true" sx={{ gridColumn: 1, gridRow: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: '0.95rem', lineHeight: 1.35 }}>
-                <Box component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75 }} />
+                <Box data-testid="spread-pos" component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), '@media (forced-colors: active)': { backgroundColor: 'CanvasText' }, mr: 0.75 }} />
                 <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{' '}
                 <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{pos}</Box>
               </Box>
@@ -687,7 +688,7 @@ export function ScoreSpread({ label, latestLabel, rows }) {
                 {[10, 20, 30].map((t) => (
                   <Box key={t} sx={{ position: 'absolute', top: 0, bottom: 0, left: `${spreadAt(t)}%`, width: '1px', bgcolor: 'var(--border-subtle)' }} />
                 ))}
-                <Box data-testid="spread-bar" sx={{ position: 'absolute', top: '50%', mt: '-2px', left: `${spreadAt(lo)}%`, width: `${spreadAt(hi) - spreadAt(lo)}%`, height: 4, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))' }} />
+                <Box data-testid="spread-bar" sx={{ position: 'absolute', top: '50%', mt: '-2px', left: `${spreadAt(lo)}%`, width: `${spreadAt(hi) - spreadAt(lo)}%`, height: 4, borderRadius: 'var(--radius-pill, 999px)', ...SPREAD_RANGE }} />
                 {scores.map((score, i) => {
                   const latest = i === scores.length - 1;
                   return (
