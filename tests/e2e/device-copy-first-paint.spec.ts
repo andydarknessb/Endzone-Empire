@@ -8,7 +8,6 @@
 import { expect, test } from '@playwright/test';
 import { LEAGUE_ID, VIEWER_TEAM_ID } from './fixtures/layoutGuardFixtures';
 import { POWER_RANKINGS_URL, setupPowerRankingsFixture } from './fixtures/wave5PowerRankingsFixtures';
-import { COMMISSIONER_URL, setupCommissionerFixture } from './fixtures/wave5CommissionerFixtures';
 import {
   deviceCopy,
   deviceKeys,
@@ -27,6 +26,7 @@ const USER = '/api/user';
 const LEAGUE = `/api/league/${LEAGUE_ID}`;
 const RANKINGS = `/api/scoring/league/${LEAGUE_ID}/power-rankings`;
 const STANDINGS = `/api/scoring/league/${LEAGUE_ID}/standings`;
+const DRAFT_URL = `/#/league/${LEAGUE_ID}/draft`;
 const RENAMED = 'Renamed After Reload';
 
 type RankingsBody = {
@@ -127,22 +127,25 @@ test('a refused session on reload ends at the login screen and leaves no device 
 });
 
 test('a page that has not opted in does not paint from the device', async ({ page }) => {
-  // Power Rankings opts in and leaves the league row on the device; the commissioner console does not opt in.
-  const state = await openWithSession(page, (p) => setupCommissionerFixture(p, { theme: 'dark', pending: false }));
+  // Power Rankings opts in and leaves the league row on the device; the draft room's route guard does not opt in.
+  const state = await openWithSession(page, (p) => setupPowerRankingsFixture(p, 'dark'));
   await page.goto(POWER_RANKINGS_URL);
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
   await expect.poll(() => deviceKeys(page)).toContain('["league","4200"]');
 
-  // Hold every response, then hard-load the commissioner console (about:blank first, so the next goto is a full load).
+  // Hold every response, then hard-load the draft room (about:blank first, so the next goto is a full load).
   hold(state);
   await page.goto('about:blank');
-  await page.goto(COMMISSIONER_URL);
+  await page.goto(DRAFT_URL);
 
-  // The console's loaded body (its header) only mounts once the league row has landed; its loading state shows meanwhile.
-  await expect(page.getByTestId('commissioner-console-loading')).toBeVisible();
-  await expect(page.getByTestId('commissioner-console-header')).toHaveCount(0);
+  // The guard waits on the league row and shows its own loading state; nothing from the device paints the room.
+  const loading = page.getByRole('status', { name: 'Loading league' });
+  await expect(loading).toBeVisible();
+  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(0);
 
+  // Release: the row lands and the guard gives way to the room.
   release(state);
-  await expect(page.getByTestId('commissioner-console-header')).toBeVisible();
+  await expect(loading).toHaveCount(0);
 });
 
 test("an older bundle's logout and login leave nothing to paint from", async ({ page }) => {
