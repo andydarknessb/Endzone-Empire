@@ -116,16 +116,15 @@ function TradeCenter() {
     () => apiClient.get(`/api/league/${leagueId}/rosters`).then((res) => res.data),
     { persist: true }
   );
-  const trades = tradesRead.data ? tradesRead.data.trades || [] : null;
+  // The page reads its trades and rosters together, as it always has: no trade card before both have data.
+  const trades = tradesRead.data && rostersRead.data != null ? tradesRead.data.trades || [] : null;
   const myTeamId = tradesRead.data?.myTeamId ?? null;
   const rosters = rostersRead.data ?? NO_ROSTERS;
   const {
     league, teams, viewerTeamId, error: leagueError, refetch: refetchLeague, fromDevice: leagueFromDevice,
   } = useLeague(leagueId, { persist: true });
-  // Each control waits for the answers it is built from (ADR 0074): a device copy holds it disabled, and it is live once they land.
-  const proposeWaits = leagueFromDevice || rostersRead.fromDevice; // Propose Trade and a deep-linked dialog: the lock and the rosters
-  const cardWaits = leagueFromDevice || tradesRead.fromDevice; // a card's actions and Analyze Trade: the lock and the trades
-  const namesWait = leagueFromDevice || tradesRead.fromDevice || rostersRead.fromDevice; // a player name opens the Decision card
+  // Every control that writes, and every player name that opens the Decision card, waits while any of the three reads is a device copy (ADR 0074, Ruling 26).
+  const answersWait = leagueFromDevice || tradesRead.fromDevice || rostersRead.fromDevice;
 
   // A refused action (the server's sentence) is an alert of its own; a failed read's alert is derived below.
   const [error, setError] = useState(null);
@@ -196,8 +195,8 @@ function TradeCenter() {
   // closing and reopening the dialog by hand doesn't resurrect it.
   const dealLinkAppliedRef = useRef(false);
   useEffect(() => {
-    // Waits while the league row or the rosters are device copies: the dialog it opens is built on them and writes (ADR 0074).
-    if (dealLinkAppliedRef.current || proposeWaits) return;
+    // Waits while any read is a device copy: the dialog it opens writes, so it opens on answers only (ADR 0074).
+    if (dealLinkAppliedRef.current || answersWait) return;
     const receivingTeamIdParam = searchParams.get('receivingTeamId');
     if (!receivingTeamIdParam || rosters.length === 0) return;
     const teamId = Number(receivingTeamIdParam);
@@ -227,7 +226,7 @@ function TradeCenter() {
       next.delete('playerId');
       return next;
     }, { replace: true });
-  }, [rosters, myTeamId, searchParams, setSearchParams, proposeWaits]);
+  }, [rosters, myTeamId, searchParams, setSearchParams, answersWait]);
 
   // A deep link has no opener to give focus back to, so the h1 takes it when the dialog closes.
   useEffect(() => {
@@ -378,8 +377,8 @@ function TradeCenter() {
   const handleCommissionerVeto = (trade) =>
     performAction(trade, `/api/trades/${trade.id}/decide`, { approve: false }, 'Trade vetoed');
 
-  // The skeleton holds while the trades are out; a failed trades or rosters read ends it at once, as a failed fetch always has.
-  if (trades === null && tradesRead.loading && !rostersRead.error) return <Loading />;
+  // The skeleton holds while either read is out; a failed read ends it at once, with its alert and no cards beside it.
+  if (trades === null && !tradesRead.error && !rostersRead.error) return <Loading />;
   // A failed read shows its alert with Retry. A refusal on screen keeps the page's one alert to itself: a re-read that fails after it leaves it alone.
   const loadFailure = (!error && (tradesRead.error || rostersRead.error)) || leagueError;
 
@@ -485,27 +484,27 @@ function TradeCenter() {
         key: 'accept',
         label: 'Accept Trade',
         onClick: () => handleAccept(trade),
-        disabled: cardWaits || !!lockCopy,
+        disabled: answersWait || !!lockCopy,
         helper: lockCopy || undefined,
       });
-      actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade), disabled: cardWaits });
+      actions.push({ key: 'reject', label: 'Decline', onClick: () => handleReject(trade), disabled: answersWait });
       // #3349: the server freezes a counter's replacement offer, so Counter is gated like Accept.
       actions.push({
         key: 'counter',
         label: 'Counter',
         onClick: () => handleOpenCounter(trade),
-        disabled: cardWaits || !!lockCopy,
+        disabled: answersWait || !!lockCopy,
         helper: lockCopy || undefined,
       });
     }
     if (isProposingTeam && trade.status === 'pending') {
-      actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade), disabled: cardWaits });
+      actions.push({ key: 'cancel', label: 'Cancel', onClick: () => handleCancel(trade), disabled: answersWait });
     }
     // Peer veto needs the League's veto votes on and the window still open; a null review_ends_at reads as open.
     const peerVetoOpen = league?.trade_veto_votes > 0
       && (!trade.review_ends_at || new Date(trade.review_ends_at).getTime() > Date.now());
     if (notInTrade && trade.status === 'accepted' && peerVetoOpen) {
-      actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade), disabled: cardWaits });
+      actions.push({ key: 'veto', label: 'Vote to Veto', onClick: () => handleVeto(trade), disabled: answersWait });
     }
     // Integrity: a commissioner never overrides a trade their own team is in.
     const commissionerActions = isCommissioner && isPendingOrAccepted && notInTrade
@@ -514,11 +513,11 @@ function TradeCenter() {
           key: 'force-approve',
           label: 'Force Approve',
           onClick: () => handleForceApprove(trade),
-          disabled: cardWaits || !!leagueLockCopy,
+          disabled: answersWait || !!leagueLockCopy,
           helper: leagueLockCopy ? FORCE_APPROVE_LOCKED_COPY : undefined,
         },
         {
-          key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade), disabled: cardWaits,
+          key: 'commissioner-veto', label: 'Commissioner Veto', onClick: () => handleCommissionerVeto(trade), disabled: answersWait,
         },
       ]
       : [];
@@ -533,12 +532,12 @@ function TradeCenter() {
         leftItems={leftItems}
         rightLabel={rightLabel}
         rightItems={rightItems}
-        onOpenPlayer={namesWait ? null : setDecisionCardPlayerId}
+        onOpenPlayer={answersWait ? null : setDecisionCardPlayerId}
         actions={actions}
         commissionerActions={commissionerActions}
         cursor={tab === 0 && cursorTrade?.id === trade.id}
         busy={busyTradeId === trade.id}
-        waiting={cardWaits}
+        waiting={answersWait}
         headingRef={(el) => {
           if (el) headingRefs.current.set(trade.id, el);
           else headingRefs.current.delete(trade.id);
@@ -574,7 +573,7 @@ function TradeCenter() {
           <PsButton
             variant="ghost"
             onClick={handleOpenDialog}
-            disabled={!!lockCopy || proposeWaits}
+            disabled={!!lockCopy || answersWait}
             describedBy={lockCopy ? LOCK_BANNER_ID : undefined}
           >
             Propose Trade
@@ -640,7 +639,7 @@ function TradeCenter() {
           sendError={sendError}
           sending={sending}
           lockCopy={lockCopy}
-          onOpenPlayer={setDecisionCardPlayerId}
+          onOpenPlayer={answersWait ? null : setDecisionCardPlayerId}
           compact={compact}
         />
       )}
