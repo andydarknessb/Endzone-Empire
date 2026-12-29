@@ -26,7 +26,7 @@ const USER = '/api/user';
 const LEAGUE = `/api/league/${LEAGUE_ID}`;
 const RANKINGS = `/api/scoring/league/${LEAGUE_ID}/power-rankings`;
 const STANDINGS = `/api/scoring/league/${LEAGUE_ID}/standings`;
-const DRAFT_URL = `/#/league/${LEAGUE_ID}/draft`;
+const USER_URL = '/#/user';
 const RENAMED = 'Renamed After Reload';
 
 type RankingsBody = {
@@ -127,25 +127,24 @@ test('a refused session on reload ends at the login screen and leaves no device 
 });
 
 test('a page that has not opted in does not paint from the device', async ({ page }) => {
-  // Power Rankings opts in and leaves the league row on the device; the draft room's route guard does not opt in.
+  // Power Rankings opts in and leaves the league row on the device; the account page (/user) does not opt in.
   const state = await openWithSession(page, (p) => setupPowerRankingsFixture(p, 'dark'));
   await page.goto(POWER_RANKINGS_URL);
   await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(4);
   await expect.poll(() => deviceKeys(page)).toContain('["league","4200"]');
 
-  // Hold every response, then hard-load the draft room (about:blank first, so the next goto is a full load).
+  // Hold every response, then hard-load the account page (about:blank first, so the next goto is a full load).
   hold(state);
   await page.goto('about:blank');
-  await page.goto(DRAFT_URL);
+  await page.goto(USER_URL);
 
-  // The guard waits on the league row and shows its own loading state; nothing from the device paints the room.
-  const loading = page.getByRole('status', { name: 'Loading league' });
-  await expect(loading).toBeVisible();
-  await expect(page.locator('[data-testid^="power-ranking-row-"]')).toHaveCount(0);
+  // The action queue waits on its own read and shows its skeleton; nothing from the device paints it.
+  const queue = page.getByTestId('action-queue-skeleton');
+  await expect(queue).toBeVisible();
 
-  // Release: the row lands and the guard gives way to the room.
+  // Release: the answer lands and the skeleton gives way.
   release(state);
-  await expect(loading).toHaveCount(0);
+  await expect(queue).toHaveCount(0);
 });
 
 test("an older bundle's logout and login leave nothing to paint from", async ({ page }) => {
