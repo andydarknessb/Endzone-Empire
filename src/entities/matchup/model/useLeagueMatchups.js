@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import apiClient from '../../../api/apiClient';
+import { useResource } from '../../../hooks/useResource';
 import { subscribeToScoreFeed } from '../../../shared/lib';
 import { subscribeToTeamProfileUpdates } from '../../../lib/teamProfileEvents';
 import { readHttpFailure } from '../../../lib/httpFailure';
@@ -13,9 +14,10 @@ import { useLiveGameStates } from './useLiveGameStates';
  *
  * It composes the score and identity sources onto the one model, and exposes
  * the league's real NFL game-state feed alongside it:
- *   - a plain fetch of the Matchup list (NOT the resource cache: this is the
- *     only mount of this URL on the page, so ADR 0004's admission rule is not
- *     met), mapped through `matchupFromListRow`;
+ *   - a fetch of the Matchup list, mapped through `matchupFromListRow`: a plain
+ *     fetch by default (NOT the resource cache: this is the only mount of this
+ *     URL on the page, so ADR 0004's admission rule is not met), or through the
+ *     resource cache under `persist` (ADR 0074, see below);
  *   - the live score feed (shared/lib), applied through `applyScoreEvent`, with
  *     a full refetch on the feed's `resync`; and
  *   - the Team identity feed (teamProfileEvents), applied through
@@ -28,16 +30,36 @@ import { useLiveGameStates } from './useLiveGameStates';
  * callback is read through a ref so passing a fresh one never re-subscribes
  * the feed.
  *
+ * `persist` (ADR 0074) reads the list through the resource cache so the last
+ * visit's list paints while its request is out; live patches still land in
+ * component state, and the next read replaces the copy. Without it the list is a
+ * plain fetch with no device copy, as before.
+ *
  * @param {number|string} leagueId
- * @param {{ onScores?: (event: object) => void }} [options]
- * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void }}
+ * @param {{ onScores?: (event: object) => void, persist?: boolean }} [options]
+ * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void, hasData: boolean, fromDevice: boolean }}
+ *   `fromDevice` is true while the rows on screen are the device copy (ADR 0074).
  */
-export function useLeagueMatchups(leagueId, { onScores } = {}) {
+export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
   const [matchups, setMatchups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [loaded, setLoaded] = useState(false);
   const onScoresRef = useRef(onScores);
   onScoresRef.current = onScores;
+
+  const cached = useResource(
+    persist && leagueId != null ? ['league-matchups-list', leagueId] : null,
+    () => apiClient.get(`/api/league/${leagueId}/matchups`).then((res) => res.data),
+    { persist }
+  );
+  // The rows the store holds (a copy, then the answer) become the rows on screen. Adjusted during render, so the
+  // first commit already shows the copy; a live patch stays in `matchups` until the next read lands.
+  const [adopted, setAdopted] = useState(undefined);
+  if (persist && cached.data !== adopted) {
+    setAdopted(cached.data);
+    setMatchups(Array.isArray(cached.data) ? cached.data.map(matchupFromListRow) : []);
+  }
 
   const gameIds = useMemo(
     () => Array.from(new Set(matchups.flatMap((matchup) => matchup.nflGameIds || []))),
@@ -62,7 +84,10 @@ export function useLeagueMatchups(leagueId, { onScores } = {}) {
       setError(null);
       const res = await apiClient.get(`/api/league/${leagueId}/matchups`);
       const rows = Array.isArray(res.data) ? res.data : [];
-      if (current()) setMatchups(rows.map(matchupFromListRow));
+      if (current()) {
+        setMatchups(rows.map(matchupFromListRow));
+        setLoaded(true);
+      }
     } catch (err) {
       if (current()) setError(readHttpFailure(err).message || err.message);
     } finally {
@@ -71,8 +96,12 @@ export function useLeagueMatchups(leagueId, { onScores } = {}) {
   }, [leagueId]);
 
   useEffect(() => {
-    loadMatchups();
-  }, [loadMatchups]);
+    if (!persist) loadMatchups();
+  }, [loadMatchups, persist]);
+
+  // A reconnect re-reads the list silently: under persist the store's read does it, and the rows on screen stay up.
+  const resyncRef = useRef(null);
+  resyncRef.current = persist ? () => cached.refetch() : () => loadMatchups({ silent: true });
 
   useEffect(() => {
     const unsubscribe = subscribeToScoreFeed(leagueId, {
@@ -88,17 +117,23 @@ export function useLeagueMatchups(leagueId, { onScores } = {}) {
       },
       // A reconnect refetches to recover the deltas missed while offline, but
       // silently: the scoreboard already on screen stays up (F1).
-      resync: () => loadMatchups({ silent: true }),
+      resync: () => resyncRef.current(),
     });
     return unsubscribe;
-  }, [leagueId, loadMatchups]);
+  }, [leagueId]);
 
   useEffect(() => subscribeToTeamProfileUpdates((update) => {
     if (Number(update.leagueId) !== Number(leagueId)) return;
     setMatchups((prev) => prev.map((model) => applyIdentityPatch(model, update)));
   }), [leagueId]);
 
-  return { matchups, liveGames, loading, error, refetch: loadMatchups };
+  return persist
+    ? {
+      matchups, liveGames, loading: cached.loading, error: cached.error, refetch: cached.refetch, hasData: cached.data != null, fromDevice: cached.fromDevice,
+    }
+    : {
+      matchups, liveGames, loading, error, refetch: loadMatchups, hasData: loaded, fromDevice: false,
+    };
 }
 
 export default useLeagueMatchups;
