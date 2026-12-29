@@ -90,8 +90,7 @@ const EIGHT_ROWS = [
   row({ id: 8, type: 'drop', team: 'End Zone Elite', player: 'Zach Wilson', agoMs: 6 * 24 * 60 * 60 * 1000 }),
 ];
 
-// Seventeen rows: the card's fetch limit, and what a 20-team league's rail shows
-// beside its standings at md (#1993: ceil(20 * 5 / 6)).
+// Seventeen rows: the card's fetch limit, and what it shows with no rowLimit.
 const SEVENTEEN_ROWS = [
   ...EIGHT_ROWS,
   ...Array.from({ length: 9 }, (_, i) =>
@@ -217,7 +216,7 @@ test('below the sm breakpoint the loading skeleton also caps at three rows, not 
 });
 
 // Red-tell (#1993): a fetch limit still at 12 turns the first case red (the
-// rail of a 20-team league would stop five rows short of its 17); ignoring
+// rail of a 20-team league would stop three rows short of its 15); ignoring
 // `rowLimit` turns the next two red; letting it exceed the 17 fetched rows, or
 // beat the phone cap, turns the last two red.
 test('at and above md the card shows all seventeen rows it fetches, and counts them', async () => {
