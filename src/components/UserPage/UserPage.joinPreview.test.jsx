@@ -6,6 +6,7 @@ import apiClient from '../../api/apiClient';
 import UserPage from './UserPage';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import { findToast } from '../../test-utils/toast';
+import { invalidate } from '../../lib/resourceCache';
 
 // Home v2 slice 5: the Join League dialog previews the league an invite code
 // points at (GET /api/league/preview?code=, debounced 300ms) before the
@@ -15,6 +16,11 @@ jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), post: jest.fn(), put: jest.fn() },
 }));
+
+// The leagues and action items are shared reads (ADR 0004): an earlier test's answer must not start this one.
+beforeEach(() => {
+  invalidate(undefined, { reload: false });
+});
 
 const baseState = {
   user: { id: 1, username: 'alice' },

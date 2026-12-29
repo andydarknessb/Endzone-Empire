@@ -281,10 +281,10 @@ function ActionQueue({
   // moves here instead of dropping to the top of the page.
   const firstRevealedRef = useRef(null);
   const {
-    items, partial, loading, error, fetchedAt, reload,
-  } = useActionItems();
-  // Loading before the first answer is pending; a refetch keeps what is shown (plays, or the empty huddle).
-  const pending = loading && items.length === 0 && !error && updatedAt == null;
+    items, partial, loading, error, fetchedAt, fromDevice, reload,
+  } = useActionItems({ persist: true });
+  // Loading before the first answer is pending; a refetch keeps what is shown (plays, or the empty huddle), and a device copy is shown as it is.
+  const pending = loading && items.length === 0 && !error && updatedAt == null && !fromDevice;
   const failed = !pending && Boolean(error) && items.length === 0;
   const loaded = !pending && !failed;
   // Lock text ("in 1h 12m"), the urgent strip and the stamp repaint exactly

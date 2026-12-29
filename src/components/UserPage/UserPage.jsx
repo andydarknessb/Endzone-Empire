@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, useMediaQuery } from '@mui/material';
 import { ThemeProvider, useTheme } from '@mui/material/styles';
 import apiClient from '../../api/apiClient';
-import { readHttpFailure } from '../../lib/httpFailure';
+import { useResource } from '../../hooks/useResource';
 import { useNotifications } from '../../hooks/useNotifications';
 import LeagueCards from './LeagueCards/LeagueCards';
 import ActionQueue from './ActionQueue';
@@ -44,6 +44,7 @@ function sharedCurrentWeek(leagues) {
 }
 
 const requestLeagues = async () => (await apiClient.get('/api/league', { params: { include: 'status' } })).data;
+const NO_LEAGUES = [];
 
 const NEWS_MAX = 3;
 const LATE_POLL_MS = 30 * 1000;
@@ -78,8 +79,6 @@ function upcomingLocks(leagues) {
       .filter((at) => Number.isFinite(at));
   });
 }
-// The sentence under a failed leagues read when the server sent none.
-const LEAGUES_FAILED_BODY = 'Check your connection, then try again.';
 const FIRST_RUN_STEPS = [
   ['Create the league', 'Name it, choose the format and set the size.'],
   ['Send the invite code', 'Friends join with the code you share.'],
@@ -211,20 +210,25 @@ function UserPage() {
     navigate(`/league/${push.leagueId}/bracket`, { replace: true });
   }, [push, postgameSettled, postgameCutscenes, navigate]);
 
-  const [myLeagues, setMyLeagues] = useState([]);
-  const [loadingLeagues, setLoadingLeagues] = useState(true);
-  // A failed leagues fetch is its own state, not the dialogs' `error`: it must
-  // never fall through to the empty state (which tells a manager they have no
-  // leagues) and opening Create or Join must not clear it.
-  const [leaguesError, setLeaguesError] = useState(null);
-  // When the leagues list last loaded, for the "updated" stamp on game day.
-  const [updatedAt, setUpdatedAt] = useState(null);
+  // The leagues list. A device copy paints it on a refresh and the answer replaces it (ADR 0074). A failed read is its
+  // own state while no list is on screen: it must never fall through to the empty state (which tells a manager they
+  // have no leagues), and a background refresh that fails keeps the list as it was.
+  const {
+    data: leaguesData, loading: loadingLeagues, error: leaguesFailure, fetchedAt, refetch: refetchLeagues,
+  } = useResource(['leagues', 'status'], requestLeagues, { persist: true });
+  const myLeagues = leaguesData ?? NO_LEAGUES;
+  // Whether the read in flight was asked for by the manager (retry, create, join) rather than a background tick: only
+  // that read's failure shows beside the list, and a failed tick leaves the page as it was.
+  const [askedRead, setAskedRead] = useState(false);
+  const leaguesError = leaguesData == null || askedRead ? leaguesFailure : null;
   // Bumped on every silent leagues refresh so ActionQueue reloads with the leagues.
   const [refreshKey, setRefreshKey] = useState(0);
   // The latest scheduled lock that has fired, remembered because the status stops naming a lock once it passes.
   const [firedLock, setFiredLock] = useState(null);
-  // When the last leagues read succeeded, for the tab-shown staleness check.
+  // When the shown leagues were fetched (a device copy's save until its answer lands), for the kickoff timer and the
+  // tab-shown staleness check.
   const loadedAt = useRef(0);
+  loadedAt.current = fetchedAt ?? 0;
 
   // Create League stepper: its answers and request live in CreateLeagueStepper.
   const [openCreateDialog, setOpenCreateDialog] = useState(false);
@@ -255,7 +259,7 @@ function UserPage() {
     loading: loadingNews,
     error: newsFailure,
     refetch: refetchNews,
-  } = useNotifications();
+  } = useNotifications({ persist: true });
   // The feed is newest first, so the first of a repeated (message, league) pair is the newest.
   const seenNews = new Set();
   const newsItems = notifications
@@ -264,9 +268,8 @@ function UserPage() {
       return !seenNews.has(key) && seenNews.add(key);
     })
     .slice(0, NEWS_MAX);
-  // First run: the leagues read succeeded and found none. Not while loading (no
-  // flash of the first-run state) and not after a failed read.
-  const firstRun = !loadingLeagues && !leaguesError && myLeagues.length === 0;
+  // First run: the list on screen, a device copy or the answer, is empty. Not while no list is on screen.
+  const firstRun = leaguesData?.length === 0 && !leaguesError;
   const featured = featuredDraft(myLeagues);
   const nextDraft = featured?.league ?? null;
   const featuredState = featured?.state ?? null;
@@ -282,40 +285,17 @@ function UserPage() {
   const drafting = myLeagues.some((l) => deriveLeaguePhase(l) === LEAGUE_PHASE.DRAFTING);
   const polling = gameDay || kickoffWindowOpen || drafting;
 
-  const fetchMyLeagues = async () => {
-    try {
-      setLoadingLeagues(true);
-      setMyLeagues(await requestLeagues());
-      setLeaguesError(null);
-      loadedAt.current = Date.now();
-      setUpdatedAt(new Date());
-    } catch (err) {
-      // Keep the last good list (if any) on screen under the error. Only a
-      // sentence the server sent is shown; transport text never is.
-      setLeaguesError(readHttpFailure(err).message || LEAGUES_FAILED_BODY);
-    } finally {
-      setLoadingLeagues(false);
-    }
-  };
-
-  // The background refetch (draft night, game day): it never touches the
-  // loading or error state, so a failed tick leaves the page as it was and the
-  // next tick retries.
-  const refreshLeagues = async () => {
+  // The background refetch (draft night, game day, the kickoff timer, a tab shown again): the list stays on screen, and a
+  // failed tick leaves the page as it was, so the next tick retries.
+  const refreshLeagues = () => {
     setRefreshKey((n) => n + 1);
-    try {
-      setMyLeagues(await requestLeagues());
-      setLeaguesError(null);
-      loadedAt.current = Date.now();
-      setUpdatedAt(new Date());
-    } catch (err) {
-      // Intentionally silent.
-    }
+    setAskedRead(false);
+    refetchLeagues();
   };
-
-  useEffect(() => {
-    fetchMyLeagues();
-  }, []);
+  const reloadLeagues = () => {
+    setAskedRead(true);
+    refetchLeagues();
+  };
 
   // Game day (spec #2315, ruling 5): the leagues list and the Plays reload
   // every minute while a matchup is live (or in the kickoff window after a
@@ -329,7 +309,7 @@ function UserPage() {
   // load (so a refresh that failed is retried), at least 30 s out; each load or
   // attempt re-arms it. Once a matchup is live the 60 s poll takes over.
   useEffect(() => {
-    if (gameDay || !updatedAt) return undefined;
+    if (gameDay || fetchedAt == null) return undefined;
     const since = loadedAt.current;
     const next = Math.min(Infinity, ...upcomingLocks(myLeagues).filter((at) => at > since));
     if (!Number.isFinite(next)) return undefined;
@@ -339,7 +319,7 @@ function UserPage() {
       refreshLeagues();
     }, Math.min(Math.max(next - Date.now(), MIN_KICKOFF_WAIT_MS), 2 ** 31 - 1));
     return () => clearTimeout(id);
-  }, [gameDay, myLeagues, updatedAt, refreshKey]);
+  }, [gameDay, myLeagues, fetchedAt, refreshKey]);
 
   // One visibility handler for the page while it is not polling (useLiveRefresh
   // owns the event otherwise, so one event never refetches twice): a tab shown
@@ -470,9 +450,9 @@ function UserPage() {
                 leagues={myLeagues}
                 loading={loadingLeagues}
                 error={leaguesError}
-                onRetry={fetchMyLeagues}
+                onRetry={reloadLeagues}
                 live={gameDay}
-                updatedAt={updatedAt}
+                updatedAt={fetchedAt}
               />
               {!gameDay && (
                 <LeagueNews
@@ -495,11 +475,11 @@ function UserPage() {
               <CreateLeagueStepper
                 open={openCreateDialog}
                 onClose={handleCloseCreateDialog}
-                onCreated={fetchMyLeagues}
+                onCreated={reloadLeagues}
               />
             )}
             {joinOpened && (
-              <JoinLeagueDialog open={openJoinDialog} onClose={handleCloseJoinDialog} onJoined={fetchMyLeagues} />
+              <JoinLeagueDialog open={openJoinDialog} onClose={handleCloseJoinDialog} onJoined={reloadLeagues} />
             )}
           </Suspense>
         </Box>
