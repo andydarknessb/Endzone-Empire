@@ -6,7 +6,8 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import supabase from '../../api/supabaseClient';
-import { invalidate } from '../../lib/resourceCache';
+import { deviceCopyOf, invalidate } from '../../lib/resourceCache';
+import { claimDevice, releaseDevice, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 import { PENDING_LINEUP_MUTATIONS_KEY } from '../../lib/pendingLineupMutations';
 import LineupPage from './index';
 
@@ -45,6 +46,18 @@ const mockNotify = jest.fn();
 jest.mock('../../components/Snackbar/SnackbarProvider', () => ({
   useSnackbar: () => mockNotify,
 }));
+
+// The start/sit panel's props, so a test can see the writes the page hands it (the real panel renders as before).
+const mockStartSitProps = [];
+jest.mock('../../widgets/start-sit-panel', () => {
+  const React = jest.requireActual('react');
+  const actual = jest.requireActual('../../widgets/start-sit-panel');
+  const StartSitSpy = (props) => {
+    mockStartSitProps.push(props);
+    return React.createElement(actual.default, props);
+  };
+  return { __esModule: true, ...actual, default: StartSitSpy };
+});
 
 // #3182: a spy on the Ledger's props, so a test can see what the page hands it (the real Ledger renders as before).
 const mockLedgerProps = [];
@@ -2634,6 +2647,174 @@ describe('the waivers clear time on the Bye clusters line', () => {
     await screen.findByText('Josh Allen');
     expect(screen.queryByTestId('bye-cluster-line')).toBeNull();
     expect(apiClient.get.mock.calls.some(([url]) => url === '/api/waivers?leagueId=1')).toBe(false);
+  });
+});
+
+// A refresh paints the Lineup from its device copies (ADR 0074). League 7 is the ticket's example; every read a test does not
+// name stays pending, as a request held on a refresh does.
+describe('a refresh paints the Lineup from the device copies, with every control that writes held (ADR 0074)', () => {
+  const LEAGUE7_ROUTE = '/team?leagueId=7';
+  const LEAGUE7_URL = '/api/league/7';
+  const LINEUP7_URL = '/api/team/lineup?leagueId=7';
+  const answer = (answers) => apiClient.get.mockImplementation((url) => (url in answers ? answers[url]() : new Promise(() => {})));
+  const landed = {
+    [LEAGUES_URL]: () => Promise.resolve(leaguesListResponse({ id: 7 })),
+    [LEAGUE7_URL]: () => Promise.resolve(leagueResponse({ id: 7 })),
+    [LINEUP7_URL]: () => Promise.resolve({ data: lineupBody({ body: { leagueId: 7 } }) }),
+  };
+  const renderLeague7 = () => renderWithProviders(<LineupPage />, { route: LEAGUE7_ROUTE, path: '/team' });
+  // A landed Lineup with one Bench player the copy does not have, so a test can see the answer on screen.
+  const landedLineup = () => Promise.resolve({
+    data: lineupBody({ body: { leagueId: 7 }, extraEntries: [entryRow({ id: 30, name: 'Landed Bench', position: 'WR', slot: 'BENCH', nfl_team: 'MIA' })] }),
+  });
+
+  beforeEach(() => {
+    mockLedgerProps.length = 0;
+    mockStartSitProps.length = 0;
+    startDeviceSession();
+    claimDevice({ id: 41 });
+    saveDeviceCopy(['leagues'], [{ id: 7, name: 'Sunday Ballers', pickem_only: false, best_ball: false, current_week: 4 }]);
+    saveDeviceCopy(['league', '7'], leagueResponse({ id: 7 }).data);
+    saveDeviceCopy(['team-lineup', '7'], lineupBody({ body: { leagueId: 7 } }));
+  });
+
+  afterEach(() => {
+    releaseDevice();
+  });
+
+  test('paints the Ledger from the copies while every request is out, with no skeleton', async () => {
+    answer({});
+    renderLeague7();
+
+    const starters = await screen.findByTestId('ledger-starters');
+    expect(within(starters).getByText('Josh Allen')).toBeInTheDocument();
+    expect(screen.queryByTestId('lineup-skeleton')).toBeNull();
+  });
+
+  test('while the copies answer, the Ledger is disabled and nothing that writes is offered', async () => {
+    answer({});
+    renderLeague7();
+    await screen.findByTestId('ledger-starters');
+
+    const ledger = mockLedgerProps.at(-1);
+    expect(ledger.disabled).toBe(true);
+    expect(ledger.canDropEntry()).toBe(false);
+    act(() => {
+      ledger.onOpenDecisionCard(1);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // A swap is two Ledger presses: the Bench player, then the empty WR slot. The presses reach the page's handler directly,
+    // past the disabled rows, so the refusal under test is the page's and the hook's own.
+    const bench = ledger.sections.bench.find((row) => row.entry?.playerId === 10);
+    act(() => {
+      ledger.onRowClick(bench.entry, bench.slotType, { detail: 0, currentTarget: document.body });
+    });
+    const latest = mockLedgerProps.at(-1);
+    const emptyWr = latest.sections.starters.find((row) => row.slotType === 'WR' && !row.entry);
+    act(() => {
+      latest.onRowClick(null, emptyWr.slotType, { detail: 0, currentTarget: document.body });
+    });
+
+    const panel = mockStartSitProps.at(-1);
+    expect(panel.onApply).toBeUndefined();
+    expect(panel.onCallShot).toBeUndefined();
+    expect(panel.onWithdrawShot).toBeUndefined();
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  test('the Ledger stays disabled while the Lineup alone is still a copy', async () => {
+    answer({
+      ...landed,
+      [LEAGUE7_URL]: () => Promise.resolve(leagueResponse({ id: 7, name: 'Landed League' })),
+      [LINEUP7_URL]: () => new Promise(() => {}),
+    });
+    renderLeague7();
+
+    await waitFor(() => expect(screen.getByTestId('lineup-league-line')).toHaveTextContent('Landed League'));
+    expect(mockLedgerProps.at(-1).disabled).toBe(true);
+  });
+
+  test('the Ledger stays disabled while the inventory alone is still a copy, once the league and the Lineup have landed', async () => {
+    answer({
+      [LEAGUE7_URL]: () => Promise.resolve(leagueResponse({ id: 7, name: 'Landed League' })),
+      [LINEUP7_URL]: landedLineup,
+    });
+    renderLeague7();
+
+    await screen.findByText('Landed Bench');
+    await waitFor(() => expect(screen.getByTestId('lineup-league-line')).toHaveTextContent('Landed League'));
+    expect(mockLedgerProps.at(-1).disabled).toBe(true);
+    expect(mockStartSitProps.at(-1).onApply).toBeUndefined();
+  });
+
+  test('the Ledger stays disabled while the league row alone is still a copy, once the inventory and the Lineup have landed', async () => {
+    answer({
+      [LEAGUES_URL]: () => Promise.resolve(leaguesListResponse({ id: 7, name: 'Landed Inventory' })),
+      [LINEUP7_URL]: landedLineup,
+    });
+    renderLeague7();
+
+    await screen.findByText('Landed Bench');
+    await waitFor(() => expect(deviceCopyOf(['leagues'])?.data?.[0]?.name).toBe('Landed Inventory'));
+    expect(mockLedgerProps.at(-1).disabled).toBe(true);
+    expect(mockStartSitProps.at(-1).onApply).toBeUndefined();
+  });
+
+  test('the Ledger is released once the inventory, the league and the Lineup have all answered', async () => {
+    answer(landed);
+    renderLeague7();
+
+    await screen.findByTestId('ledger-starters');
+    await waitFor(() => expect(mockLedgerProps.at(-1).disabled).toBe(false));
+  });
+
+  test('a Lineup read that fails with a copy on screen shows its error and nothing from the copy', async () => {
+    answer({
+      ...landed,
+      [LINEUP7_URL]: () => Promise.reject(Object.assign(new Error('boom'), { response: { status: 500 } })),
+    });
+    renderLeague7();
+
+    expect(await screen.findByTestId('lineup-error')).toBeInTheDocument();
+    expect(screen.queryByText('Josh Allen')).toBeNull();
+  });
+
+  test('a picked week reads its own Lineup and keeps no device copy once that read lands', async () => {
+    const user = userEvent.setup();
+    let answerWeek3;
+    answer({
+      ...landed,
+      [`${LINEUP7_URL}&week=3`]: () => new Promise((resolve) => { answerWeek3 = resolve; }),
+    });
+    renderLeague7();
+    await screen.findByTestId('ledger-starters');
+
+    await user.click(within(screen.getByRole('group', { name: 'Week picker' })).getByRole('radio', { name: 'Wk 3' }));
+    expect(await screen.findByTestId('lineup-skeleton')).toBeInTheDocument();
+    await act(async () => {
+      answerWeek3({ data: lineupBody({ body: { leagueId: 7, week: 3 } }) });
+    });
+    await waitFor(() => expect(screen.queryByTestId('lineup-skeleton')).toBeNull());
+    expect(deviceCopyOf(['team-lineup', '7', '3'])).toBeUndefined();
+  });
+
+  test('the Bench what-if offer holds its Swap while the copies answer', async () => {
+    answer({});
+    renderWithProviders(<LineupPage />, { route: '/team?leagueId=7&swapOut=2&swapIn=10', path: '/team' });
+
+    expect(await screen.findByRole('button', { name: 'Swap' })).toBeDisabled();
+  });
+
+  test('a first visit leaves device copies of the inventory, the league row and the Lineup', async () => {
+    releaseDevice();
+    claimDevice({ id: 41 });
+    answer(landed);
+    renderLeague7();
+
+    await waitFor(() => expect(deviceCopyOf(['team-lineup', '7'])).toBeDefined());
+    expect(deviceCopyOf(['leagues'])).toBeDefined();
+    expect(deviceCopyOf(['league', '7'])).toBeDefined();
   });
 });
 

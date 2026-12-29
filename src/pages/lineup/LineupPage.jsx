@@ -107,12 +107,14 @@ const isStartingSlot = (slot) => slot != null && !['BENCH', 'IR', 'TAXI'].includ
 export default function LineupPage() {
   const {
     leagues, selectedLeagueId, readLeagueId, setSelectedLeagueId, loading: leaguesLoading, error: leaguesError, refetch: refetchLeagues,
+    fromDevice: leaguesFromDevice,
   } = useLineupLeagues();
   // The league and lineup reads (and the live games the lineup names) start on `readLeagueId`, beside the
-  // inventory read; everything else waits for the inventory to confirm the league.
+  // inventory read; everything else waits for the inventory to confirm the league. On a refresh the league row paints its
+  // device copy (ADR 0074), and every control that writes waits for it to answer.
   const {
-    league, teams, viewerTeamId, error: leagueError, refetch: refetchLeague,
-  } = useLeague(readLeagueId);
+    league, teams, viewerTeamId, error: leagueError, refetch: refetchLeague, fromDevice: leagueFromDevice,
+  } = useLeague(readLeagueId, { persist: true });
   // The inventory row already names the league, the viewer's team and the current week, so the head is whole
   // from its first paint and nothing in it moves when the league read lands.
   const selectedLeague = leagues.find((l) => l.id === selectedLeagueId);
@@ -123,6 +125,16 @@ export default function LineupPage() {
   const myTeamId = viewerTeamId ?? (leagueError ? null : selectedLeague?.my_team_id) ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
   const [week, setWeek] = useState(null);
+  // The current week is the null-week entry every other reader shares, so a picked week that is the current one reads that
+  // entry. Only the current week keeps a device copy (ADR 0074): a picked week's copy would be stale at the next refresh.
+  const leagueCurrentWeek = selectedLeague?.current_week ?? league?.current_week ?? null;
+  const lineupWeek = week != null && week === leagueCurrentWeek ? null : week;
+  const {
+    lineup, loading: lineupLoading, error: lineupError, refetch, applyMoves, applyScoreEvent, fromDevice: lineupFromDevice,
+  } = useLineupResource({ leagueId: readLeagueId, week: lineupWeek, persist: lineupWeek == null });
+  // Until the inventory, the league row and the Lineup have all answered, a refresh may be painting device copies: nothing that
+  // writes is offered over them (ADR 0074).
+  const onDeviceCopy = leaguesFromDevice || leagueFromDevice || lineupFromDevice;
   // The Decision card (#1240, ADR 0037): which rostered player's card is
   // open, replacing the player quick view on Lineup only (the ruling on the
   // issue thread) - `components/PlayerQuickView` itself is untouched and
@@ -135,11 +147,15 @@ export default function LineupPage() {
   // #2946: a press that did not focus its button leaves <body> there, which is never a real opener, so it is stored as null.
   const decisionCardOpenerRef = useRef(null);
   const openDecisionCard = (playerId) => {
+    // Nothing opens over a device copy: the card carries the controls that write (ADR 0074).
+    if (onDeviceCopy) return;
     const opener = document.activeElement;
     decisionCardOpenerRef.current = opener === document.body ? null : opener;
     setDecisionCardEntryId(playerId);
   };
   const compareSuggestion = (view) => {
+    // Nothing is compared over a device copy: the compare id would outlive the card that never opened (ADR 0074).
+    if (onDeviceCopy) return;
     setDecisionCardCompareId(view.sit.playerId);
     openDecisionCard(view.start.playerId);
   };
@@ -165,13 +181,6 @@ export default function LineupPage() {
   const leagueMode = leagueRow != null ? (leagueRow.best_ball ? 'bestBall' : 'standard') : (leagueError ? 'error' : 'loading');
   const bestBall = leagueMode === 'bestBall';
   const leagueUnsettled = leagueMode === 'loading' || leagueMode === 'error';
-
-  // The current week is the null-week entry every other reader shares, so a picked week that is the current one reads that entry.
-  const leagueCurrentWeek = selectedLeague?.current_week ?? league?.current_week ?? null;
-  const { lineup, loading: lineupLoading, error: lineupError, refetch, applyMoves, applyScoreEvent } = useLineupResource({
-    leagueId: readLeagueId,
-    week: week != null && week === leagueCurrentWeek ? null : week,
-  });
 
   // The Game cell's placeholder live state (AC2, ADR 0037: clock and score
   // only, no Situation - ticket 9): one Realtime subscription for every
@@ -289,6 +298,7 @@ export default function LineupPage() {
     leagueId: selectedLeagueId,
     lineup,
     applyMoves,
+    onDeviceCopy,
     onLanded: advice.reload,
     onRejected: () => refetch({ silent: true }),
   });
@@ -429,7 +439,7 @@ export default function LineupPage() {
   const viewerTeam = viewerTeamId != null && Array.isArray(teams) ? teams.find((t) => t.teamId === viewerTeamId) : null;
   const phase = deriveLeaguePhase(leagueRow);
   const draftInProgress = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;
-  const canDropEntry = () => Boolean(lineup && lineup.week != null && lineup.week === lineup.currentWeek);
+  const canDropEntry = () => Boolean(!onDeviceCopy && lineup && lineup.week != null && lineup.week === lineup.currentWeek);
   // The commissioner's Roster lock (#3328) or the viewer's Team's (#3569), which refuses every drop: the League read once it has landed, the list row's my_team_locked before that.
   const lockTeam = viewerTeam ?? (league ? null : { locked: selectedLeague?.my_team_locked });
   const lockCopy = rosterLockCopy(leagueRow, lockTeam);
@@ -695,6 +705,7 @@ export default function LineupPage() {
                     outName={swapOffer.outEntry.name}
                     onSwap={applyRequestedSwap}
                     onDismiss={consumeRequestedSwap}
+                    disabled={onDeviceCopy}
                   />
                 )}
 
@@ -728,7 +739,7 @@ export default function LineupPage() {
                       <LineupLedger ref={ledgerRef}
                         sections={sections}
                         liveGamesByKey={liveGamesByKey}
-                        disabled={leagueUnsettled}
+                        disabled={leagueUnsettled || onDeviceCopy}
                         showEligibility={Boolean(swap.selectedEntry)}
                         isEligibleTarget={swap.isEligibleTarget}
                         isSwapHighlighted={(entry) =>
@@ -755,9 +766,9 @@ export default function LineupPage() {
                       onRetry={advice.failed ? advice.reload : undefined}
                       entries={lineup?.entries}
                       bestBall={bestBall}
-                      onApply={submitMove}
-                      onCallShot={lineup?.week != null && lineup.week === lineup.currentWeek ? calledShot.callShot : undefined}
-                      onWithdrawShot={calledShot.withdrawShot}
+                      onApply={onDeviceCopy ? undefined : submitMove}
+                      onCallShot={!onDeviceCopy && lineup?.week != null && lineup.week === lineup.currentWeek ? calledShot.callShot : undefined}
+                      onWithdrawShot={onDeviceCopy ? undefined : calledShot.withdrawShot}
                       shotBusy={calledShot.busy}
                       onOpenDecisionCard={openDecisionCard}
                       onCompare={compareSuggestion}
