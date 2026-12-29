@@ -47,9 +47,9 @@ const KIND = {
 const FRAME_NOTE = 'Everything else in this league';
 
 export default function QuickActions({
-  leagueId, omit, variant = 'frame', trailing, only, name = 'Playbook', lead = name, testId = 'quick-actions',
+  leagueId, omit, variant = 'frame', trailing, only, name = 'Playbook', lead = name, testId = 'quick-actions', persist,
 }) {
-  const { ready, groups: allGroups } = useQuickActions(leagueId);
+  const { ready, groups: allGroups } = useQuickActions(leagueId, { persist });
   const headingId = useId();
 
   if (!ready) return null;

@@ -26,27 +26,31 @@ import { aroundLeagueTileView } from './tileView';
  * so the widget never mounts one: `status` reads 'hidden' the moment the
  * league resolves as pick'em-only, before the loading state ever shows a
  * skeleton for a fetch this league will never answer.
+ *
+ * `persist` (ADR 0074) reads the league, the Matchups and the standings with their
+ * device copies: the strip paints the copies while the reads are out, and a silent
+ * re-read after a reconnect keeps the tiles up.
  */
 // Rival games shown on game day.
 const RIVAL_TILES = 3;
 
-export function useAroundTheLeague(leagueId) {
+export function useAroundTheLeague(leagueId, { persist } = {}) {
   const {
     league,
     viewerTeamId,
     loading: leagueLoading,
     error: leagueError,
-  } = useLeague(leagueId);
+  } = useLeague(leagueId, { persist });
   const {
-    matchups, loading: matchupsLoading, error: matchupsError, refetch,
-  } = useLeagueMatchups(leagueId);
+    matchups, loading: matchupsLoading, error: matchupsError, refetch, hasData,
+  } = useLeagueMatchups(leagueId, { persist });
 
   const pickemOnly = isPickemOnly(league);
   const currentWeek = league?.current_week ?? null;
   // Standing positions, only to pick the viewer's rivals on game day. The read is the standings
   // table's own shared cache entry, and a failed one just leaves the matchups in their own order.
   // Held until the league row is on hand: a read keyed without its week would fetch twice (ADR 0074).
-  const { rows: standingRows } = useLeagueStandings(pickemOnly || !league ? null : leagueId, currentWeek);
+  const { rows: standingRows } = useLeagueStandings(pickemOnly || !league ? null : leagueId, currentWeek, { persist });
 
   const weekMatchups = useMemo(() => {
     if (currentWeek == null) return [];
@@ -58,10 +62,12 @@ export function useAroundTheLeague(leagueId) {
     [weekMatchups, viewerTeamId]
   );
 
+  // A persisted list is loading only while it has no rows: a silent re-read after a reconnect keeps the tiles up (ADR 0074).
+  const matchupsWaiting = persist ? matchupsLoading && !hasData : matchupsLoading;
   let status;
   if (pickemOnly) status = 'hidden';
   else if (leagueLoading && !league) status = 'loading';
-  else if (matchupsLoading) status = 'loading';
+  else if (matchupsWaiting) status = 'loading';
   else if (leagueError || matchupsError) status = 'error';
   else status = 'ready';
 

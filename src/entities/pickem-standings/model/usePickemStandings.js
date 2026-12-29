@@ -31,9 +31,12 @@ export function clearPickemStandingsCache(leagueId) {
 /**
  * Shared GET /api/pickem/league/:id/standings[?season=]. Dedupes concurrent
  * mounts and serves repeat mounts within the TTL; the table for a league the
- * hook has moved away from never lands as the current one.
+ * hook has moved away from never lands as the current one. `persist` (ADR 0074)
+ * keeps the table on the device for a dashboard's first paint: the copy is the
+ * table while the request is out, and the read is 'loading' only with no data.
  */
-export function usePickemStandings(leagueId, season) {
+export function usePickemStandings(leagueId, season, { persist } = {}) {
   const key = leagueId != null ? keyFor(leagueId, season) : null;
-  return useResource(key, urlFor(leagueId, season), { ttl: TTL_MS });
+  const read = useResource(key, urlFor(leagueId, season), { ttl: TTL_MS, persist });
+  return persist ? { ...read, loading: read.loading && read.data == null } : read;
 }

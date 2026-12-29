@@ -121,8 +121,10 @@ function YourMoveSlot({
  * variant).
  *
  * The page reads the league through the shared cache (useLeague / ADR 0004), so a subpage reached from
- * here reuses the same payload. On a refresh the league row, the week's Matchups, the standings and the action items paint
- * from their device copies while their requests are out (ADR 0074). Everything phase-shaped derives from the client League-phase helper
+ * here reuses the same payload. On a refresh every read the page shows paints from its device copy while its request is
+ * out (ADR 0074): the league row, the Matchups, the standings, the action items, the trophies, the Pick'em settings and
+ * standings, the lineup, the grades, the power rankings, the activity feed and the recap. The Playbook's own lineup read,
+ * the commissioner strip, the lead card's swap note and chat are not copied. Everything phase-shaped derives from the client League-phase helper
  * (src/shared/lib/leaguePhase.js), never from a stored status field: that keeps a single source of
  * phase truth across the widget slices.
  *
@@ -264,10 +266,10 @@ function DashboardBody({
   const eventAt = stamp.current.at;
   const asOf = matchup.status === 'ready' ? Math.max(weekMatchups.readAt ?? 0, eventAt ?? 0) || null : null;
 
-  const pickemSettings = usePickemSettings(fantasy ? leagueId : null);
+  const pickemSettings = usePickemSettings(fantasy ? leagueId : null, { persist: true });
   const showPickem = fantasy && seasonLive && pickemSettings.settings?.enabled === true;
 
-  const trophy = useTrophies(leagueId);
+  const trophy = useTrophies(leagueId, { persist: true });
   // The count is the League's current season (#3288): the read holds every season's trophies, so after a rollover
   // the new season can read 0 while older trophies still reach the trophy case.
   const trophyTotal = !trophy.loading && !trophy.error ? trophy.trophies.length : 0;
@@ -427,12 +429,12 @@ function DashboardBody({
   );
   const myTeamSlot = hasTeam && (
     <Box data-testid="slot-my-team" sx={{ display: 'grid', gridArea: gameDay ? undefined : 'm', ...EMPTY_HIDDEN_SX }}>
-      <MyTeamSummary leagueId={leagueId} wide={gameDay} fixLineup={!carriesLineup} lineupProblem={lineupProblem} />
+      <MyTeamSummary leagueId={leagueId} wide={gameDay} fixLineup={!carriesLineup} lineupProblem={lineupProblem} persist />
     </Box>
   );
   const pickemSlot = showPickem && (
     <Box data-testid="slot-pickem-panel" sx={{ gridArea: gameDay ? undefined : 'p', ...EMPTY_HIDDEN_SX }}>
-      <PickemPanel leagueId={leagueId} week={week} />
+      <PickemPanel leagueId={leagueId} week={week} persist />
     </Box>
   );
 
@@ -470,7 +472,7 @@ function DashboardBody({
   // The recap is read only once the draft is over (#3294): before it there is no recap to fetch.
   const recap = draftComplete && (
     <Box component="section" data-testid="slot-recap" sx={EMPTY_HIDDEN_SX}>
-      <RecapPanel leagueId={leagueId} />
+      <RecapPanel leagueId={leagueId} persist />
     </Box>
   );
 
@@ -478,7 +480,7 @@ function DashboardBody({
     // `contain: paint` closes the ink overflow of the scroller inside (measured in Chromium at 390: the
     // document went 684 wide with nothing visibly broken; plain overflow clip did not close it).
     <Box component="section" data-testid="slot-around-the-league" sx={{ minWidth: 0, contain: 'paint', ...EMPTY_HIDDEN_SX }}>
-      <AroundTheLeague leagueId={leagueId} />
+      <AroundTheLeague leagueId={leagueId} persist />
     </Box>
   );
 
@@ -504,6 +506,7 @@ function DashboardBody({
             rowLimit={gameDay || complete ? 3 : Math.ceil((teams.length * 3) / 4)}
             compact={!feedShort}
             onFeedShort={setFeedShort}
+            persist
           />
         </Box>
       </Box>
@@ -513,7 +516,7 @@ function DashboardBody({
   // The Playbook: one frame of play tiles, or in season one line of links that ends in the trophy case.
   const playbook = (
     <Box component="section" data-testid="dashboard-quick-actions" sx={EMPTY_HIDDEN_SX}>
-      <QuickActions leagueId={leagueId} omit={pickemOnly ? [] : omit} variant={foldPlaybook ? 'row' : 'frame'} trailing={trailing} />
+      <QuickActions leagueId={leagueId} omit={pickemOnly ? [] : omit} variant={foldPlaybook ? 'row' : 'frame'} trailing={trailing} persist />
     </Box>
   );
 
@@ -527,6 +530,7 @@ function DashboardBody({
       only={['Play', 'Moves']}
       omit={showPickem ? ['draft'] : ['draft', 'pickem']}
       testId="quick-actions-pages"
+      persist
     />
   );
 
@@ -558,7 +562,7 @@ function DashboardBody({
     // slices never mount (each fires a fantasy read that comes back empty or zeroed); the pool standings stand in.
     'pickem-standings': (
       <Box data-testid="dashboard-pickem-standings" sx={{ minWidth: 0, contain: 'paint' }}>
-        <PickemStandings leagueId={leagueId} />
+        <PickemStandings leagueId={leagueId} persist />
       </Box>
     ),
     hero,

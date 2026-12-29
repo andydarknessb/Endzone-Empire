@@ -2,6 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../api/apiClient';
 import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
+import {
+  claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy,
+} from '../../lib/deviceCopy';
 import { buildFactRows, formatGenerated, useRecap } from './RecapCard';
 
 jest.mock('../../api/apiClient', () => ({
@@ -13,10 +16,13 @@ beforeEach(() => {
   // The commissioner flag rides useLeague's shared cache (ADR 0004), module
   // state that outlives a test, so it is cleared whole between them.
   invalidate(undefined, { reload: false });
+  // A device copy is read and written only while a viewer holds the device (ADR 0074).
+  claimDevice({ id: 1 });
 });
 
 afterEach(() => {
   jest.clearAllMocks();
+  releaseDevice();
 });
 
 const leagueResponse = (isCommissioner, currentSeason = 2026) => ({
@@ -96,6 +102,19 @@ describe('useRecap', () => {
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/scoring/league/1/recap', { week: 5, season: 2026 });
     expect(result.current.recap.data.narrative).toBe('Rebuilt.');
+  });
+
+  // #3715: a copy is the recap only for a mount that asks for persist (ADR 0074).
+  test('without persist a device copy of the recap is not shown, and an answer is not written to the device', async () => {
+    saveDeviceCopy(['league-recap', '1'], recapResponse().data);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useRecap(1));
+    expect(result.current.recap).toBeNull();
+
+    apiClient.get.mockResolvedValue(recapResponse({ narrative: 'Answered.' }));
+    const { result: answered } = renderHook(() => useRecap(2));
+    await waitFor(() => expect(answered.current.recap).not.toBeNull());
+    expect(readDeviceCopy(['league-recap', '2'])).toBeUndefined();
   });
 
   test('an older season recap is not rebuildable, even for a commissioner', async () => {

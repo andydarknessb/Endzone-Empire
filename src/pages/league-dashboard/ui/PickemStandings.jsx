@@ -91,10 +91,10 @@ function Row({ row, currentWeek, phone }) {
  * the rest. From sm up the Team column takes what the seven columns leave, floored at 240px, and the
  * link to the Pick'em page sits under the table at every width.
  */
-export default function PickemStandings({ leagueId, title = "Pick'em Standings" }) {
+export default function PickemStandings({ leagueId, title = "Pick'em Standings", persist }) {
   const {
     status, rows, teamCount, viewer, behindLeader, currentWeek, refetch,
-  } = usePickemStandingsTable(leagueId);
+  } = usePickemStandingsTable(leagueId, { persist });
   const headingId = useId();
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });

@@ -34,11 +34,13 @@ import { heatStrip } from '../lib/heatBuckets';
  * state, so switching it calls the SAME entity hook again with a different
  * season rather than opening a second read.
  */
-export function usePickemStandingsTable(leagueId, { seasons } = {}) {
+export function usePickemStandingsTable(leagueId, { seasons, persist } = {}) {
   const seasonOptions = Array.isArray(seasons) ? seasons : [];
   const [season, setSeason] = useState(() => (seasonOptions.length > 0 ? seasonOptions[0] : undefined));
 
-  const { data, loading, error, refetch } = usePickemStandings(leagueId, season);
+  // Two arguments without persist, as the Pick'em page has always called it: only a dashboard opts in (ADR 0074).
+  const args = persist ? [leagueId, season, { persist }] : [leagueId, season];
+  const { data, loading, error, refetch } = usePickemStandings(...args);
 
   const rows = useMemo(() => {
     const viewerTeamId = data?.viewerTeamId ?? null;

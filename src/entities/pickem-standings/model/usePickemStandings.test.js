@@ -1,6 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { invalidate } from '../../../lib/resourceCache';
+import {
+  claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy,
+} from '../../../lib/deviceCopy';
 import { clearPickemStandingsCache, usePickemStandings } from './usePickemStandings';
 
 jest.mock('../../../api/apiClient', () => ({
@@ -18,12 +21,41 @@ const standingsResponse = (overrides = {}) => ({
 beforeEach(() => {
   invalidate(undefined, { reload: false });
   apiClient.get.mockReset();
+  // A device copy is read and written only while a viewer holds the device (ADR 0074).
+  claimDevice({ id: 1 });
 });
 
 afterEach(() => {
   invalidate(undefined, { reload: false });
   jest.restoreAllMocks(); // the ttl test spies on Date.now; never let a failure leak it
   jest.clearAllMocks();
+  releaseDevice();
+});
+
+// #3715: a copy is the table only for a mount that asks for persist (ADR 0074); its loading is the no-data flag then.
+test('with persist a device copy is the table while its read is out, and not loading', () => {
+  saveDeviceCopy(['pickem-standings', '5', '2026'], standingsResponse().data);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => usePickemStandings(5, 2026, { persist: true }));
+
+  expect(result.current.data).toEqual(standingsResponse().data);
+  expect(result.current.loading).toBe(false);
+});
+
+test('without persist a device copy is not shown', () => {
+  saveDeviceCopy(['pickem-standings', '5', '2026'], standingsResponse().data);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => usePickemStandings(5, 2026));
+
+  expect(result.current.data).toBeNull();
+});
+
+test('without persist an answer is not written to the device', async () => {
+  apiClient.get.mockResolvedValue(standingsResponse());
+  const { result } = renderHook(() => usePickemStandings(5, 2026));
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(readDeviceCopy(['pickem-standings', '5', '2026'])).toBeUndefined();
 });
 
 test('requests the standings for a league and season and returns the payload', async () => {

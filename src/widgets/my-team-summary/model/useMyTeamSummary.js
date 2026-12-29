@@ -1,7 +1,8 @@
 import {
-  useEndpoint, parseRosterSlots, isPickemOnly, lineupAttention, ordinal, deriveLeaguePhase, LEAGUE_PHASE,
+  parseRosterSlots, isPickemOnly, lineupAttention, ordinal, deriveLeaguePhase, LEAGUE_PHASE,
 } from '../../../shared/lib';
 import { useLeague } from '../../../hooks/useLeague';
+import { useResource } from '../../../hooks/useResource';
 import { useLeagueStandings, findTeamStanding } from '../../../entities/standings';
 // `DEFAULT_ROSTER_SLOTS` (#1502) reads from the Roster template entity
 // directly (its public index, ADR 0029) rather than from `lib/draftSim/
@@ -34,16 +35,15 @@ import { draftRosterSize } from '../../../lib/rosterShape';
  *     than one mount per navigation, so both admission conditions hold and the
  *     two readers dedupe onto one request. It is keyed by the league's current
  *     week, so a week advance is a fresh read for both.
- *   - Power-rankings stays a plain read here: it is on that read list too, but
- *     its only reader is this widget's projected-finish tile. It moves to
- *     useResource the moment a second mount on this page reads it, exactly as
- *     standings did.
+ *   - Power-rankings is a cached read (useResource, ADR 0004) under the key the
+ *     Power Rankings page keeps, so the two share one copy. Its only reader on
+ *     this page is this widget's projected-finish tile.
  *   - Draft grade and roster value come from the league draft-grades read. When
  *     it 404s (grades not generated yet) both tiles are absent (#1979 L13),
  *     rather than erroring the card or showing a dash. Before the draft is over
  *     neither read is made (#3294), and both tiles are absent too.
- *   - Projected finish, playoff odds and rank movement are all one plain read of
- *     the power-rankings endpoint (see the one-mount trigger above). It 404s
+ *   - Projected finish, playoff odds and rank movement are all one cached read
+ *     of the power-rankings endpoint. It 404s
  *     until first computed; until then those tiles are simply absent, not
  *     placeholders. Like the grade, it is not read before the draft is over.
  *   - The waiver/roster tile reads the league row and the viewer's own `teams[]`
@@ -60,12 +60,10 @@ import { draftRosterSize } from '../../../lib/rosterShape';
  *     read never blocks the starters section either.
  */
 
-// Both plain reads below use the shared useEndpoint (src/shared/lib, #669) and
-// ignore its `httpStatus` field deliberately: every failure is one 'error'
-// state here, because the widget degrades the same way whether a read 404s or
-// 500s (a missing grade is an absent tile either way, a missing projection an
-// absent tile either way). Dropping the status is a decision, not an oversight,
-// so a later reader should not wire it in expecting it to matter.
+// Both reads below are cached (useResource, ADR 0004) and every failure is one 'error' state here, because the widget
+// degrades the same way whether a read 404s or 500s (a missing grade is an absent tile either way, a missing projection
+// an absent tile either way). The response status is not carried, so a later reader should not wire it in expecting it
+// to matter. With `persist` (ADR 0074) each read paints its device copy while its request is out.
 
 const findById = (rows, teamId) =>
   (Array.isArray(rows) ? rows.find((row) => row && row.teamId === teamId) : null) || null;
@@ -177,8 +175,16 @@ function orderedStarters(lineup, league) {
   return [...lineup.starters].sort((a, b) => group(a) - group(b) || slot(a) - slot(b));
 }
 
-export function useMyTeamSummary(leagueId, lineupProblem) {
-  const { league, teams, viewerTeamId } = useLeague(leagueId);
+// A cached read as this widget reads it. A null key never requests and reads as 'loading', as an idle read always did. A
+// device copy (persist, ADR 0074) is the answer while its request is out, so it reads as 'ready'.
+function readStatus(read, key, persist) {
+  if (key == null) return 'loading';
+  if (read.error) return 'error';
+  return read.loading && !(persist && read.data != null) ? 'loading' : 'ready';
+}
+
+export function useMyTeamSummary(leagueId, lineupProblem, { persist } = {}) {
+  const { league, teams, viewerTeamId } = useLeague(leagueId, { persist });
 
   // Standings through the entity, which reads the same shared week-keyed cache
   // entry, so the standings-table widget beside this one still issues one
@@ -188,14 +194,19 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   const { status: standingsStatus, rows: standingRows, refetch } = useLeagueStandings(
     league ? leagueId : null,
     league?.current_week,
+    { persist },
   );
 
   // Neither read has an answer before the draft is over (#3294), so neither is asked for then, and a League row
   // not yet loaded asks for neither either.
   const phase = league ? deriveLeaguePhase(league) : null;
   const draftOver = phase != null && phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
-  const grades = useEndpoint(leagueId != null && draftOver ? `/api/league/${leagueId}/draft-grades` : null);
-  const rankings = useEndpoint(leagueId != null && draftOver ? `/api/scoring/league/${leagueId}/power-rankings` : null);
+  const gradesKey = leagueId != null && draftOver ? ['draft-grades', leagueId] : null;
+  const rankingsKey = leagueId != null && draftOver ? ['power-rankings', leagueId] : null;
+  const gradesRead = useResource(gradesKey, `/api/league/${leagueId}/draft-grades`, { persist });
+  const rankingsRead = useResource(rankingsKey, `/api/scoring/league/${leagueId}/power-rankings`, { persist });
+  const grades = { status: readStatus(gradesRead, gradesKey, persist), data: gradesRead.data };
+  const rankings = { status: readStatus(rankingsRead, rankingsKey, persist), data: rankingsRead.data };
 
   const viewerTeam =
     viewerTeamId != null && Array.isArray(teams)
@@ -303,9 +314,10 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   const lineupsOpen = phase !== LEAGUE_PHASE.PRE_DRAFT && phase !== LEAGUE_PHASE.DRAFTING;
   // The current week (a null week): the entry the Lineup page keeps for it, so its saves show here. Withheld until
   // the league row is known, as the week used to withhold it.
-  const { lineup, loading: lineupLoading } = useTeamLineup(
+  const { lineup, loading: lineupLoading, fromDevice: lineupFromDevice } = useTeamLineup(
     league && !pickemOnly && lineupsOpen && leagueId != null ? leagueId : null,
     null,
+    { persist },
   );
 
   let starters = null;
@@ -343,7 +355,8 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
       });
       starters = {
         status: 'ready',
-        week: league?.current_week ?? null,
+        // The lineup's own week heads the section, so a copy from before a week advance is headed with its own week (ADR 0074).
+        week: lineup.week ?? league?.current_week ?? null,
         rows: orderedStarters(lineup, league).slice(0, STARTERS_SHOWN),
         moreCount: Math.max(0, lineup.starters.length - STARTERS_SHOWN),
         // Questionable-class only (Q and D, isQuestionable: the test the
@@ -353,7 +366,8 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
         questionableCount: lineup.starters.filter(isQuestionable).length,
         filled: Math.max(0, totalSlots - emptyStarterSlots),
         totalSlots,
-        lineupProblem,
+        // The check is a claim: while the lineup is a device copy, an answered "no problem" waits for the lineup (ADR 0074).
+        lineupProblem: lineupFromDevice && lineupProblem === null ? undefined : lineupProblem,
         lineupHref: leagueId != null ? `/league/${leagueId}/lineup` : null,
       };
     }

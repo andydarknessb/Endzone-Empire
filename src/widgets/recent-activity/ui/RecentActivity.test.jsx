@@ -3,12 +3,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../../test-utils/renderWithProviders';
 import apiClient from '../../../api/apiClient';
+import { invalidate } from '../../../lib/resourceCache';
 import RecentActivity from '../index';
 
 /**
  * recent-activity slice tests (ticket #1105). The widget's one read is the
  * league transactions endpoint, via `entities/activity`'s
- * `useLeagueTransactions`, itself over the shared `useEndpoint` -
+ * `useLeagueTransactions`, itself over the shared resource cache (`useResource`) -
  * `apiClient.get` is the whole seam to mock (mirrors
  * useLeagueTransactions.test.js and every other widget slice test).
  */
@@ -23,6 +24,8 @@ jest.mock('../../../api/apiClient', () => ({
 // internals) answers false. Mirrors ScoringFeed.test.jsx's own mock.
 let mobile;
 beforeEach(() => {
+  // The feed is a shared cached read (ADR 0004): a never-answered request from one test would be joined by the next.
+  invalidate(undefined, { reload: false });
   mobile = false;
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: /max-width/.test(query) ? mobile : false,

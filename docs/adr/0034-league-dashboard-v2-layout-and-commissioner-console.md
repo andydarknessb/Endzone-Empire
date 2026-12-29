@@ -153,3 +153,18 @@ The dashboard's commissioner strip no longer reads `commissionerFacts`. It shows
 ### Amendment (2026-11-20, #2986): the strip's row list includes Set draft time
 
 The 2026-11-18 amendment above lists four strip rows: Invite, Join requests, Advance week and League administration. That list was complete only until #2975 added a Set draft time row. The strip now renders five rows, in this order: Invite code (game-day phones only, when the page passes the `invite` prop); Set draft time (a link to `/league/:leagueId/draft-settings`, shown when the league is pre-draft with no `draft_date`, so a pick'em-only league never sees it); Join requests (when there are pending join requests); Advance week (when the league is not pick'em-only, the season is live and there is a current week); and League administration (always). The strip renders nothing for a non-commissioner. The rest of this ADR and of the 2026-11-18 amendment stands.
+
+### Amendment (2026-12-29, #3730): the activity feed is a cached read
+
+Since #3715, `useLeagueTransactions` reads through `src/hooks/useResource`
+(the resource cache, ADR 0004) and no longer through `shared/lib`'s
+`useEndpoint`. It shares its key, `['league-transactions', leagueId]`, with the
+Transaction log page, and the dashboard paints its device copy while the
+request is out (ADR 0074). Two statements above are out of date: the
+Consequences bullet that calls `src/entities/activity` a consumer of
+`useEndpoint`, and the reason the 2026-10-06 amendment gives for the card
+reporting its verdict up. A second caller that mounts while the card's request
+is out now joins that request. One that mounts after it has landed still sends
+its own, because the feed sets no `ttl`. The decision stands: the card reports
+`onFeedShort`, the page does not read the feed, and the dashboard makes one
+request for it. The rest of this ADR and of its amendments stands.

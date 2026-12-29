@@ -32,8 +32,8 @@ function Stat({ label, big, testid, children }) {
  * page. The panel is the dashboard's own Play-select view: the widget keeps its look for the Pick'em
  * page until its wave. It renders nothing while the viewer has no row (no picks scored yet).
  */
-export default function PickemPanel({ leagueId, week }) {
-  const { status, viewer, behindLeader } = usePickemStandingsTable(leagueId);
+export default function PickemPanel({ leagueId, week, persist }) {
+  const { status, viewer, behindLeader } = usePickemStandingsTable(leagueId, { persist });
   const headingId = useId();
 
   if (status === 'error') {

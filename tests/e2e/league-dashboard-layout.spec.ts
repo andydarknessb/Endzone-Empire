@@ -521,16 +521,16 @@ for (const width of WIDTHS) {
   });
 }
 
-// The widget stays the feed's only reader: a second caller of
-// `useLeagueTransactions` would be a second request (`useEndpoint` has no
-// cache). This runs against the dev server (`npm run client`), where
-// React.StrictMode (src/index.js) mounts every effect twice, so the one
-// widget's one read is two requests; a second caller, or the stack remounting
-// the card, makes it four or three. The 20-row case is the baseline that never
-// stacks. The 3-row case reads its count only after the stacked layout has
-// settled (`gotoDashboard` returns at the first feed row, before the restack),
-// so a card remounted by the restack is counted too.
-const STRICT_MODE_READS_PER_MOUNT = 2;
+// The feed is a cached read with no TTL (`useResource`, ADR 0004). This runs
+// against the dev server (`npm run client`), where React.StrictMode
+// (src/index.js) mounts every effect twice, but the second effect joins the
+// request already in flight, so one mount is one GET. A card remounted after
+// the answer sends a second one: the 3-row case reads its count only after the
+// stacked layout has settled (`gotoDashboard` returns at the first feed row,
+// before the restack), so a card remounted by the restack is counted too. The
+// 20-row case never stacks. A second reader mounted at the same time shares
+// that request, so this count does not show the card is the feed's only reader.
+const STRICT_MODE_READS_PER_MOUNT = 1;
 for (const [feedRows, stacks] of [[3, true], [20, false]] as const) {
   test(`League Dashboard, 12 teams, ${feedRows}-row feed: the feed is read once per card mount`, async ({ page }) => {
     let requests = 0;
