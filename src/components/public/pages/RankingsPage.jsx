@@ -25,7 +25,8 @@ function RankingsPage() {
           params: { position, limit: 100, ...(week ? { week } : {}) },
         })
         .then((r) => r.data),
-    [position, week]
+    [position, week],
+    { copy: ['rankings', position, week || 'latest'] }
   );
 
   const rankings = useMemo(() => data?.rankings || [], [data]);
@@ -123,7 +124,7 @@ function RankingsPage() {
       <RankingTable
         rows={filteredRankings}
         tierRows={positionRankings}
-        loading={loading}
+        loading={loading && !data}
         error={error}
         onRetry={retry}
         emptyMessage={positionRankings.length ? 'No players match that search.' : undefined}

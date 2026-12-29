@@ -8,6 +8,8 @@ import { clearLeagueCache } from '../../hooks/useLeague';
 import { SnackbarProvider } from '../../components/Snackbar/SnackbarProvider';
 import WaiversPage from './WaiversPage';
 import { findToast } from '../../test-utils/toast';
+import { claimDevice, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -100,7 +102,11 @@ const renderPage = (route = '/league/1/waivers') =>
 const playerReads = () => apiClient.get.mock.calls.filter(([url]) => url === '/api/players');
 
 // useLeague serves repeat mounts from a module-level cache; a test's league must not leak into the next.
-beforeEach(() => clearLeagueCache());
+// The list read shares the store too (persist), so a read one test left pending must not answer the next.
+beforeEach(() => {
+  clearLeagueCache();
+  invalidate(undefined, { reload: false });
+});
 afterEach(() => jest.clearAllMocks());
 
 test('first load sends the locked Availability and sort=upgrade outside best ball', async () => {
@@ -1374,4 +1380,150 @@ test('a locked League: the Decision card opened from a row shows its Claim disab
   const claim = await screen.findByTestId('claim-player-submit');
   expect(claim).toBeDisabled();
   expect(claim).toHaveAccessibleDescription(LOCK_COPY);
+});
+
+// ADR 0074: a refresh paints the league row and the list from the device, and holds the row actions until both answers land.
+describe('the device copy (ADR 0074)', () => {
+  const LEAGUE_PARTS = ['league', '1'];
+  const PLAYERS_PARTS = ['players', '1', JSON.stringify({
+    page: 1, sort: 'upgrade', leagueId: 1, view: 'cards', availability: 'waivers', dir: 'asc',
+  })];
+  const heldRead = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+  // Holds the named reads open. answer(url) lands one with the answer the setup gives it; fail(url, error) rejects it.
+  const holdReads = (urls) => {
+    const base = apiClient.get.getMockImplementation();
+    const held = new Map(urls.map((url) => [url, heldRead()]));
+    apiClient.get.mockImplementation((url, config) => (held.has(url) ? held.get(url).promise : base(url, config)));
+    return {
+      answer: (url) => act(async () => held.get(url).resolve(base(url))),
+      fail: (url, error) => act(async () => held.get(url).reject(error)),
+    };
+  };
+  const seedCopies = (players = [cardsPlayer()]) => {
+    saveDeviceCopy(LEAGUE_PARTS, { league: FAAB_LEAGUE, teams: [], viewerTeamId: 10 });
+    saveDeviceCopy(PLAYERS_PARTS, { players, totalPages: 1, total: players.length, context: { rosterCount: 18, rosterCapacity: 20 } });
+  };
+  const claimFor = (name) => screen.getByRole('button', { name: `Claim ${name}` });
+
+  beforeEach(() => {
+    startDeviceSession();
+    claimDevice({ id: 1 });
+  });
+  afterEach(() => {
+    invalidate(undefined, { reload: false });
+    startDeviceSession();
+    window.localStorage.clear();
+  });
+
+  test('paints the head and the copied list before either answer, with no loading state', async () => {
+    setup();
+    seedCopies();
+    holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    expect(await screen.findByText('Breece Hall')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Waivers' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading players')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('player-pool-loading')).not.toBeInTheDocument();
+  });
+
+  test('row actions wait for both answers, then Claim and the player card are as they are today', async () => {
+    setup();
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    expect(claimFor('Breece Hall')).toBeDisabled();
+    await userEvent.click(screen.getByText('Breece Hall'));
+    expect(cardReads()).toHaveLength(0);
+    await reads.answer('/api/league/1');
+    await reads.answer('/api/players');
+    await waitFor(() => expect(claimFor('Breece Hall')).toBeEnabled());
+    await userEvent.click(screen.getByText('Breece Hall'));
+    await waitFor(() => expect(cardReads().length).toBeGreaterThan(0));
+  });
+
+  test('the list answer alone does not release Claim while the league row is still a copy', async () => {
+    setup({ players: [cardsPlayer({ id: 8, name: 'Jaylen Warren' })] });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    await reads.answer('/api/players');
+    expect(await screen.findByText('Jaylen Warren')).toBeInTheDocument();
+    expect(claimFor('Jaylen Warren')).toBeDisabled();
+    await reads.answer('/api/league/1');
+    await waitFor(() => expect(claimFor('Jaylen Warren')).toBeEnabled());
+  });
+
+  test('the list answer replaces the copied rows without a remount', async () => {
+    setup({ players: [cardsPlayer({ id: 8, name: 'Jaylen Warren' })] });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    const table = screen.getByRole('table', { name: 'Players' });
+    await reads.answer('/api/players');
+    expect(await screen.findByText('Jaylen Warren')).toBeInTheDocument();
+    expect(screen.queryByText('Breece Hall')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Players' })).toBe(table);
+  });
+
+  test('a failed list read takes the copied rows off the screen, as a failed first load does', async () => {
+    setup();
+    seedCopies();
+    const reads = holdReads(['/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    expect(screen.getByTestId('waiver-summary-roster')).toBeInTheDocument();
+    await reads.fail('/api/players', { response: { status: 500, data: { message: 'Server error' } } });
+    expect(await screen.findByTestId('waivers-players-error')).toBeInTheDocument();
+    expect(screen.queryByText('Breece Hall')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waiver-summary-roster')).not.toBeInTheDocument();
+  });
+
+  test('the Decision card button in an expanded copied row opens no card until both answers land', async () => {
+    setup();
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage();
+    await screen.findByText('Breece Hall');
+    await userEvent.click(await expandButton('Breece Hall'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Breece Hall Decision card' }));
+    expect(screen.queryByTestId('claim-player-submit')).not.toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    await reads.answer('/api/players');
+    await waitFor(() => expect(claimFor('Breece Hall')).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Open Breece Hall Decision card' }));
+    expect(await screen.findByTestId('claim-player-submit')).toBeInTheDocument();
+  });
+
+  test('the ?playerId= sheet waits for the fetched answers while a copy is on screen', async () => {
+    setup({ claimTarget: { id: 7, name: 'Breece Hall', position: 'RB', nfl_team: 'NYJ' } });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage('/league/1/waivers?playerId=7');
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/waivers/claim-target?leagueId=1&playerId=7'));
+    expect(screen.queryByRole('dialog', { name: 'Claim Breece Hall' })).not.toBeInTheDocument();
+    await reads.answer('/api/players');
+    expect(screen.queryByRole('dialog', { name: 'Claim Breece Hall' })).not.toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    expect(await screen.findByRole('dialog', { name: 'Claim Breece Hall' })).toBeInTheDocument();
+  });
+
+  test('the ?playerId= sheet still opens after a failed list read', async () => {
+    setup({ claimTarget: { id: 7, name: 'Breece Hall', position: 'RB', nfl_team: 'NYJ' } });
+    seedCopies();
+    const reads = holdReads(['/api/league/1', '/api/players']);
+    renderPage('/league/1/waivers?playerId=7');
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/waivers/claim-target?leagueId=1&playerId=7'));
+    await reads.fail('/api/players', { response: { status: 500, data: { message: 'Server error' } } });
+    expect(await screen.findByTestId('waivers-players-error')).toBeInTheDocument();
+    await reads.answer('/api/league/1');
+    expect(await screen.findByRole('dialog', { name: 'Claim Breece Hall' })).toBeInTheDocument();
+  });
 });

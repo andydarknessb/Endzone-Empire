@@ -185,9 +185,9 @@ export function BestBallNotice() {
   );
 }
 
-/** The Bench what-if offer (`?swapOut=&swapIn=`): the sentence and two ghost actions. */
+/** The Bench what-if offer (`?swapOut=&swapIn=`): the sentence and two ghost actions. `disabled` holds its Swap (ADR 0074). */
 export function SwapOffer({
-  inName, outName, onSwap, onDismiss,
+  inName, outName, onSwap, onDismiss, disabled,
 }) {
   return (
     <Box
@@ -199,7 +199,7 @@ export function SwapOffer({
       <Box sx={{ flex: '1 1 260px', fontSize: '15px', fontWeight: 600 }}>
         {`Bench what-if · Start ${inName} over ${outName}`}
       </Box>
-      <PsButton onClick={onSwap}>Swap</PsButton>
+      <PsButton disabled={disabled} onClick={onSwap}>Swap</PsButton>
       <PsButton onClick={onDismiss}>Dismiss</PsButton>
     </Box>
   );

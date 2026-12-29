@@ -281,3 +281,25 @@ test('a caller that does not pass persist neither keeps a copy nor paints one', 
   expect(painted.current.league).toBeNull();
   expect(painted.current.loading).toBe(true);
 });
+
+test('fromDevice is true while the device copy of the row is on screen, and false once the answer lands', async () => {
+  saveDeviceCopy(['league', '1'], leagueResponse().data);
+  const inFlight = pending();
+  apiClient.get.mockReturnValue(inFlight.promise);
+  const { result } = renderHook(() => useLeague(1, { persist: true }));
+
+  expect(result.current.league).toEqual(leagueResponse().data.league);
+  expect(result.current.fromDevice).toBe(true);
+
+  await act(async () => { inFlight.resolve(leagueResponse()); });
+  expect(result.current.fromDevice).toBe(false);
+});
+
+test('fromDevice stays false for a caller that does not pass persist, with a copy on the device and its request pending', () => {
+  saveDeviceCopy(['league', '1'], leagueResponse().data);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => useLeague(1));
+
+  expect(result.current.league).toBeNull();
+  expect(result.current.fromDevice).toBe(false);
+});

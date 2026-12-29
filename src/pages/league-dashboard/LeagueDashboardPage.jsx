@@ -121,7 +121,8 @@ function YourMoveSlot({
  * variant).
  *
  * The page reads the league through the shared cache (useLeague / ADR 0004), so a subpage reached from
- * here reuses the same payload. Everything phase-shaped derives from the client League-phase helper
+ * here reuses the same payload. On a refresh the league row, the week's Matchups, the standings and the action items paint
+ * from their device copies while their requests are out (ADR 0074). Everything phase-shaped derives from the client League-phase helper
  * (src/shared/lib/leaguePhase.js), never from a stored status field: that keeps a single source of
  * phase truth across the widget slices.
  *
@@ -136,9 +137,10 @@ function YourMoveSlot({
  */
 export default function LeagueDashboardPage() {
   const { leagueId } = useParams();
+  // persist: the page paints its head and panels from the device copies on a refresh (ADR 0074).
   const {
     league, teams, viewerTeamId, loading, refetch, updateTeams,
-  } = useLeague(leagueId);
+  } = useLeague(leagueId, { persist: true });
 
   // Live team identity: patch a rename or new avatar into the shared league membership so every
   // consumer reading teams[] reflects it with no request. Deleting this subscription pins a renamed or
@@ -241,9 +243,9 @@ function DashboardBody({
   // The week's rows (scoreboard, live count, Advance readiness) are written by the one score feed
   // useWeekMatchups opens per League (retainFeed). A reconnect clears the cached rows so the read reloads,
   // since events missed while away never arrive. useLiveScores here supplies only scoreEvent, for the "As of" stamp.
-  const weekMatchups = useWeekMatchups(fantasy ? leagueId : null, week);
+  const weekMatchups = useWeekMatchups(fantasy ? leagueId : null, week, { persist: true });
   const { scoreEvent } = useLiveScores({ leagueId: fantasy ? leagueId : null });
-  const matchup = useMatchupPreview(fantasy ? leagueId : null);
+  const matchup = useMatchupPreview(fantasy ? leagueId : null, { persist: true });
   const scored = Array.isArray(scoreEvent?.scored) ? scoreEvent.scored : [];
   const liveCount = weekMatchups.matchups.filter((m) => m.status === 'live').length;
   const gameDay = fantasy && matchup.status === 'ready' && matchup.game.isLive === true;
@@ -278,7 +280,7 @@ function DashboardBody({
   // first); this maps each card to ui/YourMove's plain data. While the read is in flight with nothing cached,
   // its frame holds the place as a placeholder (a "You're set" that then turns into a card would lie). A
   // completed league draws no placeholder, and with nothing due no card at all: the board has none.
-  const actions = useActionItems();
+  const actions = useActionItems({ persist: true });
   const clock = useNow((at) => at + 30 * 1000);
   const move = useMemo(
     () => playModel(actions.items, { leagueId, now: clock }),
@@ -297,8 +299,9 @@ function DashboardBody({
   const swapNote = leadCarriesLineup ? adviceNote(advice) ?? undefined : undefined;
   const toCard = (play, note) => ({ name: play.name, feet: play.feet, ...(note ? { note } : null) });
   let yourMove = null;
-  // Cached items stay on screen while they re-read, so the card does not vanish and jump on a revisit.
-  const itemsPending = actions.loading && actions.items.length === 0;
+  // Cached items stay on screen while they re-read, so the card does not vanish and jump on a revisit. A device copy
+  // counts as cached: it has a save time (fetchedAt) even when its list is empty, so no placeholder shows over it.
+  const itemsPending = actions.loading && actions.fetchedAt == null;
   if (itemsPending) {
     if (!complete) yourMove = { pending: true };
   } else if (!actions.error) {
@@ -315,7 +318,7 @@ function DashboardBody({
     }
   }
   // My team's lineup answer: this season-week's lineup_problem item, null for none, undefined while the read is unknown.
-  const lineupProblem = itemsPending || actions.error
+  const lineupProblem = itemsPending || actions.error || actions.fromDevice
     ? undefined
     : lineupProblemFor(actions.items, { leagueId, season: league.current_season, week }) ?? null;
   // It sits right under the head; on game day with nothing locking inside the hour the live scoreboard
@@ -492,7 +495,7 @@ function DashboardBody({
       }}
     >
       <Box data-testid="slot-standings" sx={{ minWidth: 0, display: 'grid', contain: 'paint' }}>
-        <StandingsTable leagueId={leagueId} onViewerRow={setViewerRow} />
+        <StandingsTable leagueId={leagueId} onViewerRow={setViewerRow} persist />
       </Box>
       <Box data-testid="dashboard-rail" sx={{ minWidth: 0, display: 'grid' }}>
         <Box data-testid="slot-recent-activity" sx={{ display: 'grid' }}>

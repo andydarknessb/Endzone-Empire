@@ -1,12 +1,14 @@
 /* eslint-disable testing-library/no-node-access, testing-library/no-container -- the cursor frame, the pixel marks and the sticky strip are classes, svgs and styles with no role */
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { clearPickemSettingsCache } from '../../entities/pickem-game';
 import { clearPickemStandingsCache } from '../../entities/pickem-standings';
 import apiClient from '../../api/apiClient';
+import { claimDevice, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { deviceCopyOf, invalidate } from '../../lib/resourceCache';
 import PickemPage from './PickemPage';
 
 jest.mock('../../api/apiClient', () => ({
@@ -487,4 +489,156 @@ test('paints no dash token anywhere on the page', async () => {
   const { container } = renderPage();
   await titans();
   expect(container.innerHTML).not.toMatch(/dash-/);
+});
+
+describe('device copy (ADR 0074)', () => {
+  const COPY_LEAGUE = { league: league(), teams: [] };
+  const COPY_SETTINGS = { enabled: true, mode: 'straight', isCommissioner: false };
+  const COPY_WEEK = weekResponse(3, { myPicks: [{ gameKey: 'NYJ|TEN', pickedTeam: 'TEN', confidence: null }] });
+  const LEAGUE_URL = `/api/league/${LEAGUE_ID}`;
+  const SETTINGS_URL = `/api/pickem/league/${LEAGUE_ID}/settings`;
+  const WEEK_URL = `/api/pickem/league/${LEAGUE_ID}/week/3`;
+  const WEEK_KEY = ['pickem-week', String(LEAGUE_ID), '3'];
+  const copyOf = (parts) => deviceCopyOf(parts)?.data;
+  const seedCopies = () => {
+    saveDeviceCopy(['league', String(LEAGUE_ID)], COPY_LEAGUE);
+    saveDeviceCopy(['pickem-settings', String(LEAGUE_ID)], COPY_SETTINGS);
+    saveDeviceCopy(WEEK_KEY, COPY_WEEK);
+  };
+  const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+  // Answers the page's reads as mockRequests does, except a read whose URL starts with one of `holds`: that one waits
+  // until the test answers it through the function returned here.
+  const serve = (holds = [], options = {}) => {
+    mockRequests(options);
+    const answerRead = apiClient.get.getMockImplementation();
+    const waiting = new Map(holds.map((prefix) => [prefix, deferred()]));
+    apiClient.get.mockImplementation((url) => {
+      const held = [...waiting.keys()].find((prefix) => url.startsWith(prefix));
+      return held ? waiting.get(held).promise : answerRead(url);
+    });
+    return (prefix) => waiting.get(prefix);
+  };
+
+  beforeEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+  });
+
+  afterEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+  });
+
+  test('a refresh paints the board from the device copies while every read is out', async () => {
+    seedCopies();
+    serve([LEAGUE_URL, SETTINGS_URL, WEEK_URL]);
+    renderPage();
+    expect(await screen.findByRole('article', { name: /^NYJ at TEN/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^TEN\b/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('pickem-page-loading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('game-card-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('the picks wait while the week is the device copy: a click sends no PUT, and the answer enables an unlocked game', async () => {
+    seedCopies();
+    const answerRead = serve([LEAGUE_URL, SETTINGS_URL, WEEK_URL]);
+    const user = userEvent.setup();
+    renderPage();
+    const dal = await screen.findByRole('button', { name: /^DAL\b/ });
+    expect(dal).toBeDisabled();
+    await user.click(dal);
+    expect(apiClient.put).not.toHaveBeenCalled();
+    await act(async () => { answerRead(WEEK_URL).resolve({ data: COPY_WEEK }); });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^DAL\b/ })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: /^DAL\b/ }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith(
+      `/api/pickem/league/${LEAGUE_ID}/week/3/picks`,
+      expect.objectContaining({ picks: expect.arrayContaining([expect.objectContaining({ gameKey: 'DAL|WAS', pickedTeam: 'DAL' })]) }),
+    ));
+  });
+
+  test('the week answer replaces the copy on screen without a remount, and the device copy holds it', async () => {
+    seedCopies();
+    const answerRead = serve([WEEK_URL]);
+    renderPage();
+    const before = await screen.findByRole('article', { name: /^NYJ at TEN/ });
+    const answer = weekResponse(3, { myPicks: [{ gameKey: 'NYJ|TEN', pickedTeam: 'NYJ', confidence: null }] });
+    await act(async () => { answerRead(WEEK_URL).resolve({ data: answer }); });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^NYJ\b/ })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('article', { name: /^NYJ at TEN/ })).toBe(before);
+    expect(copyOf(WEEK_KEY)).toEqual(answer);
+  });
+
+  test('a commissioner\'s switch and Save scoring mode wait while the settings are the device copy', async () => {
+    seedCopies();
+    saveDeviceCopy(['pickem-settings', String(LEAGUE_ID)], { ...COPY_SETTINGS, isCommissioner: true });
+    const answerRead = serve([SETTINGS_URL], { settings: { enabled: true, mode: 'straight', isCommissioner: true } });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /Edit commissioner settings/ }));
+    const toggle = screen.getByRole('switch', { name: /Enable Pick'em for this league/i });
+    expect(toggle).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /Confidence/ }));
+    const save = screen.getByRole('button', { name: 'Save scoring mode' });
+    expect(save).toBeDisabled();
+    await act(async () => { answerRead(SETTINGS_URL).resolve({ data: { enabled: true, mode: 'straight', isCommissioner: true } }); });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(save).toBeEnabled();
+  });
+
+  test('a pick saved after the answers landed is in the device copy once the refresh lands', async () => {
+    serve([]);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^DAL\b/ }));
+    await waitFor(() => expect(copyOf(WEEK_KEY)?.myPicks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ gameKey: 'DAL|WAS', pickedTeam: 'DAL' }),
+    ])));
+  });
+
+  test.each([[500, true], [403, false]])('a week read that fails with %i takes its copy off the screen', async (status, kept) => {
+    seedCopies();
+    const answerRead = serve([WEEK_URL]);
+    renderPage();
+    await screen.findByRole('article', { name: /^NYJ at TEN/ });
+    await act(async () => {
+      answerRead(WEEK_URL).reject(Object.assign(new Error('refused'), { response: { status, data: { error: 'refused' } } }));
+    });
+    expect(await screen.findByTestId('pickem-board-error')).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /^NYJ at TEN/ })).not.toBeInTheDocument();
+    expect(copyOf(WEEK_KEY) != null).toBe(kept);
+  });
+
+  test('a first visit leaves device copies for the league row, the settings and the week', async () => {
+    serve([]);
+    renderPage();
+    await screen.findByRole('article', { name: /^NYJ at TEN/ });
+    await waitFor(() => expect(copyOf(['league', String(LEAGUE_ID)])).toBeDefined());
+    await waitFor(() => expect(copyOf(['pickem-settings', String(LEAGUE_ID)])).toBeDefined());
+    await waitFor(() => expect(copyOf(WEEK_KEY)).toBeDefined());
+  });
+
+  test('the confidence menus wait while the week is the device copy, and the answer enables them', async () => {
+    const confidenceWeek = (overrides = {}) => weekResponse(3, {
+      mode: 'confidence',
+      myPicks: [{ gameKey: 'NYJ|TEN', pickedTeam: 'TEN', confidence: 1 }],
+      ...overrides,
+    });
+    seedCopies();
+    saveDeviceCopy(WEEK_KEY, confidenceWeek());
+    const answerRead = serve([WEEK_URL]);
+    renderPage();
+    const menu = () => screen.getByRole('combobox', { name: /Confidence for NYJ at TEN/ });
+    expect(await screen.findByRole('combobox', { name: /Confidence for NYJ at TEN/ })).toBeDisabled();
+    await act(async () => { answerRead(WEEK_URL).resolve({ data: confidenceWeek() }); });
+    await waitFor(() => expect(menu()).toBeEnabled());
+  });
 });

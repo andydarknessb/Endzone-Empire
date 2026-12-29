@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Container, Typography, Paper, Box, Button, FormControlLabel, FormHelperText, Switch, Alert } from '@mui/material';
-import apiClient from '../../api/apiClient';
+import apiClient, { currentSession } from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
+import { useResource } from '../../hooks/useResource';
+import { setResource } from '../../lib/resourceCache';
 import {
   needsHomeScreenInstall, isPushSupported, fetchPushPublicKey, getCurrentSubscription, subscribeToPush,
   unsubscribeFromPush,
@@ -49,11 +51,24 @@ const PREF_FIELDS = [
   },
 ];
 
+const PREFS_KEY = ['notification-prefs'];
+
+// Answers landed so far, in order, for every visit in this tab. Each names its send and the value its row kept for its
+// key. shortcut: the list keeps every answer for the tab's life, a few bytes each; upgrade to prune once no save is out.
+const answers = [];
+let sends = 0;
+
 function NotificationPrefs() {
-  const [prefs, setPrefs] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [savingKey, setSavingKey] = useState(null);
+  // persist: the switches paint last visit's copy while the read is out (ADR 0074). They wait while it is shown.
+  const { data, loading, error: readError, fromDevice } = useResource(PREFS_KEY, '/api/notifications/prefs', { persist: true });
+  // A failed read shows its error alone: the last answer's switches are not painted under it.
+  const base = (readError ? null : data) || {};
+  // Flips not yet answered. They stay off the store and the device copy until the server confirms them.
+  const [pending, setPending] = useState({});
+  const prefs = { ...base, ...pending };
+  const [saveError, setSaveError] = useState(null);
+  const error = saveError || readError;
+  const [savingKeys, setSavingKeys] = useState(() => new Set());
 
   const showInstallHint = needsHomeScreenInstall();
   // The hint replaces the switch, so the two never render together.
@@ -66,7 +81,6 @@ function NotificationPrefs() {
   const [testResult, setTestResult] = useState(null);
 
   useEffect(() => {
-    fetchPrefs();
     if (pushSupported) {
       fetchPushState();
     }
@@ -129,37 +143,40 @@ function NotificationPrefs() {
     }
   };
 
-  const fetchPrefs = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiClient.get('/api/notifications/prefs');
-      setPrefs(res.data || {});
-    } catch (err) {
-      setError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Only the answer is written through. A failed save drops its own key from `pending`, so the switch shows the
+  // current answer for that key and no other switch moves.
   const handleToggle = async (key) => {
-    const previous = Boolean(prefs[key]);
-    const next = !previous;
-    setError(null);
-    setPrefs((prev) => ({ ...prev, [key]: next }));
-    setSavingKey(key);
+    if (fromDevice) return; // a disabled switch sends nothing, even from a synthetic click
+    const next = !prefs[key];
+    setSaveError(null);
+    setPending((p) => ({ ...p, [key]: next }));
+    setSavingKeys((s) => new Set(s).add(key));
+    const sendNo = ++sends;
+    // A save notes how many answers had landed when it was sent; its own answer lays the keys answered since then over the row.
+    const landedBefore = answers.length;
+    const session = currentSession();
     try {
       const res = await apiClient.put('/api/notifications/prefs', { prefs: { [key]: next } });
-      setPrefs(res.data || { ...prefs, [key]: next });
+      // An answer whose session has ended writes nothing: its row belongs to the Manager who has since signed in.
+      if (currentSession() !== session) return;
+      const answer = res.data || { ...base, [key]: next };
+      // A key answered while this save was out keeps that answer: the server may have written the two saves in the other
+      // order. For this save's own key, only an answer sent after it counts.
+      const newer = Object.fromEntries(
+        answers.slice(landedBefore).filter((a) => a.key !== key || a.sendNo > sendNo).map((a) => [a.key, a.value]),
+      );
+      const row = { ...answer, ...newer };
+      setResource(PREFS_KEY, row, { persist: true });
+      answers.push({ key, sendNo, value: row[key] });
     } catch (err) {
-      setPrefs((prev) => ({ ...prev, [key]: previous }));
-      setError(readHttpFailure(err).message || err.message);
+      setSaveError(readHttpFailure(err).message || err.message);
     } finally {
-      setSavingKey(null);
+      setPending((p) => { const rest = { ...p }; delete rest[key]; return rest; });
+      setSavingKeys((s) => { const rest = new Set(s); rest.delete(key); return rest; });
     }
   };
 
-  if (loading) {
+  if (loading && data == null) {
     return (
       <Container maxWidth="sm" sx={{ py: 4 }} data-testid="page-loading">
         <Typography variant="h4" sx={{ mb: 3 }}>
@@ -232,7 +249,7 @@ function NotificationPrefs() {
                     <Switch
                       checked={Boolean(prefs[field.key])}
                       onChange={() => handleToggle(field.key)}
-                      disabled={savingKey === field.key}
+                      disabled={savingKeys.has(field.key) || fromDevice}
                       inputProps={helperId ? { 'aria-describedby': helperId } : undefined}
                     />
                   }

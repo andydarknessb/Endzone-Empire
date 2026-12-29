@@ -22,9 +22,10 @@ export function clearPickemSettingsCache(leagueId) {
   invalidate(leagueId == null ? ['pickem-settings'] : keyFor(leagueId));
 }
 
-/** Shared GET /api/pickem/league/:id/settings. */
-export function usePickemSettings(leagueId) {
+/** Shared GET /api/pickem/league/:id/settings. `persist` keeps the row on the device for a page that paints from it (ADR 0074). */
+export function usePickemSettings(leagueId, { persist } = {}) {
   const key = leagueId != null ? keyFor(leagueId) : null;
-  const { data, loading, error, refetch } = useResource(key, urlFor(leagueId), { ttl: TTL_MS });
-  return { settings: data ?? null, loading, error, refetch };
+  const { data, loading, error, refetch, fromDevice } = useResource(key, urlFor(leagueId), { ttl: TTL_MS, persist });
+  // fromDevice: the row is the device copy while its request is out (ADR 0074); a control that writes on it waits.
+  return { settings: data ?? null, loading, error, refetch, fromDevice };
 }

@@ -9,6 +9,8 @@ import publicApiClient from '../../api/publicApiClient';
 import { createDraftSocket } from '../../api/socket';
 import { clearLeagueCache } from '../../hooks/useLeague';
 import { SESSION_HINT_KEY } from '../../lib/sessionHint';
+import { claimDevice, releaseDevice, saveDeviceCopy } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 
 // App's routes mount real page components (LeagueManagement, UserPage,
 // DraftBoard, ...); every one of them fetches via apiClient (and DraftBoard
@@ -408,6 +410,67 @@ test('"/league/:leagueId/bracket" is protected and renders the Bracket screen wh
 
   renderApp('#/league/1/bracket', { user: loggedIn });
   expect(await screen.findByTestId('league-bracket')).toBeInTheDocument();
+});
+
+describe('the bracket route paints from the device copy of its league row (ADR 0074)', () => {
+  const leagueCopy = {
+    league: { id: 1, name: 'MinneApple', season_status: 'playoffs', pickem_only: false, current_week: 4 },
+    teams: [],
+    viewerTeamId: 1,
+  };
+  // The league row is never answered, so a guard that waits on it shows its loading status.
+  const leagueHeld = () => apiClient.get.mockImplementation((url) => (
+    url === '/api/league/1' ? new Promise(() => {}) : Promise.resolve({ data: [] })
+  ));
+
+  beforeEach(() => {
+    invalidate(undefined, { reload: false });
+    releaseDevice();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+    saveDeviceCopy(['league', '1'], leagueCopy);
+  });
+
+  // The league row this block stores must not reach the Draft tests below, which read league 1 as the file's other tests do.
+  afterEach(() => {
+    releaseDevice();
+    invalidate(undefined, { reload: false });
+  });
+
+  test('the bracket route renders its page on the league copy, with no loading status', async () => {
+    renderApp('#/league/1/bracket', { user: loggedIn }, leagueHeld);
+    expect(await screen.findByTestId('league-bracket')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ['matchups', '#/league/1/matchups/5'],
+    ['game-center', '#/league/1/game-center'],
+    ['draft-settings', '#/league/1/draft-settings'],
+    ['waivers', '#/league/1/waivers'],
+    ['trades', '#/league/1/trades'],
+  ])('the %s route renders without the Loading league status while its league request is held', (_name, hash) => {
+    renderApp(hash, { user: loggedIn }, leagueHeld);
+    expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
+  });
+
+  test('the draft route renders its room on the league copy, with no Loading league status, while its league request is held', async () => {
+    // The room's pool reads a { players } page; the shared leagueHeld answer ([]) would crash it.
+    renderApp('#/league/1/draft', { user: loggedIn }, () => {
+      apiClient.get.mockImplementation((url) => {
+        if (url === '/api/league/1') return new Promise(() => {});
+        if (url === '/api/players') return Promise.resolve({ data: { players: [], totalPages: 1 } });
+        return Promise.resolve({ data: [] });
+      });
+    });
+    expect(await screen.findByText('Draft Board')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading league' })).not.toBeInTheDocument();
+  });
+
+  test('a route without persist still waits on the league row, copy or not', async () => {
+    renderApp('#/league/1/lineup', { user: loggedIn }, leagueHeld);
+    expect(await screen.findByRole('status', { name: 'Loading league' })).toBeInTheDocument();
+  });
 });
 
 test('"/settings/notifications" is protected and renders NotificationPrefs when logged in', async () => {

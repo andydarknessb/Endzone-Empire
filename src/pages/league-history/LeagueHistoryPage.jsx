@@ -58,7 +58,7 @@ export function logMissingChampionStanding({ leagueId, season, teamId }) {
  */
 export default function LeagueHistoryPage() {
   const { leagueId } = useParams();
-  const { status, seasons, allTime, error } = useLeagueHistory(leagueId);
+  const { status, seasons, allTime, error } = useLeagueHistory(leagueId, { persist: true });
   const [tab, setTab] = useState(TAB_SEASONS);
 
   if (status === 'loading') {

@@ -46,7 +46,8 @@ const TAB_VALUES = TAB_ITEMS.map(([value]) => value);
  */
 export default function PickemPage() {
   const { leagueId } = useParams();
-  const { league, loading: leagueLoading, error: leagueError, refetch } = useLeague(leagueId);
+  // persist: the page paints the league row, the settings and the week from the device on a refresh (ADR 0074).
+  const { league, loading: leagueLoading, error: leagueError, refetch } = useLeague(leagueId, { persist: true });
 
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -62,7 +63,9 @@ export default function PickemPage() {
   // composes both, so it does the invalidation here, on every save that landed.
   const handleBoardSaved = () => clearPickemStandingsCache(leagueId);
 
-  const { settings, error: settingsError, refetch: reloadSettings } = usePickemSettings(leagueId);
+  const {
+    settings, error: settingsError, refetch: reloadSettings, fromDevice: settingsFromDevice,
+  } = usePickemSettings(leagueId, { persist: true });
   const [settingsSaveError, setSettingsSaveError] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const isCommissioner = Boolean(settings && settings.isCommissioner);
@@ -118,6 +121,7 @@ export default function PickemPage() {
             onSave={handleSaveSettings}
             lockedOn={isPickemOnly(league)}
             modeLocked={modeLocked}
+            fromDevice={settingsFromDevice}
           />
         )}
 
@@ -146,7 +150,7 @@ export default function PickemPage() {
             </Box>
 
             {tab === 'picks' ? (
-              <PickemBoard leagueId={leagueId} onSaved={handleBoardSaved} />
+              <PickemBoard leagueId={leagueId} onSaved={handleBoardSaved} persist />
             ) : (
               <PickemStandings leagueId={leagueId} />
             )}

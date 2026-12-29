@@ -137,6 +137,8 @@ function RadioCard({ option, checked, disabled, locked, onChange }) {
  */
 export default function CommissionerPanel({
   settings, saving, error, onSave, lockedOn = false, modeLocked = false,
+  // fromDevice: the settings are the device copy (ADR 0074), so the switch and the mode save wait for the answer.
+  fromDevice = false,
 }) {
   const headingId = useId();
   const bodyId = useId();
@@ -227,7 +229,7 @@ export default function CommissionerPanel({
             <Box>
               <Switch
                 checked={Boolean(settings.enabled)}
-                disabled={saving}
+                disabled={saving || fromDevice}
                 onChange={(event) => onSave({ enabled: event.target.checked })}
               >
                 Enable Pick&apos;em for this league
@@ -254,7 +256,7 @@ export default function CommissionerPanel({
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
             <PsButton
               variant="ghost"
-              disabled={saving || modeLocked || mode === settings.mode}
+              disabled={saving || fromDevice || modeLocked || mode === settings.mode}
               onClick={handleSaveMode}
             >
               Save scoring mode

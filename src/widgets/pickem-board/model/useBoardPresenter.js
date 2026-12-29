@@ -52,14 +52,15 @@ function nextLockWordChange(games, now) {
  * are picked, how many open games still lack a pick, and the kickoff of the cursor game ("next
  * lock"), the one the cursor and the next-lock link point at.
  */
-export function useBoardPresenter(leagueId, { onSaved } = {}) {
-  const { league, teams, loading: leagueLoading } = useLeague(leagueId);
-  const totalManagers = leagueLoading ? null : teams.length;
+export function useBoardPresenter(leagueId, { onSaved, persist } = {}) {
+  const { league, teams, loading: leagueLoading, fromDevice: leagueFromDevice } = useLeague(leagueId, { persist });
+  // A device copy of the league row already names its teams while its request is out (ADR 0074).
+  const totalManagers = leagueLoading && !leagueFromDevice ? null : teams.length;
 
   const [week, setWeek] = useState(null);
   const effectiveWeek = week ?? league?.current_week ?? null;
 
-  const weekState = usePickemWeek(leagueId, effectiveWeek, { enabled: effectiveWeek != null });
+  const weekState = usePickemWeek(leagueId, effectiveWeek, { enabled: effectiveWeek != null, persist });
   const data = weekState.data;
   const games = useMemo(() => data?.games || [], [data]);
   const mode = data?.mode || 'straight';
@@ -133,6 +134,7 @@ export function useBoardPresenter(leagueId, { onSaved } = {}) {
     mode,
     loading,
     error: weekState.error,
+    fromDevice: weekState.fromDevice,
     reload: weekState.reload,
     totalManagers,
     slateSize: views.length,

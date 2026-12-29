@@ -102,7 +102,8 @@ function WaiverTargetCard({ target }) {
 function WaiverTargets() {
   const { loading, error, data, retry } = usePublicResource(
     () => publicApiClient.get('/api/public/waiver-targets').then((response) => response.data),
-    []
+    [],
+    { copy: ['waiver-targets'] }
   );
   const targets = data?.targets || [];
   const title = data?.week ? `Week ${data.week} Waiver Targets` : 'Waiver Targets';
@@ -124,10 +125,10 @@ function WaiverTargets() {
               : 'This week’s picks from our Darkness Report, limited to players rostered in under half of public leagues. Bids are a percent of a $100 budget. Actual availability depends on your league, but these are useful players to monitor before claims run.'}
         </Typography>
       )}
-      {loading && <LoadingRows rows={3} height={76} />}
+      {loading && !data && <LoadingRows rows={3} height={76} />}
       {!loading && error && <ErrorState message="We couldn't load this week's waiver targets." onRetry={retry} />}
       {!loading && !error && targets.length === 0 && <EmptyState message="This week's waiver targets aren't posted yet." />}
-      {!loading && !error && targets.length > 0 && (
+      {!error && targets.length > 0 && (
         <Grid container spacing={2}>
           {targets.map((target) => (
             <Grid xs={12} sm={6} md={4} key={target.playerId}>

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
-import { invalidate } from '../../../lib/resourceCache';
+import { claimDevice, saveDeviceCopy, startDeviceSession } from '../../../lib/deviceCopy';
+import { deviceCopyOf, invalidate } from '../../../lib/resourceCache';
 import { clearPickemSettingsCache, setPickemSettings, usePickemSettings } from './usePickemSettings';
 
 jest.mock('../../../api/apiClient', () => ({
@@ -106,4 +107,43 @@ test('clearPickemSettingsCache() with no id clears every league', async () => {
   expect(second.current.loading).toBe(true);
   await waitFor(() => expect(second.current.loading).toBe(false));
   expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
+describe('device copy (ADR 0074)', () => {
+  const copyRow = { league_id: 7, mode: 'confidence', lock_policy: 'kickoff' };
+
+  beforeEach(() => {
+    startDeviceSession();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+    saveDeviceCopy(['pickem-settings', '7'], copyRow);
+  });
+
+  afterEach(() => {
+    startDeviceSession();
+    window.localStorage.clear();
+  });
+
+  test('with persist, the copy is the settings while the request is out, and fromDevice says so', async () => {
+    let answer;
+    apiClient.get.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => usePickemSettings(7, { persist: true }));
+    expect(result.current.settings).toEqual(copyRow);
+    expect(result.current.fromDevice).toBe(true);
+    await act(async () => { answer(settingsResponse({ mode: 'straight' })); });
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+    expect(result.current.settings.mode).toBe('straight');
+    expect(deviceCopyOf(['pickem-settings', 7])?.data.mode).toBe('straight');
+  });
+
+  test('without persist, no copy is shown and the copy stays as it was', async () => {
+    let answer;
+    apiClient.get.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => usePickemSettings(7));
+    expect(result.current.settings).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+    await act(async () => { answer(settingsResponse({ mode: 'straight' })); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(deviceCopyOf(['pickem-settings', 7])?.data).toEqual(copyRow);
+  });
 });

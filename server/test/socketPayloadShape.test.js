@@ -59,8 +59,9 @@ const lineupService = require('../services/lineup.service');
  *     narrowed SELECT so the exact-key guard describes the true shape. (chat
  *     REST history is the same verbatim case in the REST module.)
  *
- *   - `draft:picked` has NO builder: it is assembled inline at TWO emit sites,
- *     and BOTH are pinned here so a re-added account id at either site goes red:
+ *   - `draft:picked` has NO builder: `landPick` (pick.service.js, #782) is the one
+ *     place that assembles it, for a manual Pick and an Autopick alike. BOTH kinds
+ *     are pinned here, so a re-added account id on either goes red:
  *       * the pick handler (captured off the real room emitter through the
  *         socket harness); and
  *       * the Pick clock module's autoPick (captured off the one Draft room
@@ -70,11 +71,7 @@ const lineupService = require('../services/lineup.service');
  *     redundant account identity) and, in its place, put a single non-identity
  *     field the room still needs — `auto`, whether the pick was an autopick —
  *     at the root of both. So both share PICKED_ROOT_CLEAN, which carries
- *     `auto` (false at the pick handler, true at autopick) and no `by`. A
- *     builder was considered and rejected: the only cheap way to share it from
- *     autopick is a lazy require of this heavy module inside the emit path,
- *     which the autopick latency budget (draftAutopickClock.integration) does
- *     not allow. This shared key set is what keeps the two sites in lockstep.
+ *     `auto` (false at the pick handler, true at autopick) and no `by`.
  */
 
 const [TEAM_ID, TEAM_NAME] = TEAM_IDENTITY_FIELDS; // 'teamId', 'teamName'

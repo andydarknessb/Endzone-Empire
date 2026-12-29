@@ -5,6 +5,10 @@ import apiClient from '../../api/apiClient';
 import LeagueHistoryPage from './LeagueHistoryPage';
 import { teamStandingFromRow } from '../../entities/standings';
 import { publishTeamProfileUpdate } from '../../lib/teamProfileEvents';
+import { invalidate } from '../../lib/resourceCache';
+import {
+  claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession,
+} from '../../lib/deviceCopy';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -27,6 +31,14 @@ jest.mock('../../entities/standings', () => {
 beforeEach(() => {
   const actual = jest.requireActual('../../entities/standings');
   teamStandingFromRow.mockImplementation(actual.teamStandingFromRow);
+});
+
+// The device copy is held by this viewer, and nothing from an earlier test is left in the store or on the device.
+beforeEach(() => {
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
 });
 
 afterEach(() => {
@@ -650,4 +662,111 @@ test("a co-champion missing its own season's archived standings row renders its 
   expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('champion 2'));
 
   errorSpy.mockRestore();
+});
+
+// --- First paint from the device copy (ADR 0074, #3638) ---
+
+const HISTORY_COPY_KEY = ['league-history', '1'];
+
+test('paints the device copy of the seasons while the request is out', () => {
+  saveDeviceCopy(HISTORY_COPY_KEY, historyResponse().data);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+
+  renderHistory();
+
+  expect(screen.getByTestId('season-panel-2026')).toBeInTheDocument();
+  expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+});
+
+test('a response that lands replaces the copy in place, and the device copy holds the new answer', async () => {
+  saveDeviceCopy(HISTORY_COPY_KEY, historyResponse().data);
+  let resolveGet;
+  apiClient.get.mockReturnValue(new Promise((resolve) => { resolveGet = resolve; }));
+  renderHistory();
+  const panel = screen.getByTestId('season-panel-2026');
+  expect(within(panel).getByTestId('champion-2026')).toHaveTextContent('Sunday Ballers');
+
+  const fresh = historyResponse();
+  fresh.data.seasons[0].champions = [{ teamId: 1, name: 'Fresh Champs', avatarUrl: null, avatarStaticUrl: null }];
+  await act(async () => { resolveGet(fresh); });
+
+  expect(screen.getByTestId('season-panel-2026')).toBe(panel);
+  expect(within(panel).getByTestId('champion-2026')).toHaveTextContent('Fresh Champs');
+  expect(readDeviceCopy(HISTORY_COPY_KEY).data).toEqual(fresh.data);
+});
+
+test('a 500 while a device copy is on screen shows the error alone and keeps the copy on the device', async () => {
+  saveDeviceCopy(HISTORY_COPY_KEY, historyResponse().data);
+  apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+
+  renderHistory();
+  // The copy is on screen before the rejection lands: a page that stops opting in fails here.
+  expect(screen.getByTestId('season-panel-2026')).toBeInTheDocument();
+
+  expect(await screen.findByTestId('league-history-error')).toHaveTextContent('boom');
+  expect(screen.queryByTestId('season-panel-2026')).not.toBeInTheDocument();
+  expect(readDeviceCopy(HISTORY_COPY_KEY)).toBeDefined();
+});
+
+test('a 403 while a device copy is on screen removes the copy', async () => {
+  saveDeviceCopy(HISTORY_COPY_KEY, historyResponse().data);
+  apiClient.get.mockRejectedValue({ response: { status: 403, data: { error: 'no access' } } });
+
+  renderHistory();
+  expect(screen.getByTestId('season-panel-2026')).toBeInTheDocument();
+
+  expect(await screen.findByTestId('league-history-error')).toHaveTextContent('no access');
+  expect(readDeviceCopy(HISTORY_COPY_KEY)).toBeUndefined();
+});
+
+test('a first visit leaves a device copy of the history under its league key', async () => {
+  apiClient.get.mockResolvedValue(historyResponse());
+
+  renderHistory();
+
+  await screen.findByTestId('season-panel-2026');
+  expect(readDeviceCopy(HISTORY_COPY_KEY).data).toEqual(historyResponse().data);
+});
+
+// A declared pick'em season is frozen archive text (isFrozenPickemSeason): a rename must not reach it, in the
+// copy or on the screen, while the fantasy season and the all-time roster in the same payload do change.
+test("a team-profile rename reaches the screen and the device copy, and a frozen pick'em season keeps its archived text", async () => {
+  apiClient.get.mockResolvedValue({
+    data: {
+      seasons: [
+        {
+          season: 2026,
+          outcome: 'champions',
+          champions: [{ teamId: 10, name: 'Archived Aces', avatarUrl: null, avatarStaticUrl: null }],
+          standings: [{ teamId: 10, name: 'Archived Aces', rank: 1, points: 171, correct: 120 }],
+          trophies: [],
+          draftGrades: null,
+        },
+        {
+          season: 2025,
+          outcome: 'champion',
+          champions: [{ teamId: 10, name: 'Archived Aces', avatarUrl: null, avatarStaticUrl: null }],
+          standings: [{ teamId: 10, name: 'Archived Aces', rank: 1, wins: 10, losses: 4, ties: 0, pf: 1400 }],
+          trophies: [],
+          draftGrades: null,
+        },
+      ],
+      allTime: [{ teamId: 10, name: 'Archived Aces', avatarUrl: null, championships: 1, wins: 10, losses: 4, ties: 0 }],
+    },
+  });
+
+  renderHistory();
+  const fantasy = await screen.findByTestId('season-panel-2025');
+  const pickem = screen.getByTestId('season-panel-2026');
+
+  act(() => publishTeamProfileUpdate({ leagueId: 1, teamId: 10, name: 'Renamed Aces' }));
+
+  expect(fantasy).toHaveTextContent('Renamed Aces');
+  expect(pickem).toHaveTextContent('Archived Aces');
+  expect(pickem).not.toHaveTextContent('Renamed Aces');
+  const copy = readDeviceCopy(HISTORY_COPY_KEY).data;
+  expect(copy.seasons[1].champions[0].name).toBe('Renamed Aces');
+  expect(copy.seasons[1].standings[0].name).toBe('Renamed Aces');
+  expect(copy.allTime[0].name).toBe('Renamed Aces');
+  expect(copy.seasons[0].standings[0].name).toBe('Archived Aces');
 });

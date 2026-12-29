@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import ActionQueue from './ActionQueue';
-import { invalidate, setResource } from '../../lib/resourceCache';
+import { invalidate, load, setResource } from '../../lib/resourceCache';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
@@ -111,6 +111,19 @@ describe('the play cards', () => {
     setResource(['action-items', tz], body([item({ deadlineAt: inFromNow(3 * HOUR) })]));
     clock.mockRestore();
     mockItems('pending'); // the quiet refetch stays in flight, so the cached entry is what is shown
+    renderWithProviders(<ActionQueue leagues={[]} />);
+
+    const region = await frame();
+    expect(within(region).getByText(/ · updated 10 min ago$/)).toBeInTheDocument();
+  });
+
+  test('a list cached ten minutes ago and still reloading by another mount stamps that fetch, not the mount', async () => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const realNow = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(realNow - 10 * MINUTE);
+    setResource(['action-items', tz], body([item({ deadlineAt: inFromNow(3 * HOUR) })]));
+    clock.mockRestore();
+    load(['action-items', tz], () => new Promise(() => {})); // another mount's reload is out; this mount arrives during it
     renderWithProviders(<ActionQueue leagues={[]} />);
 
     const region = await frame();

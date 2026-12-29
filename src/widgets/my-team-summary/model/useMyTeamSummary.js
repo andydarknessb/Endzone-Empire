@@ -184,9 +184,9 @@ export function useMyTeamSummary(leagueId, lineupProblem) {
   // entry, so the standings-table widget beside this one still issues one
   // request between them (ADR 0004). The week is the caller's to supply (#942
   // ruling R4: no League entity slice), and `status` is the same three spine
-  // states the card reads.
+  // states the card reads. Held until the league row is on hand: a read keyed without its week would fetch twice (ADR 0074).
   const { status: standingsStatus, rows: standingRows, refetch } = useLeagueStandings(
-    leagueId,
+    league ? leagueId : null,
     league?.current_week,
   );
 

@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Box } from '@mui/material';
-import apiClient from '../../api/apiClient';
-import { readHttpFailure } from '../../lib/httpFailure';
+import { useResource } from '../../hooks/useResource';
 
 // One inline stroke glyph per trophy type on the 20px grid (1.6 stroke, round
 // caps, currentColor), replacing the emoji map this module used to export.
@@ -123,48 +122,26 @@ export function orderAwards(seasonTrophies) {
 
 /**
  * The league's trophies and the season they are read for (the newest by default), read by the
- * League Dashboard's Play-select view (src/pages/league-dashboard).
+ * League Dashboard's Play-select view (src/pages/league-dashboard) and the trophy case page.
+ * `persist` opts a page in to the device copy for its first paint (ADR 0074); a caller that omits it keeps none.
  */
-export function useTrophies(leagueId) {
-  const [trophies, setTrophies] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [season, setSeason] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchTrophies = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const res = await apiClient.get(`/api/league/${leagueId}/trophies`);
-        const data = Array.isArray(res.data) ? res.data : [];
-        if (!cancelled) {
-          setTrophies(data);
-          const seasons = Array.from(new Set(data.map((t) => t.season))).sort((a, b) => b - a);
-          setSeason(seasons.length ? seasons[0] : '');
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setTrophies([]);
-          setError(readHttpFailure(err).message || err.message);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    fetchTrophies();
-    return () => {
-      cancelled = true;
-    };
-  }, [leagueId]);
+export function useTrophies(leagueId, { persist } = {}) {
+  const key = leagueId != null ? ['league-trophies', leagueId] : null;
+  const { data, loading, error } = useResource(key, `/api/league/${leagueId}/trophies`, { persist });
+  // A failed read leaves no trophies: the error alone is what the page shows.
+  const trophies = useMemo(() => (error || !Array.isArray(data) ? [] : data), [data, error]);
 
   const seasonOptions = useMemo(
     () => Array.from(new Set(trophies.map((t) => t.season))).sort((a, b) => b - a),
     [trophies]
   );
+
+  // The season the viewer picked holds while it is on this league's list; otherwise the newest.
+  const [picked, setPicked] = useState({ leagueId: null, season: null });
+  const season = picked.leagueId === leagueId && seasonOptions.includes(picked.season)
+    ? picked.season
+    : (seasonOptions[0] ?? '');
+  const setSeason = (next) => setPicked({ leagueId, season: next });
 
   const visibleTrophies = useMemo(
     () => (season === '' ? trophies : trophies.filter((t) => t.season === season)),
@@ -172,6 +149,13 @@ export function useTrophies(leagueId) {
   );
 
   return {
-    trophies, loading, error, season, setSeason, seasonOptions, visibleTrophies,
+    trophies,
+    // The skeleton is for a first load: a copy or an answer already on screen is the content.
+    loading: loading && data == null,
+    error,
+    season,
+    setSeason,
+    seasonOptions,
+    visibleTrophies,
   };
 }

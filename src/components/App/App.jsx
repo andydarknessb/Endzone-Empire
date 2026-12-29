@@ -245,21 +245,21 @@ function App() {
           <Route path="/team" element={<ProtectedRoute><LineupPage /></ProtectedRoute>} />
           <Route path="/player" element={<ProtectedRoute><PlayerManagement /></ProtectedRoute>} />
           <Route path="/league/:leagueId" element={<ProtectedRoute><LeagueDashboardPage /></ProtectedRoute>} />
-          <Route path="/league/:leagueId/matchups/:matchupId" element={<ProtectedRoute><FantasyOnly><MatchupPage /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/game-center" element={<ProtectedRoute><FantasyOnly><GameCenterPage /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/draft" element={<ProtectedRoute><FantasyOnly mainContentId="draft-main-content"><DraftBoard /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/draft-settings" element={<ProtectedRoute><FantasyOnly><DraftSettings /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/matchups/:matchupId" element={<ProtectedRoute><FantasyOnly persist><MatchupPage /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/game-center" element={<ProtectedRoute><FantasyOnly persist><GameCenterPage /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/draft" element={<ProtectedRoute><FantasyOnly mainContentId="draft-main-content" persist><DraftBoard /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/draft-settings" element={<ProtectedRoute><FantasyOnly persist><DraftSettings /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/commissioner" element={<ProtectedRoute><CommissionerConsolePage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/rules" element={<ProtectedRoute><LeagueRules /></ProtectedRoute>} />
           <Route path="/league/:leagueId/pickem" element={<ProtectedRoute><PickemPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/lineup" element={<ProtectedRoute><FantasyOnly><LegacyLineupRedirect /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/waivers" element={<ProtectedRoute><FantasyOnly><WaiversPage /></FantasyOnly></ProtectedRoute>} />
-          <Route path="/league/:leagueId/trades" element={<ProtectedRoute><FantasyOnly><TradeCenter /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/waivers" element={<ProtectedRoute><FantasyOnly persist><WaiversPage /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/trades" element={<ProtectedRoute><FantasyOnly persist><TradeCenter /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/activity" element={<ProtectedRoute><TransactionLog /></ProtectedRoute>} />
           <Route path="/league/:leagueId/power-rankings" element={<ProtectedRoute><FantasyOnly persist><PowerRankings /></FantasyOnly></ProtectedRoute>} />
           <Route path="/league/:leagueId/history" element={<ProtectedRoute><LeagueHistoryPage /></ProtectedRoute>} />
           <Route path="/league/:leagueId/trophies" element={<ProtectedRoute><LeagueTrophiesPage /></ProtectedRoute>} />
-          <Route path="/league/:leagueId/bracket" element={<ProtectedRoute><FantasyOnly><LeagueBracketPage /></FantasyOnly></ProtectedRoute>} />
+          <Route path="/league/:leagueId/bracket" element={<ProtectedRoute><FantasyOnly persist><LeagueBracketPage /></FantasyOnly></ProtectedRoute>} />
           <Route path="/draft-sim" element={<ProtectedRoute><DraftSimScreen /></ProtectedRoute>} />
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationPrefs /></ProtectedRoute>} />
           <Route path="/players/:playerId" element={<ProtectedRoute><AuthenticatedPlayerProfilePage /></ProtectedRoute>} />

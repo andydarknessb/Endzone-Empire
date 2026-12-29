@@ -49,7 +49,8 @@ const CONFIDENCE_TERM = [
  * that reads both `entities/pickem-game` and `entities/pickem-standings`, clears the standings cache
  * a save made stale (sibling entities do not import each other, ADR 0029).
  */
-export default function PickemBoard({ leagueId, onSaved }) {
+// persist: the week paints its device copy on a refresh, and the picks wait for the answer (ADR 0074).
+export default function PickemBoard({ leagueId, onSaved, persist = false }) {
   const theme = useTheme();
   // `pick-week`'s own 44px touch target below `sm` is opt-in (`fill`).
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
@@ -62,6 +63,7 @@ export default function PickemBoard({ leagueId, onSaved }) {
     mode,
     loading,
     error,
+    fromDevice,
     reload,
     totalManagers,
     slateSize,
@@ -75,10 +77,11 @@ export default function PickemBoard({ leagueId, onSaved }) {
     onSetConfidence,
     onUndo,
     onRetry,
-  } = useBoardPresenter(leagueId, { onSaved });
+  } = useBoardPresenter(leagueId, { onSaved, persist });
 
   const ready = !loading && !error;
-  const withGames = ready && windows.length > 0;
+  // A device copy is content while its read is out, so the games show whether or not loading is set (ADR 0074).
+  const withGames = !error && windows.length > 0;
   const stripped = withGames && confidence != null;
 
   // The sticky rank strip is 42px tall; reserve it (plus 16px) so a focused card is never under it.
@@ -122,7 +125,7 @@ export default function PickemBoard({ leagueId, onSaved }) {
         <ErrorBox data-testid="pickem-board-error" message="We could not load this week's picks right now." onRetry={reload} />
       )}
 
-      {loading && (
+      {loading && windows.length === 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }} aria-busy="true">
           <Frame tier="rule" component="div" head={<FrameHead><Skel width="180px" height={20} /></FrameHead>}>
             <GameCard loading />
@@ -152,6 +155,7 @@ export default function PickemBoard({ leagueId, onSaved }) {
               stateFor={stateFor}
               cursorKey={cursorKey}
               cursorId={CURSOR_ID}
+              fromDevice={fromDevice}
               scrollMarginTop={stripped ? 120 : 80}
               onPickWinner={onPickWinner}
               onSetConfidence={onSetConfidence}

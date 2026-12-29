@@ -1,14 +1,26 @@
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
-import apiClient from '../../api/apiClient';
+import apiClient, { currentSession } from '../../api/apiClient';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 import NotificationPrefs from './NotificationPrefs';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), put: jest.fn(), post: jest.fn(), delete: jest.fn() },
+  currentSession: jest.fn(() => 1),
 }));
+
+beforeEach(() => {
+  currentSession.mockReturnValue(1);
+  // A device copy is read or written only for the viewer that holds the device (ADR 0074).
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
+});
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -396,5 +408,306 @@ describe('postgame cutscenes preference', () => {
       prefs: { postgameCutscenes: true },
     });
     await waitFor(() => expect(toggle).toBeChecked());
+  });
+});
+
+describe('device copy of the preferences (ADR 0074)', () => {
+  const copyOf = () => readDeviceCopy(['notification-prefs'])?.data;
+  const pending = () => new Promise(() => {});
+
+  test('paints the copy while the request is out: no skeleton, Lineup reminders checked', () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    apiClient.get.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(screen.getByLabelText('Lineup reminders')).toBeChecked();
+    expect(screen.queryByTestId('page-loading')).not.toBeInTheDocument();
+  });
+
+  test('every switch is disabled while the copy is shown, and a click sends no PUT', async () => {
+    saveDeviceCopy(['notification-prefs'], defaultPrefs);
+    apiClient.get.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+
+    const switches = screen.getAllByRole('checkbox');
+    expect(switches.length).toBeGreaterThan(1);
+    switches.forEach((sw) => expect(sw).toBeDisabled());
+    // fireEvent, not userEvent: user-event refuses a disabled switch's pointer events and would never reach the handler.
+    fireEvent.click(screen.getByLabelText('Waiver results'));
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  test('takes the answer without a remount, and the copy holds it', async () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    let resolveGet;
+    apiClient.get.mockReturnValue(new Promise((resolve) => { resolveGet = resolve; }));
+    renderWithProviders(<NotificationPrefs />);
+    const lineup = screen.getByLabelText('Lineup reminders');
+    expect(lineup).toBeDisabled();
+
+    await act(async () => { resolveGet({ data: { ...defaultPrefs, lineupReminder: false } }); });
+
+    expect(screen.getByLabelText('Lineup reminders')).toBe(lineup);
+    expect(lineup).not.toBeChecked();
+    expect(lineup).not.toBeDisabled();
+    expect(copyOf().lineupReminder).toBe(false);
+  });
+
+  test('a toggle after the answer leaves the copy equal to the PUT response', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+    // The server answers something other than the optimistic flip, so the copy must follow the response.
+    apiClient.put.mockResolvedValue({ data: { ...defaultPrefs, waiverResults: true, weeklyRecap: false } });
+    renderWithProviders(<NotificationPrefs />);
+
+    await userEvent.click(await screen.findByLabelText('Waiver results'));
+
+    await waitFor(() => expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, weeklyRecap: false }));
+  });
+
+  test('a 500 while the copy is on screen: the error alert shows and no switch is checked', async () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    screen.getAllByRole('checkbox').forEach((sw) => expect(sw).not.toBeChecked());
+  });
+
+  test('a first visit leaves a device copy of the preferences', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    await screen.findByLabelText('Lineup reminders');
+    await waitFor(() => expect(copyOf()).toEqual(defaultPrefs));
+  });
+
+  test('two overlapping saves: a failed one rolls back only its own switch, and the other still waits for its answer', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+    let rejectWaiver;
+    let resolveLineup;
+    apiClient.put
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectWaiver = reject; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveLineup = resolve; }));
+    renderWithProviders(<NotificationPrefs />);
+    const waiver = await screen.findByLabelText('Waiver results');
+    const lineup = screen.getByLabelText('Lineup reminders');
+
+    await userEvent.click(waiver);
+    await userEvent.click(lineup);
+
+    expect(waiver).toBeChecked();
+    expect(lineup).not.toBeChecked();
+    expect(waiver).toBeDisabled();
+    expect(lineup).toBeDisabled();
+    // An unanswered flip never reaches the device copy.
+    expect(copyOf()).toEqual(defaultPrefs);
+
+    await act(async () => { rejectWaiver({ response: { data: { error: 'save failed' } } }); });
+
+    expect(await screen.findByText('save failed')).toBeInTheDocument();
+    expect(waiver).not.toBeChecked();
+    expect(waiver).not.toBeDisabled();
+    expect(lineup).not.toBeChecked();
+    expect(lineup).toBeDisabled();
+
+    await act(async () => { resolveLineup({ data: { ...defaultPrefs, lineupReminder: false } }); });
+
+    expect(lineup).not.toBeChecked();
+    expect(lineup).not.toBeDisabled();
+    expect(copyOf()).toEqual({ ...defaultPrefs, lineupReminder: false });
+  });
+
+  describe('overlapping saves answered out of order (#3694)', () => {
+    // Waiver results (off to on) is sent first, Lineup reminders (on to off) second; both PUTs are held until the test answers them.
+    function holdBothSaves() {
+      const held = {};
+      apiClient.put
+        .mockImplementationOnce(() => new Promise((resolve) => { held.waiver = resolve; }))
+        .mockImplementationOnce(() => new Promise((resolve) => { held.lineup = resolve; }));
+      return held;
+    }
+
+    test('the first save answered last does not hand back the switch the second save answered', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+      const lineup = screen.getByLabelText('Lineup reminders');
+
+      await userEvent.click(waiver);
+      await userEvent.click(lineup);
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // The older answer was written first, so it still holds the Lineup reminders switch as it was.
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+
+      expect(waiver).toBeChecked();
+      expect(lineup).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('the second save answered last does not hand back the switch the first save answered', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+      const lineup = screen.getByLabelText('Lineup reminders');
+
+      await userEvent.click(waiver);
+      await userEvent.click(lineup);
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // The older answer was written first, so it still holds the Waiver results switch as it was.
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: false, lineupReminder: false } }); });
+
+      expect(waiver).toBeChecked();
+      expect(lineup).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('a save sent after both answers landed takes its whole answer, so a change made elsewhere still shows', async () => {
+      apiClient.get.mockResolvedValue({ data: defaultPrefs });
+      const held = holdBothSaves();
+      apiClient.put.mockResolvedValueOnce({ data: { ...defaultPrefs, lineupReminder: false, weeklyRecap: false } });
+      renderWithProviders(<NotificationPrefs />);
+      const waiver = await screen.findByLabelText('Waiver results');
+
+      await userEvent.click(waiver);
+      await userEvent.click(screen.getByLabelText('Lineup reminders'));
+      await act(async () => { held.waiver({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+      await act(async () => { held.lineup({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      // Both answers have landed; this save is sent after them, and the server's answer says Waiver results is off.
+      await userEvent.click(screen.getByLabelText('Weekly recap'));
+
+      await waitFor(() => expect(copyOf()).toEqual({ ...defaultPrefs, lineupReminder: false, weeklyRecap: false }));
+      expect(waiver).not.toBeChecked();
+    });
+  });
+
+  test('an unanswered flip after a failed read does not write the device copy', async () => {
+    saveDeviceCopy(['notification-prefs'], defaultPrefs);
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+    apiClient.put.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+    await screen.findByText('boom');
+    await userEvent.click(screen.getByLabelText('Waiver results'));
+
+    expect(screen.getByLabelText('Waiver results')).toBeChecked();
+    expect(copyOf()).toEqual(defaultPrefs);
+  });
+
+  test('a revisit whose reload fails shows the error alone, with no switch from the last visit', async () => {
+    apiClient.get.mockResolvedValue({ data: { ...defaultPrefs, lineupReminder: true } });
+    const view = renderWithProviders(<NotificationPrefs />);
+    await screen.findByLabelText('Lineup reminders');
+    view.unmount();
+
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    screen.getAllByRole('checkbox').forEach((sw) => expect(sw).not.toBeChecked());
+  });
+
+  describe('answers shared by every visit in this tab', () => {
+    // Visit one clicks Waiver results (off to on) with its PUT held, then leaves. Visit two opens on `read`.
+    async function leaveWaiverSaveOut(read) {
+      apiClient.get.mockResolvedValueOnce({ data: defaultPrefs });
+      const held = {};
+      apiClient.put.mockImplementationOnce(() => new Promise((resolve) => { held.first = resolve; }));
+      const view = renderWithProviders(<NotificationPrefs />);
+      await userEvent.click(await screen.findByLabelText('Waiver results'));
+      view.unmount();
+      apiClient.get.mockResolvedValueOnce({ data: read });
+      renderWithProviders(<NotificationPrefs />);
+      await screen.findByLabelText('Lineup reminders');
+      return held;
+    }
+
+    test('an older answer from the first visit, landing last, does not undo a switch the second visit saved', async () => {
+      const held = await leaveWaiverSaveOut({ ...defaultPrefs, waiverResults: true });
+      apiClient.put.mockImplementationOnce(() => new Promise((resolve) => { held.second = resolve; }));
+      await userEvent.click(screen.getByLabelText('Lineup reminders'));
+
+      await act(async () => { held.second({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      await act(async () => { held.first({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+
+      expect(screen.getByLabelText('Lineup reminders')).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('an older answer from the second visit, landing last, does not undo a switch the first visit saved', async () => {
+      const held = await leaveWaiverSaveOut(defaultPrefs);
+      apiClient.put.mockImplementationOnce(() => new Promise((resolve) => { held.second = resolve; }));
+      await userEvent.click(screen.getByLabelText('Lineup reminders'));
+
+      await act(async () => { held.first({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: false } }); });
+      await act(async () => { held.second({ data: { ...defaultPrefs, waiverResults: false, lineupReminder: false } }); });
+
+      expect(screen.getByLabelText('Waiver results')).toBeChecked();
+      expect(screen.getByLabelText('Lineup reminders')).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, lineupReminder: false });
+    });
+
+    test('one switch saved from both visits, answered in order, ends on the last answer', async () => {
+      const held = await leaveWaiverSaveOut({ ...defaultPrefs, waiverResults: true });
+      apiClient.put.mockImplementationOnce(() => new Promise((resolve) => { held.second = resolve; }));
+      await userEvent.click(screen.getByLabelText('Waiver results'));
+
+      await act(async () => { held.first({ data: { ...defaultPrefs, waiverResults: true } }); });
+      await act(async () => { held.second({ data: { ...defaultPrefs, waiverResults: false } }); });
+
+      expect(screen.getByLabelText('Waiver results')).not.toBeChecked();
+      expect(copyOf()).toEqual(defaultPrefs);
+    });
+
+    test('one switch saved from both visits, answered out of order with a third save out, keeps the newer answer', async () => {
+      const held = await leaveWaiverSaveOut({ ...defaultPrefs, waiverResults: true });
+      apiClient.put
+        .mockImplementationOnce(() => new Promise((resolve) => { held.second = resolve; }))
+        .mockImplementationOnce(() => new Promise((resolve) => { held.third = resolve; }));
+      await userEvent.click(screen.getByLabelText('Waiver results'));
+      await userEvent.click(screen.getByLabelText('Lineup reminders'));
+
+      await act(async () => { held.second({ data: { ...defaultPrefs, waiverResults: false } }); });
+      await act(async () => { held.first({ data: { ...defaultPrefs, waiverResults: true } }); });
+
+      expect(screen.getByLabelText('Waiver results')).not.toBeChecked();
+      expect(copyOf()).toEqual(defaultPrefs);
+
+      await act(async () => { held.third({ data: { ...defaultPrefs, waiverResults: false, lineupReminder: false } }); });
+
+      expect(screen.getByLabelText('Waiver results')).not.toBeChecked();
+      expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: false, lineupReminder: false });
+    });
+
+    test('an answer whose session has ended writes nothing: another Manager signs in before the save answers', async () => {
+      apiClient.get.mockResolvedValueOnce({ data: defaultPrefs });
+      let resolvePut;
+      apiClient.put.mockImplementationOnce(() => new Promise((resolve) => { resolvePut = resolve; }));
+      const view = renderWithProviders(<NotificationPrefs />);
+      await userEvent.click(await screen.findByLabelText('Waiver results'));
+      view.unmount();
+
+      // What the sagas do when a Manager signs out and another signs in.
+      currentSession.mockReturnValue(2);
+      invalidate(undefined, { reload: false });
+      startDeviceSession();
+      claimDevice({ id: 2 });
+      const second = { ...defaultPrefs, irAlerts: true, lineupReminder: false };
+      apiClient.get.mockResolvedValueOnce({ data: second });
+      renderWithProviders(<NotificationPrefs />);
+      expect(await screen.findByLabelText('IR eligibility alerts')).toBeChecked();
+
+      await act(async () => { resolvePut({ data: { ...defaultPrefs, waiverResults: true, lineupReminder: true } }); });
+
+      expect(screen.getByLabelText('IR eligibility alerts')).toBeChecked();
+      expect(screen.getByLabelText('Lineup reminders')).not.toBeChecked();
+      expect(screen.getByLabelText('Waiver results')).not.toBeChecked();
+      expect(copyOf()).toEqual(second);
+    });
   });
 });
