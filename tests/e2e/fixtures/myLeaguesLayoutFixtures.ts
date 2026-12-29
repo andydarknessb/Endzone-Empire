@@ -8,7 +8,7 @@ import { json } from './jsonRoute';
 const USER_ID = 61;
 export const MY_LEAGUES_URL = '/#/league';
 
-function leagueRow(id: number, name: string, isOwner: boolean) {
+export function leagueRow(id: number, name: string, isOwner: boolean) {
   return {
     id,
     name,

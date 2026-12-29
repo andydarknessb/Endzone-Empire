@@ -353,7 +353,8 @@ function DraftBoard() {
   // business riding that path). `leagueDetail` on purpose, never `league` -
   // the socket `league` destructured below stays the one source for
   // draft_status and everything else the room renders.
-  const { league: leagueDetail } = useLeague(leagueId);
+  // persist (ADR 0074): the room paints from the row's device copy while the request is out, so the Start control has a market at once.
+  const { league: leagueDetail, fromDevice: leagueFromDevice } = useLeague(leagueId, { persist: true });
   // useDraftSocket registers its socket listeners once per leagueId (not
   // per render), so the `onPickLanded` it calls must stay stable in
   // identity while still seeing this render's `teams`/`viewerTeamId` - a ref
@@ -1107,6 +1108,8 @@ function DraftBoard() {
                     minimumTeams={minimumTeams}
                     auctionUnavailable={auctionUnavailable}
                     market={leagueDetail?.market}
+                    // A device copy's market is last visit's, so Start waits for the answer (ADR 0074).
+                    disabled={leagueFromDevice}
                     onStart={admin.handleStartDraft}
                     ready={!!teams.find((team) => team.teamId === viewerTeamId)?.draft_ready}
                   />
