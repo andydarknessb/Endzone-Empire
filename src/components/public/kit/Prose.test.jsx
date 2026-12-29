@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Prose, { Link, Table, TBody, TR, TD } from './Prose';
+import Prose, { Link, Table, THead, TBody, TR, TH, TD } from './Prose';
 
 // Article bodies are plain JSX with no router knowledge of their own, so the
 // primitive has to be the thing that keeps an in-app hop inside the SPA. A bare
@@ -46,4 +46,33 @@ test('a table is wrapped in its own scroll container', () => {
   const wrapper = table.parentElement;
   expect(wrapper).not.toBeNull();
   expect(getComputedStyle(wrapper).overflowX).toBe('auto');
+});
+
+// A bid range is digits, an en dash, digits: without nowrap the browser breaks the
+// line after the dash and strands the "%" on the next line. A sentence still wraps.
+test('a bid range cell does not wrap, a sentence cell does, and every cell keeps 10px side padding', () => {
+  render(
+    <MemoryRouter useTransitions={false}>
+      <Prose>
+        <Table>
+          <THead><TR><TH>Bid</TH></TR></THead>
+          <TBody>
+            <TR>
+              <TD>14&ndash;20%</TD>
+              <TD>2&ndash;4 wks</TD>
+              <TD>18&ndash;22% of the snaps before the bye.</TD>
+            </TR>
+          </TBody>
+        </Table>
+      </Prose>
+    </MemoryRouter>
+  );
+
+  const [range, weeks, sentence] = screen.getAllByRole('cell');
+  expect(range).toHaveStyle({ whiteSpace: 'nowrap' });
+  expect(weeks).toHaveStyle({ whiteSpace: 'nowrap' });
+  expect(getComputedStyle(sentence).whiteSpace).not.toBe('nowrap');
+  for (const cell of [screen.getByRole('columnheader'), range, sentence]) {
+    expect(cell).toHaveStyle({ paddingLeft: '10px', paddingRight: '10px' });
+  }
 });
