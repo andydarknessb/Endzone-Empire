@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Container, Typography, Paper, Box, Button, FormControlLabel, FormHelperText, Switch, Alert } from '@mui/material';
-import apiClient from '../../api/apiClient';
+import apiClient, { currentSession } from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
 import { useResource } from '../../hooks/useResource';
 import { setResource } from '../../lib/resourceCache';
@@ -53,6 +53,11 @@ const PREF_FIELDS = [
 
 const PREFS_KEY = ['notification-prefs'];
 
+// Answers landed so far, in order, for every visit in this tab. Each names its send and the value its row kept for its
+// key. shortcut: the list keeps every answer for the tab's life, a few bytes each; upgrade to prune once no save is out.
+const answers = [];
+let sends = 0;
+
 function NotificationPrefs() {
   // persist: the switches paint last visit's copy while the read is out (ADR 0074). They wait while it is shown.
   const { data, loading, error: readError, fromDevice } = useResource(PREFS_KEY, '/api/notifications/prefs', { persist: true });
@@ -64,9 +69,6 @@ function NotificationPrefs() {
   const [saveError, setSaveError] = useState(null);
   const error = saveError || readError;
   const [savingKeys, setSavingKeys] = useState(() => new Set());
-  // Answers landed so far, in order. A save notes how many had landed when it was sent; its own answer lays the keys
-  // answered since then over the row, so a late older answer cannot undo a newer one.
-  const answers = useRef([]);
 
   const showInstallHint = needsHomeScreenInstall();
   // The hint replaces the switch, so the two never render together.
@@ -149,14 +151,23 @@ function NotificationPrefs() {
     setSaveError(null);
     setPending((p) => ({ ...p, [key]: next }));
     setSavingKeys((s) => new Set(s).add(key));
-    const landedBefore = answers.current.length;
+    const sendNo = ++sends;
+    // A save notes how many answers had landed when it was sent; its own answer lays the keys answered since then over the row.
+    const landedBefore = answers.length;
+    const session = currentSession();
     try {
       const res = await apiClient.put('/api/notifications/prefs', { prefs: { [key]: next } });
+      // An answer whose session has ended writes nothing: its row belongs to the Manager who has since signed in.
+      if (currentSession() !== session) return;
       const answer = res.data || { ...base, [key]: next };
-      // A key answered while this save was out keeps that answer: the server may have written the two saves in the other order.
-      const newer = Object.fromEntries(answers.current.slice(landedBefore).map((a) => [a.key, a.value]));
-      setResource(PREFS_KEY, { ...answer, ...newer }, { persist: true });
-      answers.current.push({ key, value: answer[key] });
+      // A key answered while this save was out keeps that answer: the server may have written the two saves in the other
+      // order. For this save's own key, only an answer sent after it counts.
+      const newer = Object.fromEntries(
+        answers.slice(landedBefore).filter((a) => a.key !== key || a.sendNo > sendNo).map((a) => [a.key, a.value]),
+      );
+      const row = { ...answer, ...newer };
+      setResource(PREFS_KEY, row, { persist: true });
+      answers.push({ key, sendNo, value: row[key] });
     } catch (err) {
       setSaveError(readHttpFailure(err).message || err.message);
     } finally {
