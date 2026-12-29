@@ -6,6 +6,7 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import { mockGetByUrl } from '../../test-utils/mockGetByUrl';
 import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 import { publishTeamProfileUpdate, TEAM_PROFILE_UPDATED_EVENT } from '../../lib/teamProfileEvents';
 import CommissionerConsolePage from './index';
 
@@ -72,6 +73,8 @@ jest.mock('../../widgets/join-requests', () => {
 
 beforeEach(() => {
   invalidate(undefined, { reload: false });
+  startDeviceSession();
+  window.localStorage.clear();
 });
 
 afterEach(() => {
@@ -567,4 +570,112 @@ test('the subscription is cleaned up on unmount', async () => {
 
   addSpy.mockRestore();
   removeSpy.mockRestore();
+});
+
+// --- device copy (ADR 0074, #3665) ------------------------------------------
+//
+// The device holds the league row a last visit saved, for the viewer these
+// tests render as (user id 1). While the request is out only the header paints
+// from it; the controls and the redirect wait for the answer.
+
+const deviceHoldsLeague = (body) => {
+  claimDevice({ id: 1 });
+  saveDeviceCopy(['league', '42'], body);
+};
+
+// A league request the test answers by hand, so the copy stays on screen until
+// `held.resolve(...)` or `held.reject(...)` runs.
+const holdLeagueRequest = () => {
+  const held = {};
+  held.answer = new Promise((resolve, reject) => {
+    held.resolve = resolve;
+    held.reject = reject;
+  });
+  apiClient.get.mockImplementation((url) => (
+    url === '/api/league/42' ? held.answer : Promise.reject(new Error(`unexpected GET ${url}`))
+  ));
+  return held;
+};
+
+test('a device copy paints the header while the league request is out', async () => {
+  deviceHoldsLeague(leagueResponse().data);
+  holdLeagueRequest();
+  renderPage();
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Commissioner console' })).toBeInTheDocument();
+  expect(screen.getByTestId('commissioner-console-header')).toBeInTheDocument();
+  expect(screen.queryByTestId('commissioner-console-loading')).not.toBeInTheDocument();
+});
+
+test('the controls wait for the answer: no tools, join requests or Advance button on a device copy', async () => {
+  deviceHoldsLeague(leagueResponse({ league: { is_public: true, join_approval: true } }).data);
+  holdLeagueRequest();
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'Commissioner console' });
+  expect(screen.queryByTestId('mock-commissioner-tools')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('mock-join-requests')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Advance to Week 4' })).not.toBeInTheDocument();
+  // Their places are held, busy, and the week's Matchups are not read until the answer lands.
+  expect(screen.getByTestId('commissioner-console-advance-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByTestId('commissioner-console-join-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByTestId('commissioner-console-tools-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(apiClient.get).not.toHaveBeenCalledWith('/api/league/42/matchups?week=3');
+});
+
+test('the controls mount when the answer lands, from the answer and not the copy', async () => {
+  deviceHoldsLeague(leagueResponse({ league: { name: 'Copy Name' }, teams: teamsWithLocks(12, 2) }).data);
+  const held = holdLeagueRequest();
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'Commissioner console' });
+  expect(screen.queryByTestId('mock-commissioner-tools')).not.toBeInTheDocument();
+
+  await act(async () => held.resolve(leagueResponse({ league: { name: 'Answer Name' }, teams: teamsWithLocks(10, 2) })));
+
+  const tools = await screen.findByTestId('mock-commissioner-tools');
+  expect(tools).toHaveAttribute('data-league-name', 'Answer Name');
+  expect(tools).toHaveAttribute('data-teams-count', '10');
+  expect(screen.getByRole('button', { name: 'Advance to Week 4' })).toBeInTheDocument();
+  expect(screen.queryByTestId('commissioner-console-tools-loading')).not.toBeInTheDocument();
+});
+
+test('a device copy that says the viewer may not be here shows the loading state, not a redirect', async () => {
+  const notHere = { league: { is_commissioner: false, ownerTeamId: 9 }, viewerTeamId: 1 };
+  deviceHoldsLeague(leagueResponse(notHere).data);
+  const held = holdLeagueRequest();
+  renderPageWithLocation();
+
+  expect(await screen.findByTestId('commissioner-console-loading')).toHaveAttribute('aria-busy', 'true');
+  expect(screen.queryByTestId('location-probe')).not.toBeInTheDocument();
+
+  await act(async () => held.resolve(leagueResponse({ league: { is_commissioner: true, ownerTeamId: 9 }, viewerTeamId: 1 })));
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Commissioner console' })).toBeInTheDocument();
+  expect(screen.queryByTestId('location-probe')).not.toBeInTheDocument();
+});
+
+test('a device copy that says the viewer may not be here redirects once the answer says so', async () => {
+  const notHere = { league: { is_commissioner: false, ownerTeamId: 9 }, viewerTeamId: 1 };
+  deviceHoldsLeague(leagueResponse(notHere).data);
+  const held = holdLeagueRequest();
+  renderPageWithLocation();
+
+  await screen.findByTestId('commissioner-console-loading');
+  await act(async () => held.resolve(leagueResponse(notHere)));
+
+  expect(await screen.findByTestId('location-probe')).toHaveTextContent(/^\/league\/42$/);
+});
+
+test('a 500 while the header is on screen from a copy shows Console unavailable with its retry, and keeps the copy', async () => {
+  deviceHoldsLeague(leagueResponse().data);
+  const held = holdLeagueRequest();
+  renderPage();
+
+  await screen.findByRole('heading', { level: 1, name: 'Commissioner console' });
+  await act(async () => held.reject({ response: { status: 500, data: { error: 'boom' } } }));
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Console unavailable' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  expect(readDeviceCopy(['league', '42'])?.data.league.name).toBe('MinneApple');
 });

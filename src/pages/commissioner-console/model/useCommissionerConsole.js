@@ -62,9 +62,16 @@ import { useAdvanceGate } from '../../../entities/matchup';
  * key map, then `name: 'teamName'`) duplicates the dashboard's effect on
  * purpose rather than sharing a helper: settled on #1172 rather than
  * extracting one in the same change that landed the dashboard's own guard.
+ *
+ * The league row paints from the device on a refresh (`persist`, ADR 0074,
+ * #3665). `fromDevice` is passed on: while it holds, the page shows the header
+ * alone. The Advance gate, the join requests and the tools wait for the answer,
+ * and so does the redirect, because a device copy never sends a viewer away.
  */
 export function useCommissionerConsole(leagueId) {
-  const { league, teams, viewerTeamId, loading, error, refetch, updateTeams } = useLeague(leagueId);
+  const {
+    league, teams, viewerTeamId, loading, error, refetch, updateTeams, fromDevice,
+  } = useLeague(leagueId, { persist: true });
 
   useEffect(
     () =>
@@ -97,7 +104,8 @@ export function useCommissionerConsole(leagueId) {
   const phaseChipLabel = seasonLive && currentWeek != null ? `Week ${currentWeek} · ${phaseLabel}` : phaseLabel;
   const showAdvance = !pickemOnly && currentWeek != null;
   // The Advance control's gate (#3268): the same week read and reasons the commissioner strip states.
-  const advance = useAdvanceGate(leagueId, currentWeek, showAdvance && seasonLive);
+  // The week's Matchups are read once the league row is the server's answer (ADR 0074): a device copy starts no read.
+  const advance = useAdvanceGate(leagueId, currentWeek, showAdvance && seasonLive && !fromDevice);
   // Before the draft completes the server refuses the advance (settleWeek), so the control says why (#3297).
   const draftUnfinished = phase === LEAGUE_PHASE.PRE_DRAFT || phase === LEAGUE_PHASE.DRAFTING;
   const advanceDisabledReason =
@@ -110,6 +118,7 @@ export function useCommissionerConsole(leagueId) {
     loading,
     error,
     refetch,
+    fromDevice,
     isCommissioner: !!league?.is_commissioner,
     isOwner: isLeagueCreator(league, viewerTeamId),
     pickemOnly,

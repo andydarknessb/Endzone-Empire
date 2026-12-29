@@ -44,6 +44,12 @@ import useCommissionerConsole from './model/useCommissionerConsole';
  * Join Requests tab (left in place, out of scope to remove; the two are
  * independent reads of the same endpoint, so a decision made in one is
  * reflected in the other only on its own next read).
+ *
+ * A refresh paints the header from the device copy of the league row (ADR
+ * 0074, #3665). While that copy is on screen the advance control, the join
+ * requests and the tools stand as held places (aria-busy), and each mounts in
+ * the commit the answer lands. A copy that says the viewer may not be here
+ * holds the loading state; only the answer can redirect.
  */
 export default function CommissionerConsolePage() {
   const { leagueId } = useParams();
@@ -53,6 +59,7 @@ export default function CommissionerConsolePage() {
     teams,
     viewerTeamId,
     loading,
+    fromDevice,
     refetch,
     isCommissioner,
     isOwner,
@@ -67,7 +74,9 @@ export default function CommissionerConsolePage() {
     advanceRetry,
   } = useCommissionerConsole(leagueId);
 
-  if (!league && loading) {
+  // A device copy (ADR 0074) paints the header and nothing else. A copy that
+  // says the viewer may not be here holds this loading state: only the answer redirects.
+  if ((!league && loading) || (fromDevice && !isCommissioner && !isOwner)) {
     return (
       <Shell>
         <Box data-testid="commissioner-console-loading" aria-busy="true" sx={{ display: 'grid', gap: '16px' }}>
@@ -134,14 +143,18 @@ export default function CommissionerConsolePage() {
         </Box>
         {showAdvance && (
           <Box sx={{ flexBasis: '100%' }}>
-            <AdvanceWeek
-              leagueId={leagueId}
-              currentWeek={currentWeek}
-              onAdvanced={refetch}
-              disabledReason={advanceDisabledReason || undefined}
-              notFinal={advanceNotFinal}
-              onRetry={advanceRetry}
-            />
+            {fromDevice ? (
+              <HeldPlace testId="commissioner-console-advance-loading" width={200} height={44} />
+            ) : (
+              <AdvanceWeek
+                leagueId={leagueId}
+                currentWeek={currentWeek}
+                onAdvanced={refetch}
+                disabledReason={advanceDisabledReason || undefined}
+                notFinal={advanceNotFinal}
+                onRetry={advanceRetry}
+              />
+            )}
           </Box>
         )}
       </Box>
@@ -177,7 +190,11 @@ export default function CommissionerConsolePage() {
           render around nothing, out of a private league's DOM at all. */}
       {showJoinQueue && (
         <Box sx={{ maxWidth: '720px', width: '100%' }}>
-          <JoinRequests leagueId={leagueId} />
+          {fromDevice ? (
+            <HeldPlace testId="commissioner-console-join-loading" height={120} />
+          ) : (
+            <JoinRequests leagueId={leagueId} />
+          )}
         </Box>
       )}
 
@@ -202,14 +219,18 @@ export default function CommissionerConsolePage() {
             Only the league creator can add or remove co-commissioners.
           </Box>
         )}
-        <CommissionerTools
-          leagueId={leagueId}
-          league={league}
-          teams={teams}
-          viewerTeamId={viewerTeamId}
-          isOwner={isOwner}
-          onRefresh={refetch}
-        />
+        {fromDevice ? (
+          <HeldPlace testId="commissioner-console-tools-loading" height={320} />
+        ) : (
+          <CommissionerTools
+            leagueId={leagueId}
+            league={league}
+            teams={teams}
+            viewerTeamId={viewerTeamId}
+            isOwner={isOwner}
+            onRefresh={refetch}
+          />
+        )}
       </Box>
     </Shell>
   );
@@ -262,6 +283,18 @@ function Breadcrumb({ leagueId, leagueName }) {
           Commissioner
         </Box>
       </Box>
+    </Box>
+  );
+}
+
+/**
+ * A control's place while the league row is a device copy (ADR 0074): busy, its shape hidden from a reader, and the
+ * owning page region speaks. It holds the space the control mounts into on the answer.
+ */
+function HeldPlace({ testId, width = '100%', height }) {
+  return (
+    <Box data-testid={testId} aria-busy="true" sx={{ width: '100%' }}>
+      <Skel width={width} height={height} />
     </Box>
   );
 }
