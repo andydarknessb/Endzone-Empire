@@ -908,10 +908,8 @@ function LocationProbe() {
 
 // #3705: the list's copy is the page's first read of league 1 (page 1, no search, the keys in request order).
 const copiedList = { players: [player({ id: 7, name: "Copied Player" })], totalPages: 1, total: 1, context: poolContext };
-const saveListCopy = () => saveDeviceCopy(
-  ["players", "1", JSON.stringify({ page: 1, sort: "upgrade", leagueId: 1, view: "cards", dir: "asc" })],
-  copiedList,
-);
+const listCopyParts = ["players", "1", JSON.stringify({ page: 1, sort: "upgrade", leagueId: 1, view: "cards", dir: "asc" })];
+const saveListCopy = () => saveDeviceCopy(listCopyParts, copiedList);
 const leagueFailure = () => Object.assign(new Error("the leagues are down"), { response: { status: 500 } });
 
 async function failLeagueReadOverCopy(browser) {
@@ -932,6 +930,8 @@ async function failLeagueReadOverCopy(browser) {
   expect(screen.queryByText(/8 \/ 14 rostered/)).not.toBeInTheDocument();
   expect(screen.getByTestId("player-pool-loading")).toBeInTheDocument();
   expect(apiClient.get.mock.calls.some(([url]) => url === "/api/players")).toBe(false);
+  // A 500 keeps the copy on the device (ADR 0074); only the screen lets go of it.
+  expect(readDeviceCopy(listCopyParts)?.data).toEqual(copiedList);
 }
 
 test("#3705 (a): with no leagues copy, a failed league read takes the list's copy and its roster figures off the screen", async () => {
@@ -943,6 +943,7 @@ test("#3705 (b): with a leagues copy whose template is still loading, a failed l
   saveDeviceCopy(["leagues"], [league]);
   saveListCopy();
   await failLeagueReadOverCopy({ templateLeague: null, templateLeagueLoading: true });
+  expect(readDeviceCopy(["leagues"])?.data).toEqual([league]);
 });
 
 test("#3705 (c): a player read already out when the league read fails still lands, held under the league error", async () => {
