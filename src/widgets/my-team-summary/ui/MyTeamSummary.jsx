@@ -22,6 +22,7 @@ import useMyTeamSummary from '../model/useMyTeamSummary';
  * `wide` seats the numbers and status on the left and the starters on the right from md, for the
  * game-day full-width row. `fixLineup` (default true) is the page's say-it-once switch: it passes
  * false when Your move already carries a Set lineup play. `lineupProblem` is the page's lineup answer (StartersStatus).
+ * `persist` (ADR 0074) paints the page's device copies while their reads are out.
  *
  * Paints only ps-* tokens. The standings read is the card's spine: while it is in flight the frame
  * holds its layout with skeletons, and if it fails the widget is one danger panel with a retry, so a
@@ -30,10 +31,12 @@ import useMyTeamSummary from '../model/useMyTeamSummary';
  * without erroring the card. A fact whose value would be a dash does not render at all (#1979 L13).
  * The starters section has its own read and never mounts for a pick'em-only viewer.
  */
-export default function MyTeamSummary({ leagueId, wide = false, fixLineup = true, lineupProblem }) {
+export default function MyTeamSummary({
+  leagueId, wide = false, fixLineup = true, lineupProblem, persist = false,
+}) {
   const {
     identity, spine, record, points, teamCount, refetch, draftGrade, rosterValue, proj, playoffOdds, capacity, starters,
-  } = useMyTeamSummary(leagueId, lineupProblem);
+  } = useMyTeamSummary(leagueId, lineupProblem, { persist });
   const nameId = useId();
 
   if (!identity) return null;

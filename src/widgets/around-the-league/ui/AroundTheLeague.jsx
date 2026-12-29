@@ -42,12 +42,12 @@ function tileLabel(tile, pct) {
   return `${sides}, ${tile.scheduled ? 'projected' : 'score'} ${figureWords(tile)}${prob}`;
 }
 
-export default function AroundTheLeague({ leagueId }) {
+export default function AroundTheLeague({ leagueId, persist }) {
   const theme = useTheme();
   const compact = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const {
     status, tiles, count, gameDay, tailLabel, refetch,
-  } = useAroundTheLeague(leagueId);
+  } = useAroundTheLeague(leagueId, { persist });
   const headingId = useId();
 
   if (status === 'hidden') return null;

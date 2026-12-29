@@ -32,6 +32,7 @@ import { activityBadge, formatActivityTime } from '../model/recentActivityModel'
  *
  * The frame is the region that owns its one read, so it carries `aria-busy` while `status` is
  * 'loading'. A failed read is one danger panel; Try again remounts the read.
+ * `persist` (ADR 0074) paints the feed's device copy while its request is out, so the frame is not busy then.
  */
 
 // More than ceil(20 * 3 / 4): the rows for the largest league (20 teams), with room to spare.
@@ -117,15 +118,15 @@ function ActivityRow({ row, last, now, compact }) {
  * render time and exists so a test can pin it.
  */
 export default function RecentActivity(props) {
-  // Try again remounts the body, so its one useEndpoint read fires again.
+  // Try again remounts the body, so its one cached read fires again.
   const [attempt, setAttempt] = useState(0);
   return <RecentActivityBody key={attempt} onRetry={() => setAttempt((n) => n + 1)} {...props} />;
 }
 
 function RecentActivityBody({
-  leagueId, now, headingLevel = 2, rowLimit, onFeedShort, onRetry, compact = false, sx, ...rest
+  leagueId, now, headingLevel = 2, rowLimit, onFeedShort, onRetry, compact = false, persist = false, sx, ...rest
 }) {
-  const { status, rows } = useLeagueTransactions(leagueId, { limit: FETCH_LIMIT });
+  const { status, rows } = useLeagueTransactions(leagueId, { limit: FETCH_LIMIT, persist });
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const headingId = useId();

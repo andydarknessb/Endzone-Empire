@@ -45,6 +45,9 @@ import { rosterLockCopy } from '../../../shared/lib/leaguePhase';
  * lineup wire's own per-entry `onBye` (annotateLineupEntries computes it against
  * the requested week and never sets it on a spent row), passed through the
  * entity's read model rather than re-derived from a bye week here.
+ *
+ * `persist` (ADR 0074) paints the league row from its device copy while its request
+ * is out. The lineup read stays unkept: its recommendation is best effort.
  */
 
 // The phases in which the draft can still be configured (#1981 L11). After the
@@ -220,8 +223,8 @@ function describeCard(key, ctx) {
   }
 }
 
-export function useQuickActions(leagueId) {
-  const { league, teams, viewerTeamId } = useLeague(leagueId);
+export function useQuickActions(leagueId, { persist } = {}) {
+  const { league, teams, viewerTeamId } = useLeague(leagueId, { persist });
   const pickemOnly = isPickemOnly(league);
   const isCommissioner = !!league?.is_commissioner;
   const phase = league ? deriveLeaguePhase(league) : null;

@@ -33,21 +33,28 @@ export function useLedgerSections(lineup) {
  *
  * `lineup` is null while a read is in flight or after one failed, even when a
  * previous response is still held, so a surface never paints the lineup it held
- * before a save.
+ * before a save. The one exception is `persist` (ADR 0074): a mount that asks for
+ * it sees the device copy as the lineup while the read is out, flagged
+ * `fromDevice`, and `loading` is then false until there is no lineup to show.
  *
  * @param {number|string|null} leagueId
  * @param {number|string|null} week
- * @returns {{ lineup: object|null, sections: {starters: object[], ir: object[], bench: object[]}|null, loading: boolean, error: boolean }}
+ * @param {{ persist?: boolean }} [options]
+ * @returns {{ lineup: object|null, sections: {starters: object[], ir: object[], bench: object[]}|null, loading: boolean, error: boolean, fromDevice: boolean }}
  */
-export function useTeamLineup(leagueId, week) {
-  const { body, loading, error } = useLineupResource({ leagueId: leagueId ?? null, week: week ?? null });
-  const held = leagueId != null && !loading && !error ? body : null;
+export function useTeamLineup(leagueId, week, { persist } = {}) {
+  const {
+    body, loading, error, fromDevice,
+  } = useLineupResource({ leagueId: leagueId ?? null, week: week ?? null, persist });
+  const held = leagueId != null && (fromDevice || (!loading && !error)) ? body : null;
 
   const lineup = useMemo(() => (held ? lineupModel(held) : null), [held]);
 
   const sections = useLedgerSections(lineup);
 
-  return { lineup, sections, loading: leagueId != null && loading, error: error != null };
+  return {
+    lineup, sections, loading: leagueId != null && loading && lineup == null, error: error != null, fromDevice,
+  };
 }
 
 export default useTeamLineup;

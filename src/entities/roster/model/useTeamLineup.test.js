@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
 import { invalidate } from '../../../lib/resourceCache';
+import {
+  claimDevice, readDeviceCopy, releaseDevice, saveDeviceCopy,
+} from '../../../lib/deviceCopy';
 import { useTeamLineup } from './useTeamLineup';
 import { useLineupResource } from './useLineupResource';
 
@@ -13,10 +16,13 @@ jest.mock('../../../api/apiClient', () => ({
 // test, so it is cleared whole.
 beforeEach(() => {
   invalidate(undefined, { reload: false });
+  // A device copy is read and written only while a viewer holds the device (ADR 0074).
+  claimDevice({ id: 1 });
 });
 
 afterEach(() => {
   jest.clearAllMocks();
+  releaseDevice();
 });
 
 const body = {
@@ -29,6 +35,34 @@ const body = {
     { id: 1, name: 'Josh Allen', position: 'QB', nfl_team: 'BUF', slot: 'QB', projected_points: 24.3, injury_status: null },
   ],
 };
+
+// #3715: a copy is the lineup only for a mount that asks for persist (ADR 0074); without it the lineup waits for its read.
+test('with persist a device copy is the lineup while its read is out, flagged fromDevice', async () => {
+  saveDeviceCopy(['team-lineup', '7'], body);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => useTeamLineup(7, null, { persist: true }));
+
+  expect(result.current.lineup).not.toBeNull();
+  expect(result.current.fromDevice).toBe(true);
+  expect(result.current.loading).toBe(false);
+});
+
+test('without persist a device copy is not shown', () => {
+  saveDeviceCopy(['team-lineup', '7'], body);
+  apiClient.get.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => useTeamLineup(7, null));
+
+  expect(result.current.lineup).toBeNull();
+  expect(result.current.loading).toBe(true);
+});
+
+test('without persist an answer is not written to the device', async () => {
+  apiClient.get.mockResolvedValue({ data: body });
+  const { result } = renderHook(() => useTeamLineup(7, null));
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(readDeviceCopy(['team-lineup', '7'])).toBeUndefined();
+});
 
 test('fetches GET /api/team/lineup with leagueId and week, mapped through lineupModel', async () => {
   apiClient.get.mockResolvedValue({ data: body });
