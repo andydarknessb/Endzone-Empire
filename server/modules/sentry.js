@@ -5,10 +5,15 @@ const { isPushServiceEndpoint } = require('./pushEndpoint');
 // One pass over the serialized payload, so no field (URL, transaction, breadcrumb, span attribute) can miss the token (#3566).
 const redactPayload = (payload) => JSON.parse(redactPresenterToken(JSON.stringify(payload)));
 
-// Redis spans carry the whole command in db.query.text, and the rate-limit keys hold
-// the client IP, a typed name and an email (#3718). The span keeps its name, command and timing.
-const dropRedisCommandText = (span) => {
-  if (span.attributes?.['db.system.name'] === 'redis') delete span.attributes['db.query.text'];
+// A db span can carry text a user typed. Redis spans hold the whole command in
+// db.query.text, and the rate-limit keys hold the client IP, a typed name and an email
+// (#3718). A failed query, Postgres or Redis, copies the raw error into
+// sentry.status.message, and a 22P02 or 22003 quotes the bound value (#3719): the
+// field goes whole, not masked. The span keeps its name, status and timing.
+const dropDbSpanText = (span) => {
+  const attributes = span.attributes;
+  if (attributes?.['db.system.name'] === 'redis') delete attributes['db.query.text'];
+  if (attributes?.['db.system.name']) delete attributes['sentry.status.message'];
   return span;
 };
 
@@ -60,7 +65,7 @@ function initSentry(injectedClient) {
       },
       // Streamed spans (the default lifecycle) take beforeSendSpan; beforeSendTransaction never runs.
       beforeSend: redactPayload,
-      beforeSendSpan: (span) => dropRedisCommandText(redactPayload(span)),
+      beforeSendSpan: (span) => dropDbSpanText(redactPayload(span)),
       tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0.05),
     });
   } catch (error) {

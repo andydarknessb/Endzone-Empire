@@ -58,15 +58,17 @@ function probeLine(stdout) {
 
 // Requires the entry point with initSentry replaced by a note of whether pg is
 // already in require.cache. Both entry points must call it while loading, with pg
-// not yet loaded.
+// not yet loaded, and pg must be loaded once the entry point is required (the
+// positive control: a wrong path to pg would otherwise pass the other two).
 function probeCode(entry) {
   return `
     const sentry = require(${JSON.stringify(SENTRY_MODULE)});
     const pgDir = ${JSON.stringify(PG_DIR)};
     const pgLoaded = () => Object.keys(require.cache).some((file) => file.toLowerCase().startsWith(pgDir));
-    const seen = { initSentryCalled: false, pgLoadedAtInit: null };
+    const seen = { initSentryCalled: false, pgLoadedAtInit: null, pgLoadedAfter: null };
     sentry.initSentry = () => { seen.initSentryCalled = true; seen.pgLoadedAtInit = pgLoaded(); };
     require(${JSON.stringify(entry)});
+    seen.pgLoadedAfter = pgLoaded();
     process.stdout.write('PROBE ' + JSON.stringify(seen) + '\\n', () => process.exit(0));
   `;
 }
@@ -80,11 +82,11 @@ async function probe(entry) {
 }
 
 test('server.js calls initSentry before pg is loaded', async () => {
-  assert.deepEqual(await probe(SERVER_ENTRY), { initSentryCalled: true, pgLoadedAtInit: false });
+  assert.deepEqual(await probe(SERVER_ENTRY), { initSentryCalled: true, pgLoadedAtInit: false, pgLoadedAfter: true });
 });
 
 test('worker.js calls initSentry while it loads, before pg is loaded', async () => {
-  assert.deepEqual(await probe(WORKER_ENTRY), { initSentryCalled: true, pgLoadedAtInit: false });
+  assert.deepEqual(await probe(WORKER_ENTRY), { initSentryCalled: true, pgLoadedAtInit: false, pgLoadedAfter: true });
 });
 
 // ---- Stand-ins: a Postgres wire-protocol server and a Sentry envelope endpoint.
@@ -92,6 +94,8 @@ test('worker.js calls initSentry while it loads, before pg is loaded', async () 
 const int32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
 const cstr = (s) => Buffer.concat([Buffer.from(s, 'utf8'), Buffer.alloc(1)]);
 const frame = (type, body = Buffer.alloc(0)) => Buffer.concat([Buffer.from(type, 'ascii'), int32(body.length + 4), body]);
+// ErrorResponse fields: severity, SQLSTATE code, message, then a zero terminator.
+const errorBody = (code, message) => Buffer.concat([Buffer.from('SERROR\0'), Buffer.from(`C${code}\0`), Buffer.from(`M${message}\0`), Buffer.alloc(1)]);
 
 // Bind message: portal cstring, statement cstring, format codes, then the parameter values.
 function bindValues(body) {
@@ -114,8 +118,10 @@ function bindValues(body) {
 }
 
 // Answers the startup, then parse, bind, describe, execute, sync and simple query
-// with no rows. `bound` collects every bound parameter value the client sends.
-function startPgStandIn(bound) {
+// with no rows. `bound` collects every bound parameter value the client sends. A
+// bind that holds `refuse` gets a 22P02 error instead, and the messages after it are
+// skipped until sync, as a server does.
+function startPgStandIn(bound, refuse = null) {
   const sockets = new Set();
   const server = net.createServer((socket) => {
     sockets.add(socket);
@@ -123,9 +129,21 @@ function startPgStandIn(bound) {
     socket.on('error', () => {});
     let buf = Buffer.alloc(0);
     let started = false;
+    let discarding = false;
     const handle = (type, body) => {
+      if (discarding) {
+        if (type === 'S') { discarding = false; socket.write(frame('Z', Buffer.from('I'))); }
+        return;
+      }
       if (type === 'P') socket.write(frame('1'));
-      else if (type === 'B') { bound.push(...bindValues(body)); socket.write(frame('2')); }
+      else if (type === 'B') {
+        const values = bindValues(body);
+        bound.push(...values);
+        if (refuse && values.includes(refuse)) {
+          socket.write(frame('E', errorBody('22P02', `invalid input syntax for type integer: "${refuse}"`)));
+          discarding = true;
+        } else socket.write(frame('2'));
+      }
       else if (type === 'D') socket.write(frame('n'));
       else if (type === 'E') socket.write(frame('C', cstr('SELECT 0')));
       else if (type === 'S') socket.write(frame('Z', Buffer.from('I')));
@@ -201,6 +219,9 @@ const attr = (node, key) => {
   return value && typeof value === 'object' && 'value' in value ? value.value : value;
 };
 
+// The attribute bag of a span: streamed spans carry `attributes`, transaction spans `data`.
+const spanBag = (span) => span.attributes ?? span.data;
+
 // Each envelope line is JSON (JSON.stringify writes no raw newline); a binary line fails the parse.
 function postgresSpans(bodies) {
   const spans = [];
@@ -209,7 +230,8 @@ function postgresSpans(bodies) {
       let parsed;
       try { parsed = JSON.parse(line); } catch { continue; }
       for (const node of walk(parsed)) {
-        if (attr(node, 'db.system.name') === 'postgresql') spans.push(node);
+        const bag = spanBag(node);
+        if (bag && typeof bag === 'object' && attr(bag, 'db.system.name') === 'postgresql') spans.push(node);
       }
     }
   }
@@ -242,9 +264,11 @@ function webCode() {
   `;
 }
 
-test('the web process records Postgres spans for a sampled request, with no parameter value or password in them', { timeout: 120000 }, async (t) => {
+// One login through the web process, against the stand-in Postgres (refusing the
+// planted username when `refuse` is set) and a local Sentry endpoint.
+async function runLogin(t, { refuse = null } = {}) {
   const bound = [];
-  const pgStandIn = await startPgStandIn(bound);
+  const pgStandIn = await startPgStandIn(bound, refuse);
   const sentryEndpoint = await startSentryEndpoint();
   t.after(() => { pgStandIn.close(); sentryEndpoint.close(); });
 
@@ -257,19 +281,43 @@ test('the web process records Postgres spans for a sampled request, with no para
     DATABASE_URL_RUNTIME: databaseUrl,
   }));
   assert.equal(exitCode, 0, stderr);
+  return { bound, stdout, bodies: sentryEndpoint.bodies };
+}
+
+function assertNoSecrets(bodies) {
+  const sent = bodies.map((body) => body.toString('utf8')).join('\n');
+  for (const secret of [PLANTED_USER, PLANTED_PASSWORD, DB_PASSWORD]) {
+    assert.ok(!sent.includes(secret), `a secret reached Sentry: ${secret}`);
+  }
+}
+
+test('the web process records Postgres spans for a sampled request, with no parameter value or password in them', { timeout: 120000 }, async (t) => {
+  const { bound, stdout, bodies } = await runLogin(t);
   assert.deepEqual(probeLine(stdout), { status: 401 }, stdout);
 
-  const queries = postgresSpans(sentryEndpoint.bodies)
-    .map((span) => attr(span, 'db.query.text'))
+  const queries = postgresSpans(bodies)
+    .map((span) => attr(spanBag(span), 'db.query.text'))
     .filter((text) => typeof text === 'string');
   assert.ok(
     queries.some((text) => /\busers\b/.test(text) && text.includes('$1')),
     `no Postgres span names users with $1; queries: ${JSON.stringify(queries)}`
   );
+  assertNoSecrets(bodies);
+  assert.ok(bound.includes(PLANTED_USER), 'positive control: the stand-in received the planted username as a bound value');
+});
 
-  const sent = sentryEndpoint.bodies.map((body) => body.toString('utf8')).join('\n');
-  for (const secret of [PLANTED_USER, PLANTED_PASSWORD, DB_PASSWORD]) {
-    assert.ok(!sent.includes(secret), `a secret reached Sentry: ${secret}`);
+// A failed query copies the raw Postgres error into sentry.status.message, and a
+// 22P02 quotes the bound value: the span must keep its error status and lose the message.
+test('a failed Postgres query keeps its span and drops the raw error message, which can quote a bound value', { timeout: 120000 }, async (t) => {
+  const { bound, stdout, bodies } = await runLogin(t, { refuse: PLANTED_USER });
+  assert.deepEqual(probeLine(stdout), { status: 400 }, stdout);
+
+  const failed = postgresSpans(bodies).filter((span) => span.status === 'error'
+    && /\busers\b/.test(attr(spanBag(span), 'db.query.text') ?? ''));
+  assert.ok(failed.length > 0, 'positive control: no failed span naming users was sent');
+  for (const span of postgresSpans(bodies)) {
+    assert.ok(!('sentry.status.message' in spanBag(span)), 'a Postgres span carries sentry.status.message');
   }
+  assertNoSecrets(bodies);
   assert.ok(bound.includes(PLANTED_USER), 'positive control: the stand-in received the planted username as a bound value');
 });
