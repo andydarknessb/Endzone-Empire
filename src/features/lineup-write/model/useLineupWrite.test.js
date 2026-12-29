@@ -65,6 +65,16 @@ const replayed = (detail) =>
   });
 const LINEUP_REPLAY = { intent: { endpoint: '/api/team/lineup' }, status: 200, data: { undoable: true, irreversible: [] } };
 
+test('a save while the Lineup on screen is a device copy sends nothing and patches nothing', async () => {
+  const applyMoves = jest.fn();
+  const { result } = renderHook(() => useLineupWrite({ leagueId: 7, lineup: wireLineup(RAW), applyMoves, onDeviceCopy: true }));
+  await act(async () => {
+    await result.current.submit(MOVES);
+  });
+  expect(apiClient.put).not.toHaveBeenCalled();
+  expect(applyMoves).not.toHaveBeenCalled();
+});
+
 test('sends the moves as one write and patches the slots before it resolves', () => {
   apiClient.put.mockReturnValue(new Promise(() => {}));
   const { result, getRaw } = setup();
@@ -312,6 +322,27 @@ describe('Undo on the Lineup saved toast (#1964)', () => {
     expect(mockNotify).toHaveBeenLastCalledWith('Lineup restored', { severity: 'success' });
     expect(getRaw().entries).toEqual(RAW.entries);
     expect(clearWeekMatchupsCache).toHaveBeenCalledTimes(2);
+  });
+
+  // The Undo toast keeps the submit of the render that saved, so a copy shown since then must hold it too (ADR 0074).
+  test('an Undo pressed once the Lineup is a device copy sends no second write', async () => {
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result, rerender } = renderHook(
+      ({ onDeviceCopy }) => useLineupWrite({ leagueId: 7, lineup: wireLineup(RAW), applyMoves: jest.fn(), onDeviceCopy }),
+      { initialProps: { onDeviceCopy: false } }
+    );
+    await act(async () => {
+      await result.current.submit(MOVES);
+    });
+    expect(apiClient.put).toHaveBeenCalledTimes(1);
+    const { onAction } = mockNotify.mock.calls[0][1];
+
+    rerender({ onDeviceCopy: true });
+    await act(async () => {
+      await onAction();
+    });
+
+    expect(apiClient.put).toHaveBeenCalledTimes(1);
   });
 
   // #1969: the save's answer says which side effects an Undo cannot reverse.

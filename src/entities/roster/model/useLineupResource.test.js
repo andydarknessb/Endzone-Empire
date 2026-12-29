@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import apiClient from '../../../api/apiClient';
-import { invalidate, setResource } from '../../../lib/resourceCache';
+import { claimDevice, releaseDevice, saveDeviceCopy, startDeviceSession } from '../../../lib/deviceCopy';
+import { deviceCopyOf, invalidate, read, setResource } from '../../../lib/resourceCache';
 import { settlePendingMoves } from './lineupResource';
 import { useLineupResource } from './useLineupResource';
 
@@ -356,4 +357,112 @@ test('a silent resync clears a failed read\'s error at once', async () => {
     result.current.refetch({ silent: true });
   });
   expect(result.current.error).toBeNull();
+});
+
+describe('a refresh paints the device copy while the read is out (ADR 0074)', () => {
+  const CURRENT = ['team-lineup', '7'];
+  const copyOnDevice = () => deviceCopyOf(CURRENT)?.data;
+
+  beforeEach(() => {
+    startDeviceSession();
+    claimDevice({ id: 41 });
+    saveDeviceCopy(CURRENT, body());
+  });
+
+  afterEach(() => {
+    releaseDevice();
+  });
+
+  test('shows the copy, flagged, in the first render while the read is pending', () => {
+    apiClient.get.mockReturnValueOnce(deferred().promise);
+    const seen = [];
+    renderHook(() => {
+      const hook = useLineupResource({ leagueId: 7, week: null, persist: true });
+      seen.push(hook);
+      return hook;
+    });
+
+    expect(seen[0].lineup).not.toBeNull();
+    expect(slotOf(seen[0].lineup, 2)).toBe('WR');
+    expect(seen[0].loading).toBe(true);
+    expect(seen[0].fromDevice).toBe(true);
+    expect(apiClient.get).toHaveBeenCalledWith('/api/team/lineup?leagueId=7');
+  });
+
+  test('takes the read when it lands: the response is the view and the device holds it', async () => {
+    const answer = deferred();
+    apiClient.get.mockReturnValueOnce(answer.promise);
+    const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: null, persist: true }));
+    const landed = body({ entries: [] });
+    answer.resolve({ data: landed });
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.lineup.entries).toEqual([]);
+    expect(copyOnDevice()).toEqual(landed);
+  });
+
+  test('takes no move while the view is the copy: applyMoves returns null and nothing changes', () => {
+    apiClient.get.mockReturnValueOnce(deferred().promise);
+    const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: null, persist: true }));
+    const before = copyOnDevice();
+
+    let token;
+    act(() => {
+      token = result.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: result.current.lineup });
+    });
+
+    expect(token).toBeNull();
+    expect(slotOf(result.current.lineup, 2)).toBe('WR');
+    expect(read(CURRENT)?.data).toBeUndefined();
+    expect(copyOnDevice()).toEqual(before);
+  });
+
+  test('a failed read leaves no body, only its error, and the copy stays on the device', async () => {
+    apiClient.get.mockRejectedValueOnce(Object.assign(new Error('down'), { response: { status: 500 } }));
+    const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: null, persist: true }));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.lineup).toBeNull();
+    expect(result.current.fromDevice).toBe(false);
+    expect(copyOnDevice()).toEqual(body());
+  });
+
+  test('a refusal (403) takes the copy off the device as well', async () => {
+    apiClient.get.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { response: { status: 403 } }));
+    const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: null, persist: true }));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    expect(result.current.lineup).toBeNull();
+    expect(deviceCopyOf(CURRENT)).toBeUndefined();
+  });
+
+  test('after the read lands, a move changes the view and the device copy alike', async () => {
+    apiClient.get.mockResolvedValueOnce({ data: body() });
+    const { result } = renderHook(() => useLineupResource({ leagueId: 7, week: null, persist: true }));
+    await waitFor(() => expect(result.current.fromDevice).toBe(false));
+
+    act(() => {
+      result.current.applyMoves([{ playerId: 2, slot: 'BENCH' }], { on: result.current.lineup });
+    });
+
+    expect(slotOf(result.current.lineup, 2)).toBe('BENCH');
+    expect(copyOnDevice().entries.find((e) => e.id === 2).slot).toBe('BENCH');
+  });
+
+  test('without persist the copy is not shown, and none is saved when the read lands', async () => {
+    const answer = deferred();
+    apiClient.get.mockReturnValueOnce(answer.promise);
+    const seen = [];
+    const { result } = renderHook(() => {
+      const hook = useLineupResource({ leagueId: 7, week: null });
+      seen.push(hook);
+      return hook;
+    });
+    expect(seen.every((hook) => hook.lineup === null && hook.fromDevice === false)).toBe(true);
+
+    answer.resolve({ data: body({ entries: [] }) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(copyOnDevice()).toBeUndefined();
+  });
 });
