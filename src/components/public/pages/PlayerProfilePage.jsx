@@ -527,7 +527,8 @@ function PlayerProfilePage() {
     () => publicApiClient
       .get(`/api/public/players/${id}`, { params: season == null ? {} : { season } })
       .then((r) => r.data),
-    [id, season]
+    [id, season],
+    { copy: ['player', String(id), season == null ? 'current' : String(season)] }
   );
   const seasonPoints = data?.seasonSummary?.fantasyPoints;
   const title = data
@@ -546,10 +547,10 @@ function PlayerProfilePage() {
         type="profile"
         imageAlt={data ? `${data.name} fantasy football profile` : 'Endzone Empire player profile'}
       />
-      {loading && <LoadingRows rows={6} height={60} />}
+      {loading && !data && <LoadingRows rows={6} height={60} />}
       {!loading && error && <ErrorState message="We couldn't load this player." onRetry={retry} />}
       {!loading && !error && !data && <EmptyState message="Player not found." />}
-      {!loading && !error && data && (
+      {!error && data && (
         <ProfileBody
           player={data}
           onSeasonChange={setSeason}

@@ -112,7 +112,8 @@ function RecapDetailPage() {
   const { gameId } = useParams();
   const { loading, error, data, retry } = usePublicResource(
     () => publicApiClient.get(`/api/public/recaps/${gameId}`).then((r) => r.data),
-    [gameId]
+    [gameId],
+    { copy: ['recap', String(gameId)] }
   );
   const scoreline = data
     ? `${data.awayTeam} ${data.awayScore}\u2013${data.homeScore} ${data.homeTeam}`
@@ -130,10 +131,10 @@ function RecapDetailPage() {
         type="article"
         imageAlt={data ? `${scoreline} final score` : 'Endzone Empire NFL game recap'}
       />
-      {loading && <LoadingRows rows={5} height={80} />}
+      {loading && !data && <LoadingRows rows={5} height={80} />}
       {!loading && error && <ErrorState message="We couldn't load this recap." onRetry={retry} />}
       {!loading && !error && !data && <EmptyState message="Recap not found." />}
-      {!loading && !error && data && <RecapBody recap={data} />}
+      {!error && data && <RecapBody recap={data} />}
     </PublicLayout>
   );
 }
