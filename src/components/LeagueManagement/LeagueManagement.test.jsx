@@ -1,10 +1,12 @@
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import LeagueManagement from './LeagueManagement';
+import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 
 // The provider lives above the routes in the app, so a navigation keeps its toast;
 // here the toast is the notify call itself.
@@ -46,6 +48,13 @@ const renderWithDashboard = () => renderWithProviders(
   <LeagueManagement />,
   { state: { user: { id: 1 } }, routes: dashboardRoute },
 );
+
+// The resource store and the device outlive a test: each test starts with neither.
+beforeEach(() => {
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+});
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -1009,4 +1018,82 @@ test('a joinable preview carries no closed-joining note', async () => {
 
   expect(await screen.findByText("Office Pick'em")).toBeInTheDocument();
   expect(screen.queryByText(/joining is closed/i)).not.toBeInTheDocument();
+});
+
+// --- The list paints its device copy on a refresh (ADR 0074, spec #3633) ---
+
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
+describe('the list paints its device copy on a refresh', () => {
+  const OWNED = league({ id: 9, name: 'Copied League' });
+
+  beforeEach(() => {
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the copy while the list request is out, with no skeleton', () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+
+    expect(screen.getByText('Copied League')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('league-skeleton')).toHaveLength(0);
+  });
+
+  test('a first visit leaves a device copy of the list', async () => {
+    apiClient.get.mockResolvedValue({ data: [OWNED] });
+
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+
+    await screen.findByText('Copied League');
+    await waitFor(() => expect(readDeviceCopy(['leagues'])?.data[0].name).toBe('Copied League'));
+  });
+
+  test('the answer replaces the copy in place, and the device copy holds it', async () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+    expect(screen.getByText('Copied League')).toBeInTheDocument();
+
+    await act(async () => { list.resolve({ data: [league({ id: 9, name: 'Renamed League' })] }); });
+
+    expect(screen.getByText('Renamed League')).toBeInTheDocument();
+    expect(screen.queryByText('Copied League')).not.toBeInTheDocument();
+    await waitFor(() => expect(readDeviceCopy(['leagues'])?.data[0].name).toBe('Renamed League'));
+  });
+
+  test('delete waits: an owned league in the copy has a disabled actions button until the answer lands', async () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+
+    expect(screen.getByRole('button', { name: 'League actions for Copied League' })).toBeDisabled();
+
+    await act(async () => { list.resolve({ data: [OWNED] }); });
+
+    expect(screen.getByRole('button', { name: 'League actions for Copied League' })).toBeEnabled();
+  });
+
+  test('a 500 while the copy is on screen: Try again shows, the copy\'s cards go, and the copy stays on the device', async () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+    expect(screen.getByText('Copied League')).toBeInTheDocument();
+
+    await act(async () => { list.reject({ response: { status: 500, data: { error: 'server exploded' } } }); });
+
+    expect(await screen.findByText('server exploded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Copied League')).not.toBeInTheDocument();
+    expect(readDeviceCopy(['leagues'])).toBeDefined();
+  });
 });

@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import apiClient from '../../api/apiClient';
+import { useResource } from '../../hooks/useResource';
 import { readHttpFailure } from '../../lib/httpFailure';
 import DraftCentralCard from '../DraftCentral/DraftCentralCard';
 import LeagueCard from '../common/LeagueCard';
@@ -33,13 +34,12 @@ const JOIN_CLOSED_COPY = {
 
 function LeagueManagement() {
   const notify = useSnackbar();
-  const [leagues, setLeagues] = useState([]);
-  // True until the first /api/league read settles, so the empty state never
-  // flashes before the list has been asked for.
-  const [loading, setLoading] = useState(true);
-  // A failed read says nothing about whether the list is empty, so the empty
-  // state must not render for it; the user gets Try again instead.
-  const [loadFailed, setLoadFailed] = useState(false);
+  // The list paints its device copy on a refresh (ADR 0074). `loading` is true until the read settles, so the empty state
+  // never flashes before the list has been asked for; a failed read says nothing about whether the list is empty, so the
+  // empty state does not render for it and the user gets Try again instead.
+  const { data: list, loading, error: listError, refetch: fetchLeagues, fromDevice } = useResource(['leagues'], '/api/league', { persist: true });
+  const leagues = list ?? [];
+  const hasList = list != null;
   // One create or join request in flight at a time: the submit buttons stay
   // disabled until it settles, so a double click cannot post twice.
   const [submitting, setSubmitting] = useState(false);
@@ -121,11 +121,11 @@ function LeagueManagement() {
   const [draftTimezone, setDraftTimezone] = useState(browserTimeZone);
   const [draftAcknowledged, setDraftAcknowledged] = useState(false);
 
+  // A failed list read shows as the page's alert, which Close can dismiss until the next read fails.
   useEffect(() => {
-    fetchLeagues();
-    // League inventory is loaded once when this route mounts.
+    if (listError) setError(listError);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [listError]);
 
   const report = (err) => setError(readHttpFailure(err).message || err.message);
 
@@ -155,23 +155,9 @@ function LeagueManagement() {
   // date typed before switching away from fantasy is simply dropped).
   const draftScheduleReady = !includesFantasy(leagueType) || !draftDate || draftAcknowledged;
 
-  const fetchLeagues = async () => {
-    try {
-      const response = await apiClient.get('/api/league');
-      setLeagues(response.data);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      report(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const retryLeagues = () => {
     refocusAfterRetry.current = true;
     setError(null);
-    setLoading(true);
     fetchLeagues();
   };
 
@@ -271,7 +257,7 @@ function LeagueManagement() {
     }
   };
 
-  const readFailedEmpty = loadFailed && leagues.length === 0;
+  const readFailedEmpty = Boolean(listError) && leagues.length === 0;
 
   return (
     <Container maxWidth="md" sx={{ py: { xs: 2, sm: 3 } }}>
@@ -285,7 +271,7 @@ function LeagueManagement() {
       <DraftCentralCard />
 
       <Stack spacing={2} role="region" aria-label="Your leagues" aria-busy={loading} tabIndex={-1} ref={regionRef} sx={{ my: 2, outline: 'none' }}>
-        {loading && [0, 1, 2].map((i) => (
+        {loading && !hasList && [0, 1, 2].map((i) => (
           <Skeleton key={i} variant="rounded" sx={{ height: { xs: 210, sm: 180 } }} data-testid="league-skeleton" />
         ))}
         {!loading && readFailedEmpty && (
@@ -293,7 +279,7 @@ function LeagueManagement() {
             <Button ref={retryRef} variant="outlined" sx={{ minHeight: 44 }} onClick={retryLeagues}>Try again</Button>
           </Box>
         )}
-        {!loading && !readFailedEmpty && leagues.length === 0 && (
+        {hasList && !readFailedEmpty && leagues.length === 0 && (
           <Stack spacing={2} alignItems="flex-start">
             <Typography color="text.secondary">You aren&apos;t in any leagues yet.</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', sm: 'auto' } }}>
@@ -302,11 +288,13 @@ function LeagueManagement() {
             </Stack>
           </Stack>
         )}
-        {!loading && leagues.map((league) => (
+        {hasList && leagues.map((league) => (
+          // A device copy's delete waits for the answer: the ids it acts on may be the last visit's (ADR 0074).
           <LeagueCard
             key={league.id}
             league={league}
             onDelete={deleteLeague}
+            disabled={fromDevice}
           />
         ))}
       </Stack>

@@ -1,9 +1,11 @@
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import LeagueDiscovery from './LeagueDiscovery';
+import { invalidate } from '../../lib/resourceCache';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
 
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
@@ -45,6 +47,13 @@ async function leagueCard(name) {
   if (!card) throw new Error(`No discovery card found for ${name}`);
   return card;
 }
+
+// The resource store and the device outlive a test: each test starts with neither.
+beforeEach(() => {
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+});
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -390,4 +399,86 @@ test('type and scoring compose in the query string in a fixed order', async () =
   await waitFor(() =>
     expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/discover?scoring=ppr&type=fantasy&sort=newest')
   );
+});
+
+// --- The list paints its device copy on a refresh (ADR 0074, spec #3633) ---
+
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
+describe('the list paints its device copy on a refresh', () => {
+  const DEFAULT_VIEW = '/api/league/discover?sort=newest';
+
+  beforeEach(() => {
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the copy for the default view while the request is out', () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderScreen();
+
+    expect(screen.getByTestId('league-discovery-card')).toHaveTextContent('Copied Ballers');
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+  });
+
+  test('joining waits: the join button is disabled while the copy is on screen and enabled once the answer lands', async () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderScreen();
+
+    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
+
+    await act(async () => { list.resolve({ data: [league({ name: 'Copied Ballers' })] }); });
+
+    expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+  });
+
+  test('the answer replaces the copy in place and the device copy holds it', async () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderScreen();
+
+    await act(async () => { list.resolve({ data: [league({ name: 'Renamed Ballers' })] }); });
+
+    expect(screen.getByTestId('league-discovery-card')).toHaveTextContent('Renamed Ballers');
+    await waitFor(() => expect(readDeviceCopy(['league-discover', DEFAULT_VIEW]).data[0].name).toBe('Renamed Ballers'));
+  });
+
+  test('a 500 with the copy on screen shows the error alone, with no card from the copy', async () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderScreen();
+
+    await act(async () => { list.reject({ response: { status: 500, data: { error: 'discovery unavailable' } } }); });
+
+    expect(await screen.findByText('discovery unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Copied Ballers')).not.toBeInTheDocument();
+  });
+
+  test('a first visit leaves a copy for the default view, and a search leaves none', async () => {
+    const SEARCH_VIEW = '/api/league/discover?search=dynasty&sort=newest';
+    const searched = deferred();
+    apiClient.get.mockImplementation((url) => (url === SEARCH_VIEW ? searched.promise : Promise.resolve({ data: [league()] })));
+    renderScreen();
+    await screen.findByText('Sunday Ballers');
+    expect(readDeviceCopy(['league-discover', DEFAULT_VIEW])).toBeDefined();
+
+    await userEvent.type(screen.getByLabelText('Search'), 'dynasty');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(apiClient.get).toHaveBeenLastCalledWith(SEARCH_VIEW));
+    await act(async () => { searched.resolve({ data: [league({ name: 'Dynasty Ballers' })] }); });
+
+    expect(await screen.findByText('Dynasty Ballers')).toBeInTheDocument();
+    expect(readDeviceCopy(['league-discover', SEARCH_VIEW])).toBeUndefined();
+    expect(Object.keys(window.localStorage).filter((key) => key.includes('dynasty'))).toHaveLength(0);
+  });
 });
