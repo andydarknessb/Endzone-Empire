@@ -39,6 +39,7 @@ const BOARDS = [
   require('./week14-2026'),
   require('./week15-2026'),
   require('./week16-2026'),
+  require('./week17-2026'),
 ];
 
 /**
