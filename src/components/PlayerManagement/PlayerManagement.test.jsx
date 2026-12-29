@@ -7,7 +7,7 @@ import apiClient from "../../api/apiClient";
 import { useLeague } from "../../hooks/useLeague";
 import { DEFAULT_ROSTER_SLOTS } from "../../lib/draftSim/templates";
 import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from "../../lib/deviceCopy";
-import { invalidate } from "../../lib/resourceCache";
+import { invalidate, setResource } from "../../lib/resourceCache";
 import PlayerManagement from "./PlayerManagement";
 import { SnackbarProvider } from "../Snackbar/SnackbarProvider";
 
@@ -857,7 +857,7 @@ test("ADR 0074: row actions also wait while the league list is a device copy", a
   expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeEnabled();
 });
 
-test("ADR 0074: a failed league read over a copy leaves no row action live, and shows the league error alone (f1)", async () => {
+test("ADR 0074: a failed league read over a copy leaves no row action live (f1)", async () => {
   saveDeviceCopy(["leagues"], [league]);
   mockBrowser();
   let failLeagues;
@@ -905,6 +905,169 @@ function LocationProbe() {
   const location = useLocation();
   return <output data-testid="location-search">{location.search}</output>;
 }
+
+// #3705: the list's copy is the page's first read of league 1 (page 1, no search, the keys in request order).
+const copiedList = { players: [player({ id: 7, name: "Copied Player" })], totalPages: 1, total: 1, context: poolContext };
+const listCopyParts = ["players", "1", JSON.stringify({ page: 1, sort: "upgrade", leagueId: 1, view: "cards", dir: "asc" })];
+const saveListCopy = () => saveDeviceCopy(listCopyParts, copiedList);
+const leagueFailure = () => Object.assign(new Error("the leagues are down"), { response: { status: 500 } });
+
+async function failLeagueReadOverCopy(browser) {
+  mockBrowser(browser);
+  let failLeagues;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/league"
+    ? new Promise((_resolve, reject) => { failLeagues = reject; })
+    : listGet(url, config)));
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  expect(await screen.findByRole("button", { name: "Copied Player" })).toBeInTheDocument();
+  expect(screen.getByText(/8 \/ 14 rostered/)).toBeInTheDocument();
+
+  await act(async () => failLeagues(leagueFailure()));
+
+  expect(await screen.findByText("the leagues are down")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Copied Player" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/8 \/ 14 rostered/)).not.toBeInTheDocument();
+  expect(screen.getByTestId("player-pool-loading")).toBeInTheDocument();
+  expect(apiClient.get.mock.calls.some(([url]) => url === "/api/players")).toBe(false);
+  // A 500 keeps the copy on the device (ADR 0074); only the screen lets go of it.
+  expect(readDeviceCopy(listCopyParts)?.data).toEqual(copiedList);
+}
+
+test("#3705 (a): with no leagues copy, a failed league read takes the list's copy and its roster figures off the screen", async () => {
+  saveListCopy();
+  await failLeagueReadOverCopy();
+});
+
+test("#3705 (b): with a leagues copy whose template is still loading, a failed league read takes the copy off the screen", async () => {
+  saveDeviceCopy(["leagues"], [league]);
+  saveListCopy();
+  await failLeagueReadOverCopy({ templateLeague: null, templateLeagueLoading: true });
+  expect(readDeviceCopy(["leagues"])?.data).toEqual([league]);
+});
+
+test("#3705 (c): a player read already out when the league read fails still lands, held under the league error", async () => {
+  saveDeviceCopy(["leagues"], [league]);
+  saveListCopy();
+  mockBrowser();
+  let failLeagues;
+  let answerPlayers;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => {
+    if (url === "/api/league") return new Promise((_resolve, reject) => { failLeagues = reject; });
+    if (url === "/api/players") return new Promise((resolve) => { answerPlayers = resolve; });
+    return listGet(url, config);
+  });
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  expect(await screen.findByRole("button", { name: "Copied Player" })).toBeInTheDocument();
+
+  await act(async () => failLeagues(leagueFailure()));
+  expect(await screen.findByText("the leagues are down")).toBeInTheDocument();
+  await act(async () => answerPlayers({
+    data: { players: [player({ id: 5, name: "Fresh Face" })], totalPages: 1, total: 1, context: poolContext },
+  }));
+
+  expect(await screen.findByRole("button", { name: "Add Fresh Face" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Copied Player" })).not.toBeInTheDocument();
+});
+
+test("#3705 (d): row controls are held from the first commit while the list is a device copy, and live once it is read", async () => {
+  setResource(["leagues"], [league], { persist: true });
+  saveListCopy();
+  mockBrowser();
+  let answerPlayers;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/players"
+    ? new Promise((resolve) => { answerPlayers = resolve; })
+    : listGet(url, config)));
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  expect(await screen.findByRole("button", { name: "Copied Player" })).toBeInTheDocument();
+
+  const rowProps = mockSpy.row.mock.calls.map(([props]) => props);
+  expect(rowProps.length).toBeGreaterThan(0);
+  rowProps.forEach((props) => {
+    expect(props.action.disabled).toBe(true);
+    expect(props.watch.disabled).toBe(true);
+    expect(props.onOpenPlayer).toBeUndefined();
+  });
+
+  await act(async () => answerPlayers({ data: copiedList }));
+  expect(await screen.findByRole("button", { name: "Add Copied Player" })).toBeEnabled();
+});
+
+test.each([
+  ["a pick'em-only league", [{ id: 5, name: "Office Pool", pickem_only: true }]],
+  ["no league", []],
+])("#3705 (e): a URL naming a league the viewer is not in drops it and reads the list once with no league (%s)", async (_label, leagues) => {
+  mockBrowser({ leagues });
+  renderWithProviders(
+    <>
+      <PlayerManagement />
+      <LocationProbe />
+    </>,
+    { route: "/player?league=5", path: "/player" },
+  );
+
+  expect(await screen.findByRole("button", { name: "Select league" })).toBeDisabled();
+  const params = new URLSearchParams(screen.getByTestId("location-search").textContent);
+  expect(params.has("league")).toBe(false);
+  const playerCalls = apiClient.get.mock.calls.filter(([url]) => url === "/api/players");
+  expect(playerCalls).toHaveLength(1);
+  expect(playerCalls[0][1].params.leagueId).toBeUndefined();
+  await userEvent.click(screen.getByRole("button", { name: "Patrick Mahomes" }));
+  expect(await screen.findByTestId("decision-card")).toBeInTheDocument();
+});
+
+test("#3705 (f): a URL's league the device copy does not know is kept until the server's list answers, and read once", async () => {
+  const second = { ...league, id: 2, name: "Second League" };
+  saveDeviceCopy(["leagues"], [league]);
+  mockBrowser({ leagues: [league, second] });
+  let answerLeagues;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/league"
+    ? new Promise((resolve) => { answerLeagues = resolve; })
+    : listGet(url, config)));
+  renderWithProviders(
+    <>
+      <PlayerManagement />
+      <LocationProbe />
+    </>,
+    { route: "/player?league=2", path: "/player" },
+  );
+
+  expect(new URLSearchParams(screen.getByTestId("location-search").textContent).get("league")).toBe("2");
+  await act(async () => answerLeagues({ data: [league, second] }));
+
+  await waitFor(() => expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players")).toHaveLength(1));
+  const playerCalls = apiClient.get.mock.calls.filter(([url]) => url === "/api/players");
+  expect(playerCalls[0][1].params.leagueId).toBe(2);
+  expect(new URLSearchParams(screen.getByTestId("location-search").textContent).get("league")).toBe("2");
+});
+
+test("#3705 (g): a server-held leagues list whose reload fails keeps the one player read already out, and sends no second read", async () => {
+  setResource(["leagues"], [league], { persist: true });
+  saveListCopy();
+  mockBrowser();
+  let failLeagues;
+  let answerPlayers;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => {
+    if (url === "/api/league") return new Promise((_resolve, reject) => { failLeagues = reject; });
+    if (url === "/api/players") return new Promise((resolve) => { answerPlayers = resolve; });
+    return listGet(url, config);
+  });
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  expect(await screen.findByRole("button", { name: "Copied Player" })).toBeInTheDocument();
+
+  await act(async () => failLeagues(leagueFailure()));
+  expect(await screen.findByText("the leagues are down")).toBeInTheDocument();
+  await act(async () => answerPlayers({
+    data: { players: [player({ id: 5, name: "Fresh Face" })], totalPages: 1, total: 1, context: poolContext },
+  }));
+
+  expect(await screen.findByRole("button", { name: "Fresh Face" })).toBeInTheDocument();
+  expect(apiClient.get.mock.calls.filter(([url]) => url === "/api/players")).toHaveLength(1);
+});
 
 test("the League picker is a native Play-select: one option per league, and choosing one writes ?league= and reads that league", async () => {
   const second = { ...league, id: 2, name: "Second League" };
