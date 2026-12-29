@@ -37,7 +37,8 @@ import { useLiveGameStates } from './useLiveGameStates';
  *
  * @param {number|string} leagueId
  * @param {{ onScores?: (event: object) => void, persist?: boolean }} [options]
- * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void, hasData: boolean }}
+ * @returns {{ matchups: object[], loading: boolean, error: string|null, refetch: () => void, hasData: boolean, fromDevice: boolean }}
+ *   `fromDevice` is true while the rows on screen are the device copy (ADR 0074).
  */
 export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
   const [matchups, setMatchups] = useState([]);
@@ -128,10 +129,10 @@ export function useLeagueMatchups(leagueId, { onScores, persist } = {}) {
 
   return persist
     ? {
-      matchups, liveGames, loading: cached.loading, error: cached.error, refetch: cached.refetch, hasData: cached.data != null,
+      matchups, liveGames, loading: cached.loading, error: cached.error, refetch: cached.refetch, hasData: cached.data != null, fromDevice: cached.fromDevice,
     }
     : {
-      matchups, liveGames, loading, error, refetch: loadMatchups, hasData: loaded,
+      matchups, liveGames, loading, error, refetch: loadMatchups, hasData: loaded, fromDevice: false,
     };
 }
 

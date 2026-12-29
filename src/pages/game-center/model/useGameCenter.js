@@ -210,7 +210,7 @@ export function useGameCenter(leagueId) {
   }, []);
 
   const {
-    matchups, liveGames, loading, error, refetch: refetchMatchups, hasData: listOnScreen,
+    matchups, liveGames, loading, error, refetch: refetchMatchups, hasData: listOnScreen, fromDevice: listFromDevice,
   } = useLeagueMatchups(leagueId, { onScores: handleScores, persist: true });
   // Retry asks again for whichever read failed: both are cheap, and each one that is fine just refreshes.
   const retry = useCallback(() => {
@@ -251,7 +251,8 @@ export function useGameCenter(leagueId) {
   useEffect(() => {
     if (weekInitialized.current || loading || leagueLoading) return;
     weekInitialized.current = true;
-    setWeek(computeDefaultWeek(league, matchups, weeks));
+    // A week the Manager picked while a copy was on screen stands; only an unpicked week takes the default.
+    setWeek((picked) => picked ?? computeDefaultWeek(league, matchups, weeks));
     // weeks/matchups are derived from the same settled fetch; leaving them off
     // avoids re-picking the week on every later live update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -383,6 +384,7 @@ export function useGameCenter(leagueId) {
     setWeek,
     hero,
     rest,
+    listFromDevice,
     records,
     ranks,
     syncedAt,

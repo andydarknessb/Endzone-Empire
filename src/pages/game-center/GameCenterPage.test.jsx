@@ -633,9 +633,9 @@ test('a reconnect refetches without blanking the scoreboard with skeletons', asy
 // --- device copies of the last visit (ADR 0074, #3634) ----------------------
 
 // The copies a last visit left: the league row and the Matchup list (the page's first paint).
-function seedLastVisit(matchups) {
+function seedLastVisit(matchups, league = { id: 1, name: 'Sunday Ballers', current_week: 1 }) {
   claimDevice({ id: 1 });
-  saveDeviceCopy(['league', '1'], { league: { id: 1, name: 'Sunday Ballers', current_week: 1 }, teams: [], viewerTeamId: 10 });
+  saveDeviceCopy(['league', '1'], { league, teams: [], viewerTeamId: 10 });
   saveDeviceCopy(['league-matchups-list', '1'], matchups);
 }
 
@@ -647,8 +647,7 @@ function answerMatchupsWith(answer) {
 
 test('a refresh paints the last visit while every request is out', async () => {
   seedLastVisit([viewerRow()]);
-  mockApi({ viewerTeamId: 10 });
-  answerMatchupsWith(new Promise(() => {}));
+  apiClient.get.mockReturnValue(new Promise(() => {}));
 
   renderPage();
   // The other reads answer in microtasks: wait for the body they fill, so they settle inside the test.
@@ -730,6 +729,24 @@ test('a first visit leaves copies of the league, the Matchup list and the standi
   await waitFor(() => expect(readDeviceCopy(['league', '1'])).toBeDefined());
   expect(readDeviceCopy(['league-matchups-list', '1'])).toBeDefined();
   await waitFor(() => expect(readDeviceCopy(['standings', '1', '1'])).toBeDefined());
+});
+
+test('a week picked while the copy is on screen is kept when the answer lands', async () => {
+  seedLastVisit([row({ id: 1, week: 1 }), row({ id: 2, week: 2, home_team_id: 30, away_team_id: 40 })]);
+  mockApi({ viewerTeamId: 10 });
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+
+  renderPage();
+  await userEvent.click(await screen.findByRole('radio', { name: 'Wk 2' }));
+  expect(cards()).toHaveLength(1);
+
+  await act(async () => {
+    answer.resolve({ data: [row({ id: 1, week: 1 }), row({ id: 2, week: 2, home_team_id: 30, away_team_id: 40 })] });
+  });
+  expect(cards()).toHaveLength(1);
+  expect(card(2)).toBeDefined();
 });
 
 test('a Team rename reaches the hero and the ticker with no request', async () => {
@@ -1699,6 +1716,28 @@ test('the Final: gold tier, fireworks on open and on each score by the viewer\'s
   emitScores({ leagueId: 1, week: 16, scored: [{ matchupId: 1, homeScore: 50, awayScore: 31, status: 'live' }], plays: [] });
   expect(screen.getByTestId('matchup-hero')).toHaveClass('po-knock-b');
   expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+});
+
+test('the answer that replaces a copy in a playoff week starts no knock and no fireworks', async () => {
+  window.localStorage.clear();
+  seedLastVisit([viewerRow({ week: 16, is_playoff: true }), otherRow({ week: 16, is_playoff: true })], FINAL_LEAGUE);
+  mockApi({ league: FINAL_LEAGUE, viewerTeamId: 10 });
+  const answer = {};
+  answer.promise = new Promise((resolve) => { answer.resolve = resolve; });
+  answerMatchupsWith(answer.promise);
+
+  renderPage();
+  expect(await screen.findByTestId('playoff-round-sign')).toHaveTextContent('Final');
+  const before = document.querySelector('.po-ground .po-fw');
+
+  // The copy's viewer score is 30.0; the answer raises it. A first response is not a score.
+  await act(async () => {
+    answer.resolve({ data: [viewerRow({ week: 16, is_playoff: true, home_score: '44.5' }), otherRow({ week: 16, is_playoff: true })] });
+  });
+  await waitFor(() => expect(screen.getByTestId('matchup-hero')).toHaveTextContent('44.5'));
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-a');
+  expect(screen.getByTestId('matchup-hero')).not.toHaveClass('po-knock-b');
+  expect(document.querySelector('.po-ground .po-fw')).toBe(before);
 });
 
 test('a viewer in a consolation game sees the look and no knock', async () => {

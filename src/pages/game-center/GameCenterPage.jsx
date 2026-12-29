@@ -91,6 +91,7 @@ export default function GameCenterPage() {
     setWeek,
     hero,
     rest,
+    listFromDevice,
     records,
     ranks,
     syncedAt,
@@ -114,11 +115,12 @@ export default function GameCenterPage() {
   // seats); a week on screen that is not the current one has no note.
   const noteEligible = !!hero && !league?.best_ball && !matchupBoard(hero).settled && Number(hero.week) === Number(league?.current_week);
   // The playoff look (#3621): on while the week on screen holds a playoff Matchup that is not consolation.
-  // "All weeks" is no one week, so it never shows. The hero is the viewer's own Matchup, or null.
+  // "All weeks" is no one week, so it never shows. The hero is the viewer's own Matchup, or null. While the list is
+  // the device copy the look is told no viewer Matchup, so the answer that replaces it is no rise (ADR 0074).
   const look = usePlayoffLook({
     matchup: week == null || week === 'All' ? null : playoffMatchup([hero, ...(rest || [])]),
     league,
-    viewerMatchup: hero,
+    viewerMatchup: listFromDevice ? null : hero,
     viewerTeamId,
   });
 
