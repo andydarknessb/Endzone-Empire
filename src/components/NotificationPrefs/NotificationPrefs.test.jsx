@@ -1,14 +1,24 @@
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 import NotificationPrefs from './NotificationPrefs';
 
 jest.mock('../../api/apiClient', () => ({
   __esModule: true,
   default: { get: jest.fn(), put: jest.fn(), post: jest.fn(), delete: jest.fn() },
 }));
+
+beforeEach(() => {
+  // A device copy is read or written only for the viewer that holds the device (ADR 0074).
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
+});
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -396,5 +406,80 @@ describe('postgame cutscenes preference', () => {
       prefs: { postgameCutscenes: true },
     });
     await waitFor(() => expect(toggle).toBeChecked());
+  });
+});
+
+describe('device copy of the preferences (ADR 0074)', () => {
+  const copyOf = () => readDeviceCopy(['notification-prefs'])?.data;
+  const pending = () => new Promise(() => {});
+
+  test('paints the copy while the request is out: no skeleton, Lineup reminders checked', () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    apiClient.get.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(screen.getByLabelText('Lineup reminders')).toBeChecked();
+    expect(screen.queryByTestId('page-loading')).not.toBeInTheDocument();
+  });
+
+  test('every switch is disabled while the copy is shown, and a click sends no PUT', async () => {
+    saveDeviceCopy(['notification-prefs'], defaultPrefs);
+    apiClient.get.mockReturnValue(pending());
+
+    renderWithProviders(<NotificationPrefs />);
+
+    const switches = screen.getAllByRole('checkbox');
+    expect(switches.length).toBeGreaterThan(1);
+    switches.forEach((sw) => expect(sw).toBeDisabled());
+    // fireEvent, not userEvent: user-event refuses a disabled switch's pointer events and would never reach the handler.
+    fireEvent.click(screen.getByLabelText('Waiver results'));
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  test('takes the answer without a remount, and the copy holds it', async () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    let resolveGet;
+    apiClient.get.mockReturnValue(new Promise((resolve) => { resolveGet = resolve; }));
+    renderWithProviders(<NotificationPrefs />);
+    const lineup = screen.getByLabelText('Lineup reminders');
+    expect(lineup).toBeDisabled();
+
+    await act(async () => { resolveGet({ data: { ...defaultPrefs, lineupReminder: false } }); });
+
+    expect(screen.getByLabelText('Lineup reminders')).toBe(lineup);
+    expect(lineup).not.toBeChecked();
+    expect(lineup).not.toBeDisabled();
+    expect(copyOf().lineupReminder).toBe(false);
+  });
+
+  test('a toggle after the answer leaves the copy equal to the PUT response', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+    // The server answers something other than the optimistic flip, so the copy must follow the response.
+    apiClient.put.mockResolvedValue({ data: { ...defaultPrefs, waiverResults: true, weeklyRecap: false } });
+    renderWithProviders(<NotificationPrefs />);
+
+    await userEvent.click(await screen.findByLabelText('Waiver results'));
+
+    await waitFor(() => expect(copyOf()).toEqual({ ...defaultPrefs, waiverResults: true, weeklyRecap: false }));
+  });
+
+  test('a 500 while the copy is on screen: the error alert shows and no switch is checked', async () => {
+    saveDeviceCopy(['notification-prefs'], { ...defaultPrefs, lineupReminder: true });
+    apiClient.get.mockRejectedValue({ response: { status: 500, data: { error: 'boom' } } });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    screen.getAllByRole('checkbox').forEach((sw) => expect(sw).not.toBeChecked());
+  });
+
+  test('a first visit leaves a device copy of the preferences', async () => {
+    apiClient.get.mockResolvedValue({ data: defaultPrefs });
+
+    renderWithProviders(<NotificationPrefs />);
+
+    await screen.findByLabelText('Lineup reminders');
+    await waitFor(() => expect(copyOf()).toEqual(defaultPrefs));
   });
 });

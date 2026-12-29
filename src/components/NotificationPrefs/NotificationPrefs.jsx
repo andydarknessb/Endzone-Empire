@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Container, Typography, Paper, Box, Button, FormControlLabel, FormHelperText, Switch, Alert } from '@mui/material';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
+import { useResource } from '../../hooks/useResource';
+import { setResource } from '../../lib/resourceCache';
 import {
   needsHomeScreenInstall, isPushSupported, fetchPushPublicKey, getCurrentSubscription, subscribeToPush,
   unsubscribeFromPush,
@@ -49,10 +51,14 @@ const PREF_FIELDS = [
   },
 ];
 
+const PREFS_KEY = ['notification-prefs'];
+
 function NotificationPrefs() {
-  const [prefs, setPrefs] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // persist: the switches paint last visit's copy while the read is out (ADR 0074). They wait while it is shown.
+  const { data, loading, error: readError, fromDevice } = useResource(PREFS_KEY, '/api/notifications/prefs', { persist: true });
+  const prefs = data || {};
+  const [saveError, setSaveError] = useState(null);
+  const error = readError || saveError;
   const [savingKey, setSavingKey] = useState(null);
 
   const showInstallHint = needsHomeScreenInstall();
@@ -66,7 +72,6 @@ function NotificationPrefs() {
   const [testResult, setTestResult] = useState(null);
 
   useEffect(() => {
-    fetchPrefs();
     if (pushSupported) {
       fetchPushState();
     }
@@ -129,37 +134,27 @@ function NotificationPrefs() {
     }
   };
 
-  const fetchPrefs = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiClient.get('/api/notifications/prefs');
-      setPrefs(res.data || {});
-    } catch (err) {
-      setError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // setResource, not patchResource: after a failed read there is no store entry for patchResource to move.
   const handleToggle = async (key) => {
-    const previous = Boolean(prefs[key]);
+    if (fromDevice) return; // a disabled switch sends nothing, even from a synthetic click
+    const before = prefs;
+    const previous = Boolean(before[key]);
     const next = !previous;
-    setError(null);
-    setPrefs((prev) => ({ ...prev, [key]: next }));
+    setSaveError(null);
+    setResource(PREFS_KEY, { ...before, [key]: next }, { persist: true });
     setSavingKey(key);
     try {
       const res = await apiClient.put('/api/notifications/prefs', { prefs: { [key]: next } });
-      setPrefs(res.data || { ...prefs, [key]: next });
+      setResource(PREFS_KEY, res.data || { ...before, [key]: next }, { persist: true });
     } catch (err) {
-      setPrefs((prev) => ({ ...prev, [key]: previous }));
-      setError(readHttpFailure(err).message || err.message);
+      setResource(PREFS_KEY, { ...before, [key]: previous }, { persist: true });
+      setSaveError(readHttpFailure(err).message || err.message);
     } finally {
       setSavingKey(null);
     }
   };
 
-  if (loading) {
+  if (loading && data == null) {
     return (
       <Container maxWidth="sm" sx={{ py: 4 }} data-testid="page-loading">
         <Typography variant="h4" sx={{ mb: 3 }}>
@@ -232,7 +227,7 @@ function NotificationPrefs() {
                     <Switch
                       checked={Boolean(prefs[field.key])}
                       onChange={() => handleToggle(field.key)}
-                      disabled={savingKey === field.key}
+                      disabled={savingKey === field.key || fromDevice}
                       inputProps={helperId ? { 'aria-describedby': helperId } : undefined}
                     />
                   }
