@@ -440,7 +440,7 @@ describe('the list paints its device copy on a refresh', () => {
     expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
   });
 
-  test('a filter change keeps the last results and the form on screen while its read is out, and Join waits for it', async () => {
+  test('a filter change keeps the last results and the form on screen while its read is out, and their controls stay as they were', async () => {
     apiClient.get.mockResolvedValue({ data: [league({ name: 'Sunday Ballers' })] });
     renderScreen();
     await screen.findByText('Sunday Ballers');
@@ -455,12 +455,40 @@ describe('the list paints its device copy on a refresh', () => {
     expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Search')).toBeInTheDocument();
     expect(screen.getByLabelText('Open slots only')).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
 
     await act(async () => { pending.resolve({ data: [league({ name: 'Open Ballers' })] }); });
 
     expect(await screen.findByText('Open Ballers')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+  });
+
+  test('a filter change over a copy that then fails takes the copy off the screen', async () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+    renderScreen();
+    expect(screen.getByTestId('league-discovery-card')).toHaveTextContent('Copied Ballers');
+
+    const next = deferred();
+    apiClient.get.mockReturnValue(next.promise);
+    await userEvent.click(screen.getByLabelText('Open slots only'));
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/discover?openSlots=true&sort=newest')
+    );
+
+    await act(async () => { next.reject({ response: { status: 500, data: { error: 'discovery unavailable' } } }); });
+
+    expect(await screen.findByText('discovery unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Copied Ballers')).not.toBeInTheDocument();
+  });
+
+  test('the public leagues found line shows with the copy on screen', () => {
+    saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league()]);
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderScreen();
+
+    expect(screen.getByText('1 public league found')).toBeInTheDocument();
   });
 
   test('the answer replaces the copy in place and the device copy holds it', async () => {

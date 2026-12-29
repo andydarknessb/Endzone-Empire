@@ -1082,6 +1082,18 @@ describe('the list paints its device copy on a refresh', () => {
     expect(screen.getByRole('button', { name: 'League actions for Copied League' })).toBeEnabled();
   });
 
+  test('a failed read that removes the focused copy card hands focus to Try again', async () => {
+    saveDeviceCopy(['leagues'], [OWNED]);
+    const list = deferred();
+    apiClient.get.mockReturnValue(list.promise);
+    renderWithProviders(<LeagueManagement />, { state: { user: { id: 1 } } });
+    act(() => { screen.getByRole('link', { name: 'Dashboard' }).focus(); });
+
+    await act(async () => { list.reject({ response: { status: 500, data: { error: 'server exploded' } } }); });
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toHaveFocus();
+  });
+
   test('a 500 while the copy is on screen: Try again shows, the copy\'s cards go, and the copy stays on the device', async () => {
     saveDeviceCopy(['leagues'], [OWNED]);
     const list = deferred();

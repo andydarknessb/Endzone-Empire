@@ -86,11 +86,15 @@ function LeagueDiscovery() {
     data, loading, error: listError, refetch, fromDevice,
   } = useResource(['league-discover', url], url, { persist: appliedSearch === '' });
   // The last fetched answer stays on screen while a new filter's read is out, as it did before this page read through the
-  // cache. A device copy is never kept: a failure takes it off the screen (ADR 0074).
+  // cache. Recorded after the commit, never during render, so a discarded render cannot keep a copy (ADR 0074).
   const lastAnswer = useRef(null);
-  if (data != null && !fromDevice) lastAnswer.current = data;
+  useEffect(() => {
+    if (data != null && !fromDevice) lastAnswer.current = data;
+  }, [data, fromDevice]);
   const shown = data ?? lastAnswer.current;
   const leagues = Array.isArray(shown) ? shown : [];
+  // Only before anything has been shown does the list wait; the form stays on screen throughout.
+  const awaitingFirst = loading && shown == null;
 
   // A failed read shows as the page's alert, which Close can dismiss until the next read.
   useEffect(() => {
@@ -139,16 +143,6 @@ function LeagueDiscovery() {
   // "Filters active" drives the empty state: only blame the filters when the
   // user has actually narrowed the search. Sort is ordering, not a filter.
   const hasActiveFilters = search.trim() !== '' || scoring !== '' || typeFilter !== '' || openSlotsOnly;
-
-  if (loading && shown == null) {
-    return (
-      <Container maxWidth="lg" sx={{ py: 4 }} data-testid="page-skeleton">
-        <Skeleton variant="text" width={260} height={48} sx={{ mb: 3 }} />
-        <Skeleton variant="rectangular" height={80} sx={{ mb: 3, borderRadius: 1 }} />
-        <Skeleton variant="rectangular" height={240} sx={{ borderRadius: 1 }} />
-      </Container>
-    );
-  }
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -235,13 +229,17 @@ function LeagueDiscovery() {
         </Box>
       </Paper>
 
-      {!loading && (
+      {!awaitingFirst && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} aria-live="polite">
           {leagues.length} public league{leagues.length === 1 ? '' : 's'} found
         </Typography>
       )}
 
-      {leagues.length === 0 ? (
+      {awaitingFirst ? (
+        <Box data-testid="page-skeleton">
+          <Skeleton variant="rectangular" height={240} sx={{ borderRadius: 1 }} />
+        </Box>
+      ) : leagues.length === 0 ? (
         hasActiveFilters ? (
           <Typography color="text.secondary">
             No leagues match your filters. Try widening your search.
@@ -297,7 +295,7 @@ function LeagueDiscovery() {
                     ) : league.openSlots === false ? (
                       <Button disabled>League full</Button>
                     ) : (
-                      <Button variant="outlined" disabled={fromDevice || data == null} onClick={() => handleOpenJoin(league)}>
+                      <Button variant="outlined" disabled={fromDevice} onClick={() => handleOpenJoin(league)}>
                         {league.joinApproval ? 'Request to join' : 'Join'}
                       </Button>
                     )}
