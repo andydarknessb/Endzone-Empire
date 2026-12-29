@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box } from '@mui/material';
+import { keyframes } from '@mui/material/styles';
 import { visuallyHidden } from '@mui/utils';
 import { Pill, Chip } from '../../components/public/kit/ArticleBits';
 import { positionColorVar } from '../../components/public/kit/positionColor';
@@ -717,6 +718,71 @@ export function ScoreSpread({ label, latestLabel, rows }) {
           ))}
         </Box>
       </Box>
+    </Box>
+  );
+}
+
+// Each dot scales in as the chart scrolls into view: scroll-driven, so no script or timer, and a browser without scroll timelines shows the finished chart.
+const tapeIn = keyframes`from { opacity: 0.15; transform: scale(0.3); }`;
+const TAPE_DOT_MOTION = {
+  '@supports (animation-timeline: view())': {
+    animation: `${tapeIn} linear both`,
+    animationTimeline: 'view()',
+    animationRange: 'entry 0% cover 25%',
+  },
+  '@media (prefers-reduced-motion: reduce), print': { animation: 'none' },
+};
+
+// Weeks are [{ week, names, hits, best, bestPts }]: a column of dots per board, one dot per name, the hits filled.
+export function SeasonTape({ label, hitLabel, weeks }) {
+  const totalHits = weeks.reduce((sum, w) => sum + w.hits, 0);
+  const totalNames = weeks.reduce((sum, w) => sum + w.names, 0);
+  return (
+    <Box sx={{ my: 3, width: '100%' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, mb: 1.25 }}>
+        <Box data-testid="tape-total" sx={{ fontSize: '1.6rem', fontWeight: 850, fontVariantNumeric: 'tabular-nums' }}>
+          {totalHits} of {totalNames}
+        </Box>
+        <Box component="span" sx={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>names with {hitLabel}</Box>
+      </Box>
+      <Box aria-hidden="true" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, mb: 1.25, fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', ...SPREAD_LATEST }} />
+          {hitLabel.charAt(0).toUpperCase() + hitLabel.slice(1)}
+        </Box>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', border: '1.5px solid var(--text-muted)' }} />
+          Fewer
+        </Box>
+      </Box>
+      <Box role="list" aria-label={label} sx={{ display: 'grid', gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))`, columnGap: { xs: '2px', sm: '6px' }, alignItems: 'end' }}>
+        {weeks.map((w) => (
+          <Box key={w.week} role="listitem">
+            <Box component="span" sx={visuallyHidden}>
+              {`Week ${w.week}: ${w.hits} of ${w.names} names with ${hitLabel}. Best: ${w.best}, ${w.bestPts.toFixed(1)}.`}
+            </Box>
+            <Box aria-hidden="true" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <Box data-testid="tape-count" sx={{ mb: 0.75, fontSize: '0.8125rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{w.hits}</Box>
+              <Box sx={{ display: 'flex', flexDirection: 'column-reverse', alignItems: 'center', gap: { xs: '2px', sm: '3px' } }}>
+                {Array.from({ length: w.names }, (_, i) => (
+                  <Box
+                    key={i}
+                    data-testid="tape-dot"
+                    data-hit={i < w.hits ? 'true' : undefined}
+                    sx={{
+                      width: { xs: 8, sm: 10 }, height: { xs: 8, sm: 10 }, borderRadius: '50%', boxSizing: 'border-box',
+                      ...(i < w.hits ? SPREAD_LATEST : { border: '1.5px solid var(--text-muted)' }),
+                      ...TAPE_DOT_MOTION,
+                    }}
+                  />
+                ))}
+              </Box>
+              <Box data-testid="tape-week" sx={{ alignSelf: 'stretch', mt: 0.75, pt: 0.5, borderTop: '1px solid var(--border-subtle)', textAlign: 'center', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>{w.week}</Box>
+            </Box>
+          </Box>
+        ))}
+      </Box>
+      <Box aria-hidden="true" sx={{ mt: 1, textAlign: 'center', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>Board week</Box>
     </Box>
   );
 }
