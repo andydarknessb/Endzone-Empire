@@ -950,7 +950,7 @@ test('wide seats the numbers and status beside the starters', async () => {
   renderWithProviders(<MyTeamSummary leagueId={1} wide />);
 
   expect(await screen.findByTestId('my-team-starters')).toBeInTheDocument();
-  expect(screen.getByTestId('my-team-lineup-status')).toHaveTextContent('Lineup set · 9 of 9');
+  expect(await screen.findByTestId('my-team-lineup-status')).toHaveTextContent('Lineup set · 9 of 9');
   expect(screen.getByTestId('my-team-record')).toBeInTheDocument();
 });
 

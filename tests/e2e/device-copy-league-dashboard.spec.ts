@@ -78,3 +78,33 @@ test('a reload paints the last visit\'s head, Versus panel and standings before 
     return copy?.data.standings.find((row) => row.teamId === VIEWER_TEAM_ID)?.wins;
   }).toBe(9);
 });
+
+// #3715: every panel of the in-season page paints from its copy while every response is held, and none is busy.
+test('a reload with every response held paints each panel from its copy, and none of those panels is busy', async ({ page }) => {
+  const state = await openWithSession(page, async (p) => { await setupDashboard(p, 'inseason'); });
+  const firstStandings = page.waitForResponse((r) => r.url().endsWith(STANDINGS));
+  await page.goto(DASH_URL);
+  await firstStandings;
+  await expect(page.getByTestId('my-team-summary')).toBeVisible();
+  await expect(page.getByTestId('recap-card')).toBeVisible();
+  await expect(page.getByTestId('pickem-panel-rank')).toBeVisible();
+  await expect.poll(() => deviceKeys(page)).toEqual(expect.arrayContaining([
+    `["league-recap","${LEAGUE_ID}"]`,
+    `["pickem-standings","${LEAGUE_ID}"]`,
+    `["power-rankings","${LEAGUE_ID}"]`,
+  ]));
+
+  hold(state);
+  await page.reload();
+
+  for (const testId of ['my-team-summary', 'around-the-league', 'recent-activity', 'pickem-panel']) {
+    await expect(page.getByTestId(testId)).not.toHaveAttribute('aria-busy', 'true');
+  }
+  await expect(page.getByTestId('my-team-record')).toBeVisible();
+  await expect(page.getByTestId('stat-proj-finish')).toBeVisible();
+  await expect(page.getByTestId('around-the-league-tile').first()).toBeVisible();
+  await expect(page.getByTestId('recent-activity-row').first()).toBeVisible();
+  await expect(page.getByTestId('recap-card')).toBeVisible();
+  await expect(page.getByTestId('pickem-panel-rank')).toBeVisible();
+  release(state);
+});

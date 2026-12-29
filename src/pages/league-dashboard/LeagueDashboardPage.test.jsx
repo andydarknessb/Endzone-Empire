@@ -4374,4 +4374,292 @@ describe('the League page paints from the device copy (ADR 0074)', () => {
     expect(screen.getByTestId('matchup-scored-frame')).toHaveClass('scored');
     expect(liveRegion().textContent).toContain('Squad 3 72.0');
   });
+
+  // #3715: the panels that were not on the device-copy path paint their copies too. A fantasy league in season, week
+  // one, the viewer Squad 3 (teamId 3) at home against Squad 7 in matchup 55.
+  const seasonLeague = (overrides = {}) => paintLeague({ current_season: 2026, ...overrides });
+  const lineupBody = (week = 3) => ({ ...quickActionsLineupResponse(quickActionsFullRoster()).data, week, currentWeek: week });
+  const lineupAnswer = (week = 3) => ({ data: lineupBody(week) });
+  const draftGradesBody = () => draftGradesResponse({ teamId: 3, name: 'Squad 3', grade: 'B', rosterValue: 1500 }).data;
+  const powerRankingsBody = () => ({
+    season: 2026,
+    week: 1,
+    viewerTeamId: 3,
+    data: { computedAt: '2026-09-01T00:00:00.000Z', rankings: [{ teamId: 3, name: 'Squad 3', rank: 4, change: 1, playoffOdds: 0.42 }] },
+  });
+  const poolBody = (viewerTeamId = 3) => ({
+    season: 2026,
+    mode: 'straight',
+    viewerTeamId,
+    standings: [
+      { teamId: 1, teamName: 'Squad 1', rank: 1, previousRank: 1, points: 105, correct: 12, incorrect: 2, pushes: 0, pending: 0, made: 14, weekly: { 1: 12 } },
+      { teamId: 3, teamName: 'Squad 3', rank: 2, previousRank: 3, points: 94, correct: 10, incorrect: 4, pushes: 0, pending: 0, made: 14, weekly: { 1: 9 } },
+    ],
+  });
+  const recapBody = (narrative = "Blitz Brigade went off for the week's top score.") => ({
+    season: 2026,
+    week: 6,
+    data: { generatedAt: '2026-10-13T14:00:00.000Z', narrative, facts: { highestScorer: { team: 'Blitz Brigade', points: 141.7 } } },
+  });
+  const recapAnswer = (narrative) => ({ data: recapBody(narrative) });
+  // Every read a fantasy league page makes is out, except the ones a test names.
+  const allPending = (overrides = {}) => everythingPending({
+    '/api/league/1/matchups': pending,
+    '/api/league/1/draft-grades': pending,
+    '/api/scoring/league/1/power-rankings': pending,
+    '/api/team/lineup?leagueId=1': pending,
+    '/api/league/1/transactions': pending,
+    '/api/scoring/league/1/recap': pending,
+    '/api/league/1/trophies': pending,
+    '/api/pickem/league/1/settings': pending,
+    '/api/pickem/league/1/standings': pending,
+    ...overrides,
+  });
+  // The copy of every read the in-season league page paints from, each the body its read answers with.
+  const saveWholePage = () => {
+    saveLastVisit(seasonLeague());
+    saveDeviceCopy(['league-matchups-list', '1'], paintMatchups());
+    saveDeviceCopy(['league-transactions', '1'], transactionRows(3));
+    saveDeviceCopy(['league-trophies', '1'], quickActionsTrophies().data);
+    saveDeviceCopy(['pickem-settings', '1'], { enabled: true, mode: 'straight' });
+    saveDeviceCopy(['pickem-standings', '1'], poolBody());
+    saveDeviceCopy(['draft-grades', '1'], draftGradesBody());
+    saveDeviceCopy(['power-rankings', '1'], powerRankingsBody());
+    saveDeviceCopy(['team-lineup', '1'], lineupBody());
+    saveDeviceCopy(['league-recap', '1'], recapBody());
+  };
+  // The reconnect handlers the page's sockets registered, fired as a dropped and restored connection does.
+  const reconnect = () => {
+    sockets.forEach((socket) => socket.io.on.mock.calls
+      .filter(([event]) => event === 'reconnect')
+      .forEach(([, handler]) => handler()));
+  };
+
+  test('with every request out, each panel paints its copy: no skeleton and no region is busy', async () => {
+    saveWholePage();
+    allPending();
+    renderPage();
+
+    const myTeam = await screen.findByTestId('my-team-summary');
+    expect(within(myTeam).getByTestId('my-team-record')).toBeInTheDocument();
+    expect(within(myTeam).getByTestId('stat-draft-grade')).toHaveTextContent('B');
+    expect(within(myTeam).getByTestId('stat-playoff-odds')).toHaveTextContent('42%');
+    expect(within(myTeam).getAllByTestId('starter-row')).toHaveLength(5);
+    expect(within(screen.getByTestId('quick-actions-pages')).getByTestId('quick-action-pickem')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Trophy case (2)' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('around-the-league')).getAllByTestId('around-the-league-tile')).toHaveLength(1);
+    expect(within(screen.getByTestId('recent-activity')).getAllByTestId('recent-activity-row')).toHaveLength(3);
+    expect(within(screen.getByTestId('recap-card')).getByText(/Blitz Brigade went off/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('pickem-panel')).getByTestId('pickem-panel-rank')).toHaveTextContent('2nd');
+    for (const testId of ['my-team-summary', 'around-the-league', 'recent-activity', 'pickem-panel']) {
+      expect(screen.getByTestId(testId)).not.toHaveAttribute('aria-busy', 'true');
+    }
+  });
+
+  test.each([
+    ['the league answers first', ['league', 'recap']],
+    ['the recap answers first', ['recap', 'league']],
+  ])('the commissioner\'s rebuild waits for both answers when %s', async (_order, order) => {
+    saveDeviceCopy(['league', '1'], seasonLeague({ is_commissioner: true }).data);
+    saveDeviceCopy(['league-recap', '1'], recapBody());
+    const answers = {};
+    allPending({
+      '/api/league/1': new Promise((resolve) => { answers.league = resolve; }),
+      '/api/scoring/league/1/recap': new Promise((resolve) => { answers.recap = resolve; }),
+    });
+    const replies = { league: seasonLeague({ is_commissioner: true }), recap: recapAnswer() };
+    renderPage();
+
+    const card = await screen.findByTestId('recap-card');
+    const rebuild = () => within(card).queryByRole('button', { name: 'Rebuild recap' });
+    expect(rebuild()).not.toBeInTheDocument();
+    await act(async () => { answers[order[0]](replies[order[0]]); });
+    expect(rebuild()).not.toBeInTheDocument();
+    await act(async () => { answers[order[1]](replies[order[1]]); });
+
+    apiClient.post.mockResolvedValue(recapAnswer('Rebuilt narrative.'));
+    await userEvent.click(await within(card).findByRole('button', { name: 'Rebuild recap' }));
+    expect(await within(card).findByText('Rebuilt narrative.')).toBeInTheDocument();
+    expect(readDeviceCopy(['league-recap', '1']).data.data.narrative).toBe('Rebuilt narrative.');
+  });
+
+  test('back in the same tab with the recap request out, the stored recap shows with no rebuild button until the answer', async () => {
+    mockGets({
+      '/api/league/1': seasonLeague({ is_commissioner: true }),
+      [MP_LIST_URL]: pending,
+      '/api/scoring/league/1/recap': recapAnswer('Stored recap.'),
+    });
+    const { unmount } = renderPage();
+    await within(await screen.findByTestId('recap-card')).findByRole('button', { name: 'Rebuild recap' });
+    unmount();
+
+    let answerRecap;
+    mockGets({
+      '/api/league/1': seasonLeague({ is_commissioner: true }),
+      [MP_LIST_URL]: pending,
+      '/api/scoring/league/1/recap': new Promise((resolve) => { answerRecap = resolve; }),
+    });
+    renderPage();
+    const card = await screen.findByTestId('recap-card');
+    expect(within(card).getByText('Stored recap.')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Rebuild recap' })).not.toBeInTheDocument();
+    await act(async () => { answerRecap(recapAnswer('Fresh recap.')); });
+    expect(await within(card).findByRole('button', { name: 'Rebuild recap' })).toBeInTheDocument();
+    expect(within(card).getByText('Fresh recap.')).toBeInTheDocument();
+  });
+
+  test('a 500 on each read over its copy takes that content off the screen, and the copies stay on the device', async () => {
+    saveWholePage();
+    allPending({
+      '/api/league/1': seasonLeague(),
+      '/api/league/1/matchups': serverError(500),
+      '/api/league/1/transactions': serverError(500),
+      '/api/pickem/league/1/standings': serverError(500),
+      '/api/league/1/draft-grades': serverError(500),
+      '/api/scoring/league/1/power-rankings': serverError(500),
+      '/api/team/lineup?leagueId=1': serverError(500),
+      '/api/scoring/league/1/recap': serverError(500),
+      '/api/league/1/trophies': serverError(500),
+    });
+    renderPage();
+
+    // Each panel swaps its element for the error panel once its read fails, so every query runs fresh inside waitFor.
+    await waitFor(() => expect(screen.getByTestId('recent-activity')).toHaveTextContent('We could not load recent activity right now.'));
+    await waitFor(() => expect(screen.getByTestId('around-the-league')).toHaveTextContent("We could not load this week's matchups right now."));
+    await waitFor(() => expect(screen.getByTestId('pickem-panel')).toHaveTextContent("We could not load the Pick'em standings right now."));
+    const myTeam = screen.getByTestId('my-team-summary');
+    expect(within(myTeam).queryByTestId('stat-draft-grade')).not.toBeInTheDocument();
+    expect(within(myTeam).queryByTestId('stat-playoff-odds')).not.toBeInTheDocument();
+    expect(within(myTeam).queryByTestId('starter-row')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('recap-card')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Trophy case/ })).not.toBeInTheDocument();
+    for (const key of [
+      ['draft-grades', '1'], ['power-rankings', '1'], ['team-lineup', '1'], ['league-recap', '1'],
+      ['league-trophies', '1'], ['league-transactions', '1'], ['league-matchups-list', '1'], ['pickem-standings', '1'],
+    ]) {
+      expect(readDeviceCopy(key)).toBeTruthy();
+    }
+  });
+
+  test('game day: the three rival tiles are the nearest by the standings copy, in that order, and a reconnect with its re-read held keeps them', async () => {
+    // The viewer is position 3. Team 2 and Team 4 stand one place off, Team 1 two off and Team 10 seven off, so the
+    // three nearest are the games of Teams 2 and 12, Teams 4 and 11, and Teams 1 and 10. They come last in the list.
+    saveDeviceCopy(['league', '1'], seasonLeague().data);
+    saveDeviceCopy(['standings', '1', '1'], paintStandings().data);
+    saveDeviceCopy(['league-matchups-list', '1'], [
+      mpLiveRow(),
+      { id: 59, week: 1, season: 2026, home_team_id: 6, away_team_id: 8, final: false },
+      { id: 56, week: 1, season: 2026, home_team_id: 5, away_team_id: 9, final: false },
+      { id: 60, week: 1, season: 2026, home_team_id: 1, away_team_id: 10, final: false },
+      { id: 58, week: 1, season: 2026, home_team_id: 4, away_team_id: 11, final: false },
+      { id: 57, week: 1, season: 2026, home_team_id: 2, away_team_id: 12, final: false },
+    ]);
+    allPending();
+    let answerFirstList;
+    const serve = apiClient.get.getMockImplementation();
+    let listGets = 0;
+    apiClient.get.mockImplementation((url) => {
+      if (url !== '/api/league/1/matchups') return serve(url);
+      listGets += 1;
+      return new Promise((resolve) => { if (listGets === 1) answerFirstList = resolve; });
+    });
+    renderPage();
+
+    const around = await screen.findByTestId('around-the-league');
+    const tileIds = () => within(around).queryAllByTestId('around-the-league-tile').map((tile) => tile.getAttribute('data-matchup-id'));
+    expect(tileIds()).toEqual(['57', '58', '60']);
+    await act(async () => {
+      answerFirstList({
+        data: [
+          mpLiveRow(),
+          { id: 59, week: 1, season: 2026, home_team_id: 6, away_team_id: 8, final: false },
+          { id: 56, week: 1, season: 2026, home_team_id: 5, away_team_id: 9, final: false },
+          { id: 60, week: 1, season: 2026, home_team_id: 1, away_team_id: 10, final: false },
+          { id: 58, week: 1, season: 2026, home_team_id: 4, away_team_id: 11, final: false },
+          { id: 57, week: 1, season: 2026, home_team_id: 2, away_team_id: 12, final: false },
+        ],
+      });
+    });
+    expect(tileIds()).toEqual(['57', '58', '60']);
+    await act(async () => { reconnect(); });
+    expect(listGets).toBe(2);
+    expect(tileIds()).toEqual(['57', '58', '60']);
+  });
+
+  test('the action items have answered none and the lineup is still a copy: "Lineup set" has no check until the lineup answers', async () => {
+    saveDeviceCopy(['team-lineup', '1'], lineupBody());
+    let answerLineup;
+    mockGets({
+      '/api/league/1': quickActionsAgreementLeague(),
+      [QUICK_ACTIONS_LINEUP_URL]: new Promise((resolve) => { answerLineup = resolve; }),
+      [ACTION_URL]: actionItems([])[ACTION_URL],
+    });
+    renderPage();
+
+    const myTeam = await screen.findByTestId('my-team-summary');
+    expect(await within(myTeam).findByText(/Lineup set · 9 of 9/)).toBeInTheDocument();
+    expect(within(myTeam).queryByTestId('my-team-lineup-check')).not.toBeInTheDocument();
+    await act(async () => { answerLineup(quickActionsLineupResponse(quickActionsFullRoster())); });
+    expect(await within(myTeam).findByTestId('my-team-lineup-check')).toBeInTheDocument();
+  });
+
+  test('the lineup copy of week 3 heads "Starters · Week 3" while the league answers week 4, and takes week 4 with its answer', async () => {
+    saveDeviceCopy(['team-lineup', '1'], lineupBody(3));
+    const week4League = quickActionsAgreementLeague();
+    week4League.data.league.current_week = 4;
+    let answerLineup;
+    allPending({
+      '/api/league/1': week4League,
+      '/api/team/lineup?leagueId=1': new Promise((resolve) => { answerLineup = resolve; }),
+    });
+    renderPage();
+
+    const myTeam = await screen.findByTestId('my-team-summary');
+    expect(await within(myTeam).findByText('Starters · Week 3')).toBeInTheDocument();
+    await act(async () => { answerLineup(lineupAnswer(4)); });
+    expect(await within(myTeam).findByText('Starters · Week 4')).toBeInTheDocument();
+  });
+
+  test('a pick\'em-only league with every request out shows the viewer\'s row in the pool standings', async () => {
+    saveDeviceCopy(['league', '1'], pickemOnlyLeague().data);
+    saveDeviceCopy(['pickem-standings', '1'], poolBody(1));
+    mockGets({ '/api/league/1': pending, '/api/pickem/league/1/standings': pending, [ACTION_URL]: pending });
+    renderPage();
+
+    expect(await screen.findByTestId('pickem-standings-you-row')).toBeInTheDocument();
+  });
+
+  test('a first visit leaves a copy under each key, and with the copies seeded the page sends each GET once', async () => {
+    mockGets({
+      '/api/league/1': seasonLeague(),
+      [MP_LIST_URL]: mpMatchupsList(paintMatchups()),
+      '/api/league/1/matchups': mpMatchupsList(paintMatchups()),
+      '/api/scoring/league/1/standings': paintStandings(),
+      [ACTION_URL]: paintItems(),
+      '/api/league/1/draft-grades': draftGradesResponse({ teamId: 3, name: 'Squad 3' }),
+      '/api/scoring/league/1/power-rankings': powerRankingsResponse(),
+      '/api/team/lineup?leagueId=1': lineupAnswer(3),
+      '/api/league/1/transactions': { data: transactionRows(3) },
+      '/api/league/1/trophies': quickActionsTrophies(),
+      '/api/pickem/league/1/settings': { data: { enabled: true, mode: 'straight' } },
+      '/api/pickem/league/1/standings': { data: poolBody() },
+      '/api/scoring/league/1/recap': recapAnswer(),
+    });
+    const { unmount } = renderPage();
+    await screen.findByTestId('recap-card');
+    const keys = [
+      ['league', '1'], ['league-matchups-list', '1'], ['standings', '1', '1'], ['action-items', TZ], ['draft-grades', '1'],
+      ['power-rankings', '1'], ['team-lineup', '1'], ['league-transactions', '1'], ['league-trophies', '1'],
+      ['pickem-settings', '1'], ['pickem-standings', '1'], ['league-recap', '1'],
+    ];
+    await waitFor(() => keys.forEach((key) => expect(readDeviceCopy(key)).toBeTruthy()));
+
+    unmount();
+    apiClient.get.mockClear();
+    renderPage();
+    await screen.findByTestId('recap-card');
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+    const urls = apiClient.get.mock.calls.map(([url]) => url);
+    expect(urls.filter((url, index) => urls.indexOf(url) !== index)).toEqual([]);
+  });
 });

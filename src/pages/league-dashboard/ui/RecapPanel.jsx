@@ -102,10 +102,10 @@ export function Narrative({
  * it was generated; the commissioner's "Rebuild recap" is a ghost button. It renders nothing until a
  * recap exists (a 404 leaves none), so the page's wrapper collapses.
  */
-export default function RecapPanel({ leagueId }) {
+export default function RecapPanel({ leagueId, persist }) {
   const {
-    recap, isCommissioner, isCurrentSeasonRecap, rebuilding, rebuildError, handleRebuild,
-  } = useRecap(leagueId);
+    recap, canRebuild, rebuilding, rebuildError, handleRebuild,
+  } = useRecap(leagueId, { persist });
   const headingId = useId();
 
   if (!recap || !recap.data) return null;
@@ -124,7 +124,7 @@ export default function RecapPanel({ leagueId }) {
           {generated && (
             <Box component="span" sx={{ marginLeft: 'auto', fontSize: '13px', color: 'var(--ps-dim)' }}>{`Generated ${generated}`}</Box>
           )}
-          {isCommissioner && isCurrentSeasonRecap && (
+          {canRebuild && (
             <Box data-testid="recap-rebuild-slot">
               <PsButton variant="ghost" onClick={handleRebuild} disabled={rebuilding}>
                 {rebuilding ? 'Rebuilding...' : 'Rebuild recap'}
