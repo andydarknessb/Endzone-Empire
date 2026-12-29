@@ -85,7 +85,7 @@ function notify(serialized, event) {
   Array.from(subscribers).forEach((listener) => listener(event));
 }
 
-/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `queue` while a request is in flight and `persist` once the key opts in to a device copy. */
+/** The stored entry for a key, or undefined. Shape: { data, promise, fetchedAt }, plus `dataAt` (when `data` was fetched) while a reload is in flight, `queue` while a request is in flight and `persist` once the key opts in to a device copy. */
 export function read(key) {
   return entries.get(serializeKey(key));
 }
@@ -119,7 +119,8 @@ export function load(key, fetcher, { persist = false } = {}) {
   // the new one lands. A reload that invalidate() started has nothing to keep,
   // because invalidate deletes the entry before it notifies; the mounts that
   // were already on screen hold their own copy either way.
-  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null, persist: persist || existing?.persist === true });
+  // dataAt is when the kept data was fetched: fetchedAt stays null until the request lands, and a mount that arrives now reads the time from here.
+  entries.set(serialized, { data: existing?.data, promise, fetchedAt: null, dataAt: existing?.fetchedAt, persist: persist || existing?.persist === true });
   promise.then(
     (response) => {
       if (generationOf(serialized) !== generation) return;

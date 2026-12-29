@@ -190,11 +190,11 @@ export function useResource(key, url, { ttl, persist } = {}) {
     return load();
   }, [serialized, load]);
 
-  // When the response this mount shows was fetched. The store has no time while a reload is in flight,
-  // so the last known one for this key stands until the reload lands.
+  // When the response this mount shows was fetched. While a reload is in flight the store keeps that time as
+  // dataAt, so a mount that arrives then shows it too; the last known one for this key stands otherwise.
   const entry = serialized == null ? undefined : read(serialized);
   // A device copy on screen is as old as its save, until the request lands.
-  const live = entry?.fetchedAt ?? (deviceShown.current ? device?.savedAt : undefined);
+  const live = entry?.fetchedAt ?? entry?.dataAt ?? (deviceShown.current ? device?.savedAt : undefined);
   if (live != null) seen.current = { key: serialized, at: live };
   const fetchedAt = seen.current.key === serialized ? seen.current.at : null;
 
