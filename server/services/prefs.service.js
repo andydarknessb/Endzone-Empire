@@ -86,16 +86,16 @@ async function setPrefs({ userId, prefs }) {
   const errors = validatePrefs(prefs);
   if (errors.length > 0) throw new PrefsError(400, errors.join('; '));
 
-  const current = await getPrefs({ userId });
-  const merged = { ...current, ...prefs };
-  await pool.query(
+  // One statement: the database merges the patch into the stored row, so overlapping saves keep both keys.
+  const result = await pool.query(
     `INSERT INTO "notification_prefs" ("user_id", "prefs")
      VALUES ($1, $2)
      ON CONFLICT ("user_id")
-     DO UPDATE SET "prefs" = $2, "updated_at" = now()`,
-    [userId, JSON.stringify(merged)]
+     DO UPDATE SET "prefs" = "notification_prefs"."prefs" || EXCLUDED."prefs", "updated_at" = now()
+     RETURNING "prefs"`,
+    [userId, JSON.stringify(prefs)]
   );
-  return merged;
+  return mergePrefs(result.rows[0].prefs);
 }
 
 /**
