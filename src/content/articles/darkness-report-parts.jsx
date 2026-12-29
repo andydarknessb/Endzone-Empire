@@ -642,7 +642,8 @@ export function LockBoard({ label, windows }) {
 // shortcut: scores share one 0 to 35 axis and a score outside it is pinned to the edge, raise SPREAD_MAX when a row passes 35.
 const SPREAD_MAX = 35;
 const spreadAt = (score) => (Math.min(SPREAD_MAX, Math.max(0, score)) / SPREAD_MAX) * 100;
-const SPREAD_LATEST = { bgcolor: 'var(--accent)' };
+// A system colour survives forced-colours mode, where a plain background is replaced by the page colour.
+const SPREAD_LATEST = { bgcolor: 'var(--accent)', '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
 const SPREAD_EARLIER = { bgcolor: 'var(--bg-page)', border: '2px solid var(--accent)' };
 const SPREAD_GRID = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: '210px minmax(0, 1fr) 110px' }, columnGap: 1.5, alignItems: 'center' };
 const fmt = (n) => n.toFixed(1);
@@ -722,16 +723,19 @@ export function ScoreSpread({ label, latestLabel, rows }) {
   );
 }
 
-// Each dot scales in as the chart scrolls into view: scroll-driven, so no script or timer, and a browser without scroll timelines shows the finished chart.
+// Dots scale in while the chart enters the viewport, on the chart's own view timeline: a chart that is fully on screen is fully drawn, and a browser without scroll timelines shows the finished chart.
 const tapeIn = keyframes`from { opacity: 0.15; transform: scale(0.3); }`;
-const TAPE_DOT_MOTION = {
+const tapeMotion = (range) => ({
   '@supports (animation-timeline: view())': {
     animation: `${tapeIn} linear both`,
-    animationTimeline: 'view()',
-    animationRange: 'entry 0% cover 25%',
+    animationTimeline: '--season-tape',
+    animationRange: range,
   },
   '@media (prefers-reduced-motion: reduce), print': { animation: 'none' },
-};
+});
+// The hits sit at the bottom of each stack and come on screen last, so they start later and finish with the chart.
+const TAPE_MISS_MOTION = tapeMotion('entry 0% entry 100%');
+const TAPE_HIT_MOTION = tapeMotion('entry 50% entry 100%');
 
 // Weeks are [{ week, names, hits, best, bestPts }]: a column of dots per board, one dot per name, the hits filled.
 export function SeasonTape({ label, hitLabel, weeks }) {
@@ -747,15 +751,15 @@ export function SeasonTape({ label, hitLabel, weeks }) {
       </Box>
       <Box aria-hidden="true" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, mb: 1.25, fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', ...SPREAD_LATEST }} />
+          <Box component="span" data-testid="tape-swatch" data-hit="true" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', ...SPREAD_LATEST }} />
           {hitLabel.charAt(0).toUpperCase() + hitLabel.slice(1)}
         </Box>
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-          <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', border: '1.5px solid var(--text-muted)' }} />
+          <Box component="span" data-testid="tape-swatch" sx={{ width: 10, height: 10, borderRadius: '50%', boxSizing: 'border-box', border: '1.5px solid var(--text-muted)' }} />
           Fewer
         </Box>
       </Box>
-      <Box role="list" aria-label={label} sx={{ display: 'grid', gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))`, columnGap: { xs: '2px', sm: '6px' }, alignItems: 'end' }}>
+      <Box role="list" aria-label={label} sx={{ display: 'grid', gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))`, columnGap: { xs: '2px', sm: '6px' }, alignItems: 'end', viewTimelineName: '--season-tape' }}>
         {weeks.map((w) => (
           <Box key={w.week} role="listitem">
             <Box component="span" sx={visuallyHidden}>
@@ -772,7 +776,7 @@ export function SeasonTape({ label, hitLabel, weeks }) {
                     sx={{
                       width: { xs: 8, sm: 10 }, height: { xs: 8, sm: 10 }, borderRadius: '50%', boxSizing: 'border-box',
                       ...(i < w.hits ? SPREAD_LATEST : { border: '1.5px solid var(--text-muted)' }),
-                      ...TAPE_DOT_MOTION,
+                      ...(i < w.hits ? TAPE_HIT_MOTION : TAPE_MISS_MOTION),
                     }}
                   />
                 ))}

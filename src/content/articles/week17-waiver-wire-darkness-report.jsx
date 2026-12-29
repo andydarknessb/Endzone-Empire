@@ -96,12 +96,12 @@ const HeroBanner = () => (
       overflow: 'hidden',
       mb: 4,
       display: 'block',
-      '& .wk17ww-beam-l': { animation: `${heroBeamL} 1.4s ease-out both`, transformBox: 'view-box', transformOrigin: '0px 0px' },
-      '& .wk17ww-beam-r': { animation: `${heroBeamR} 1.4s ease-out both`, transformBox: 'view-box', transformOrigin: '800px 0px' },
-      '& .wk17ww-trophy': { animation: `${heroRise} 0.9s ease-out 0.4s both` },
-      '& .wk17ww-fall': { animation: `${heroFall} 2.2s cubic-bezier(0.3, 0, 0.7, 1) both` },
+      '& .wk17ww-beam-l': { animation: `${heroBeamL} 1.4s ease-out backwards`, transformBox: 'view-box', transformOrigin: '0px 0px' },
+      '& .wk17ww-beam-r': { animation: `${heroBeamR} 1.4s ease-out backwards`, transformBox: 'view-box', transformOrigin: '800px 0px' },
+      '& .wk17ww-trophy': { animation: `${heroRise} 0.9s ease-out 0.4s backwards` },
+      '& .wk17ww-fall': { animation: `${heroFall} 2.2s cubic-bezier(0.3, 0, 0.7, 1) backwards` },
       '& .wk17ww-glint': { animation: `${heroGlint} 1.1s ease-in-out 2.4s 1` },
-      '@media (prefers-reduced-motion: reduce)': {
+      '@media (prefers-reduced-motion: reduce), print': {
         '& .wk17ww-beam-l, & .wk17ww-beam-r, & .wk17ww-trophy, & .wk17ww-fall, & .wk17ww-glint': { animation: 'none' },
       },
     }}
@@ -203,7 +203,7 @@ const BIG_THREE = [
     id: 'audric-estime', rank: 1, name: 'Audric Estime', pos: 'RB', team: 'NO', matchup: 'at ATL',
     min: 14, max: 20, rostered: '13.5% rostered', window: 'Shared', windowTone: 'var(--accent)',
     take: "Estime ran 15 times for 79 yards and 2 TDs against Arizona and caught all 3 of his targets for 8 yards, worth 22.2 points. He had 18 touches to Travis Etienne Jr.'s 15. New Orleans is at Atlanta as a 3-point favorite, implied for 23.75, and the Falcons have allowed the fourth-most fantasy points per game to running backs.",
-    pro: 'He has scored 20.3 and 22.2 in back-to-back games with 4 TDs, and I priced him at 4-7% a week ago. The market barely moved: he was 12.9% rostered here last Tuesday.',
+    pro: 'He has scored 20.3 and 22.2 in back-to-back games with 4 TDs, and I priced him at 4\u20137% a week ago. The market barely moved: he was 12.9% rostered here last Tuesday.',
     con: 'Etienne had 14 carries on Sunday and is not going away. Estime scored 0.8 on 4 carries three games ago, and 4 TDs on 20 carries is a rate that does not last.',
   },
   {
@@ -338,7 +338,7 @@ const Body = () => (
 
     <H2>The Big Three</H2>
     <P>
-      Estime and Antonio Williams are bids on a role that already exists. Rattler is priced for a superflex league, and in a one-quarterback league he is a 3-5% streamer. None of the three needs another player to sit first, and in a one-game season that is why they are at the top.
+      Estime and Antonio Williams are bids on a role that already exists. Rattler is priced for a superflex league, and in a one-quarterback league he is a 3&ndash;5% streamer. None of the three needs another player to sit first, and in a one-game season that is why they are at the top.
     </P>
     {BIG_THREE.map((p) => <PriorityCard key={p.id} p={p} />)}
     <H3>Not in the Big Three: Emanuel Wilson, Tyson and five names to check first</H3>

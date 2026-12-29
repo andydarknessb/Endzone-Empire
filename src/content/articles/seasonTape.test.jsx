@@ -22,6 +22,11 @@ function drawTape() {
 const itemsOf = (list) => within(list).getAllByRole('listitem');
 const dotsOf = (item) => within(item).getAllByTestId('tape-dot');
 const fill = (names, hits) => [...Array(hits).fill(true), ...Array(names - hits).fill(false)];
+// jsdom keeps no style text, so the emitted CSS is read from the sheet's rules, with whitespace removed.
+const sheetRules = () => [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+const strip = (text) => text.replace(/\s+/g, '');
+const ruleFor = (rules, cls) => rules.find((rule) => rule.selectorText === `.${cls}`);
+const classOf = (el) => [...el.classList].find((name) => name.startsWith('css-'));
 
 test('SeasonTape is a named list with one item per week, in given order', () => {
   const items = itemsOf(drawTape());
@@ -68,6 +73,14 @@ test('SeasonTape legend names the hit and the miss', () => {
   expect(screen.getByText('Hits')).toBeInTheDocument();
 });
 
+test('SeasonTape legend pairs the filled swatch with the hit label and the hollow one with Fewer', () => {
+  drawTape();
+  const hitEntry = screen.getByText('13 or more points', { exact: true });
+  const fewerEntry = screen.getByText('Fewer', { exact: true });
+  expect(within(hitEntry).getByTestId('tape-swatch')).toHaveAttribute('data-hit', 'true');
+  expect(within(fewerEntry).getByTestId('tape-swatch')).not.toHaveAttribute('data-hit');
+});
+
 test('SeasonTape hides every dot and number from the accessibility tree', () => {
   drawTape();
   const visuals = [
@@ -75,4 +88,79 @@ test('SeasonTape hides every dot and number from the accessibility tree', () => 
   ];
   // eslint-disable-next-line testing-library/no-node-access
   for (const node of visuals) expect(node.closest('[aria-hidden="true"]')).not.toBeNull();
+});
+
+test("SeasonTape stacks each week's dots from the bottom up", () => {
+  itemsOf(drawTape()).forEach((item) => {
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(getComputedStyle(dotsOf(item)[0].parentElement).flexDirection).toBe('column-reverse');
+  });
+});
+
+test('SeasonTape lays the weeks out as one row of equal columns on a shared baseline', () => {
+  const { rerender } = render(<SeasonTape label={LABEL} hitLabel="13 or more points" weeks={WEEKS} />);
+  const style = getComputedStyle(screen.getByRole('list', { name: LABEL }));
+  expect([style.display, style.alignItems, style.gridTemplateColumns]).toEqual(['grid', 'end', 'repeat(3, minmax(0, 1fr))']);
+  rerender(<SeasonTape label={LABEL} hitLabel="13 or more points" weeks={WEEKS.slice(0, 2)} />);
+  expect(getComputedStyle(screen.getByRole('list', { name: LABEL })).gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+});
+
+test('SeasonTape keeps each week sentence out of sight but in the tree', () => {
+  itemsOf(drawTape()).forEach((item, i) => {
+    const style = getComputedStyle(within(item).getByText(SENTENCES[i]));
+    expect([style.position, style.overflow]).toEqual(['absolute', 'hidden']);
+  });
+});
+
+test('SeasonTape captions the total and names the axis', () => {
+  drawTape();
+  const caption = screen.getByText('names with 13 or more points', { exact: true });
+  const axis = screen.getByText('Board week', { exact: true });
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(caption.closest('[aria-hidden="true"]')).toBeNull();
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(axis.closest('[aria-hidden="true"]')).not.toBeNull();
+});
+
+test('SeasonTape motion is scroll-driven, runs once, and is off for reduced motion and print', () => {
+  const list = drawTape();
+  const rules = sheetRules();
+  const supports = rules.filter((rule) => strip(rule.conditionText || '') === '(animation-timeline:view())');
+  const reduced = rules.filter((rule) => rule.media && strip(rule.media.mediaText) === '(prefers-reduced-motion:reduce),print');
+  const frames = rules.filter((rule) => rule.name && rule.cssRules);
+  const dots = screen.getAllByTestId('tape-dot');
+  const hitClasses = [...new Set(dots.filter((dot) => dot.dataset.hit === 'true').map(classOf))];
+  const missClasses = [...new Set(dots.filter((dot) => dot.dataset.hit !== 'true').map(classOf))];
+  const nestedSupports = supports.flatMap((rule) => [...rule.cssRules]);
+  const nestedReduced = reduced.flatMap((rule) => [...rule.cssRules]);
+  expect(supports.length).toBeGreaterThan(0);
+  expect(reduced.length).toBeGreaterThan(0);
+  expect(frames.length).toBeGreaterThan(0);
+  // The list is the timeline subject, and every dot names it.
+  expect(strip(ruleFor(rules, classOf(list)).cssText)).toContain('view-timeline-name:--season-tape;');
+  for (const cls of hitClasses) expect(strip(ruleFor(nestedSupports, cls).cssText)).toContain('animation-range:entry50%entry100%;');
+  for (const cls of missClasses) expect(strip(ruleFor(nestedSupports, cls).cssText)).toContain('animation-range:entry0%entry100%;');
+  for (const cls of [...hitClasses, ...missClasses]) {
+    const motion = strip(ruleFor(nestedSupports, cls).cssText);
+    expect(motion).toContain('linearboth');
+    expect(motion).toContain('animation-timeline:--season-tape;');
+    expect(motion).not.toContain('animation-timeline:view()');
+    expect(strip(ruleFor(nestedReduced, cls).cssText)).toContain('animation:none');
+  }
+  // Only the @supports block animates: a dot rule at the top level would run in browsers without view timelines.
+  expect(rules.filter((rule) => rule.selectorText && /animation/.test(rule.cssText)).map((rule) => rule.cssText)).toEqual([]);
+  expect(strip(rules.map((rule) => rule.cssText).join(''))).not.toContain('infinite');
+  for (const frame of frames) expect([...frame.cssRules].map((step) => step.keyText)).toEqual(['from']);
+});
+
+test('SeasonTape keeps a hit visible in forced-colours mode', () => {
+  drawTape();
+  const dots = screen.getAllByTestId('tape-dot');
+  const hit = classOf(dots.find((dot) => dot.dataset.hit === 'true'));
+  const miss = classOf(dots.find((dot) => dot.dataset.hit !== 'true'));
+  const forced = sheetRules()
+    .filter((rule) => rule.media && strip(rule.media.mediaText) === '(forced-colors:active)')
+    .flatMap((rule) => [...rule.cssRules]);
+  expect(strip(ruleFor(forced, hit).cssText)).toMatch(/background-color:canvastext;/i);
+  expect(ruleFor(forced, miss)).toBeUndefined();
 });
