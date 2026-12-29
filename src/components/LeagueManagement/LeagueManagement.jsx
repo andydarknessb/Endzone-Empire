@@ -124,7 +124,6 @@ function LeagueManagement() {
   // A failed list read shows as the page's alert, which Close can dismiss until the next read fails.
   useEffect(() => {
     if (listError) setError(listError);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listError]);
 
   const report = (err) => setError(readHttpFailure(err).message || err.message);

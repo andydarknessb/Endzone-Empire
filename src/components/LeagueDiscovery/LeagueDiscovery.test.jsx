@@ -440,6 +440,29 @@ describe('the list paints its device copy on a refresh', () => {
     expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
   });
 
+  test('a filter change keeps the last results and the form on screen while its read is out, and Join waits for it', async () => {
+    apiClient.get.mockResolvedValue({ data: [league({ name: 'Sunday Ballers' })] });
+    renderScreen();
+    await screen.findByText('Sunday Ballers');
+
+    const pending = deferred();
+    apiClient.get.mockReturnValue(pending.promise);
+    await userEvent.click(screen.getByLabelText('Open slots only'));
+
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenLastCalledWith('/api/league/discover?openSlots=true&sort=newest')
+    );
+    expect(screen.queryByTestId('page-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search')).toBeInTheDocument();
+    expect(screen.getByLabelText('Open slots only')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
+
+    await act(async () => { pending.resolve({ data: [league({ name: 'Open Ballers' })] }); });
+
+    expect(await screen.findByText('Open Ballers')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+  });
+
   test('the answer replaces the copy in place and the device copy holds it', async () => {
     saveDeviceCopy(['league-discover', DEFAULT_VIEW], [league({ name: 'Copied Ballers' })]);
     const list = deferred();

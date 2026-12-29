@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Container,
@@ -85,7 +85,12 @@ function LeagueDiscovery() {
   const {
     data, loading, error: listError, refetch, fromDevice,
   } = useResource(['league-discover', url], url, { persist: appliedSearch === '' });
-  const leagues = Array.isArray(data) ? data : [];
+  // The last fetched answer stays on screen while a new filter's read is out, as it did before this page read through the
+  // cache. A device copy is never kept: a failure takes it off the screen (ADR 0074).
+  const lastAnswer = useRef(null);
+  if (data != null && !fromDevice) lastAnswer.current = data;
+  const shown = data ?? lastAnswer.current;
+  const leagues = Array.isArray(shown) ? shown : [];
 
   // A failed read shows as the page's alert, which Close can dismiss until the next read.
   useEffect(() => {
@@ -135,7 +140,7 @@ function LeagueDiscovery() {
   // user has actually narrowed the search. Sort is ordering, not a filter.
   const hasActiveFilters = search.trim() !== '' || scoring !== '' || typeFilter !== '' || openSlotsOnly;
 
-  if (loading && data == null) {
+  if (loading && shown == null) {
     return (
       <Container maxWidth="lg" sx={{ py: 4 }} data-testid="page-skeleton">
         <Skeleton variant="text" width={260} height={48} sx={{ mb: 3 }} />
@@ -292,7 +297,7 @@ function LeagueDiscovery() {
                     ) : league.openSlots === false ? (
                       <Button disabled>League full</Button>
                     ) : (
-                      <Button variant="outlined" disabled={fromDevice} onClick={() => handleOpenJoin(league)}>
+                      <Button variant="outlined" disabled={fromDevice || data == null} onClick={() => handleOpenJoin(league)}>
                         {league.joinApproval ? 'Request to join' : 'Join'}
                       </Button>
                     )}
