@@ -1,10 +1,15 @@
 require('dotenv').config();
 
-const pool = require('./modules/pool');
 const { validateEnvironment } = require('./modules/config');
 const bootGates = require('./modules/bootGates');
 const { installConsoleBridge, logger } = require('./modules/logger');
 const { initSentry, captureError, flushSentry } = require('./modules/sentry');
+
+// Sentry instruments pg as it loads, and the pool loads pg, so the pool is required after initSentry (#3719).
+initSentry();
+installConsoleBridge();
+
+const pool = require('./modules/pool');
 const {
   startScheduler,
   stopScheduler,
@@ -40,8 +45,6 @@ let stopping = false;
 // inside Render's maxShutdownDelaySeconds 60 (#2864, the API's shape).
 const WORKER_SHUTDOWN_DEADLINE_MS = SCHEDULER_DRAIN_MS + 10 * 1000;
 
-installConsoleBridge();
-
 // ESPN's scoreboard needs no key and is not quota-metered, so the odds seam
 // (vegasOdds.provider.js) is filled unconditionally at boot, unlike the
 // credential-gated Tank01 syncs (#1234, ADR 0037).
@@ -61,7 +64,6 @@ async function heartbeat() {
 async function startWorker() {
   bootGates.assertRedisUrlForBoot(process.env, { role: 'worker' });
   validateEnvironment(process.env, { worker: true });
-  initSentry();
   // The worker has no local Socket.IO server, so it broadcasts room-wide Draft
   // events over the Redis emitter transport (#744) through the one draft room
   // adapter (#745). Registered BEFORE the scheduler starts, so the first
