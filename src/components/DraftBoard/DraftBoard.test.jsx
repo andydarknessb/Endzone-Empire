@@ -6,6 +6,8 @@ import apiClient from '../../api/apiClient';
 import publicApiClient from '../../api/publicApiClient';
 import { createDraftSocket, onReconnect } from '../../api/socket';
 import { clearLeagueCache } from '../../hooks/useLeague';
+import { claimDevice, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 import { SnackbarProvider } from '../Snackbar/SnackbarProvider';
 import { PICK_UNAVAILABLE_EXPLANATION } from './pickAvailability';
 import { FORMER_MANAGER_LABEL } from '../../shared/lib/teamIdentity';
@@ -615,6 +617,81 @@ test('a non-commissioner sees no market copy and no Start control even when the 
   expect(screen.queryByRole('button', { name: 'Start Draft' })).not.toBeInTheDocument();
   expect(screen.queryByText(/The player market has not loaded/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Player market last updated/)).not.toBeInTheDocument();
+});
+
+// ADR 0074 (spec #3633): a refresh paints the room from the league row's device copy while that request is out. Only the
+// league row is on the device; the board, the clock and the picks still come from the socket.
+describe('the room starts on the league copy while the league request is out (ADR 0074)', () => {
+  // A function, not a const: TEAM_A and TEAM_B are declared further down this file.
+  const leagueCopy = () => ({
+    league: {
+      name: 'Sunday Ballers',
+      draft_status: 'pending',
+      draft_type: 'snake',
+      min_teams: 2,
+      market: { adpPlayers: 50, floor: 10, lastSyncAt: '2026-08-01T00:00:00Z', stale: false },
+    },
+    teams: [TEAM_A, TEAM_B],
+    viewerTeamId: 1,
+  });
+  let resolveLeague;
+
+  beforeEach(() => {
+    invalidate(undefined, { reload: false });
+    startDeviceSession();
+    window.localStorage.clear();
+    claimDevice({ id: 1 });
+    saveDeviceCopy(['league', '1'], leagueCopy());
+    apiClient.get.mockImplementation((url) => {
+      if (url === '/api/league/1') return new Promise((resolve) => { resolveLeague = resolve; });
+      if (url === '/api/draft/queue') return Promise.resolve({ data: [] });
+      return Promise.resolve(playersPage());
+    });
+  });
+
+  afterEach(() => {
+    startDeviceSession();
+    invalidate(undefined, { reload: false });
+    window.localStorage.clear();
+  });
+
+  test('the pool, roster and Queue reads and the draft:join go out while the league request is held', async () => {
+    renderBoard(1);
+    await screen.findByText('Patrick Mahomes');
+    connectAsTeam(1);
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/players', expect.anything());
+    expect(apiClient.get).toHaveBeenCalledWith('/api/team/roster', expect.anything());
+    expect(apiClient.get).toHaveBeenCalledWith('/api/draft/queue', expect.anything());
+    expect(fakeSocket.emit).toHaveBeenCalledWith('draft:join', { leagueId: 1 }, expect.any(Function));
+  });
+
+  test('Start Draft is disabled with no missing-market reason until the league request answers', async () => {
+    renderBoard(1);
+    await screen.findByText('Patrick Mahomes');
+    connectAsCommissioner();
+    act(() => fakeSocket.trigger('draft:state', pendingCommissionerState()));
+
+    expect(await screen.findByRole('button', { name: 'Start Draft' })).toBeDisabled();
+    expect(screen.queryByText(/The player market has not loaded/)).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveLeague({ data: leagueCopy() });
+    });
+    expect(screen.getByRole('button', { name: 'Start Draft' })).toBeEnabled();
+  });
+
+  test('no team on the clock is painted from the copy before the socket answers', async () => {
+    renderBoard(1);
+    await screen.findByText('Patrick Mahomes');
+    connectAsTeam(1);
+    expect(screen.queryByText(/Team A/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Team B/)).not.toBeInTheDocument();
+
+    // Positive control: the same text does render once the socket names the clock.
+    act(() => fakeSocket.trigger('draft:state', stateEvent(activeLeague())));
+    expect((await screen.findAllByText(/Team A/)).length).toBeGreaterThan(0);
+  });
 });
 
 test('clicking Draft on a player emits draft:pick with the league and player id', async () => {
