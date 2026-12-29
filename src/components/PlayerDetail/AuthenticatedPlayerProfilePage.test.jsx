@@ -9,6 +9,8 @@ import renderWithProviders from '../../test-utils/renderWithProviders';
 import apiClient from '../../api/apiClient';
 import publicApiClient from '../../api/publicApiClient';
 import { clearLeagueCache } from '../../hooks/useLeague';
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from '../../lib/deviceCopy';
+import { invalidate } from '../../lib/resourceCache';
 import AuthenticatedPlayerProfilePage from './AuthenticatedPlayerProfilePage';
 import { createDraftRoomProfileOrigin } from './playerProfileNavigation';
 
@@ -91,8 +93,12 @@ const draftProfileEntry = (originOverrides = {}) => ({
 
 beforeEach(() => {
   // The league store outlives a test in this file, so each test has to start
-  // from an empty one instead of the previous test's row.
+  // from an empty one instead of the previous test's row. The profile store and
+  // the device copies do too.
   clearLeagueCache();
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
   publicApiClient.get.mockResolvedValue({ data: { rankings: [] } });
   apiClient.get.mockImplementation((url, config) => {
     if (url === '/api/public/players/42') {
@@ -400,4 +406,99 @@ test('returns a Draft-room profile to its exact filtered Draft URL without a his
       state: { originalDraftEntry: true },
     })
   );
+});
+
+describe('first paint from the device copy', () => {
+  const PROFILE_KEY = ['player-profile', '42', 'current'];
+  const LEAGUE_COPY = { league: { id: 10, scoring_preset: 'ppr' }, teams: [], viewerTeamId: null };
+  const never = () => new Promise(() => {});
+
+  beforeEach(() => {
+    claimDevice({ id: 1 });
+  });
+
+  test('paints the device copy while the profile request is out', async () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    apiClient.get.mockImplementation(never);
+
+    renderPage();
+
+    expect(screen.getByTestId('profile-hero')).toHaveTextContent('Alpha Back');
+    // The Other-positions links keep their own loading row until their read lands; the page's skeleton must be gone.
+    await waitFor(() => expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument());
+    expect(screen.getByTestId('profile-hero')).toHaveTextContent('Alpha Back');
+  });
+
+  test('with a league copy as well, the body paints while both requests are out', () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    saveDeviceCopy(['league', '10'], LEAGUE_COPY);
+    apiClient.get.mockImplementation(never);
+
+    renderPage('/players/42?leagueId=10');
+
+    expect(screen.getByTestId('profile-hero')).toBeInTheDocument();
+  });
+
+  test('with only the profile copy, the body waits for the league row as it does today', () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    apiClient.get.mockImplementation(never);
+
+    renderPage('/players/42?leagueId=10');
+
+    expect(screen.queryByTestId('profile-hero')).not.toBeInTheDocument();
+    expect(screen.getByTestId('loading-rows')).toBeInTheDocument();
+  });
+
+  test('takes the answer in place: the hero keeps its node and the copy holds the new answer', async () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    let resolveProfile;
+    apiClient.get.mockImplementation(() => new Promise((resolve) => {
+      resolveProfile = () => resolve({ data: { ...COMPLETE_PROFILE, nflTeam: 'BUF' } });
+    }));
+    renderPage();
+    const hero = screen.getByTestId('profile-hero');
+    expect(hero).toHaveTextContent('KC');
+
+    await act(async () => { resolveProfile(); });
+
+    expect(screen.getByTestId('profile-hero')).toBe(hero);
+    expect(hero).toHaveTextContent('BUF');
+    expect(readDeviceCopy(PROFILE_KEY).data.nflTeam).toBe('BUF');
+  });
+
+  test('a season has its own copy: at ?season=2025 the current copy does not paint', () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    apiClient.get.mockImplementation(never);
+
+    renderPage('/players/42?season=2025');
+
+    expect(screen.getByTestId('loading-rows')).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-hero')).not.toBeInTheDocument();
+  });
+
+  test('a 500 while a copy is on screen: the error alone shows, the copy stays, and Try again sends the request again', async () => {
+    saveDeviceCopy(PROFILE_KEY, COMPLETE_PROFILE);
+    let rejectProfile;
+    apiClient.get.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectProfile = reject; }));
+    renderPage();
+    expect(screen.getByTestId('profile-hero')).toBeInTheDocument();
+
+    await act(async () => { rejectProfile({ response: { status: 500, data: { error: 'boom' } } }); });
+
+    expect(screen.getByText(/We couldn.t load this player/)).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-hero')).not.toBeInTheDocument();
+    expect(readDeviceCopy(PROFILE_KEY)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByTestId('profile-hero')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+  });
+
+  test('a first visit leaves a device copy under the profile key', async () => {
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Alpha Back' })).toBeInTheDocument();
+    expect(readDeviceCopy(PROFILE_KEY).data).toMatchObject({ playerId: 42, name: 'Alpha Back' });
+  });
 });
