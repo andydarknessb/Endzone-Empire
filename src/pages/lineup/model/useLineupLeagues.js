@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import apiClient from '../../../api/apiClient';
-import { readHttpFailure } from '../../../lib/httpFailure';
+import { useResource } from '../../../hooks/useResource';
 import { isPickemOnly } from '../../../shared/lib';
 
 const FIRST_LEAGUE_KEY = 'endzone_lineup_league';
@@ -39,54 +38,50 @@ function rememberedLeagueId(userId) {
  * `selectedLeagueId`, which confirms or corrects it. Only reads take it (the
  * league, the lineup and the live game states the lineup names); every write,
  * the scores socket, advice and matchups wait for `selectedLeagueId`.
+ *
+ * On a refresh the inventory is its device copy until the response lands (ADR
+ * 0074): `fromDevice` says so, and the page holds every control that writes
+ * until it has answered.
  */
 export function useLineupLeagues() {
   const userId = useSelector((store) => store.user.id);
   const [searchParams, setSearchParams] = useSearchParams();
   const [rememberedId] = useState(() => rememberedLeagueId(userId));
-  const [leagues, setLeagues] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { data, loading, error, refetch, fromDevice } = useResource(['leagues'], '/api/league', { persist: true });
+  // A device copy or a response is the inventory on screen. A list this mount has not heard back for is the shared
+  // store's, from an earlier mount, and it waits for this mount's answer, as a fresh mount always did.
+  const answered = useRef(false);
+  if (fromDevice || !loading) answered.current = true;
+  const inventory = answered.current ? data : null;
+  const leagues = useMemo(() => (Array.isArray(inventory) ? inventory : []).filter((l) => !isPickemOnly(l)), [inventory]);
 
-  const fetchLeagues = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiClient.get('/api/league');
-      const rosterLeagues = (Array.isArray(res.data) ? res.data : []).filter((l) => !isPickemOnly(l));
-      setLeagues(rosterLeagues);
-      if (userId != null) {
-        try {
-          if (rosterLeagues.length > 0) window.localStorage.setItem(storageKeyFor(userId), String(rosterLeagues[0].id));
-          else window.localStorage.removeItem(storageKeyFor(userId));
-        } catch { /* storage blocked: the next visit reads the inventory first */ }
-      }
-      if (rosterLeagues.length > 0) {
-        const requestedId = Number(searchParams.get('leagueId'));
-        const selected = rosterLeagues.find((l) => l.id === requestedId) || rosterLeagues[0];
-        if (String(selected.id) !== searchParams.get('leagueId')) {
-          setSearchParams(
-            (prev) => {
-              const next = new URLSearchParams(prev);
-              next.set('leagueId', String(selected.id));
-              return next;
-            },
-            { replace: true }
-          );
-        }
-      }
-    } catch (err) {
-      setError(readHttpFailure(err).message || err.message);
-    } finally {
-      setLoading(false);
-    }
-    // League inventory is loaded once when the route mounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  // The remembered league is the one a response named, so a device copy painting rewrites nothing.
   useEffect(() => {
-    fetchLeagues();
-  }, [fetchLeagues]);
+    if (fromDevice || inventory == null || userId == null) return;
+    try {
+      if (leagues.length > 0) window.localStorage.setItem(storageKeyFor(userId), String(leagues[0].id));
+      else window.localStorage.removeItem(storageKeyFor(userId));
+    } catch { /* storage blocked: the next visit reads the inventory first */ }
+  }, [fromDevice, inventory, leagues, userId]);
+
+  // A landed inventory names the league the URL carries when the URL names none of its own.
+  useEffect(() => {
+    if (fromDevice || inventory == null || leagues.length === 0) return;
+    const requestedId = Number(searchParams.get('leagueId'));
+    const selected = leagues.find((l) => l.id === requestedId) || leagues[0];
+    if (String(selected.id) !== searchParams.get('leagueId')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('leagueId', String(selected.id));
+          return next;
+        },
+        { replace: true }
+      );
+    }
+    // Once for each inventory that lands: the league the URL names after that is the manager's own choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromDevice, inventory, leagues]);
 
   const selectedLeagueId = (() => {
     const requestedId = Number(searchParams.get('leagueId'));
@@ -102,7 +97,7 @@ export function useLineupLeagues() {
     setSearchParams({ leagueId: String(leagueId) }, { replace: true });
   };
 
-  return { leagues, selectedLeagueId, readLeagueId, setSelectedLeagueId, loading, error, refetch: fetchLeagues };
+  return { leagues, selectedLeagueId, readLeagueId, setSelectedLeagueId, loading, error, refetch, fromDevice };
 }
 
 export default useLineupLeagues;
