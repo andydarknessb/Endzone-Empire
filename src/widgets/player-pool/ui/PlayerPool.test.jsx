@@ -793,16 +793,37 @@ describe("the device copy (ADR 0074)", () => {
     expect(deviceCopyOf(copyKey(params))).toBeUndefined();
   });
 
-  test("page 2 and a search keep no copy: a landed read saves none, and a remount shows the skeleton", async () => {
+  test("page 2 and a search keep no copy: a landed read saves none, and a remount with the read out shows the skeleton", async () => {
     for (const route of ["/?page=2", "/?q=allen"]) {
       const { unmount } = renderPool({ persist: true, leagueId: "7" }, route);
       await screen.findByText("Patrick Mahomes");
       expect(dataCopies()).toEqual([]);
       unmount();
+      apiClient.get.mockReturnValueOnce(deferred().promise);
+      const { unmount: unmountPending } = renderPool({ persist: true, leagueId: "7" }, route);
+      expect(screen.getByTestId("player-pool-loading")).toBeInTheDocument();
+      unmountPending();
     }
+  });
+
+  test("a copy paints and onLoaded says so when ready is false, with no read sent", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([josh]).data);
+    const onLoaded = jest.fn();
+    renderPool({ persist: true, leagueId: "7", ready: false, onLoaded });
+    expect(screen.getByText("Josh Allen")).toBeInTheDocument();
+    expect(onLoaded).toHaveBeenLastCalledWith(expect.objectContaining({ players: [josh] }), { fromDevice: true });
+    expect(playerReads()).toHaveLength(0);
+  });
+
+  test("an empty copy draws its empty message and count, not the skeleton, while the read is out", async () => {
+    const params = await firstPageParams();
+    saveDeviceCopy(copyKey(params), page([]).data);
     apiClient.get.mockReturnValue(deferred().promise);
-    renderPool({ persist: true, leagueId: "7" }, "/?page=2");
-    expect(screen.getByTestId("player-pool-loading")).toBeInTheDocument();
+    renderPool({ persist: true, leagueId: "7" });
+    expect(screen.getByText("No players found")).toBeInTheDocument();
+    expect(screen.queryByTestId("player-pool-loading")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("0 players");
   });
 
   test("with no league selected, a landed read saves no copy", async () => {

@@ -266,6 +266,9 @@ const PlayerPool = forwardRef(function PlayerPool(
   const deviceCopy = useMemo(() => (copyParts ? deviceCopyOf(copyParts) : undefined), [copyParts]);
 
   const fetchPlayers = useCallback(async (fresh = false) => {
+    // A persist caller hears the device copy before any gate below: the copy paints whether or not a request goes out (ADR 0074).
+    const report = (payload, fromDevice) => (persist ? onLoadedRef.current?.(payload, { fromDevice }) : onLoadedRef.current?.(payload));
+    if (deviceCopy && !settledOnce.current) report(reportOf(deviceCopy.data), true);
     if (!ready) return;
     // Holds the request while the SELECTED league's roster template has never
     // loaded, so a request under the fallback template can never race the
@@ -273,11 +276,8 @@ const PlayerPool = forwardRef(function PlayerPool(
     if (selectedLeague && templateNeverLoaded) return;
     const read = ++latestRead.current;
     setReadState((state) => ({ ...state, busy: true }));
-    // A persist caller is told which payload it has: the device copy before the first read settles, then each answer (ADR 0074).
-    const report = (payload, fromDevice) => (persist ? onLoadedRef.current?.(payload, { fromDevice }) : onLoadedRef.current?.(payload));
     try {
       onErrorRef.current?.(null);
-      if (deviceCopy && !settledOnce.current) report(reportOf(deviceCopy.data), true);
       const request = () => apiClient.get("/api/players", { params: requestParams }).then((response) => response.data);
       // A refresh starts a new request even when one for this key is out: the store would otherwise share that one.
       if (copyParts && fresh) invalidate(copyParts, { reload: false });
@@ -326,18 +326,21 @@ const PlayerPool = forwardRef(function PlayerPool(
 
   const { settled, lastOk, busy } = readState;
   // Before any read settles, the device copy is the list on screen (ADR 0074); a failed read takes it off.
-  const shown = deviceCopy && !settled ? listOf(deviceCopy.data) : list;
+  const painting = !!deviceCopy && !settled;
+  const shown = painting ? listOf(deviceCopy.data) : list;
   const { players, totalPages, totalPlayers } = shown;
   const currentWeek = players.find((player) => player.projWeek)?.projWeek?.week;
   const visiblePlayers = watchingOnly ? players.filter((player) => player.watching) : players;
   // Loading: no read has settled, or a read is in flight with no rows on screen. The skeleton holds the
   // list then; the empty message and the pager and count wait for a settled read (#3056).
   const loading = !settled || busy;
-  const placeholder = (!settled && !deviceCopy) || (busy && visiblePlayers.length === 0);
-  const showEmpty = !placeholder && lastOk && visiblePlayers.length === 0;
+  // A copy on screen counts as an answer: an empty copy draws its empty message and count, never the skeleton (ADR 0074).
+  const placeholder = !painting && (!settled || (busy && visiblePlayers.length === 0));
+  const answered = lastOk || painting;
+  const showEmpty = !placeholder && answered && visiblePlayers.length === 0;
   // Rows only ever come from a successful read, so rows on screen mean one has landed.
   // The count's text names a settled read (#3094); the pager needs a total to page through, so a zero total draws none.
-  const counted = !placeholder && (lastOk || visiblePlayers.length > 0);
+  const counted = !placeholder && (answered || visiblePlayers.length > 0);
   const showPager = counted && totalPlayers > 0;
   // What the phone Filters button counts and names, in the controls' order (#3094). Sort and search are not filters.
   const appliedFilters = [
