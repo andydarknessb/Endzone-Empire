@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import AppThemeProvider from '../../../theme/AppThemeProvider';
 import publicApiClient from '../../../api/publicApiClient';
+import { savePublicCopy } from '../../../lib/deviceCopy';
 import RankingsPage from './RankingsPage';
 
 jest.mock('../../../api/publicApiClient', () => ({
@@ -11,7 +12,15 @@ jest.mock('../../../api/publicApiClient', () => ({
   default: { get: jest.fn() },
 }));
 
+const ALL_KEY = ['rankings', 'ALL', 'latest'];
+const copyBody = {
+  season: 2026,
+  week: 3,
+  rankings: [{ rank: 1, playerId: 9, name: 'Copy Player', position: 'RB', nflTeam: 'DEN', projectedPoints: 19, seasonPoints: 40, trend: 'flat' }],
+};
+
 beforeEach(() => {
+  localStorage.clear();
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     matches: false,
     media: query,
@@ -101,6 +110,49 @@ test('position selection filters API-shaped mixed rows before tier computation',
     '/api/public/rankings',
     expect.objectContaining({ params: expect.objectContaining({ position: 'WR' }) })
   );
+});
+
+test('paints the public copy while the request is out, with no loading rows', async () => {
+  savePublicCopy(ALL_KEY, copyBody);
+  publicApiClient.get.mockReturnValue(new Promise(() => {}));
+
+  renderPage();
+
+  expect(await screen.findByText('Copy Player')).toBeInTheDocument();
+  expect(screen.queryByTestId('loading-rows')).not.toBeInTheDocument();
+});
+
+test('the answer replaces the copy\'s rows', async () => {
+  savePublicCopy(ALL_KEY, copyBody);
+  renderPage();
+
+  expect(await screen.findByText('Alpha Runner')).toBeInTheDocument();
+  expect(screen.queryByText('Copy Player')).not.toBeInTheDocument();
+});
+
+test('a request refused with status 500 takes the copy off the screen and shows the error', async () => {
+  savePublicCopy(ALL_KEY, copyBody);
+  let refuse;
+  publicApiClient.get.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
+  renderPage();
+  expect(await screen.findByText('Copy Player')).toBeInTheDocument();
+
+  refuse(Object.assign(new Error('boom'), { response: { status: 500 } }));
+
+  expect(await screen.findByText("We couldn't load the rankings.")).toBeInTheDocument();
+  expect(screen.queryByText('Copy Player')).not.toBeInTheDocument();
+});
+
+test('a position whose copy is not on the device shows the loading rows, not another position\'s copy', async () => {
+  savePublicCopy(ALL_KEY, copyBody);
+  publicApiClient.get.mockReturnValue(new Promise(() => {}));
+  renderPage();
+  expect(await screen.findByText('Copy Player')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'WR' }));
+
+  expect(await screen.findByTestId('loading-rows')).toBeInTheDocument();
+  expect(screen.queryByText('Copy Player')).not.toBeInTheDocument();
 });
 
 test('searching does not re-tier the surviving rows', async () => {
