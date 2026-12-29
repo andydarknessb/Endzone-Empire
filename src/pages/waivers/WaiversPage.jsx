@@ -104,6 +104,9 @@ function PoolSkeleton() {
  * `?playerId=` deep link opens too; the Decision card's claim bar files
  * through the same submission. On a locked League or Team (#3295, #3569) every row's Claim is
  * disabled with the lock copy, a banner names the lock, and the Decision card's Claim reads the same lock.
+ * On a refresh the league row and the list paint from the device (ADR 0074): the list counts as settled, and the
+ * "Loading players" state and the pool wrapper wait for no answer. Until both answers land, each row's Claim and each
+ * player's card are held (`rowsWait`).
  * My claims is the `waiver-claims` widget (#1614):
  * pending claims in Claim order with the reorder, and Results by week.
  *
@@ -121,8 +124,8 @@ export default function WaiversPage() {
   const tab = searchParams.get('tab') === 'claims' ? 'claims' : 'waivers';
 
   const {
-    league, teams, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague,
-  } = useLeague(leagueId);
+    league, teams, viewerTeamId, loading: leagueLoading, error: leagueError, refetch: refetchLeague, fromDevice: leagueFromDevice,
+  } = useLeague(leagueId, { persist: true });
   const bestBall = !!league?.best_ball;
   // The commissioner's Roster lock (#3295) or the viewer's Team's (#3569). Read off the League row and the viewer's Team: the waivers read's summary carries neither.
   const lockCopy = rosterLockCopy(league, teams.find((t) => t.teamId === viewerTeamId));
@@ -146,6 +149,10 @@ export default function WaiversPage() {
   // pool is kept out of sight so its empty copy never shows for a list that
   // has not been read.
   const [poolSettled, setPoolSettled] = useState(false);
+  // The rows on screen are the device copy (ADR 0074) until a read says otherwise; no row is drawn before then.
+  const [poolFromDevice, setPoolFromDevice] = useState(true);
+  // Row actions wait while the league row or the list is a device copy: the Claim buttons and the player cards.
+  const rowsWait = leagueFromDevice || poolFromDevice;
   // The under-one-hour state (the cursor frame, a row's Status) flips while the page is open: the clock
   // repaints at the first instant a shown row's Clear time comes within the hour.
   const now = useNow((at) => {
@@ -215,16 +222,20 @@ export default function WaiversPage() {
 
   // A read that fails keeps the error up until a read succeeds: the pool
   // reports `null` when a read STARTS, which must not flash the (empty) list.
-  const handleLoaded = useCallback(({ players: nextPlayers, context: nextContext, total: nextTotal, poolTotal: nextPoolTotal }) => {
+  const handleLoaded = useCallback(({ players: nextPlayers, context: nextContext, total: nextTotal, poolTotal: nextPoolTotal }, { fromDevice = false } = {}) => {
     setPlayers(nextPlayers);
     setContext(nextContext);
     setTotal(nextTotal);
     setPoolTotal(nextPoolTotal);
     setPoolError(null);
     setPoolSettled(true);
+    setPoolFromDevice(fromDevice);
   }, []);
   const handleError = useCallback((message) => {
-    if (message) setPoolError(message);
+    if (message) {
+      setPoolError(message);
+      setPoolFromDevice(false);
+    }
   }, []);
 
   // Paging collapses the expanded row.
@@ -304,6 +315,11 @@ export default function WaiversPage() {
     faabRemaining: isFaab && claims.faab ? claims.faab.left : undefined,
   };
 
+  // A player's name and its row's Decision card open a card whose Claim and Watch write: held while a copy is on screen.
+  const openCard = (id) => {
+    if (!rowsWait) setQuickViewId(id);
+  };
+
   const rowFor = (player, variant) => {
     const order = claimOrderByPlayer.get(player.id);
     const label = order != null ? `Claim #${order}` : 'Claim';
@@ -318,7 +334,7 @@ export default function WaiversPage() {
         variant={inCard ? 'card' : undefined}
         cursor={isCursor ? (cursorUrgent ? 'urgent' : 'cursor') : undefined}
         now={now}
-        onOpenPlayer={setQuickViewId}
+        onOpenPlayer={openCard}
         expansion={{
           expanded: expandedId === player.id,
           onToggle: () => setExpandedId((current) => (current === player.id ? null : player.id)),
@@ -329,7 +345,7 @@ export default function WaiversPage() {
               player={player}
               isFaab={isFaab}
               reads={cardReads}
-              onOpen={setQuickViewId}
+              onOpen={openCard}
               inTable={!inCard}
             />
           ),
@@ -340,7 +356,7 @@ export default function WaiversPage() {
           fill: isCursor && order == null,
           ariaLabel: `${label} ${player.name}`,
           onClick: () => setClaimId(player.id),
-          disabled: !!lockCopy,
+          disabled: !!lockCopy || rowsWait,
           helper: lockCopy || pendingHelp,
         }}
       />
@@ -472,7 +488,8 @@ export default function WaiversPage() {
                 leagueId={leagueId}
                 bestBall={bestBall}
                 hideOwnership={!ownershipKnown}
-                ready={!leagueLoading && !!league}
+                ready={!!league && (!leagueLoading || leagueFromDevice)}
+                persist
                 availabilityLock="waivers"
                 byeWeekFilter
                 cardsBelow="sm"
