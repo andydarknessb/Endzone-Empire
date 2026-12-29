@@ -93,7 +93,7 @@ export default function MatchupPage() {
   const {
     matchup, league, starterRows, scoreboardRows, loading, error, refetch, leagueName, viewerTeamId, records,
     statusChip, isLive, canSetLineup, isPlayoff, isConsolation, board, games, benches, benchLeft, showBenchLeft, calledShots,
-    whatIf, viewerHasRoster, ticker, retroActivePlay, celebration, view, setView, fromDevice,
+    whatIf, viewerHasRoster, ticker, retroActivePlay, celebration, view, setView, fromDevice, answered,
   } = useMatchupPage(leagueId, matchupId);
   // The playoff look (#3621): on for a playoff Matchup that is not consolation.
   const look = usePlayoffLook({
@@ -101,7 +101,7 @@ export default function MatchupPage() {
     league,
     viewerMatchup: matchup,
     viewerTeamId,
-    loading,
+    answered,
   });
   const [expandedId, setExpandedId] = useState(null);
   const [decisionCardPlayerId, setDecisionCardPlayerId] = useState(null);

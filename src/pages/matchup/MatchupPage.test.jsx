@@ -2448,6 +2448,42 @@ describe('the device copy of the detail (ADR 0074)', () => {
     expect(readDeviceCopy(DETAIL_KEY).data.matchup.home_score).toBe('101.5');
   });
 
+  test('a bench name requests no card while the detail is a copy, and opens it once the answer lands', async () => {
+    const bench = [{ id: 20, name: 'Bench Runner', position: 'RB', points: 8.7, projected: 9 }];
+    saveDeviceCopy(DETAIL_KEY, matchupResponse({ homeBench: bench }).data);
+    const detail = holdDetail();
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show benches' }));
+    const name = screen.getByRole('button', { name: 'Bench Runner' });
+    expect(name).toBeDisabled();
+
+    await userEvent.click(name);
+    expect(apiClient.get).not.toHaveBeenCalledWith('/api/players/20/card?leagueId=1');
+
+    detail.resolve(matchupResponse({ homeBench: bench }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Bench Runner' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Bench Runner' }));
+    expect(await screen.findByTestId('decision-card')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/api/players/20/card?leagueId=1');
+  });
+
+  test('the standings paint their record from the copy while every read is pending, and the league row asks for persist', async () => {
+    saveDeviceCopy(DETAIL_KEY, matchupResponse().data);
+    saveDeviceCopy(['standings', '1', '3'], {
+      standings: [
+        { teamId: 1, wins: 3, losses: 1, ties: 0 },
+        { teamId: 2, wins: 2, losses: 2, ties: 0 },
+      ],
+    });
+    apiClient.get.mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+
+    await waitFor(() => expect(within(strip()).getByTestId('scoreboard-side-home')).toHaveTextContent('3-1'));
+    expect(within(strip()).getByTestId('scoreboard-side-away')).toHaveTextContent('2-2');
+    expect(useLeague).toHaveBeenCalledWith('1', expect.objectContaining({ persist: true }));
+  });
+
   // The playoff look (#3621) on the Final: the viewer is the home side (Team 1). A copy or an earlier visit's entry paints
   // first; the answer that replaces it starts no knock and no fireworks, and the next live score does (the peer ruling on #3660).
   describe('the first answer of a mount in a playoff week', () => {
@@ -2497,6 +2533,46 @@ describe('the device copy of the detail (ADR 0074)', () => {
       emitScores({ scored: [{ matchupId: 9, homeScore: 50, awayScore: 88 }] });
       expect(screen.getByTestId('scoreboard-strip')).toHaveClass('po-knock-a');
       expect(document.querySelector('.po-ground .po-fw')).not.toBe(before);
+    });
+
+    test('a live score over a copy, before its answer, starts no knock, and the answer that lands is a baseline', async () => {
+      saveDeviceCopy(DETAIL_KEY, finalDetail('30').data);
+      const detail = holdDetail();
+      renderPage();
+      await screen.findByTestId('playoff-round-sign');
+
+      emitScores({ scored: [{ matchupId: 9, homeScore: 35, awayScore: 88 }] });
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-a');
+
+      detail.resolve(finalDetail('44.5'));
+      await waitFor(() => expect(stripScores()[0]).toBe('44.5'));
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-a');
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-b');
+
+      emitScores({ scored: [{ matchupId: 9, homeScore: 50, awayScore: 88 }] });
+      expect(screen.getByTestId('scoreboard-strip')).toHaveClass('po-knock-a');
+    });
+
+    test('a same-tab return whose read fails, then its Retry answer, starts no knock', async () => {
+      mockApi({ matchup: finalDetail('30') });
+      const { unmount } = renderPage();
+      await screen.findByTestId('scoreboard-strip');
+      unmount();
+
+      const detail = holdDetail();
+      renderPage();
+      await screen.findByTestId('playoff-round-sign');
+      detail.reject({ response: { status: 500 } });
+      expect(await screen.findByRole('alert')).toHaveTextContent('We could not load this matchup right now.');
+
+      mockApi({ matchup: finalDetail('44.5') });
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(stripScores()[0]).toBe('44.5'));
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-a');
+      expect(screen.getByTestId('scoreboard-strip')).not.toHaveClass('po-knock-b');
+
+      emitScores({ scored: [{ matchupId: 9, homeScore: 50, awayScore: 88 }] });
+      expect(screen.getByTestId('scoreboard-strip')).toHaveClass('po-knock-a');
     });
   });
 });

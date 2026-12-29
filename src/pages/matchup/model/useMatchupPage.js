@@ -210,7 +210,7 @@ export function useMatchupPage(leagueId, matchupId) {
 
   // persist: the detail paints from the device on a refresh; fromDevice holds the player names until the answer lands (ADR 0074).
   const {
-    matchup: readMatchup, detail, homeStarters, awayStarters, loading, error, refetch, fromDevice,
+    matchup: readMatchup, detail, homeStarters, awayStarters, loading, error, refetch, fromDevice, answered,
   } = useMatchup(leagueId, matchupId, {
     onScores: handleScores,
     slotOrder,
@@ -355,6 +355,7 @@ export function useMatchupPage(leagueId, matchupId) {
     error,
     refetch,
     fromDevice,
+    answered,
     records,
     statusChip: board.chip,
     // The empty slot's "Set lineup" link only makes sense while a lineup can

@@ -81,7 +81,7 @@ function applyStarterDeltas(lineup, deltaById) {
  * `fromDevice` says so. A caller that does not pass it is unchanged and keeps no copy.
  *
  * @param {{ onScores?: (event: object) => void, slotOrder?: string[], persist?: boolean }} [options]
- * @returns {{ matchup: object|null, detail: object|null, homeStarters: object[]|undefined, awayStarters: object[]|undefined, slotOrder: string[]|undefined, loading: boolean, error: string|null, fromDevice: boolean, refetch: () => void }}
+ * @returns {{ matchup: object|null, detail: object|null, homeStarters: object[]|undefined, awayStarters: object[]|undefined, slotOrder: string[]|undefined, loading: boolean, error: string|null, fromDevice: boolean, answered: boolean, refetch: () => void }}
  */
 export function useMatchup(leagueId, matchupId, { onScores, slotOrder, persist = false } = {}) {
   const [matchup, setMatchup] = useState(null);
@@ -109,6 +109,9 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder, persist =
   );
   const resourceRefetch = resource.refetch;
   const [seededBody, setSeededBody] = useState(null);
+  // The first network answer of this mount: until it lands a copy or an earlier visit's entry is what is on screen (ADR 0074).
+  const [answered, setAnswered] = useState(false);
+  if (persist && !answered && !resource.loading && !resource.error && resource.data != null) setAnswered(true);
   if (persist && resource.data !== seededBody) {
     setSeededBody(resource.data);
     setDetail(resource.data);
@@ -212,6 +215,7 @@ export function useMatchup(leagueId, matchupId, { onScores, slotOrder, persist =
     loading: persist ? resource.loading : loading,
     error: persist ? resource.error : error,
     fromDevice: persist && resource.fromDevice,
+    answered: !persist || answered,
     refetch: persist ? resource.refetch : loadMatchup,
   };
 }
