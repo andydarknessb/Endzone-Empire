@@ -43,7 +43,8 @@ function PlayerManagement() {
   const [players, setPlayers] = useState([]);
   const [context, setContext] = useState(null);
   // Whether the player list on screen is the device copy, as the pool reports it through onLoaded (ADR 0074).
-  const [playersFromDevice, setPlayersFromDevice] = useState(false);
+  // Starts true: no row control is live before the list has reported an answer (#3705).
+  const [playersFromDevice, setPlayersFromDevice] = useState(true);
   // The player list's own failed read (#3056): the one panel that offers Try again.
   const [listError, setListError] = useState(null);
   // A failed read bumps the key, so the panel remounts and its alert is announced again (#3067).
@@ -95,14 +96,20 @@ function PlayerManagement() {
     },
     [setSearchParams],
   );
-  // The first fantasy league stands in when the URL names none, or one the viewer is not in.
+  // The first fantasy league stands in when the URL names none, or one the viewer is not in. A league the URL names is
+  // replaced or dropped only on the server's list, never on a device copy (#3705).
   useEffect(() => {
-    if (
-      leagues.length > 0 &&
-      !leagues.some((league) => String(league.id) === selectedLeague)
-    )
-      updateParams({ league: leagues[0].id, page: 1 });
-  }, [leagues, selectedLeague, updateParams]);
+    if (leagues.length > 0) {
+      if (
+        !leagues.some((league) => String(league.id) === selectedLeague) &&
+        (!selectedLeague || !leagueRead.fromDevice)
+      )
+        updateParams({ league: leagues[0].id, page: 1 });
+    } else if (leaguesLoaded && selectedLeague && !leagueRead.fromDevice) {
+      // No fantasy league to go to: the named league is dropped, and the list reads once with none (#3705).
+      updateParams({ league: "", page: 1 });
+    }
+  }, [leagues, leaguesLoaded, leagueRead.fromDevice, selectedLeague, updateParams]);
 
   const fetchRoster = useCallback(async () => {
     if (!selectedLeague) {
@@ -336,8 +343,9 @@ function PlayerManagement() {
     [activeLeague, addToRoster, claimFromRow, claimOrders, listWaiting, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, lockCopy],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
+  // A failed league read takes the copy's figures off the screen with its rows (#3705).
   const marketContext =
-    context ||
+    (leagueRead.error && playersFromDevice ? null : context) ||
     (activeLeague
       ? {
           leagueName: activeLeague.name,
@@ -473,10 +481,12 @@ function PlayerManagement() {
         leagueId={selectedLeague}
         bestBall={bestBall}
         stickyHead
-        persist
+        // A failed league read takes the list's device copy off the screen (ADR 0074, #3705).
+        persist={!leagueRead.error}
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
-        ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
+        // #3705: with no fantasy league, a league the URL still names waits for the redirect that drops it.
+        ready={leaguesLoaded && (leagues.length === 0 ? !selectedLeague : !!activeLeague)}
         showWatch={showWatch}
         columnCount={playerRowColumnCount(bestBall, false, showWatch)}
         tableMinWidth={playerRowMinWidth(bestBall, false, showWatch)}
