@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Container, Typography, Paper, Box, Button, FormControlLabel, FormHelperText, Switch, Alert } from '@mui/material';
 import apiClient from '../../api/apiClient';
 import { readHttpFailure } from '../../lib/httpFailure';
@@ -64,6 +64,9 @@ function NotificationPrefs() {
   const [saveError, setSaveError] = useState(null);
   const error = saveError || readError;
   const [savingKeys, setSavingKeys] = useState(() => new Set());
+  // Answers landed so far, in order. A save notes how many had landed when it was sent; its own answer lays the keys
+  // answered since then over the row, so a late older answer cannot undo a newer one.
+  const answers = useRef([]);
 
   const showInstallHint = needsHomeScreenInstall();
   // The hint replaces the switch, so the two never render together.
@@ -146,9 +149,14 @@ function NotificationPrefs() {
     setSaveError(null);
     setPending((p) => ({ ...p, [key]: next }));
     setSavingKeys((s) => new Set(s).add(key));
+    const landedBefore = answers.current.length;
     try {
       const res = await apiClient.put('/api/notifications/prefs', { prefs: { [key]: next } });
-      setResource(PREFS_KEY, res.data || { ...base, [key]: next }, { persist: true });
+      const answer = res.data || { ...base, [key]: next };
+      // A key answered while this save was out keeps that answer: the server may have written the two saves in the other order.
+      const newer = Object.fromEntries(answers.current.slice(landedBefore).map((a) => [a.key, a.value]));
+      setResource(PREFS_KEY, { ...answer, ...newer }, { persist: true });
+      answers.current.push({ key, value: answer[key] });
     } catch (err) {
       setSaveError(readHttpFailure(err).message || err.message);
     } finally {
