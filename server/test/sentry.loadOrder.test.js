@@ -10,7 +10,6 @@ const zlib = require('node:zlib');
 // Postgres spans. Every case runs in a child process (process.execPath): a test
 // process that has loaded pg cannot show the order.
 
-const REPO_ROOT = path.join(__dirname, '..', '..');
 const SERVER_ENTRY = path.join(__dirname, '..', 'server.js');
 const WORKER_ENTRY = path.join(__dirname, '..', 'worker.js');
 const SENTRY_MODULE = path.join(__dirname, '..', 'modules', 'sentry.js');
@@ -34,7 +33,8 @@ function childEnv(extra = {}) {
 function runChild(code, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['-e', code], {
-      cwd: REPO_ROOT,
+      // dotenv reads .env from the cwd; server/test has none, so a child cannot refill the keys stripped above.
+      cwd: __dirname,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -186,32 +186,6 @@ function startSentryEndpoint() {
   })));
 }
 
-// Splits an envelope into its items: a header line, then the payload (length-framed or one line).
-function envelopeItems(body) {
-  const items = [];
-  let pos = body.indexOf(10) + 1;
-  while (pos < body.length) {
-    const end = body.indexOf(10, pos);
-    const lineEnd = end === -1 ? body.length : end;
-    const line = body.toString('utf8', pos, lineEnd);
-    pos = lineEnd + 1;
-    if (!line.trim()) continue;
-    const header = JSON.parse(line);
-    let payload;
-    if (typeof header.length === 'number') {
-      payload = body.subarray(pos, pos + header.length);
-      pos += header.length + 1;
-    } else {
-      const next = body.indexOf(10, pos);
-      const stop = next === -1 ? body.length : next;
-      payload = body.subarray(pos, stop);
-      pos = stop + 1;
-    }
-    items.push(payload.toString('utf8'));
-  }
-  return items;
-}
-
 function* walk(node) {
   if (Array.isArray(node)) {
     for (const value of node) yield* walk(value);
@@ -227,12 +201,13 @@ const attr = (node, key) => {
   return value && typeof value === 'object' && 'value' in value ? value.value : value;
 };
 
+// Each envelope line is JSON (JSON.stringify writes no raw newline); a binary line fails the parse.
 function postgresSpans(bodies) {
   const spans = [];
   for (const body of bodies) {
-    for (const payload of envelopeItems(body)) {
+    for (const line of body.toString('utf8').split('\n')) {
       let parsed;
-      try { parsed = JSON.parse(payload); } catch { continue; }
+      try { parsed = JSON.parse(line); } catch { continue; }
       for (const node of walk(parsed)) {
         if (attr(node, 'db.system.name') === 'postgresql') spans.push(node);
       }
