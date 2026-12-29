@@ -44,8 +44,6 @@ function PlayerManagement() {
   const [context, setContext] = useState(null);
   // Whether the player list on screen is the device copy, as the pool reports it through onLoaded (ADR 0074).
   const [playersFromDevice, setPlayersFromDevice] = useState(false);
-  // A control that writes waits while either list it is built from is a device copy (ADR 0074, Ruling 26).
-  const listWaiting = leagueRead.fromDevice || playersFromDevice;
   // The player list's own failed read (#3056): the one panel that offers Try again.
   const [listError, setListError] = useState(null);
   // A failed read bumps the key, so the panel remounts and its alert is announced again (#3067).
@@ -64,6 +62,9 @@ function PlayerManagement() {
   const activeLeague = leagues.find(
     (league) => String(league.id) === selectedLeague,
   );
+  // A control that writes waits while either list it is built from is a device copy (ADR 0074, Ruling 26), and while the
+  // selected league has no row: a failed league read must not leave a row action live with nothing to write to.
+  const listWaiting = leagueRead.fromDevice || playersFromDevice || (!!selectedLeague && !activeLeague);
   // The viewer's own Team's lock rides on the my-Leagues row (#3569).
   const rosterAction = rosterActionForPhase(activeLeague, { locked: activeLeague?.my_team_locked });
   // #3295: a lock answers only after the phases, so a phase's own reason keeps its controls and its note.
@@ -513,6 +514,11 @@ function PlayerManagement() {
         onError={(message) => {
           // A read starting reports null; the page's panel is the league read's, so it stays.
           if (message === null) return;
+          // A failed read takes a copy off the screen, and the copy's header figures with it (ADR 0074).
+          if (playersFromDevice) {
+            setContext(null);
+            setPlayersFromDevice(false);
+          }
           // Focus in the failed-read panel moves to its Try again button once the panel remounts (#3067).
           if (listErrorRef.current?.contains(document.activeElement)) {
             handOff.request({ key: "list-error", from: document.activeElement });

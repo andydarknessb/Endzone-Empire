@@ -822,6 +822,8 @@ test("ADR 0074: row actions wait while the player list is a device copy, and act
   expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeEnabled();
   expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "Free Roamer" }));
+  expect(await screen.findByTestId("decision-card")).toBeInTheDocument();
 });
 
 test("ADR 0074: row actions also wait while the league list is a device copy", async () => {
@@ -832,15 +834,70 @@ test("ADR 0074: row actions also wait while the league list is a device copy", a
   apiClient.get.mockImplementation((url, config) => (url === "/api/league"
     ? new Promise((resolve) => { answerLeagues = resolve; })
     : listGet(url, config)));
-  const rows = stubPool([player({ id: 1, name: "Free Roamer" })]);
+  const rows = stubPool([
+    player({ id: 1, name: "Free Roamer" }),
+    player({ id: 2, name: "On Waivers", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } }),
+    player({ id: 3, name: "My Starter", availability: { state: "my_team", teamId: 1, teamName: null, availableAt: null } }),
+  ]);
   renderWithProviders(<PlayerManagement />);
   await waitFor(() => expect(lastPoolProps().leagueId).toBe("1"));
 
   reportPool(rows, false);
   expect(screen.getByRole("button", { name: "Add Free Roamer" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Free Roamer" }));
+  expect(screen.queryByTestId("decision-card")).not.toBeInTheDocument();
 
   await act(async () => answerLeagues({ data: [league] }));
   expect(await screen.findByRole("button", { name: "Add Free Roamer" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeEnabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeEnabled();
+});
+
+test("ADR 0074: a failed league read over a copy leaves no row action live, and shows the league error alone (f1)", async () => {
+  saveDeviceCopy(["leagues"], [league]);
+  mockBrowser();
+  let failLeagues;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/league"
+    ? new Promise((_resolve, reject) => { failLeagues = reject; })
+    : listGet(url, config)));
+  const rows = stubPool([
+    player({ id: 2, name: "On Waivers", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } }),
+    player({ id: 1, name: "Free Roamer" }),
+  ]);
+  renderWithProviders(<PlayerManagement />, { route: "/player?league=1", path: "/player" });
+  await waitFor(() => expect(lastPoolProps().leagueId).toBe("1"));
+  // The player list answers fresh while the league read is still out, then the league read fails.
+  reportPool(rows, false);
+
+  await act(async () => failLeagues(Object.assign(new Error("the leagues are down"), { response: { status: 500 } })));
+
+  expect(await screen.findByText("the leagues are down")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Add Free Roamer" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Free Roamer" }));
+  expect(screen.queryByTestId("decision-card")).not.toBeInTheDocument();
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+test("ADR 0074: a failed player read over a copy takes the copy's header figures off the screen (f2)", async () => {
+  mockBrowser();
+  const rows = stubPool([player({ id: 1, name: "Free Roamer" })]);
+  renderWithProviders(<PlayerManagement />);
+  await waitFor(() => expect(lastPoolProps().leagueId).toBe("1"));
+  // The header line joins the copy's figures with " · ", so the roster count is matched inside it.
+  reportPool(rows, true);
+  expect(screen.getByText(/8 \/ 14 rostered/)).toBeInTheDocument();
+
+  act(() => lastPoolProps().onError("the player list is down"));
+
+  expect(screen.getByText("the player list is down")).toBeInTheDocument();
+  expect(screen.queryByText(/8 \/ 14 rostered/)).not.toBeInTheDocument();
 });
 
 // Renders the URL the page wrote, so a test can read ?league= and ?page=.
