@@ -6,6 +6,8 @@ import renderWithProviders from "../../test-utils/renderWithProviders";
 import apiClient from "../../api/apiClient";
 import { useLeague } from "../../hooks/useLeague";
 import { DEFAULT_ROSTER_SLOTS } from "../../lib/draftSim/templates";
+import { claimDevice, readDeviceCopy, saveDeviceCopy, startDeviceSession } from "../../lib/deviceCopy";
+import { invalidate } from "../../lib/resourceCache";
 import PlayerManagement from "./PlayerManagement";
 import { SnackbarProvider } from "../Snackbar/SnackbarProvider";
 
@@ -25,11 +27,14 @@ jest.mock("../../hooks/useLeague", () => ({
 
 // Prop recorders over the real slices (spec #2453).
 const mockSpy = { pool: jest.fn(), row: jest.fn(), head: jest.fn(), card: jest.fn() };
+// A device-copy test drives the list itself: the pool it renders stands in for the real one (ADR 0074).
+let mockPoolStub = null;
 jest.mock("../../widgets/player-pool", () => {
   const actual = jest.requireActual("../../widgets/player-pool");
   const React = require("react");
   const PlayerPool = React.forwardRef((props, ref) => {
     mockSpy.pool(props);
+    if (mockPoolStub) return mockPoolStub(props);
     return <actual.PlayerPool ref={ref} {...props} />;
   });
   return { ...actual, PlayerPool };
@@ -188,6 +193,15 @@ beforeEach(() => {
 afterEach(() => {
   jest.clearAllMocks();
   window.matchMedia = originalMatchMedia;
+  mockPoolStub = null;
+});
+
+// The shared store and the device copy hold no earlier test's data (ADR 0074): each test starts on an empty device.
+beforeEach(() => {
+  startDeviceSession();
+  invalidate(undefined, { reload: false });
+  window.localStorage.clear();
+  claimDevice({ id: 1 });
 });
 
 // #3096: the lineup is set once the draft is done, so the head names no lineup before it starts or while it runs.
@@ -740,6 +754,93 @@ test("restores selected league, search, position, sort, direction, and page from
       },
     }),
   );
+});
+
+// ADR 0074: a refresh paints the last visit's league and player lists from the device; the controls that write wait for their answers.
+const poolContext = { leagueName: "Sunday Ballers", rosterCount: 8, rosterCapacity: 14, waiverType: "faab", faabRemaining: 72 };
+const lastPoolProps = () => mockSpy.pool.mock.calls.at(-1)[0];
+// The stub renders the rows it is given through the page's own renderRow, as the real pool would.
+function stubPool(rows) {
+  mockPoolStub = (props) => (
+    <table>
+      <tbody>
+        {rows.map((row) => <React.Fragment key={row.id}>{props.renderRow(row, "row")}</React.Fragment>)}
+      </tbody>
+    </table>
+  );
+  return rows;
+}
+// The stub reports a payload the way the widget's onLoaded does.
+const reportPool = (rows, fromDevice) => act(() => {
+  lastPoolProps().onLoaded({ players: rows, context: poolContext, total: rows.length, poolTotal: rows.length }, { fromDevice });
+});
+
+test("ADR 0074: the player list opts in to the device copy", async () => {
+  mockBrowser();
+  renderWithProviders(<PlayerManagement />);
+  await screen.findByTestId("player-row");
+  expect(lastPoolProps().persist).toBe(true);
+});
+
+test("ADR 0074: the league list paints its device copy while its request is out", async () => {
+  saveDeviceCopy(["leagues"], [league]);
+  mockBrowser();
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/league" ? new Promise(() => {}) : listGet(url, config)));
+  renderWithProviders(<PlayerManagement />);
+
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "League" })).toHaveValue("1"));
+  expect(lastPoolProps().ready).toBe(true);
+});
+
+test("ADR 0074: a first visit leaves a device copy of the league list", async () => {
+  mockBrowser();
+  renderWithProviders(<PlayerManagement />);
+  await waitFor(() => expect(readDeviceCopy(["leagues"])?.data).toEqual([league]));
+});
+
+test("ADR 0074: row actions wait while the player list is a device copy, and act once it is read", async () => {
+  mockBrowser();
+  const rows = stubPool([
+    player({ id: 1, name: "Free Roamer" }),
+    player({ id: 2, name: "On Waivers", availability: { state: "waivers", teamId: null, teamName: null, availableAt: null } }),
+    player({ id: 3, name: "My Starter", availability: { state: "my_team", teamId: 1, teamName: null, availableAt: null } }),
+  ]);
+  renderWithProviders(<PlayerManagement />);
+  await waitFor(() => expect(lastPoolProps().leagueId).toBe("1"));
+
+  reportPool(rows, true);
+  expect(screen.getByRole("button", { name: "Add Free Roamer" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Free Roamer" }));
+  expect(screen.queryByTestId("decision-card")).not.toBeInTheDocument();
+
+  reportPool(rows, false);
+  expect(screen.getByRole("button", { name: "Add Free Roamer" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Claim On Waivers" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Drop My Starter" })).toBeEnabled();
+  expect(screen.getByRole("checkbox", { name: "Watch Free Roamer" })).toBeEnabled();
+});
+
+test("ADR 0074: row actions also wait while the league list is a device copy", async () => {
+  saveDeviceCopy(["leagues"], [league]);
+  mockBrowser();
+  let answerLeagues;
+  const listGet = apiClient.get.getMockImplementation();
+  apiClient.get.mockImplementation((url, config) => (url === "/api/league"
+    ? new Promise((resolve) => { answerLeagues = resolve; })
+    : listGet(url, config)));
+  const rows = stubPool([player({ id: 1, name: "Free Roamer" })]);
+  renderWithProviders(<PlayerManagement />);
+  await waitFor(() => expect(lastPoolProps().leagueId).toBe("1"));
+
+  reportPool(rows, false);
+  expect(screen.getByRole("button", { name: "Add Free Roamer" })).toBeDisabled();
+
+  await act(async () => answerLeagues({ data: [league] }));
+  expect(await screen.findByRole("button", { name: "Add Free Roamer" })).toBeEnabled();
 });
 
 // Renders the URL the page wrote, so a test can read ?league= and ?page=.

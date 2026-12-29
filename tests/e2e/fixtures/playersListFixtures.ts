@@ -58,7 +58,7 @@ function cardsPlayer({ id, name, position, state, teamName = null, points = 11.4
   };
 }
 
-function playersResponse() {
+export function playersResponse() {
   return {
     players: [
       cardsPlayer({ id: FREE_AGENT_ID, name: 'Jaylen Warren', position: 'RB', state: 'free_agent' }),
