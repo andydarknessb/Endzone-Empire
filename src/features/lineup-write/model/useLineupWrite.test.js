@@ -324,6 +324,27 @@ describe('Undo on the Lineup saved toast (#1964)', () => {
     expect(clearWeekMatchupsCache).toHaveBeenCalledTimes(2);
   });
 
+  // The Undo toast keeps the submit of the render that saved, so a copy shown since then must hold it too (ADR 0074).
+  test('an Undo pressed once the Lineup is a device copy sends no second write', async () => {
+    apiClient.put.mockResolvedValue({ data: {} });
+    const { result, rerender } = renderHook(
+      ({ onDeviceCopy }) => useLineupWrite({ leagueId: 7, lineup: wireLineup(RAW), applyMoves: jest.fn(), onDeviceCopy }),
+      { initialProps: { onDeviceCopy: false } }
+    );
+    await act(async () => {
+      await result.current.submit(MOVES);
+    });
+    expect(apiClient.put).toHaveBeenCalledTimes(1);
+    const { onAction } = mockNotify.mock.calls[0][1];
+
+    rerender({ onDeviceCopy: true });
+    await act(async () => {
+      await onAction();
+    });
+
+    expect(apiClient.put).toHaveBeenCalledTimes(1);
+  });
+
   // #1969: the save's answer says which side effects an Undo cannot reverse.
   test('a save that ended an IR override offers no Undo', async () => {
     apiClient.put.mockResolvedValue({ data: { undoable: false, irreversible: ['ir_override'] } });

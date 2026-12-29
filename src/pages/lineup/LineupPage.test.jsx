@@ -2663,6 +2663,10 @@ describe('a refresh paints the Lineup from the device copies, with every control
     [LINEUP7_URL]: () => Promise.resolve({ data: lineupBody({ body: { leagueId: 7 } }) }),
   };
   const renderLeague7 = () => renderWithProviders(<LineupPage />, { route: LEAGUE7_ROUTE, path: '/team' });
+  // A landed Lineup with one Bench player the copy does not have, so a test can see the answer on screen.
+  const landedLineup = () => Promise.resolve({
+    data: lineupBody({ body: { leagueId: 7 }, extraEntries: [entryRow({ id: 30, name: 'Landed Bench', position: 'WR', slot: 'BENCH', nfl_team: 'MIA' })] }),
+  });
 
   beforeEach(() => {
     mockLedgerProps.length = 0;
@@ -2700,6 +2704,18 @@ describe('a refresh paints the Lineup from the device copies, with every control
     });
     expect(screen.queryByRole('dialog')).toBeNull();
 
+    // A swap is two Ledger presses: the Bench player, then the empty WR slot. The presses reach the page's handler directly,
+    // past the disabled rows, so the refusal under test is the page's and the hook's own.
+    const bench = ledger.sections.bench.find((row) => row.entry?.playerId === 10);
+    act(() => {
+      ledger.onRowClick(bench.entry, bench.slotType, { detail: 0, currentTarget: document.body });
+    });
+    const latest = mockLedgerProps.at(-1);
+    const emptyWr = latest.sections.starters.find((row) => row.slotType === 'WR' && !row.entry);
+    act(() => {
+      latest.onRowClick(null, emptyWr.slotType, { detail: 0, currentTarget: document.body });
+    });
+
     const panel = mockStartSitProps.at(-1);
     expect(panel.onApply).toBeUndefined();
     expect(panel.onCallShot).toBeUndefined();
@@ -2717,6 +2733,32 @@ describe('a refresh paints the Lineup from the device copies, with every control
 
     await waitFor(() => expect(screen.getByTestId('lineup-league-line')).toHaveTextContent('Landed League'));
     expect(mockLedgerProps.at(-1).disabled).toBe(true);
+  });
+
+  test('the Ledger stays disabled while the inventory alone is still a copy, once the league and the Lineup have landed', async () => {
+    answer({
+      [LEAGUE7_URL]: () => Promise.resolve(leagueResponse({ id: 7, name: 'Landed League' })),
+      [LINEUP7_URL]: landedLineup,
+    });
+    renderLeague7();
+
+    await screen.findByText('Landed Bench');
+    await waitFor(() => expect(screen.getByTestId('lineup-league-line')).toHaveTextContent('Landed League'));
+    expect(mockLedgerProps.at(-1).disabled).toBe(true);
+    expect(mockStartSitProps.at(-1).onApply).toBeUndefined();
+  });
+
+  test('the Ledger stays disabled while the league row alone is still a copy, once the inventory and the Lineup have landed', async () => {
+    answer({
+      [LEAGUES_URL]: () => Promise.resolve(leaguesListResponse({ id: 7, name: 'Landed Inventory' })),
+      [LINEUP7_URL]: landedLineup,
+    });
+    renderLeague7();
+
+    await screen.findByText('Landed Bench');
+    await waitFor(() => expect(deviceCopyOf(['leagues'])?.data?.[0]?.name).toBe('Landed Inventory'));
+    expect(mockLedgerProps.at(-1).disabled).toBe(true);
+    expect(mockStartSitProps.at(-1).onApply).toBeUndefined();
   });
 
   test('the Ledger is released once the inventory, the league and the Lineup have all answered', async () => {

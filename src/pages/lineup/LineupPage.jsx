@@ -154,6 +154,8 @@ export default function LineupPage() {
     setDecisionCardEntryId(playerId);
   };
   const compareSuggestion = (view) => {
+    // Nothing is compared over a device copy: the compare id would outlive the card that never opened (ADR 0074).
+    if (onDeviceCopy) return;
     setDecisionCardCompareId(view.sit.playerId);
     openDecisionCard(view.start.playerId);
   };

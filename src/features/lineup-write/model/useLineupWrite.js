@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import useResilientLineupMutation from '../../../hooks/useResilientLineupMutation';
 import { useSnackbar } from '../../../components/Snackbar/SnackbarProvider';
 import { readHttpFailure } from '../../../lib/httpFailure';
@@ -48,6 +49,9 @@ const settleQueued = (intent) => {
  */
 export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejected, onDeviceCopy }) {
   const notify = useSnackbar();
+  // The Undo toast keeps the `submit` of the render that saved, so the hold is read from a ref that each render updates (ADR 0074).
+  const holdRef = useRef(onDeviceCopy);
+  holdRef.current = onDeviceCopy;
   const { saveLineup } = useResilientLineupMutation({
     onReplaySuccess: (detail) => {
       settleQueued(detail?.intent);
@@ -75,7 +79,7 @@ export function useLineupWrite({ leagueId, lineup, applyMoves, onLanded, onRejec
   // `shotVoided` (Undo runs only): the save being undone voided a called shot.
   const submit = async (moves, undoOf, shotVoided) => {
     // Nothing is saved over a device copy (ADR 0074). An Undo left on screen from before the refresh waits here too.
-    if (onDeviceCopy) return;
+    if (holdRef.current) return;
     const snapshot = lineup;
     const inverse = moves
       .map((m) => ({ playerId: m.playerId, slot: snapshot?.entries?.find((e) => e.playerId === m.playerId)?.slot }))
