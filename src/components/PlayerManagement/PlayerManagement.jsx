@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom";
 import { Box } from "@mui/material";
 import apiClient from "../../api/apiClient";
-import { readHttpFailure } from "../../lib/httpFailure";
+import { useResource } from "../../hooks/useResource";
 import PlayerDecisionCard, { myTeam, freeAgent, waivers, rostered } from "../../widgets/player-decision-card";
 import { toDecisionCardEntry } from "../../entities/player";
 import { useWaiverClaims, claimOrderMap } from "../../entities/waiver-claim";
@@ -29,12 +29,21 @@ function availabilityOf(player) {
 // widget (#1610); this page owns the league picker, the market context, and
 // the row / Decision card actions the widget renders.
 function PlayerManagement() {
-  const [leagues, setLeagues] = useState([]);
-  const [leaguesLoaded, setLeaguesLoaded] = useState(false);
+  // The league list keeps a device copy (ADR 0074): a refresh paints the last visit's leagues until the read lands.
+  const leagueRead = useResource(
+    ["leagues"],
+    () => apiClient.get("/api/league").then((response) => response.data),
+    { persist: true },
+  );
+  const leagues = useMemo(
+    () => (leagueRead.data || []).filter((league) => !isPickemOnly(league)),
+    [leagueRead.data],
+  );
+  const leaguesLoaded = leagueRead.data != null;
   const [players, setPlayers] = useState([]);
   const [context, setContext] = useState(null);
-  // A failed league read only: a refused add or claim is the feature's toast (#3059).
-  const [error, setError] = useState(null);
+  // Whether the player list on screen is the device copy, as the pool reports it through onLoaded (ADR 0074).
+  const [playersFromDevice, setPlayersFromDevice] = useState(false);
   // The player list's own failed read (#3056): the one panel that offers Try again.
   const [listError, setListError] = useState(null);
   // A failed read bumps the key, so the panel remounts and its alert is announced again (#3067).
@@ -53,6 +62,9 @@ function PlayerManagement() {
   const activeLeague = leagues.find(
     (league) => String(league.id) === selectedLeague,
   );
+  // A control that writes waits while either list it is built from is a device copy (ADR 0074, Ruling 26), and while the
+  // selected league has no row: a failed league read must not leave a row action live with nothing to write to.
+  const listWaiting = leagueRead.fromDevice || playersFromDevice || (!!selectedLeague && !activeLeague);
   // The viewer's own Team's lock rides on the my-Leagues row (#3569).
   const rosterAction = rosterActionForPhase(activeLeague, { locked: activeLeague?.my_team_locked });
   // #3295: a lock answers only after the phases, so a phase's own reason keeps its controls and its note.
@@ -83,24 +95,6 @@ function PlayerManagement() {
     },
     [setSearchParams],
   );
-  const report = useCallback(
-    (err) => setError(readHttpFailure(err).message || err.message),
-    [],
-  );
-
-  // Read once on mount: a read keyed on the URL params re-ran on every filter, search and page move (#3059).
-  useEffect(() => {
-    (async () => {
-      try {
-        const response = await apiClient.get("/api/league");
-        setLeagues(response.data.filter((league) => !isPickemOnly(league)));
-        setLeaguesLoaded(true);
-      } catch (err) {
-        report(err);
-      }
-    })();
-  }, [report]);
-
   // The first fantasy league stands in when the URL names none, or one the viewer is not in.
   useEffect(() => {
     if (
@@ -289,7 +283,7 @@ function PlayerManagement() {
           label: rowPending ? "Claiming…" : "Claim",
           ariaLabel: rowPending ? `Claiming ${player.name}` : `Claim ${player.name}`,
           onClick: opensClaimCard ? () => setQuickViewId(player.id) : () => claimFromRow(player),
-          disabled: rowPending || !!lockCopy,
+          disabled: rowPending || !!lockCopy || listWaiting,
           helper: lockCopy
             ? lockCopy
             : rosterAtCapacity
@@ -304,7 +298,7 @@ function PlayerManagement() {
           label: "Drop",
           ariaLabel: `Drop ${player.name}`,
           onClick: () => requestRowDrop(player),
-          disabled: rosterAction.disabled,
+          disabled: rosterAction.disabled || listWaiting,
           helper: rosterAction.disabled ? rosterAction.helper : undefined,
         };
       if (state === "rostered")
@@ -331,7 +325,7 @@ function PlayerManagement() {
         // At a full roster a plain add is refused, so the tap opens the
         // add and drop sheet (#1974 P1).
         onClick: rosterAtCapacity ? () => setAddDropPlayer(player) : (event) => addToRoster(player, event.currentTarget),
-        disabled: rosterAction.disabled || rowPending,
+        disabled: rosterAction.disabled || rowPending || listWaiting,
         helper: rosterAction.disabled
           ? rosterAction.helper
           : rosterAtCapacity
@@ -339,7 +333,7 @@ function PlayerManagement() {
             : rosterAction.helper,
       };
     },
-    [activeLeague, addToRoster, claimFromRow, claimOrders, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, lockCopy],
+    [activeLeague, addToRoster, claimFromRow, claimOrders, listWaiting, pendingPlayerId, requestRowDrop, rosterAction, rosterAtCapacity, selectedLeague, lockCopy],
   );
   const quickViewPlayer = players.find((player) => player.id === quickViewId);
   const marketContext =
@@ -456,8 +450,8 @@ function PlayerManagement() {
           {lockCopy}
         </Box>
       )}
-      {error && (
-        <ErrorPanel title="Something went wrong" body={error} />
+      {leagueRead.error && (
+        <ErrorPanel title="Something went wrong" body={leagueRead.error} />
       )}
       {listError && (
         <Box key={listErrorKey} ref={listErrorRef}>
@@ -479,6 +473,7 @@ function PlayerManagement() {
         leagueId={selectedLeague}
         bestBall={bestBall}
         stickyHead
+        persist
         // #2553: with leagues but none selected yet, the redirect to the first
         // one is pending; reading now would be a throwaway leagueless fetch.
         ready={leaguesLoaded && (leagues.length === 0 || !!activeLeague)}
@@ -492,17 +487,18 @@ function PlayerManagement() {
             action={actionForPlayer(player)}
             bestBall={bestBall}
             variant={variant === "card" ? "card" : undefined}
-            onOpenPlayer={setQuickViewId}
+            onOpenPlayer={listWaiting ? undefined : setQuickViewId}
             watch={
               showWatch
-                ? { checked: player.watching, disabled: pendingWatchId === player.id, onChange: (event) => watchFromRow(player, event) }
+                ? { checked: player.watching, disabled: pendingWatchId === player.id || listWaiting, onChange: (event) => watchFromRow(player, event) }
                 : undefined
             }
           />
         )}
-        onLoaded={({ players: nextPlayers, context: nextContext }) => {
+        onLoaded={({ players: nextPlayers, context: nextContext }, { fromDevice = false } = {}) => {
           setPlayers(nextPlayers);
           setContext(nextContext);
+          setPlayersFromDevice(fromDevice);
           // #3326: a drop's list read hands focus to the heading only once the dropped Player has left the list.
           const dropAsk = dropReadRef.current;
           dropReadRef.current = null;
@@ -516,10 +512,12 @@ function PlayerManagement() {
           setListError(null);
         }}
         onError={(message) => {
-          // A read starting clears the page's own danger panel; the list's own failure stays until a read succeeds.
-          if (message === null) {
-            setError(null);
-            return;
+          // A read starting reports null; the page's panel is the league read's, so it stays.
+          if (message === null) return;
+          // A failed read takes a copy off the screen, and the copy's header figures with it (ADR 0074).
+          if (playersFromDevice) {
+            setContext(null);
+            setPlayersFromDevice(false);
           }
           // Focus in the failed-read panel moves to its Try again button once the panel remounts (#3067).
           if (listErrorRef.current?.contains(document.activeElement)) {
