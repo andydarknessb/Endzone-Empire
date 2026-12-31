@@ -14,7 +14,9 @@ import {
 // built without loading this prose; content/articles/index.js loads it on demand.
 //
 // Every color below the hero is a theme token, so the board, cards and chips read in light and
-// dark. The hero is a dark illustration in both themes, like the Week 3 start/sit banner.
+// dark. The one exception is the Championship Lineup Card, whose header and slot badges are a fixed
+// gold with dark text in both themes. The hero is a dark illustration in both themes, like the
+// Week 3 start/sit banner.
 //
 // Reading key (also printed in the article): FPA rank: 1 = most points allowed (good matchup for the
 // opposing position), 32 = fewest (tough). Weeks 1 to 16. Times are Eastern. Verdicts come from docs/editorial/week17-rulings.md.
@@ -413,7 +415,7 @@ const GAMES = [
     total: 38.5,
     weather: '39F, wind 10, sunny',
     rain: false,
-    read: 'Minnesota is a 4.5-point favorite over the Jets on Sunday in a 38.5 total, implied for 21.5, and the Jets for 17.0. Justin Jefferson (WR8) is a start with 10 targets on 97% of the snaps for 11.9 last week, though the Jets allow the 5th-fewest WR points. T.J. Hockenson (TE8) is a start with 8, 8 and 9 targets his last three games, and 11.6 a game. The Jets allow the 15th-most TE points. The Minnesota Vikings (DST2) defense is a start. The Jets are implied for 17.0, the third-lowest on the slate, and Geno Smith is questionable in our data (knee). The defense has 12.6 a game, though 5 and 8 the last two weeks. Garrett Wilson (WR23) is a flex with 8 targets in each of his last three games, for 9.6, 17.7 and 25.6, though Minnesota allows the 3rd-fewest WR points.',
+    read: 'Minnesota is a 4.5-point favorite over the Jets on Sunday in a 38.5 total, implied for 21.5, and the Jets for 17.0. Justin Jefferson (WR8) is a start with 10 targets on 97% of the snaps for 11.9 last week, though the Jets allow the 5th-fewest WR points. T.J. Hockenson (TE8) is a start with 8, 8 and 9 targets his last three games, and 11.6 a game. The Jets allow the 15th-most TE points. The Minnesota Vikings (DST2) defense is a start. The Jets are implied for 17.0, the third-lowest on the slate, and Geno Smith is questionable in our data (knee). The defense averages 12.6 a game, though 5 and 8 the last two weeks. Garrett Wilson (WR23) is a flex with 8 targets in each of his last three games, for 9.6, 17.7 and 25.6, though Minnesota allows the 3rd-fewest WR points.',
     fpa: 'MIN offense vs NYJ D: QB 17, RB 14, WR 28, TE 15 · NYJ offense vs MIN D: QB 32, RB 25, WR 30, TE 27',
     start: [
       ['Justin Jefferson', 'WR', '10 targets on 97% of the snaps for 11.9 last week, with a 32% target share on the season, though the Jets allow the 5th-fewest WR points in a 38.5 total.', 'WR8', 'C88'],
@@ -491,7 +493,7 @@ const GAMES = [
     total: 53.5,
     weather: 'Retractable roof; 69F, wind 15 and mostly sunny outside',
     rain: false,
-    read: 'Dallas is a 3-point favorite over the Giants in a 53.5 total, implied for 28.25, and the Giants for 25.25. CeeDee Lamb (WR9) is a start if active, since he is in the concussion protocol. He has 20.6 a game.Dak Prescott (QB3) is a start with 19.9 last week, and the Giants allow the 7th-most QB points, though Lamb is in the concussion protocol. Malik Nabers (WR11) is a start, though 8 targets for 6.6 last week. Isaiah Likely (TE3) is a start with 11 targets for 22.6 last week. Javonte Williams (RB14) is a flex, and the Giants allow the 16th-fewest RB points. Cam Skattebo (RB13) is a flex, and Dallas allows the 2nd-most RB points. George Pickens (WR3) is a start with 15 targets for 31.3 last week. Jameis Winston is a sit. He has not played more than 7% of the snaps in any of his last four games. Jaxson Dart is out. He is on IR (knee), and the engine still projects 19.7. J.J. McCarthy is out with a fractured right thumb. Jake Ferguson is out. He is on IR (knee), and the engine still projects 6.2.',
+    read: 'Dallas is a 3-point favorite over the Giants in a 53.5 total, implied for 28.25, and the Giants for 25.25. CeeDee Lamb (WR9) is a start if active, since he is in the concussion protocol. He averages 20.6 a game. Dak Prescott (QB3) is a start with 19.9 last week, and the Giants allow the 7th-most QB points, though Lamb is in the concussion protocol. Malik Nabers (WR11) is a start, though 8 targets for 6.6 last week. Isaiah Likely (TE3) is a start with 11 targets for 22.6 last week. Javonte Williams (RB14) is a flex, and the Giants allow the 16th-fewest RB points. Cam Skattebo (RB13) is a flex, and Dallas allows the 2nd-most RB points. George Pickens (WR3) is a start with 15 targets for 31.3 last week. Jameis Winston is a sit. He has not played more than 7% of the snaps in any of his last four games. Jaxson Dart is out. He is on IR (knee), and the engine still projects 19.7. J.J. McCarthy is out with a fractured right thumb. Jake Ferguson is out. He is on IR (knee), and the engine still projects 6.2.',
     fpa: 'NYG offense vs DAL D: QB 5, RB 2, WR 5, TE 18 · DAL offense vs NYG D: QB 7, RB 17, WR 19, TE 17',
     start: [
       ['Dak Prescott', 'QB', 'Dallas is implied for 28.25 in a 53.5 total, the highest total on the slate, and the Giants allow the 7th-most QB points; 28.0 two games ago and 19.9 last week, though CeeDee Lamb is in the concussion protocol.', 'QB3', 'C3'],
@@ -719,7 +721,7 @@ const GAMES = [
     total: 38.5,
     weather: '28F, wind 6, mostly clear',
     rain: false,
-    read: 'Denver is a 2.5-point favorite over New England in a 38.5 total, implied for 20.5, and New England for 18.0. This is the Sunday night game. Drake Maye is out with a fibula injury, and the engine still projects 19.3. A.J. Brown is out. He is on IR (hamstring), and the engine still projects 7.4. Bo Nix (QB11) is a start with 22.4, 17.2, 21.0 and 18.4 his last four games, though New England allows the 11th-fewest QB points. Pat Bryant (WR6) is a start, and New England allows the 4th-most WR points. RJ Harvey (RB22) is a flex, and New England allows the 13th-most RB points, though he played 48% of the snaps last week. Jonah Coleman (RB23) is a flex, and New England allows the 13th-most RB points, though 8.2 on 41% of the snaps last week. Rhamondre Stevenson (RB21) is a flex. Denver allows the 15th-most RB points, with 13.7 a game, though 6 carries on 53% of the snaps for 8.4 last week. The Denver Broncos (DST6) defense is a start at 8.3 a game. Tommy DeVito is a sit, and he is questionable in our data.',
+    read: 'Denver is a 2.5-point favorite over New England in a 38.5 total, implied for 20.5, and New England for 18.0. This is the Sunday night game. Drake Maye is out with a fibula injury, and the engine still projects 19.3. A.J. Brown is out. He is on IR (hamstring), and the engine still projects 7.4. Bo Nix (QB11) is a start with 22.4, 17.2, 21.0 and 18.4 his last four games, though New England allows the 11th-fewest QB points. Pat Bryant (WR6) is a start, and New England allows the 4th-most WR points. RJ Harvey (RB22) is a flex, and New England allows the 13th-most RB points, though he played 48% of the snaps last week. Jonah Coleman (RB23) is a flex, and New England allows the 13th-most RB points, though 8.2 on 41% of the snaps last week. Rhamondre Stevenson (RB21) is a flex at 13.7 a game, though 6 carries on 53% of the snaps for 8.4 last week. Denver allows the 15th-most RB points. The Denver Broncos (DST6) defense is a start at 8.3 a game. Tommy DeVito is a sit, and he is questionable in our data.',
     fpa: 'DEN offense vs NE D: QB 22, RB 13, WR 4, TE 25 · NE offense vs DEN D: QB 13, RB 15, WR 29, TE 4',
     start: [
       ['Bo Nix', 'QB', '22.4, 17.2, 21.0 and 18.4 his last four games; Denver is implied for 20.5, though New England allows the 11th-fewest QB points.', 'QB11', 'C11'],
@@ -2081,8 +2083,8 @@ const MATCHUPS = [
   ['GB', 'vs HOU', 25, 18, 25, 26],
 ];
 
-// Motion runs on the card's own view timeline: a card fully on screen is fully drawn, and without scroll timelines the card shows at rest.
-const champRowIn = keyframes`from { opacity: 0.15; transform: translateY(10px); }`;
+// Rows rise into place and stay fully opaque, so their text is readable at every resting scroll position.
+const champRowIn = keyframes`from { transform: translateY(14px); }`;
 const champSheen = keyframes`from { transform: translateX(-110%); } to { transform: translateX(260%); }`;
 // Row i ends at entry (51 + 7i)%, so the eighth row finishes at entry 100%.
 const champRowMotion = (i) => ({
@@ -2144,7 +2146,7 @@ function ChampionshipLineupCard({ rows }) {
               <Box sx={{ minWidth: 0 }}>
                 <Box sx={{ fontWeight: 700, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{name}</Box>
                 <Box sx={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  {oppRank === null ? detail : `${detail} · opp rank ${oppRank}`}
+                  {oppRank === null ? detail : `${detail} · opp\u00a0rank\u00a0${oppRank}`}
                 </Box>
               </Box>
               <Box
@@ -2244,7 +2246,7 @@ const IDP_TABLE = [
   ['Drue Tranquill', 'KC', 'LB', 'at LAC (Saturday night)', '8.3 a game, 7.5, 11.0 and 16.5 his last three'],
 ];
 
-const IDP_AVOID = 'Josiah Trotter (knee), Carson Schwesinger (fibula, tibia), Zack Baun (back) and Andrew Van Ginkel (shoulder) are on IR. Kyle Hamilton is ruled out for Thursday (groin), and Alex Singleton is listed as out in our data (ankle). Jacob Rodriguez, Greg Rousseau (knee), Dillon Thieneman (hamstring) and Quinnen Williams (ribs) were limited Wednesday and are questionable in our data, so check each before you start him.';
+const IDP_AVOID = 'Josiah Trotter (knee), Carson Schwesinger (fibula, tibia), Zack Baun (back) and Andrew Van Ginkel (shoulder) are on IR. Kyle Hamilton is ruled out for Thursday (groin), and Alex Singleton is listed as out in our data (ankle). Greg Rousseau (knee), Dillon Thieneman (hamstring), Quinnen Williams (ribs) and Jacob Rodriguez were limited Wednesday and are questionable in our data, so check each before you start him.';
 
 const SLEEPERS = [
   ['Spencer Rattler', 'START, QB7. The starter for the rest of the regular season with Tyler Shough on IR; 30.9 in Week 14 and 24.5 last week, and New Orleans is implied for 24.0, though 13.1 and 13.8 in his other two games of the last four.', 'QB'],
@@ -2302,7 +2304,7 @@ const CHECK_THU = [
 
 const CHECK_SAT = [
   ['Nobody on this card has an if-active call.', 'The Saturday starts are Trevor Lawrence, Kenneth Walker III, Travis Kelce, Brenton Strange and the Kansas City Chiefs D/ST.'],
-  ['Sits either way.', 'Stefon Diggs, Xavier Worthy and Brian Thomas Jr..'],
+  ['Sits either way.', 'Stefon Diggs, Xavier Worthy and Brian Thomas Jr.'],
 ];
 
 const CHECK_ONE = [
@@ -2387,7 +2389,7 @@ const Body = () => (
 
     <H2>The Lock Board</H2>
     <P>
-      Games on four days mean lineup spots lock on four days. Each row is a day, the games on it with their kickoff times, and the top-ranked starts who play that day: the top 6 quarterbacks, 8 running backs, 8 wide receivers and 4 tight ends in the Position Tiers. Each game kicks off at its own time, and a name is listed whatever his status, so check the Injury Board before you count on him. Three of the 16 games are locked before Sunday, with four of those 26 names in them: Joe Burrow and Ja&apos;Marr Chase on Thursday, Kenneth Walker III and Travis Kelce on Saturday. The running count on each row is the number of games locked by the end of that day.
+      Games on four days mean lineup spots lock on four days. Each row is a day, the games on it with their kickoff times, and the top-ranked starts who play that day: the top 6 quarterbacks, 8 running backs, 8 wide receivers and 4 tight ends in the Position Tiers. Each game kicks off at its own time, and a name is listed whatever his status, so check his game card before you count on him. Three of the 16 games are locked before Sunday, with four of those 26 names in them: Joe Burrow and Ja&apos;Marr Chase on Thursday, Kenneth Walker III and Travis Kelce on Saturday. The running count on each row is the number of games locked by the end of that day.
     </P>
     <LockBoard label="Week 17 lock board" windows={LOCK_WINDOWS} />
 
@@ -2402,7 +2404,7 @@ const Body = () => (
 
     <H2>The Matchup Map</H2>
     <P>
-      Every offense playing this week, by the defense it faces. Each number is that defense&apos;s rank in fantasy points allowed to the position over Weeks 1 to 16: 1 allows the most, 32 the fewest. Green cells are top-eight matchups, red cells bottom-eight. The softest draws: Pittsburgh&apos;s passing game against Tennessee (1st to quarterbacks and to receivers), the Atlanta backs against New Orleans (1st), Chicago&apos;s tight ends against Detroit (1st) and the Giants&apos; backs against Dallas (2nd).
+      Every offense playing this week, by the defense it faces. Each number is that defense&apos;s rank in fantasy points allowed to the position over Weeks 1 to 16: 1 allows the most, 32 the fewest. Green cells are top-eight matchups, red cells bottom-eight. The softest draws: Pittsburgh&apos;s passing game against Tennessee (1st to quarterbacks and to receivers), the Atlanta backs against New Orleans (1st) and Chicago&apos;s tight ends against Detroit (1st).
     </P>
     <MatchupGrid rows={MATCHUPS} />
 
@@ -2415,7 +2417,7 @@ const Body = () => (
       color="var(--warning)"
       items={[
         ['"If active" calls', 'are void if the player does not appear. A call that turns on a practice report carries that injury on its card.'],
-        ['Engine placeholders', 'Maye, Shough, Dart, Deshaun Watson, Lamar Jackson, Hurts, McCarthy, Willis, Irving, Achane, Conner, Montgomery, Monangai, Barkley, Nacua, Adams, Michael Wilson, McLaurin, Wan\'Dale Robinson, A.J. Brown, Pierce, Malik Washington, Mayer, Kraft and Ferguson carry a projection. Each is ruled out, so the projection is a placeholder.'],
+        ['Engine placeholders', 'Maye, Shough, Dart, Deshaun Watson, Lamar Jackson, Hurts, McCarthy, Willis, Irving, Achane, Conner, Montgomery, Monangai, Barkley, Nacua, Adams, Michael Wilson, McLaurin, Wan\'Dale Robinson, A.J. Brown, Pierce, Malik Washington, Mayer, Kraft and Ferguson carry a projection. Each has an OUT ruling here, so the projection is a placeholder.'],
         ['Byes', 'No team has a bye, so all 32 teams play.'],
       ]}
     />
