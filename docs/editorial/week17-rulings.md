@@ -107,7 +107,7 @@ C83: George Pickens (WR, DAL, #404) - START - 15 targets for 31.3 last week; Dal
 C84: Amon-Ra St. Brown (WR, DET, #224) - START - 9 targets for 15.4 last week, 18.6 a game on a 29% target share; full practice Wednesday (ribs), and Chicago allows the 8th-most WR points
 C85: Tetairoa McMillan (WR, CAR, #467) - START - 22.4, 18.1, 34.1 and 21.7 his last four games, with 15 targets last week, though Seattle allows the 2nd-fewest WR points
 C86: Pat Bryant (WR, DEN, #470) - START - 31.5, 17.9, 21.4 and 27.1 his last four games, with 11 targets last week; New England allows the 4th-most WR points
-C87: Chris Olave (WR, NO, #538) - START - 27.6, 19.4 and 16.9 his last three games, after 1.9 in Spencer Rattler's first start; Atlanta allows the 9th-most WR points, and New Orleans is implied for 24.0
+C87: Chris Olave (WR, NO, #538) - START - 27.6, 19.4 and 16.9 his last three games, after 1.9 in Spencer Rattler's first start of the season; Atlanta allows the 9th-most WR points, and New Orleans is implied for 24.0
 C88: Justin Jefferson (WR, MIN, #826) - START - 10 targets on 97% of the snaps for 11.9 last week, with a 32% target share on the season, though the Jets allow the 5th-fewest WR points in a 38.5 total
 C89: CeeDee Lamb (WR, DAL, #794) - START if active - In the concussion protocol and did not take part in Wednesday's walkthrough; 20.6 a game on a 31% target share, and Dallas is implied for 28.25
 C89: Ryan Flournoy (WR, DAL, #1519) - SIT - 2 targets on 68% of the snaps for 0.0 last week
