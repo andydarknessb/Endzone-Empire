@@ -14,6 +14,9 @@ const TONE = {
   sit: { label: 'Sit', color: 'var(--danger)' },
   watch: { label: 'Game-time decisions', color: 'var(--warning)' },
 };
+// Forced-colours mode repaints a plain background in the page colour, so a mark that counts is filled and its opposite is an open box.
+const FORCED_FILL = { '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
+const FORCED_OPEN = { '@media (forced-colors: active)': { boxSizing: 'border-box', border: '2px solid CanvasText' } };
 
 // Implied points for both sides as one split bar: the filled side is the favorite.
 export function SplitBar({ away, home, awayPts, homePts }) {
@@ -26,9 +29,9 @@ export function SplitBar({ away, home, awayPts, homePts }) {
         <span>{homePts} {home}</span>
       </Box>
       <Box aria-hidden="true" sx={{ display: 'flex', height: 10, borderRadius: 'var(--radius-pill, 999px)', overflow: 'hidden', bgcolor: 'var(--surface-sunken)' }}>
-        <Box sx={{ width: `${awayPct}%`, bgcolor: awayPts > homePts ? 'var(--accent)' : 'var(--border-strong)' }} />
+        <Box data-testid="split-side" data-fav={awayPts > homePts ? 'true' : undefined} sx={{ width: `${awayPct}%`, bgcolor: awayPts > homePts ? 'var(--accent)' : 'var(--border-strong)', ...(awayPts > homePts ? FORCED_FILL : FORCED_OPEN) }} />
         <Box sx={{ width: '3px', bgcolor: 'var(--surface-raised)' }} />
-        <Box sx={{ flex: 1, bgcolor: homePts > awayPts ? 'var(--accent)' : 'var(--border-strong)' }} />
+        <Box data-testid="split-side" data-fav={homePts > awayPts ? 'true' : undefined} sx={{ flex: 1, bgcolor: homePts > awayPts ? 'var(--accent)' : 'var(--border-strong)', ...(homePts > awayPts ? FORCED_FILL : FORCED_OPEN) }} />
       </Box>
     </Box>
   );
@@ -149,7 +152,7 @@ export function SlateBoard({ games }) {
               <Box key={team} aria-hidden="true" sx={{ display: 'grid', gridTemplateColumns: '2.8em 1fr 3.4em', alignItems: 'center', gap: 1, fontSize: '0.82rem' }}>
                 <Box component="span" sx={{ fontWeight: 800 }}>{team}</Box>
                 <Box sx={{ height: 10, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'var(--surface-sunken)', overflow: 'hidden' }}>
-                  <Box sx={{ width: `${(pts / max) * 100}%`, height: '100%', bgcolor: fav ? 'var(--accent)' : 'var(--border-strong)' }} />
+                  <Box data-testid="slate-bar" data-fav={fav ? 'true' : undefined} sx={{ width: `${(pts / max) * 100}%`, height: '100%', bgcolor: fav ? 'var(--accent)' : 'var(--border-strong)', ...(fav ? FORCED_FILL : FORCED_OPEN) }} />
                 </Box>
                 <Box component="span" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>{pts}</Box>
               </Box>
@@ -255,7 +258,7 @@ export function PlayoffRunway({ label, weeks, rows }) {
             <Box component="tr" key={`${name}-${pos}`}>
               {/* The pos must not wrap alone under the dot, so its space is non-breaking. */}
               <Box component="th" scope="row" sx={{ textAlign: 'left', py: '5px', px: '4px', fontWeight: 400, overflowWrap: 'anywhere' }}>
-                <Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75 }} />
+                <Box component="span" data-testid="runway-dot" aria-hidden="true" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75, ...FORCED_FILL }} />
                 <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{'\u00a0'}
                 <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{pos === 'DEF' ? 'D/ST' : pos}</Box>
               </Box>
@@ -455,14 +458,16 @@ export function WindowChecklist({ title, time, rows }) {
 const TRACK_MAX = 20;
 export function BidTrack({ min, max, highlight }) {
   return (
-    <Box aria-hidden="true" sx={{ position: 'relative', height: 10, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'var(--surface-sunken)', overflow: 'hidden' }}>
+    <Box data-testid="bid-track" aria-hidden="true" sx={{ position: 'relative', height: 10, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'var(--surface-sunken)', overflow: 'hidden', ...FORCED_OPEN }}>
       <Box
+        data-testid="bid-range"
         sx={{
           position: 'absolute', top: 0, bottom: 0,
           left: `${(min / TRACK_MAX) * 100}%`,
           width: `${Math.max(((max - min) / TRACK_MAX) * 100, 2)}%`,
           borderRadius: 'var(--radius-pill, 999px)',
           bgcolor: highlight ? 'var(--accent)' : 'var(--border-strong)',
+          ...FORCED_FILL,
         }}
       />
     </Box>
@@ -524,7 +529,7 @@ export function FaabLadder({ ladder }) {
       {ladder.map(([name, pos, min, max, top]) => (
         <Box key={name} aria-hidden="true" sx={{ display: 'grid', gridTemplateColumns: FAAB_LADDER_COLUMNS, alignItems: 'center', gap: 1, fontSize: '0.85rem' }}>
           <Box component="span" sx={{ fontWeight: top ? 800 : 600, overflowWrap: 'anywhere', whiteSpace: { xs: 'normal', sm: 'nowrap' }, overflow: { sm: 'hidden' }, textOverflow: { sm: 'ellipsis' } }}>
-            <Box component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75 }} />
+            <Box component="span" data-testid="ladder-dot" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), mr: 0.75, ...FORCED_FILL }} />
             {name}
           </Box>
           <BidTrack min={min} max={max} highlight={top} />
@@ -546,8 +551,8 @@ export function OpponentChart({ targets }) {
   return (
     <Box sx={{ my: 3 }}>
       <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', mb: 1.25 }}>
-        <Box component="span"><Box component="span" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: 'var(--accent)', mr: 0.75 }} />Stream</Box>
-        <Box component="span"><Box component="span" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: 'var(--border-strong)', mr: 0.75 }} />Avoid</Box>
+        <Box component="span"><Box component="span" data-testid="opponent-key" data-kind="stream" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: 'var(--accent)', mr: 0.75, ...FORCED_FILL }} />Stream</Box>
+        <Box component="span"><Box component="span" data-testid="opponent-key" data-kind="avoid" sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '3px', bgcolor: 'var(--border-strong)', mr: 0.75, ...FORCED_OPEN }} />Avoid</Box>
       </Box>
       <Box role="img" aria-label={`Opponent implied points: ${summary}`} sx={{ display: 'grid', rowGap: 0.7 }}>
         {targets.map((r) => (
@@ -556,7 +561,7 @@ export function OpponentChart({ targets }) {
               {r.def} <Box component="span" sx={{ fontWeight: 600, color: 'var(--text-muted)' }}>v {r.opp}</Box>
             </Box>
             <Box sx={{ height: 12, borderRadius: 'var(--radius-pill, 999px)', bgcolor: 'var(--surface-sunken)', overflow: 'hidden' }}>
-              <Box sx={{ width: `${(r.pts / max) * 100}%`, height: '100%', bgcolor: r.kind === 'stream' ? 'var(--accent)' : 'var(--border-strong)' }} />
+              <Box data-testid="opponent-bar" data-kind={r.kind} sx={{ width: `${(r.pts / max) * 100}%`, height: '100%', bgcolor: r.kind === 'stream' ? 'var(--accent)' : 'var(--border-strong)', ...(r.kind === 'stream' ? FORCED_FILL : FORCED_OPEN) }} />
             </Box>
             <Box component="span" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>{r.pts}</Box>
           </Box>
@@ -643,8 +648,8 @@ export function LockBoard({ label, windows }) {
 const SPREAD_MAX = 35;
 const spreadAt = (score) => (Math.min(SPREAD_MAX, Math.max(0, score)) / SPREAD_MAX) * 100;
 // A system colour survives forced-colours mode, where a plain background is replaced by the page colour.
-const SPREAD_LATEST = { bgcolor: 'var(--accent)', '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
-const SPREAD_RANGE = { bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))', '@media (forced-colors: active)': { backgroundColor: 'CanvasText' } };
+const SPREAD_LATEST = { bgcolor: 'var(--accent)', ...FORCED_FILL };
+const SPREAD_RANGE = { bgcolor: 'color-mix(in srgb, var(--accent) 40%, var(--surface-raised))', ...FORCED_FILL };
 const SPREAD_EARLIER = { bgcolor: 'var(--bg-page)', border: '2px solid var(--accent)' };
 const SPREAD_GRID = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: '210px minmax(0, 1fr) 110px' }, columnGap: 1.5, alignItems: 'center' };
 const fmt = (n) => n.toFixed(1);
@@ -680,7 +685,7 @@ export function ScoreSpread({ label, latestLabel, rows }) {
             >
               <Box component="span" sx={visuallyHidden}>{sentence}</Box>
               <Box aria-hidden="true" sx={{ gridColumn: 1, gridRow: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: '0.95rem', lineHeight: 1.35 }}>
-                <Box data-testid="spread-pos" component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), '@media (forced-colors: active)': { backgroundColor: 'CanvasText' }, mr: 0.75 }} />
+                <Box data-testid="spread-pos" component="span" sx={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', bgcolor: positionColorVar(pos), ...FORCED_FILL, mr: 0.75 }} />
                 <Box component="span" sx={{ fontWeight: 800 }}>{name}</Box>{' '}
                 <Box component="span" sx={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{pos}</Box>
               </Box>

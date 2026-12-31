@@ -168,3 +168,22 @@ is out now joins that request. One that mounts after it has landed still sends
 its own, because the feed sets no `ttl`. The decision stands: the card reports
 `onFeedShort`, the page does not read the feed, and the dashboard makes one
 request for it. The rest of this ADR and of its amendments stands.
+
+### Amendment (2026-12-29, #3734): Recent activity's row count on Play-select
+
+The 2026-10-04 correction and the 2026-10-06 amendment size the Recent activity
+card at `ceil(teams * 5 / 6)` rows. That ratio was measured on the look ADR 0067
+replaced. On Play-select (#2330) a standings row is 44px and a two-line activity
+row about 59px, so the card shows `ceil(teams * 3 / 4)` rows: 5 at 6 teams, 9 at
+12, 15 at 20. It still fetches 17. On game day (the viewer's matchup is live) and
+in a completed league (#2981) it shows 3 rows and the main row is top-aligned, so
+the card ends at its third row instead of with the standings. Both counts of 3
+are rulings in `docs/design/league/RULINGS.md`. The 2026-10-06 rule holds with
+the new number: a feed with fewer rows than the card would show stacks it under
+the standings.
+
+Three more statements about the card are out of date. The phone cap is 3 rows
+below `sm`, not 5. The rail is no longer sticky. The layout spec now bounds the
+last activity row at 120px from the last standings row and holds the two cards to
+one height, in place of the 60px and 120px card bounds. This amendment covers the
+Recent activity card only.
