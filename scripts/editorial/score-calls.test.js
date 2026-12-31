@@ -5,6 +5,7 @@ const {
   observationsAsOf, chartsBefore, captureChartRows,
 } = require('./score-calls');
 const { binomialUpperTail } = require('../holdout/lib/inference');
+const { IDP_POSITION_CODES } = require('../../server/services/playerStatsWrite.service');
 
 test('spearman: perfect, reversed, ties, undefined', () => {
   assert.equal(spearman([1, 2, 3], [10, 20, 30]), 1);
@@ -349,8 +350,11 @@ const EXEMPT_WEEKS = new Map([
   [6, 'per-call team key the contract does not list; every other field matches the rulings'],
   [7, 'per-call team key the contract does not list; every other field matches the rulings'],
 ]);
-const RULING_LINE = /^(C\d+): (.+?) \((QB|RB|WR|TE|DEF), [A-Z]+, #(\d+)\) - (START|FLEX|SIT|OUT)( if active)? - /;
+const RULING_LINE = /^(C\d+): (.+?) \(([A-Z]+), [A-Z]+, #(\d+)\) - (START|FLEX|SIT|OUT)( if active)? - /;
 const TIER_LINE = /^(\d+)\. (.+?) \(([A-Z]+), #(\d+)\)$/;
+const CALL_POSITIONS = new Set(['QB', 'RB', 'WR', 'TE', 'DEF']);
+// Kicker and IDP rulings must parse, and never become calls (docs/editorial/README.md).
+const ARTICLE_ONLY_POSITIONS = new Set(['K', ...IDP_POSITION_CODES]);
 
 function parseRulings(text) {
   const season = /^Season (\d+), Week \d+,/m.exec(text);
@@ -366,18 +370,18 @@ function parseRulings(text) {
     if (heading) {
       section = heading[1];
       position = null;
-    } else if (section === 'Rulings' && /^C\d+:/.test(line)) {
+    } else if (section === 'Rulings' && line) {
       const m = RULING_LINE.exec(line);
-      if (!m) throw new Error(`unparseable ruling line: ${line}`);
-      calls.push({ id: m[1], name: m[2], position: m[3], playerId: Number(m[4]), verdict: m[5], condition: m[6] ? 'if active' : null });
+      if (!m || !(CALL_POSITIONS.has(m[3]) || ARTICLE_ONLY_POSITIONS.has(m[3]))) throw new Error(`unparseable ruling line: ${line}`);
+      if (CALL_POSITIONS.has(m[3])) calls.push({ id: m[1], name: m[2], position: m[3], playerId: Number(m[4]), verdict: m[5], condition: m[6] ? 'if active' : null });
     } else if (section === 'Injury flags') {
       for (const id of line.match(/C\d+/g) || []) injuryIds.add(id);
-    } else if (section === 'Tiers') {
+    } else if (section === 'Tiers' && line) {
       const sub = /^### (.+)$/.exec(line);
       if (sub) {
         position = sub[1];
         rankings[position] = [];
-      } else if (/^\d+\./.test(line)) {
+      } else {
         const m = TIER_LINE.exec(line);
         if (!m) throw new Error(`unparseable tier line: ${line}`);
         rankings[position].push({ rank: Number(m[1]), name: m[2], team: m[3], playerId: Number(m[4]) });
@@ -422,3 +426,54 @@ for (const week of pairedWeeks) {
     assert.deepStrictEqual(calls, expectedCallsFile(week, rulings));
   });
 }
+
+// Parser edges (#3744). Contract: docs/editorial/README.md.
+const inlineRulings = (rulings, injury = '', tiers = '') => `Season 2026, Week 8, PPR.
+
+## Rulings
+
+${rulings}
+
+## Injury flags
+
+${injury}
+
+## Tiers
+
+${tiers}
+`;
+
+for (const position of ['K', ...IDP_POSITION_CODES]) {
+  test(`parseRulings: a ${position} ruling is parsed and left out of calls`, () => {
+    const text = inlineRulings([
+      'C1: Lamar Jackson (QB, BAL, #1234) - START if active - Cleared',
+      `C2: Some Player (${position}, BAL, #11) - START - reason`,
+      'C3: Huntley (QB, BAL, #4321) - SIT - Backup',
+    ].join('\n'), 'C1, C2');
+    assert.deepEqual(parseRulings(text).calls, [
+      { id: 'C1', name: 'Lamar Jackson', position: 'QB', playerId: 1234, verdict: 'START', condition: 'if active', injury: true },
+      { id: 'C3', name: 'Huntley', position: 'QB', playerId: 4321, verdict: 'SIT', condition: null, injury: false },
+    ]);
+  });
+}
+
+test('parseRulings: a ruling line that is dashed, or has no id, throws the unparseable message', () => {
+  for (const line of ['- C2: Some Player (QB, BAL, #11) - START - reason', '- Some Player (QB, BAL, #11) - START - reason']) {
+    assert.throws(() => parseRulings(inlineRulings(`C1: Lamar Jackson (QB, BAL, #1234) - START - reason\n${line}`)), { message: `unparseable ruling line: ${line}` });
+  }
+});
+
+test('parseRulings: a stray line under Tiers that is not a ranked entry throws the tier message', () => {
+  const line = '- 2. Some Player (CLE, #11)';
+  assert.throws(() => parseRulings(inlineRulings('C1: Lamar Jackson (QB, BAL, #1234) - START - reason', '', `### QB\n1. Lamar Jackson (BAL, #1234)\n${line}`)), { message: `unparseable tier line: ${line}` });
+});
+
+test('parseRulings: an unknown position, a kicker with verdict STRAT, a QB with verdict STRAT still throw', () => {
+  for (const line of [
+    'C2: Some Player (QR, BAL, #11) - START - reason',
+    'C2: Some Player (K, BAL, #11) - STRAT - reason',
+    'C2: Lamar Jackson (QB, BAL, #1234) - STRAT - reason',
+  ]) {
+    assert.throws(() => parseRulings(inlineRulings(line)), { message: `unparseable ruling line: ${line}` });
+  }
+});
