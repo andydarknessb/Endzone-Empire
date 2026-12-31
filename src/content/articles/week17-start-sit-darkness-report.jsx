@@ -2122,8 +2122,9 @@ function ChampionshipLineupCard({ rows }) {
           },
         }}
       >
-        <Box sx={{ fontWeight: 800, letterSpacing: '0.12em', fontSize: '0.8rem', color: '#1a1206' }}>CHAMPIONSHIP LINEUP CARD</Box>
-        <Box sx={{ fontSize: '0.8rem', color: '#1a1206' }}>Week 17 · Championship Edition</Box>
+        {/* The text sits above the sheen so it stays readable while the sheen passes under it. */}
+        <Box sx={{ fontWeight: 800, letterSpacing: '0.12em', fontSize: '0.8rem', color: '#1a1206', position: 'relative', zIndex: 1 }}>CHAMPIONSHIP LINEUP CARD</Box>
+        <Box sx={{ fontSize: '0.8rem', color: '#1a1206', position: 'relative', zIndex: 1 }}>Week 17 · Championship Edition</Box>
       </Box>
       <Box component="ol" role="list" sx={{ listStyle: 'none', m: '0 !important', p: '0 !important' }}>
         {rows.map(([slot, name, team, matchup, day, verdict, implied, oppRank], i) => {
