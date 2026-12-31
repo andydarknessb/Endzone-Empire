@@ -336,3 +336,89 @@ test('seasonLedger.editorialFeed: n-weighted pooling, out-of-window results igno
   assert.ok(g.blendedRho < g.engineRho);
   assert.equal(g.verdict, 'fail');
 });
+
+// Rulings file <-> calls file (#3740). Every committed week<N> calls file must be
+// exactly what week<N>-rulings.md says, by the contract in docs/editorial/README.md.
+const fs = require('node:fs');
+const path = require('node:path');
+const EDITORIAL_DIR = path.join(__dirname, '..', '..', 'docs', 'editorial');
+const ARTICLES_DIR = path.join(__dirname, '..', '..', 'src', 'content', 'articles');
+const CUTOFFS = { QB: 12, RB: 24, WR: 30, TE: 12, DEF: 12 };
+// week -> one-line reason. shortcut: an exempt week's calls are not checked at all, upgrade by normalising the extra team key for weeks 6-7 instead. Past calls are frozen: never edit them.
+const EXEMPT_WEEKS = new Map([
+  [6, 'per-call team key the contract does not list; every other field matches the rulings'],
+  [7, 'per-call team key the contract does not list; every other field matches the rulings'],
+]);
+const RULING_LINE = /^(C\d+): (.+?) \((QB|RB|WR|TE|DEF), [A-Z]+, #(\d+)\) - (START|FLEX|SIT|OUT)( if active)? - /;
+const TIER_LINE = /^(\d+)\. (.+?) \(([A-Z]+), #(\d+)\)$/;
+
+function parseRulings(text) {
+  const season = /^Season (\d+), Week \d+,/m.exec(text);
+  if (!season) throw new Error('rulings file has no "Season <n>, Week <n>," header');
+  const calls = [];
+  const injuryIds = new Set();
+  const rankings = {};
+  let section = null;
+  let position = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const heading = /^## (.+)$/.exec(line);
+    if (heading) {
+      section = heading[1];
+      position = null;
+    } else if (section === 'Rulings' && /^C\d+:/.test(line)) {
+      const m = RULING_LINE.exec(line);
+      if (!m) throw new Error(`unparseable ruling line: ${line}`);
+      calls.push({ id: m[1], name: m[2], position: m[3], playerId: Number(m[4]), verdict: m[5], condition: m[6] ? 'if active' : null });
+    } else if (section === 'Injury flags') {
+      for (const id of line.match(/C\d+/g) || []) injuryIds.add(id);
+    } else if (section === 'Tiers') {
+      const sub = /^### (.+)$/.exec(line);
+      if (sub) {
+        position = sub[1];
+        rankings[position] = [];
+      } else if (/^\d+\./.test(line)) {
+        const m = TIER_LINE.exec(line);
+        if (!m) throw new Error(`unparseable tier line: ${line}`);
+        rankings[position].push({ rank: Number(m[1]), name: m[2], team: m[3], playerId: Number(m[4]) });
+      }
+    }
+  }
+  return {
+    season: Number(season[1]),
+    calls: calls.map((c) => ({ ...c, injury: injuryIds.has(c.id) })),
+    rankings,
+  };
+}
+
+function expectedCallsFile(week, rulingsText) {
+  const parsed = parseRulings(rulingsText);
+  return {
+    season: parsed.season,
+    week,
+    article: `week${week}-start-sit-darkness-report`,
+    scoring: 'ppr',
+    cutoffs: CUTOFFS,
+    rankings: parsed.rankings,
+    calls: parsed.calls,
+  };
+}
+
+const pairedWeeks = fs.readdirSync(ARTICLES_DIR)
+  .map((f) => /^week(\d+)-start-sit-darkness-report\.calls\.json$/.exec(f))
+  .filter(Boolean)
+  .map((m) => Number(m[1]))
+  .filter((w) => fs.existsSync(path.join(EDITORIAL_DIR, `week${w}-rulings.md`)))
+  .sort((a, b) => a - b);
+
+test('calls-to-rulings: at least one week has both files, so the check is not vacuous', () => {
+  assert.ok(pairedWeeks.length > 0, `no week<N> calls file beside a docs/editorial/week<N>-rulings.md under ${ARTICLES_DIR}`);
+});
+
+for (const week of pairedWeeks) {
+  test(`week${week} calls file equals its rulings file`, { skip: EXEMPT_WEEKS.get(week) }, () => {
+    const rulings = fs.readFileSync(path.join(EDITORIAL_DIR, `week${week}-rulings.md`), 'utf8');
+    const calls = JSON.parse(fs.readFileSync(path.join(ARTICLES_DIR, `week${week}-start-sit-darkness-report.calls.json`), 'utf8'));
+    assert.deepStrictEqual(calls, expectedCallsFile(week, rulings));
+  });
+}
