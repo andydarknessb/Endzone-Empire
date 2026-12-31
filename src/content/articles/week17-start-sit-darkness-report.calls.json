@@ -1407,7 +1407,16 @@
       "playerId": 740,
       "verdict": "SIT",
       "condition": null,
-      "injury": true
+      "injury": false
+    },
+    {
+      "id": "C74",
+      "name": "AJ Dillon",
+      "position": "RB",
+      "playerId": 527,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
     },
     {
       "id": "C75",
@@ -1685,6 +1694,15 @@
       "position": "WR",
       "playerId": 96,
       "verdict": "FLEX",
+      "condition": null,
+      "injury": false
+    },
+    {
+      "id": "C103",
+      "name": "Omar Cooper Jr.",
+      "position": "WR",
+      "playerId": 336,
+      "verdict": "SIT",
       "condition": null,
       "injury": false
     },
@@ -2094,6 +2112,15 @@
       "injury": false
     },
     {
+      "id": "C140",
+      "name": "Ian Thomas",
+      "position": "TE",
+      "playerId": 932,
+      "verdict": "SIT",
+      "condition": null,
+      "injury": false
+    },
+    {
       "id": "C141",
       "name": "Trey McBride",
       "position": "TE",
@@ -2171,8 +2198,8 @@
       "position": "TE",
       "playerId": 157,
       "verdict": "START",
-      "condition": "if active",
-      "injury": true
+      "condition": null,
+      "injury": false
     },
     {
       "id": "C150",
